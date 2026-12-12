@@ -11,7 +11,8 @@
 //                                {fire.chainDepth}: hot neighbours reach the threshold and explode in turn. Bounded by
 //                                depth, targets, the per-enemy guard, and the Heat used (an explosion empties its enemy).
 //  fire.residue      (mechanic)  'death': a burning enemy leaves ground fire (ctx.zone; merges with a near one).
-//  fire.scorched     (keystone)  read with ctx.has by the residue: the ground fire also builds Heat.
+//  fire.scorched     (keystone)  read with ctx.has by the residue: the ground fire also builds Heat (the zone's
+//                                `apply`, up to `applyMax`).
 //  fire.firestorm    (keystone)  'tick' and 'death' read it: spreads below {fire.generations} depth spread again.
 //  fire.transmission (mechanic)  'tick': a very hot enemy passes Heat to its nearest neighbours, once per
 //                                {fire.spreadEvery} per enemy (readyOn slot 1); first-hand Heat only (depth 0) unless
@@ -28,35 +29,15 @@ const burning = (ctx: ElementCtx, e: Foe): boolean => ctx.meter(e) >= ctx.stat('
 /** Whether a spread of this contribution may spread on: first-hand Heat, or Firestorm below its generations. */
 const mayPass = (ctx: ElementCtx): boolean => ctx.depth === 0 || (ctx.has('fire.firestorm') && ctx.depth < ctx.stat('fire.generations'));
 
-/** Scratch for pass(): the enemies picked (reused, emptied every call; no state is kept between calls). */
-const picked: Foe[] = [];
-
 /** Burning spreads to enemies that are NOT burning yet (Heat below {fire.igniteAt}): the {targets} nearest such
- *  enemies within {fire.spreadRadius} each get {share} of e's Heat, one depth deeper (never past the core's depth).
- *  The condition bounds it: an enemy that burns takes no more Heat by spreading, so spreads cannot feed each other
- *  in a loop; only the towers' own fire keeps a group hot.
- *  (ctx.spread gives to the nearest enemies whatever their meter, so the pick is made here and the Heat given with
- *  ctx.apply; the core's spread has no filter. See the report.) */
+ *  enemies within {fire.spreadRadius} each get {share} of e's Heat, one depth deeper (ctx.spread with `below`: the
+ *  core picks the nearest allowed enemies, keeps the depth and the spread guard, and draws the spread lines). The
+ *  condition bounds it: an enemy that burns takes no more Heat by spreading, so spreads cannot feed each other in a
+ *  loop; only the towers' own fire keeps a group hot. */
 function pass(ctx: ElementCtx, e: Foe, share: number, targets: number): number {
   const amount = ctx.meter(e) * pct(share);
-  const depth = ctx.depth + 1;
-  if (!(amount > 0) || targets < 1 || depth > LIM.depth) return 0;
-  const ignite = ctx.stat('fire.igniteAt');
-  const list = ctx.near(e.x, e.y, units(ctx.stat('fire.spreadRadius')), e);
-  picked.length = 0;
-  for (let k = 0; k < targets; k++) {
-    let best: Foe | null = null, bd = Infinity;
-    for (const o of list) {
-      if (!o.alive || picked.includes(o) || ctx.meter(o) >= ignite) continue;
-      const d = (o.x - e.x) * (o.x - e.x) + (o.y - e.y) * (o.y - e.y);
-      if (d < bd || (d === bd && best && o.id < best.id)) { bd = d; best = o; }
-    }
-    if (!best) break;
-    picked.push(best);
-  }
-  let n = 0;
-  for (const o of picked) if (ctx.apply(o, amount, { depth }) > 0) { n++; ctx.show(o, o.x, o.y); }
-  picked.length = 0;
+  if (!(amount > 0) || targets < 1) return 0;
+  const n = ctx.spread(e.x, e.y, units(ctx.stat('fire.spreadRadius')), amount, { targets, exclude: e, below: ctx.stat('fire.igniteAt') });
   if (n > 0) ctx.show(e, e.x, e.y);
   return n;
 }
@@ -105,18 +86,12 @@ export const ELEMENT = defineElement({
           x: e.x, y: e.y, r: units(ctx.stat('fire.groundRadius')), seconds: ctx.stat('fire.groundTime'),
           dps: ctx.stat('dps') * pct(ctx.stat('fire.groundDamage')),
           every: LIM.zones.every,
+          // Scorched Earth: the ground fire heats the enemies in it, but only up to {fire.groundHeatMax} Heat (a fire
+          // on the ground keeps passing enemies burning low; the towers' own fire takes them higher)
+          apply: scorched ? ctx.stat('fire.groundHeat') : 0,
+          applyMax: ctx.stat('fire.groundHeatMax'),
           power: scorched ? 1 : 0.6,
         });
-      },
-    },
-    {
-      // Scorched Earth: the ground fire heats the enemies in it, but only up to {fire.groundHeatMax} Heat (a fire on
-      // the ground keeps passing enemies burning low; the towers' own fire takes them higher)
-      mechanic: 'fire.residue', on: 'zoneTick',
-      run(ctx, _zone, e) {
-        if (!ctx.has('fire.scorched')) return;
-        const room = ctx.stat('fire.groundHeatMax') - ctx.meter(e);
-        if (room > 0) ctx.apply(e, Math.min(room, ctx.stat('fire.groundHeat') * LIM.zones.every));
       },
     },
     {

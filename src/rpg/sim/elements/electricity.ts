@@ -65,17 +65,17 @@ export const ELEMENT = defineElement({
     {
       mechanic: 'electricity.transmission', on: 'hit',
       run(ctx, hit) {
-        // the hit's application share (ELEMENT_LIMITS.apply): the main target 1, an enemy pierced 0.6, a jump 0.5 ...
-        let share = LIM.apply.share[hit.cause] ?? 0;
-        if (hit.pierced > 0) share = Math.min(share, LIM.apply.pierce);
+        // the hit's application share (the core's: the main target 1, an enemy pierced 0.6, a jump 0.5 ...)
+        const share = hit.share;
         const dps = ctx.stat('dps');
         const e = hit.enemy;
         if (!(share > 0) || !(dps > 0) || !ctx.on(e)) return;
-        // what the hit is worth (seconds of the tower's fire x its share) adds up on the enemy (its stacks); an enemy
-        // jolts at most every {electricity.transmitEvery} with all that added up: rate-independent and cheap
-        ctx.addStacks(e, Math.min(LIM.apply.maxSeconds, hit.amount / dps) * share, LIM.stacksMax);
+        // what the hit is worth (seconds of the tower's fire x its share) adds up on the enemy for THIS tower (the
+        // core's per-contribution value: two towers never spend each other's); an enemy jolts at most every
+        // {electricity.transmitEvery} with what the jolting tower added up: rate-independent and cheap
+        ctx.addOwn(e, Math.min(LIM.apply.maxSeconds, hit.amount / dps) * share);
         if (!ctx.readyOn(e, 2, ctx.stat('electricity.transmitEvery'))) return;
-        const worth = ctx.consumeStacks(e, ctx.stacks(e));
+        const worth = ctx.takeOwn(e);
         if (!(worth > 0)) return;
         ctx.chain(e, {
           jumps: jumps(ctx, 'electricity.transmitJumps'),
@@ -147,6 +147,8 @@ export const ELEMENT = defineElement({
           dps: ctx.stat('dps') * pct(ctx.stat('electricity.fieldDamage')),
           apply: bolts ? ctx.stat('electricity.fieldVoltage') : 0,
           every: bolts ? ctx.stat('electricity.boltEvery') : undefined,
+          // the field's steady damage against shields: the tower's multiplier (the Voltage part is added per enemy)
+          shieldMult: Math.max(LIM.shieldMult.min, Math.min(LIM.shieldMult.max, ctx.stat('electricity.shieldMult'))),
           power: bolts ? 1 : 0.6,
         });
       },
@@ -155,9 +157,11 @@ export const ELEMENT = defineElement({
       mechanic: 'electricity.groundJolt', on: 'zoneTick',
       run(ctx, zone, e) {
         const bolts = ctx.has('electricity.lightningField');
-        const every = bolts ? Math.max(LIM.zones.minEvery, ctx.stat('electricity.boltEvery')) : LIM.zones.every;
-        // the field's steady damage reached the shield at x1 (the core's zone damage): the rest of the multiplier
-        if (e.shield > 0) joltShield(ctx, e, (zone.dps * every * (shieldOf(ctx, e) - 1)) / shieldOf(ctx, e));
+        // the field's steady damage reached the shield at the tower's multiplier (the zone's shieldMult): the Voltage
+        // part of the multiplier is added here, to the shield only
+        const base = Math.max(LIM.shieldMult.min, Math.min(LIM.shieldMult.max, ctx.stat('electricity.shieldMult')));
+        const sm = shieldOf(ctx, e);
+        if (e.shield > 0 && sm > base) joltShield(ctx, e, (zone.dps * zone.every * (sm - base)) / sm);
         if (bolts && e.alive) {
           ctx.damage(e, ctx.stat('dps') * pct(ctx.stat('electricity.boltDamage')), { shieldMult: shieldOf(ctx, e) });
           ctx.show(e, e.x, e.y);

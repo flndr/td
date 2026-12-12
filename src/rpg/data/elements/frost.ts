@@ -114,8 +114,8 @@ export const ELEMENT: ElementDef = {
   meter: 'Chill',
   line: 'Attacks build up Chill, which slows; full Chill freezes an enemy for a moment, giving every tower more time.',
   role: 'Movement control',
-  counters: ['Runners', 'Swarms', 'Splitters', 'fast elites'],
-  colour: 'cyan and blue',
+  counters: ['Fast enemies', 'Crowds'],
+  colour: '#5fd8ff',
   branches: [
     { id: 'shatter', name: 'Shatter', focus: 'Frozen enemies made brittle, breaking into shards' },
     { id: 'permafrost', name: 'Permafrost', focus: 'Frozen ground that stays' },

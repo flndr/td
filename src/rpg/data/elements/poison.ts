@@ -104,8 +104,8 @@ export const ELEMENT: ElementDef = {
   meter: 'Toxicity',
   line: 'Attacks build up Toxicity, which deals damage over time and spreads when enemies die.',
   role: 'Sustained damage, spreading',
-  counters: ['Juggernauts', 'Broodmothers', 'Carriers', 'dense groups'],
-  colour: 'green',
+  counters: ['Tough enemies', 'Crowds'],
+  colour: '#5fe05a',
   branches: [
     { id: 'infection', name: 'Infection', focus: 'Poison that spreads through deaths' },
     { id: 'toxic-rupture', name: 'Toxic Rupture', focus: 'Toxicity built up until enemies burst' },

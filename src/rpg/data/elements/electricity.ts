@@ -139,8 +139,8 @@ export const ELEMENT: ElementDef = {
   meter: 'Voltage',
   line: 'Attacks build up Voltage and do more damage to energy shields; jolts jump between enemies.',
   role: 'Anti-shield, chain damage',
-  counters: ['Sentinels', 'shielded elites', 'Swarms', 'tight groups'],
-  colour: 'yellow and white',
+  counters: ['Shields', 'Crowds'],
+  colour: '#fff07a',
   branches: [
     { id: 'chain-reaction', name: 'Chain Reaction', focus: 'Jolts that jump from enemy to enemy' },
     { id: 'overload', name: 'Overload', focus: 'Voltage stored until it blasts' },

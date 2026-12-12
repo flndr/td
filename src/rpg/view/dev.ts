@@ -540,6 +540,7 @@ function start(name: string): void {
   const F: Fight = scene.proxy ? wrap(fight, inj) : fight;
   view = createBoardView(canvas, F, { base: '/', quality: params.get('low') ? 'low' : 'high', effects: params.get('fx') === 'reduced' ? 'reduced' : 'full', autoThin: !params.get('nothin') });
   st.view = view;
+  (window as unknown as { __view: BoardView }).__view = view;
   view.select(st.sel);
   view.tapEnemy(st.tapped);
   scene.post?.(fight, inj, st);

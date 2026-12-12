@@ -22,7 +22,8 @@ const near = (a: number, b: number, rel: number) => Math.abs(a - b) <= rel * Mat
 const hold = (f: FightTest, t: TowerView) => { (f.tower(t.id) as { pausedUntil: number }).pausedUntil = 1e9; };
 const S = (f: FightTest, t: TowerView, id: string) => f.tower(t.id)!.sheet.stats[id];
 const dealt = (f: FightTest, t: TowerView, name: string) => f.tower(t.id)!.dealtBy?.[name] ?? 0;
-const stacksOf = (e: EnemyView) => { const st = stateOf(e), k = kOf('void'); return st && st.mask & (1 << k) ? st.stacks[k] : 0; };
+/** All of e's Instability: the implosion's part (stacks) and Accelerated Consumption's exposure (the second counter). */
+const stacksOf = (e: EnemyView) => { const st = stateOf(e), k = kOf('void'); return st && st.mask & (1 << k) ? st.stacks[k] + st.tally[k] : 0; };
 const p = (v: number) => v / 100;
 /** What one CAPPED_HEALTH_DAMAGE call deals (the core's rule: share cap, class resistance, reference-hit ceiling). */
 function healthCall(e: EnemyView, share: number, cls: 'normal' | 'large' | 'elite' | 'champion' | 'boss' = 'normal'): number {

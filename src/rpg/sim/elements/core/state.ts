@@ -58,6 +58,10 @@ export class ElemState {
    *  build-up each brought: the element's damage for this contribution is sized by it (rule B, ELEMENTS_BUILD.md). */
   readonly cLand = new Float64Array(NE * NC);
   readonly cd = new Float64Array(NE * CD_SLOTS);
+  /** A second counter per element (ctx.tally), beside the stacks. */
+  readonly tally = new Float64Array(NE);
+  /** A value per contribution (ctx.own / addOwn / takeOwn): what one tower keeps on this enemy for itself. */
+  readonly cVal = new Float64Array(NE * NC);
   // statuses beyond the meters
   frozenUntil = 0;
   freezeImmune = 0;
@@ -72,15 +76,17 @@ export class ElemState {
   pullY = 0;
   healCut = 0;
   healCutUntil = 0;
+  healCutBy = -1;
   regenCut = 0;
   regenCutUntil = 0;
+  regenCutBy = -1;
 
   clear(): void {
     this.mask = 0; this.pending = 0;
     this.meter.fill(0); this.fill.fill(0); this.stacks.fill(0); this.cap.fill(0); this.until.fill(0); this.thr.fill(0);
     this.thrAt.fill(-99); this.lastRoot.fill(0); this.lastAmt.fill(0); this.spreadAt.fill(-99); this.zoneWin.fill(-99); this.zoneCnt.fill(0);
     this.cTower.fill(-1); this.cPot.fill(0); this.cMask.fill(0); this.cDepth.fill(0); this.cUntil.fill(0); this.cAmt.fill(0); this.cThr.fill(0); this.cLand.fill(1);
-    this.cd.fill(-99);
+    this.cd.fill(-99); this.tally.fill(0); this.cVal.fill(0); this.healCutBy = -1; this.regenCutBy = -1;
     this.frozenUntil = 0; this.freezeImmune = 0;
     this.pullSpent = 0; this.pullTo = 0; this.pullLeft = 0; this.pullSpeed = 0; this.pullAt = -99; this.pullX = 0; this.pullY = 0;
     this.healCut = 0; this.healCutUntil = 0; this.regenCut = 0; this.regenCutUntil = 0;
@@ -90,8 +96,8 @@ export class ElemState {
   /** Ends element k's status (meter, stacks, contributions). */
   end(k: number): void {
     this.mask &= ~(1 << k); this.pending &= ~(1 << k);
-    this.meter[k] = 0; this.fill[k] = 0; this.stacks[k] = 0; this.cap[k] = 0; this.until[k] = 0; this.thr[k] = 0;
-    for (let i = k * NC, n = i + NC; i < n; i++) { this.cTower[i] = -1; this.cPot[i] = 0; this.cMask[i] = 0; this.cAmt[i] = 0; this.cThr[i] = 0; this.cUntil[i] = 0; this.cDepth[i] = 0; this.cLand[i] = 1; }
+    this.meter[k] = 0; this.fill[k] = 0; this.stacks[k] = 0; this.tally[k] = 0; this.cap[k] = 0; this.until[k] = 0; this.thr[k] = 0;
+    for (let i = k * NC, n = i + NC; i < n; i++) { this.cTower[i] = -1; this.cPot[i] = 0; this.cMask[i] = 0; this.cAmt[i] = 0; this.cThr[i] = 0; this.cUntil[i] = 0; this.cDepth[i] = 0; this.cLand[i] = 1; this.cVal[i] = 0; }
   }
 
   /** Scales every contribution's part of element k's meter (after a consume or a decay). */

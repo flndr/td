@@ -8,9 +8,8 @@
 //                                    the element (enemy triggers run once per mechanic), so two Corrosion towers
 //                                    fill the meter faster but never stack two shreds. With Armour Dissolution (a
 //                                    keystone read with ctx.has) a full meter adds {corrosion.dissolveShred}.
-//                                    The shred is refreshed every status tick for {corrosion.linger}; the core keeps
-//                                    a tower's largest shred while it is refreshed, and the meter only grows while it
-//                                    lives (nothing here consumes it), so worn armour stays worn until it fades.
+//                                    The shred is SET every status tick for {corrosion.linger} (the core's `set`): it
+//                                    follows the meter. Acid Wasteland's pool shred is the tower's most, held.
 //  corrosion.exposed     (mechanic)  'tick': MODIFY_VULNERABILITY at {corrosion.exposedAt} Corrosion (+ the
 //                                    keystone's {corrosion.dissolveDamage} at a full meter), under the damage-taken cap.
 //  corrosion.residue     (mechanic)  'death': an acid pool (CREATE_GROUND_ZONE) that applies Corrosion and deals a
@@ -35,6 +34,12 @@ function shredShare(ctx: ElementCtx, e: Foe): number {
   return share;
 }
 
+/** Whether e stands in one of the acting tower's acid pools. */
+function inPool(ctx: ElementCtx, e: Foe): boolean {
+  for (const z of ctx.zonesAt(e.x, e.y)) if (z.tower === ctx.tower.id && z.mechanic === 'corrosion.residue') return true;
+  return false;
+}
+
 export const ELEMENT = defineElement({
   id: 'corrosion',
   // a tower's application strength: the share of armour its Corrosion takes at a full meter (a branch A tower wins)
@@ -45,7 +50,10 @@ export const ELEMENT = defineElement({
       mechanic: 'corrosion.base', on: 'tick',
       run(ctx, e) {
         const share = shredShare(ctx, e);
-        if (share > 0) ctx.shred(e, share, ctx.stat('corrosion.linger'));
+        // SET (core `set`): the shred follows the meter, down too (a collapse that used Corrosion); inside one of this
+        // tower's Acid Wasteland pools it is the pool's (the tower's most)
+        const most = ctx.has('corrosion.wasteland') && inPool(ctx, e) ? pct(ctx.stat('corrosion.most')) : 0;
+        ctx.shred(e, Math.max(share, most), ctx.stat('corrosion.linger'), { set: true });
       },
     },
     {

@@ -8,7 +8,8 @@
 // keeps no state of its own: per-enemy guards are the core's readyOn slots (0 wave, 1 field, 2 reverse pull, 3 well,
 // 4 implosion).
 //
-//  gravity.pressure    (root)      'tick': Pressure slows, by its fill x {gravity.slow} (the game's slow cap applies).
+//  gravity.pressure    (root)      'tick': Pressure slows, by its fill x the strongest {gravity.slow} on it (ctx.best;
+//                                  the game's slow cap applies).
 //  gravity.compaction  (mechanic)  'tick': Pressure a second per close neighbour (bounded count).
 //  gravity.wave        (mechanic)  'apply': a hit leaving {gravity.waveAt} Pressure pulls the enemies around the
 //                                  struck one back towards it (once per enemy per {gravity.waveGuard}).
@@ -41,7 +42,8 @@ export const ELEMENT = defineElement({
         const cap = ctx.cap(e);
         if (!(cap > 0)) return;
         const fill = Math.min(1, ctx.meter(e) / cap);
-        ctx.slow(e, fill * pct(ctx.stat('gravity.slow')), dt + 0.1);
+        // the strongest gravity.slow of the contributions on the enemy (ctx.best), not the strongest contribution's
+        ctx.slow(e, fill * pct(ctx.best(e, 'gravity.slow')), dt + 0.1);
       },
     },
     {

@@ -890,7 +890,7 @@ export class View implements Cam {
     const idx = f * uu.frames + (fr < 0 ? fr + uu.frames : fr);
     // pulled by an element: it leans toward the anchor of the pull (a skew about its feet)
     const lean = e.status & ST_PULLED ? this.el.lean(e) : 0;
-    if (lean) { g.save(); g.translate(X, Y); g.transform(1, 0, lean, 1, 0, 0); g.translate(-X, -Y); }
+    if (lean) g.transform(1, 0, lean, 1, -lean * Y, 0); // x' = x + lean * (y - Y): a skew about its feet
     blit(g, u.spr.frames[idx], X, Y);
     if (e.status & ST_FROZEN) this.el.frozen(g, e, X, Y, u.spr.white ? u.spr.white[idx] : null);
     else if (e.flash > 0.05 && u.spr.white && !this.low && this.crowd < 120) {
@@ -899,7 +899,7 @@ export class View implements Cam {
       blit(g, u.spr.white[idx], X, Y);
       g.globalAlpha = 1;
     }
-    if (lean) g.restore();
+    if (lean) g.transform(1, 0, -lean, 1, lean * Y, 0); // the exact inverse
   }
 
   /* ------------------------------------------------------------------ overhead statuses */

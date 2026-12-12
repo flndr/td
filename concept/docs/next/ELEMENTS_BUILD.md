@@ -230,22 +230,28 @@ processed once. Effects started by a death run after the attack that caused it.
 | CONSUME_STACKS | `consume(e, amount)`, `addStacks`, `consumeStacks` | a burst: `ctx.consume(e, meter * ruptureCost)` |
 | DAMAGE_OVER_TIME | `dot(e, seconds, factor?)` (split by contributions) | `ctx.dot(e, dt)` |
 | AREA_DAMAGE | `explode(x, y, r, amount, { apply, targets, exclude, shieldMult })` | the burst |
-| SPREAD_STATUS | `spread(x, y, r, amount, { targets, exclude })` | Death Transmission |
-| CREATE_GROUND_ZONE | `zone({ x, y, r, seconds, dps, apply, slow, pull, every })` | Death Residue |
-| CHAIN_EFFECT | `chain(from, { jumps, range, amount, falloff, apply })` | (Electricity) |
+| SPREAD_STATUS | `spread(x, y, r, amount, { targets, exclude, clean, below, filter })` (the nearest ALLOWED enemies) | Death Transmission; Fire `below: igniteAt`; Radiation `clean` |
+| CREATE_GROUND_ZONE | `zone({ x, y, r, seconds, dps, apply, applyMax, slow, pull, every, shieldMult })`; a live zone shows `every` | Death Residue; Fire's Scorched Earth `applyMax` |
+| CHAIN_EFFECT | `chain(from, { jumps, range, amount, falloff, apply })`: build-up before damage; `ctx.reached` lists the enemies | (Electricity) |
 | ATTRACT_ENEMIES | `pull(anchorEnemyOrPoint, r, tiles)`; or a zone's `pull` (tiles a second) | (Gravity) |
 | DISPLACE_ENEMY | `displace(e, tiles)` | (Gravity's Reverse Pull) |
-| MODIFY_MOVEMENT | `slow(e, share, seconds)` | (Frost, Gravity) |
-| FREEZE_ENEMY | `freeze(e, seconds)` | (Frost) |
-| MODIFY_ARMOR | `shred(e, share, seconds)` | (Corrosion) |
-| MODIFY_VULNERABILITY | `expose(e, share, seconds)` | (Radiation, Corrosion's keystone) |
-| MODIFY_HEALING / MODIFY_REGENERATION | `healCut(e, share, s)` / `regenCut(e, share, s)` | (Radiation) |
-| MODIFY_SHIELD_DAMAGE | the `shieldMult` option of damage, explode, chain | (Electricity) |
+| MODIFY_MOVEMENT | `slow(e, share, seconds)`; for a shared meter use `best(e, '<slow stat>')`: the strongest applies, never the sum | (Frost, Gravity) |
+| FREEZE_ENEMY | `freeze(e, seconds)` returns the seconds it really holds (0 refused); `frozen(e)` | (Frost) |
+| MODIFY_ARMOR | `shred(e, share, seconds, { set })` | (Corrosion: `set`, it follows the meter) |
+| MODIFY_VULNERABILITY | `expose(e, share, seconds, { set })` | (Radiation: `set`; Corrosion's keystone) |
+| MODIFY_HEALING / MODIFY_REGENERATION | `healCut(e, share, s, { set })` / `regenCut(...)` | (Radiation) |
+| MODIFY_SHIELD_DAMAGE | the `shieldMult` option of damage, explode, chain, `dot` and a zone | (Electricity) |
 | CAPPED_HEALTH_DAMAGE | `healthDamage(e, shareOfMaxHealth)` | (Void) |
 
 Reading: `meter(e)`, `cap(e)`, `stacks(e)`, `on(e, element?)`, `classOf(e)`, `stat(id)`, `has(mechanic)`, `depth`,
 `potency`, `killer`, `near(x, y, r)` (a query buffer: copy before you query again), `zonesAt`, `inside(zone)`,
-`readyOn(e, slot 0..7, seconds)` (per-enemy cooldowns), `show(e, x, y)` (an `elementTrigger` event for the picture).
+`readyOn(e, slot 0..7, seconds)` (per-enemy cooldowns), `ready(slot 0..7, seconds)` (per-tower cooldowns),
+`tally(e)` / `addTally` / `consumeTally` (a second counter beside the stacks), `own(e)` / `addOwn` / `takeOwn` (a value
+the acting tower keeps on the enemy for itself), `left(e)` (seconds the status has left), `frozen(e)`, `best(e,
+stat)`, `landed`, `show(e, x, y)` (an `elementTrigger` event for the picture). A 'hit' ability's hit carries `share`
+(its application share) and `applied` (the build-up it added). Renewing a slow or a shred / expose every status tick
+makes an event only when it starts or changes by a point. `damage` and `healthDamage` inside status ticks spend no
+effect budget (once per enemy and tick is bounded); elsewhere they do. A meter's decay stat is in % a second.
 Regeneration today is the shield's recharge; healing is the healers'. "Today" because the enemy round may add more.
 
 ### Stacking, refresh and ownership (state.ts, tested)
@@ -385,7 +391,15 @@ For VIEW (the fight's public views, `src/rpg/sim/contract.ts`, read each frame, 
   `elementExplosion` (x, y, r, amount, enemy it came from), `elementSpread` (x,y -> x1,y1, enemy reached, amount),
   `elementChain` (one jump), `elementPull` (anchor x, y, r, amount = enemies moved), `elementFreeze` (enemy, seconds),
   `elementZone` (a zone born or grown: x, y, r, seconds), `elementTrigger` (a mechanic fired on an enemy). Elemental
-  damage is `hit` with `cause: 'element'`, `source: 'element'`, `element` set. Colours: `ElementDef.colour`.
+  damage is `hit` with `cause: 'element'`, `source: 'element'`, `element` set. Colours: `ElementDef.colour`, a
+  `'#rrggbb'` string: the one source for both (taken from the screens' palette; Gravity and Void moved apart:
+  Gravity `#d27bff`, Void `#8c90ff`).
+- For the enemy details: `EnemyView.elementStacks` (stacks by element: "14 of 20") and `elementUntil` (the fight
+  time each status ends: seconds left = until - time). `levelUp` events carry `name: 'elementPoint'` when that level
+  brings an element point.
+- `ElementDef.counters` are two or three words of one vocabulary (`COUNTERS` in `src/rpg/data/elements/kit.ts`:
+  Crowds, Armour, Shields, Fast enemies, Tough enemies, Bosses, Healing); `role` fits one picker line (at most 28
+  characters). The lint enforces both.
 
 ## The lead's decisions after the owner's answers (12 December; these override the tables above)
 
@@ -447,3 +461,47 @@ The lead runs one balance pass over all eight afterwards; give honest numbers, w
 whole `bun test tests/rpg_` before you report. If a test of another element or of a weapon fails, it is probably
 mid-edit by its owner: wait a minute and run again; do not touch it; say so in your report if it stays red.
 `bunx tsc --noEmit` likewise: fix only errors in your own files.
+
+## Second pass of the core (CORE, after the eight owners)
+
+What the owners asked for, as it was built (types.ts says every option; `tests/rpg_elements_core.test.ts`,
+"second pass", tests each):
+
+1. `spread` takes `clean` (only enemies without the status), `below` (only enemies whose meter is below a value) and
+   `filter`; the nearest ALLOWED enemies are taken, and spread lines are drawn. Fire's Flame Transmission and Death
+   Ignition (`below: igniteAt`) and Radiation's Contamination Transfer (`clean`) use it.
+2. A zone's `applyMax`: its build-up stops at that meter. Fire's Scorched Earth uses it (its zoneTick is gone).
+3. `{ set: true }` on `shred`, `expose`, `healCut`, `regenCut`: the acting tower's value is set exactly, so it falls
+   with the meter. Per-tower values (shred, expose) never touch another tower's; a cut is one per enemy: the strongest
+   wins and only its own tower may set it lower. Slows were left as they are (they are shared with the weapons and
+   lapse by themselves within the seconds given). Radiation (vulnerability, cuts) and Corrosion (shred) set by the
+   meter now; inside their own keystone zone (Nuclear Fallout, Acid Wasteland) the zone's value is the least.
+4. Renewals no longer flood events: a slow makes a 'slow' event when it starts or changes by a point; a shred or
+   expose a 'mark' event when it starts or changes by a point.
+5. `frozen(e)`; `freeze` returns the seconds it holds. Frost uses both (its own cooldown-slot workaround is gone).
+6. `tally` (a second counter per element and enemy), `left(e)`, and per-tower `ready(slot, seconds)`. Void keeps
+   Accelerated Consumption's exposure in the tally, so an implosion resets only its own Instability.
+7. `damage` and `healthDamage` made in status ticks spend no effect budget (bounded by enemies x statuses x
+   abilities, once per tick), so one Void tower decays a hundred enemies.
+8. "The strongest applies, never the sum" for a shared meter's slow: `best(e, stat)`, the largest slow stat among the
+   contributions on the enemy, times the meter's fill. Frost and Gravity both use it.
+9. The decay stat is a share of the meter's most lost a second in % (Fire: "10%"); the core divides by 100.
+10. A second threshold per element: not built (Gravity's checks in 'apply' are cheap and exact; a second threshold
+    would double the threshold bookkeeping of every element for one user).
+
+Electricity's wishes: `shieldMult` on a zone and on `dot`; `own` / `addOwn` / `takeOwn` (each tower adds up its own
+hit worth between its jolts: two towers never spend each other's); `chain` gives build-up before damage (an enemy the
+jolt kills carries it into its death effects) and `reached` lists the enemies; a live zone shows `every`; a 'hit'
+carries `share` and `applied`. Electricity uses `own`, `hit.share` and the zone's `shieldMult` now.
+
+Instruments (`scripts/rpg-balance.ts`, `scripts/rpg-bots.ts`):
+- `el:<element>:root`: the element with its root only (the base effect).
+- Scenarios (`profile --scenarios=...`, the element report): `dense`, `stream`, `runners`, `healed`, `shield`, `tank`
+  (endless health, armour 0.35 hits), `tank8` (armour 8 hits: the planned scale), besides `crowd`, `armour`, `boss`.
+- `bun scripts/rpg-balance.ts elements --element=<id>|all [--jobs=4] [--out=dir] [--impl=draft.ts]`: for each element,
+  six carriers (Gatling, Heavy Cannon, Railgun, Beam, Cruise Missile, Arc) x root and each full branch x nine scenarios
+  (own gain), and Gatling / Heavy Cannon carriers beside a Gatling / Heavy Cannon partner (partner's gain / pair's
+  gain). All eight in about 45 s on four workers.
+- `bun scripts/rpg-balance.ts pair --build=<carrier with el:> --partner=<build>`: one carrier and partner, all scenarios.
+- `bun scripts/rpg-bots.ts --bench [--element=<id>|all] [--deaths]`: the full board, with an element on every tower,
+  and with enemies that die and are replaced (death effects run).

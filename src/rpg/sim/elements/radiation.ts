@@ -28,22 +28,28 @@ const pct = (v: number): number => v / 100;
 /** How long the effects of one status tick hold: two status ticks, so that they never lapse while renewed. */
 const HOLD = 2 * LIM.tick;
 
-/** The vulnerability, healing and regeneration cut of `meter` points for the acting tower. */
+/** The vulnerability, healing and regeneration cut of `meter` points for the acting tower, SET each status tick (so
+ *  they fall with the meter, after a blast used part of it: the core's `set`). */
 function irradiate(ctx: ElementCtx, e: Foe, meter: number, seconds: number): void {
-  const vuln = meter * pct(ctx.stat('radiation.vulnerability'));
-  const cut = meter * pct(ctx.stat('radiation.cut'));
-  if (vuln > 0) ctx.expose(e, vuln, seconds);
-  if (cut > 0) { ctx.healCut(e, cut, seconds); ctx.regenCut(e, cut, seconds); }
+  // inside one of this tower's Nuclear Fallout zones the zone's own values hold as the least (one value per tower)
+  const fall = ctx.has('radiation.nuclearFallout') && inFallout(ctx, e);
+  const vuln = Math.max(meter * pct(ctx.stat('radiation.vulnerability')), fall ? pct(ctx.stat('radiation.falloutVuln')) : 0);
+  const cut = Math.max(meter * pct(ctx.stat('radiation.cut')), fall ? pct(ctx.stat('radiation.falloutCut')) : 0);
+  ctx.expose(e, vuln, seconds, { set: true });
+  ctx.healCut(e, cut, seconds, { set: true });
+  ctx.regenCut(e, cut, seconds, { set: true });
+}
+
+/** Whether e stands in one of the acting tower's fallout zones. */
+function inFallout(ctx: ElementCtx, e: Foe): boolean {
+  for (const z of ctx.zonesAt(e.x, e.y)) if (z.tower === ctx.tower.id && z.mechanic === 'radiation.residue') return true;
+  return false;
 }
 
 /** Whether a contribution at this depth may pass Contamination on (first hand; with Contagion, its generations). */
 function mayPass(ctx: ElementCtx): boolean {
   return ctx.depth === 0 || (ctx.has('radiation.contagion') && ctx.depth < ctx.stat('radiation.generations'));
 }
-
-// a scratch list for the transfer's nearest clean enemies (no state of enemies is kept in it between calls)
-const pick: Foe[] = [];
-const dist: number[] = [];
 
 export const ELEMENT = defineElement({
   id: 'radiation',
@@ -60,22 +66,11 @@ export const ELEMENT = defineElement({
         const want = ctx.stat('radiation.transferTargets');
         // the per-enemy cooldown first (it also spaces out the query when no clean enemy is near)
         if (!(want > 0) || !ctx.readyOn(e, 1, ctx.stat('radiation.transferEvery'))) return;
-        // the nearest clean enemies within the radius (a query buffer: copied before anything else runs)
-        pick.length = 0; dist.length = 0;
-        for (const o of ctx.near(e.x, e.y, units(ctx.stat('radiation.spreadRadius')), e)) {
-          if (ctx.on(o)) continue;
-          const d = Math.hypot(o.x - e.x, o.y - e.y);
-          let i = pick.length;
-          if (i >= want && d >= dist[i - 1]) continue;
-          if (i < want) { pick.push(o); dist.push(d); } else i--;
-          while (i > 0 && dist[i - 1] > d) { pick[i] = pick[i - 1]; dist[i] = dist[i - 1]; i--; }
-          pick[i] = o; dist[i] = d;
-        }
-        if (!pick.length) return;
-        const amount = meter * pct(ctx.stat('radiation.transferShare'));
-        for (const o of pick) ctx.apply(o, amount, { depth: ctx.depth + 1 });
-        pick.length = 0; dist.length = 0;
-        ctx.show(e, e.x, e.y, units(ctx.stat('radiation.spreadRadius')));
+        // the nearest CLEAN enemies within the radius (the core's spread with `clean`: spread lines drawn)
+        const r = units(ctx.stat('radiation.spreadRadius'));
+        const n = ctx.spread(e.x, e.y, r, meter * pct(ctx.stat('radiation.transferShare')), { targets: want, exclude: e, clean: true });
+        if (!n) return;
+        ctx.show(e, e.x, e.y, r);
       },
     },
     {

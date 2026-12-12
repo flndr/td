@@ -6,6 +6,7 @@ import { baseDps, DELIVERY_WORDS, PATHS, RULES, W, WEAPON_IDS, fmt, isStub, mech
 import { OWNER_ROSTER, PILLARS, VISION_LINE, ruling } from '../owner';
 import { Chip, Pending } from './common';
 import { LaneRules, LaneWeapon } from './lanes';
+import { RenameNote } from './renames';
 
 /* ---------- 1. idea and rules ---------- */
 
@@ -129,11 +130,12 @@ export function WeaponChapter({ w, index }: { w: WeaponId; index: number }): JSX
       ) : (
         <>
           <p class="bk-lead">{d.line}</p>
+          <RenameNote w={w} />
           <p class="bk-small">{DELIVERY_WORDS[d.delivery] ?? d.delivery}.{d.directDps?.note ? ` ${d.directDps.note}` : ''} Base: {Object.entries(d.base ?? {}).map(([k, v]) => `${STATS.get(k)?.label ?? k} ${fmt(STATS.get(k), v)}`).join(', ')}.</p>
           {d.mechanics?.length ? (
             <details class="bk-fold">
               <summary>The {wname(w)}'s mechanics ({d.mechanics.length})</summary>
-              {d.mechanics.map((m) => <p key={m.id} class="bk-mech"><b>{m.name}</b> — {mechText(m)}</p>)}
+              {d.mechanics.map((m) => <p key={m.id} class="bk-mech"><b>{m.name}:</b> {mechText(m)}</p>)}
             </details>
           ) : null}
           <LaneWeapon w={w} />

@@ -9,6 +9,12 @@
 // requires node n - 1 (the first requires the root). Every node carries its branch id.
 import { ELEMENT_RULES, type ElementDef, type ElementId, type GlyphId, type MechanicDef, type Mod, type NodeDef, type NodeKind, type RankDef, type StatDef } from '../../contract';
 
+/** The words an element's `counters` may use (two or three per element): true today and after the enemy update.
+ *  The lint refuses anything else. */
+export const COUNTERS = ['Crowds', 'Armour', 'Shields', 'Fast enemies', 'Tough enemies', 'Bosses', 'Healing'] as const;
+/** An element's `role` fits one line of the phone's picker: at most this many characters. */
+export const ROLE_MAX = 28;
+
 /** 'Toxic Wasteland' -> 'toxic-wasteland'. */
 export const slug = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 

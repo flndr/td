@@ -48,6 +48,10 @@ export interface ElementHit {
   readonly killed: boolean;
   /** 0 for the first enemy a shot hits, 1 for the first it pierced ... */
   readonly pierced: number;
+  /** The hit's application share (ELEMENT_LIMITS.apply: the main target 1, an enemy pierced 0.6, a jump 0.5 ...) and
+   *  the build-up it added to this element's meter on the enemy (0 when the meter was full or nothing applied). */
+  readonly share: number;
+  readonly applied: number;
 }
 /** An attack of the tower, as 'attack' abilities see it. */
 export interface ElementAttack { readonly x: number; readonly y: number; readonly target: Foe | null }
@@ -113,6 +117,10 @@ export interface ElementZoneSpec {
   power?: number;
   /** Renew an older zone of the same tower and mechanic nearby instead of making a new one (default true). */
   merge?: boolean;
+  /** Its `apply` builds an enemy's meter up to this at most (default no ceiling): a zone that keeps enemies low. */
+  applyMax?: number;
+  /** Its `dps` against shields: x this (MODIFY_SHIELD_DAMAGE; default 1, clamped as everywhere). */
+  shieldMult?: number;
 }
 /** A live zone (ctx.zone returns it; zone abilities get it). Writable while it lives: move it, grow it, end it. */
 export interface ElementZone {
@@ -130,6 +138,8 @@ export interface ElementZone {
   pull: number;
   power: number;
   readonly depth: number;
+  /** Seconds between its ticks. */
+  readonly every: number;
   end(): void;
 }
 
@@ -160,12 +170,24 @@ export interface ExplodeOpts extends ElementDamageOpts {
   exclude?: Foe | null;
 }
 export interface SpreadOpts {
-  /** Enemies at most, the nearest first (never more than ELEMENT_LIMITS.spreadTargets). */
+  /** Enemies at most, the nearest first (never more than ELEMENT_LIMITS.spreadTargets), chosen among those the options
+   *  below allow (the nearest ALLOWED enemies, not the nearest enemies filtered afterwards). */
   targets?: number;
   exclude?: Foe | null;
+  /** Only enemies without this element's status (Radiation's transfer). */
+  clean?: boolean;
+  /** Only enemies whose meter of this element is below this (Fire: not burning yet). */
+  below?: number;
+  /** Any other condition (called for every candidate: keep it cheap; no queries inside). */
+  filter?: (e: Foe) => boolean;
   /** Show an 'elementSpread' event per enemy reached (default true). */
   show?: boolean;
 }
+/** For shred, expose, healCut, regenCut: `set` gives the acting tower's value exactly, so it may go DOWN while renewed
+ *  ("in proportion to the meter"); without it the largest value of the tower holds until it runs out. Other towers'
+ *  values are untouched (shred and expose are per tower and summed under the game's caps; a cut is the strongest one
+ *  of any tower, and only its own tower may set it lower). */
+export interface SetOpts { set?: boolean }
 export interface ChainOpts extends ElementDamageOpts {
   jumps: number;
   /** Tiles one jump reaches. */
@@ -219,13 +241,31 @@ export interface ElementCtx {
   /** CONSUME_STACKS: takes up to `amount` from the meter (contributions lose their share). Returns what it took. */
   consume(e: Foe, amount: number): number;
   consumeStacks(e: Foe, n: number): number;
+  /** A second counter per element and enemy, beside the stacks (Void: exposure apart from Instability). */
+  tally(e: Foe): number;
+  addTally(e: Foe, n: number, max: number): number;
+  consumeTally(e: Foe, n: number): number;
+  /** A value the ACTING tower keeps on e for itself (its own contribution's; 0 and nothing stored without one):
+   *  Electricity adds up each tower's hit worth between its jolts, so two towers never spend each other's. */
+  own(e: Foe): number;
+  addOwn(e: Foe, n: number, max?: number): number;
+  takeOwn(e: Foe): number;
+  /** Seconds the status of this element (or `el`) has left on e (0 when off). */
+  left(e: Foe, el?: ElementId): number;
+  /** Whether e is frozen now (by any element's freeze). */
+  frozen(e: Foe): boolean;
+  /** The largest value of `stat` among the towers whose live contributions are on e (this element): "the strongest
+   *  applies, never the sum" for a shared meter's effect (Frost's and Gravity's slow). */
+  best(e: Foe, stat: StatId): number;
   /** Per enemy cooldown for this element: true if `slot` (0..7) is ready on e, and starts it for `seconds`. */
   readyOn(e: Foe, slot: number, seconds: number): boolean;
+  /** Per TOWER cooldown (8 slots per tower): true if ready, and starts it (a field made at most every n seconds). */
+  ready(slot: number, seconds: number): boolean;
 
   // ---- damage (only inside abilities: the core runs them outside any hit) ----
   /** DAMAGE_OVER_TIME: the status's damage for `seconds`: meter x each contribution's share x its potency x
-   *  factor, each part credited to its own tower. Through armour. */
-  dot(e: Foe, seconds: number, factor?: number): void;
+   *  factor, each part credited to its own tower. Through armour; `shieldMult` against shields. Never budgeted. */
+  dot(e: Foe, seconds: number, factor?: number, o?: { shieldMult?: number }): void;
   /** Elemental damage to one enemy, credited to ctx.tower. */
   damage(e: Foe, amount: number, o?: ElementDamageOpts): void;
   /** AREA_DAMAGE: damage (and build-up) to the enemies within r tiles of (x, y), nearest first, bounded. Returns
@@ -235,9 +275,13 @@ export interface ElementCtx {
    *  depth deeper, with the acting contribution's mechanics (a Pandemic tower's spread spreads again; an ordinary
    *  tower's does not). Returns the number reached. */
   spread(x: number, y: number, r: number, amount: number, o?: SpreadOpts): number;
-  /** CHAIN_EFFECT: jumps from `from` to the nearest enemy not yet reached, bounded. Returns the jumps made. */
+  /** CHAIN_EFFECT: jumps from `from` to the nearest enemy not yet reached, bounded. Each enemy reached takes its
+   *  build-up BEFORE its damage (one the jolt kills carries it into its death effects). Returns the jumps made;
+   *  `reached` lists the enemies (valid until the next chain). */
   chain(from: Foe, o: ChainOpts): number;
-  /** CAPPED_HEALTH_DAMAGE: `share` of e's maximum health (class resistance, share and absolute caps applied). */
+  readonly reached: readonly Foe[];
+  /** CAPPED_HEALTH_DAMAGE: `share` of e's maximum health (class resistance, share and absolute caps applied). In a
+   *  status tick (and `damage` too) it spends none of the per-tower effect budget: once per enemy and tick is bounded. */
   healthDamage(e: Foe, share: number, o?: ElementDamageOpts): void;
 
   // ---- the ground ----
@@ -259,18 +303,19 @@ export interface ElementCtx {
   displace(e: Foe, tiles: number): number;
   /** MODIFY_MOVEMENT: a slow (the strongest slow wins; under the slow cap and the boss rule). */
   slow(e: Foe, share: number, seconds: number): void;
-  /** FREEZE_ENEMY: a stun under the boss rule, then an immunity to freezing. Returns whether it froze. */
-  freeze(e: Foe, seconds: number): boolean;
+  /** FREEZE_ENEMY: a stun under the boss rule, then an immunity to freezing. Returns the seconds it really holds
+   *  (after the boss rule; 0 when refused). */
+  freeze(e: Foe, seconds: number): number;
 
   // ---- defences ----
   /** MODIFY_ARMOR: armour x (1 - share) for `seconds` (this tower's value; summed with every shred under CAPS.shred). */
-  shred(e: Foe, share: number, seconds: number): void;
+  shred(e: Foe, share: number, seconds: number, o?: SetOpts): void;
   /** MODIFY_VULNERABILITY: +share damage taken from every tower (summed with marks and exposed under CAPS.damageTaken). */
-  expose(e: Foe, share: number, seconds: number): void;
+  expose(e: Foe, share: number, seconds: number, o?: SetOpts): void;
   /** MODIFY_HEALING / MODIFY_REGENERATION: heals (healers) and regeneration (shield recharge) on e x (1 - share)
    *  for `seconds` (the strongest cut wins, at most ELEMENT_LIMITS.healCut / regenCut). */
-  healCut(e: Foe, share: number, seconds: number): void;
-  regenCut(e: Foe, share: number, seconds: number): void;
+  healCut(e: Foe, share: number, seconds: number, o?: SetOpts): void;
+  regenCut(e: Foe, share: number, seconds: number, o?: SetOpts): void;
   // MODIFY_SHIELD_DAMAGE: the `shieldMult` option of damage, explode, chain and healthDamage.
 
   // ---- queries and pictures ----

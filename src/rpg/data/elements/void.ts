@@ -131,8 +131,8 @@ export const ELEMENT: ElementDef = {
   meter: 'Decay',
   line: 'Attacks build up Decay, which deals damage over time partly by the enemy\'s maximum health.',
   role: 'Heavy enemies and bosses',
-  counters: ['Juggernauts', 'Broodmothers', 'champions', 'high-health elites', 'bosses', 'not swarms: small enemies have little health to decay'],
-  colour: 'indigo and black',
+  counters: ['Tough enemies', 'Bosses'],
+  colour: '#8c90ff',
   branches: [
     { id: 'consumption', name: 'Consumption', focus: 'Lasting health decay' },
     { id: 'collapse', name: 'Collapse', focus: 'Void implosions' },

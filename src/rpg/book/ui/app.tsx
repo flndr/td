@@ -6,7 +6,12 @@ import type { PairId, WeaponId } from '../../contract';
 import { MECHS, PAIRS, RULES, mechText, WEAPON_IDS, W, anchor, isStub, pairOf, wname, NODES } from '../derive';
 import { jump, menuOpen, openPair, query, searchOpen } from '../state';
 import { RosterChapter, RulesChapter, WeaponChapter } from './chapters';
+import { ElementsChapter, elementDocs } from './elements';
 import { PairSheet, PairingsChapter } from './pairs';
+import { NextChapter, planDocs } from './plan';
+import { RenamesChapter } from './renames';
+import { ELEMENT_IDS, designedCount, elStub, elName } from '../elements';
+import { RENAMED_ON, RENAMES } from '../renames';
 
 interface Entry { id: string; label: string; depth: 0 | 1 | 2; note?: string }
 
@@ -29,6 +34,22 @@ function contents(): Entry[] {
   e.push(
     { id: 'pairings', label: '4 · The pairings', depth: 0 },
     { id: 'pairings-list', label: 'All thirty, as a list', depth: 1 },
+    { id: 'elements', label: '5 · Elements', depth: 0 },
+    { id: 'el-rules', label: 'The rules', depth: 1 },
+    { id: 'el-meters', label: 'The eight meters', depth: 1 },
+    { id: 'el-combos', label: 'Combinations', depth: 1 },
+    { id: 'el-list', label: 'The elements and their trees', depth: 1, note: ELEMENT_IDS.some(elStub) ? `${ELEMENT_IDS.filter(elStub).map(elName).join(', ')} being built` : undefined },
+    { id: 'renamed', label: `6 · Renamed on ${RENAMED_ON}`, depth: 0 },
+    { id: 'next', label: '7 · The next update', depth: 0, note: 'planned' },
+    { id: 'next-enemies', label: 'Enemies', depth: 1 },
+    { id: 'next-guns', label: 'The six guns', depth: 1 },
+    { id: 'next-table', label: 'Guns against enemies', depth: 1 },
+    { id: 'next-waves', label: 'Waves and phases', depth: 1 },
+    { id: 'next-formations', label: 'Formations', depth: 1 },
+    { id: 'next-modifiers', label: 'Modifiers and tiers', depth: 1 },
+    { id: 'next-bosses', label: 'Bosses', depth: 1 },
+    { id: 'next-order', label: 'Order of work', depth: 1 },
+    { id: 'next-decided', label: 'What the owner decided', depth: 1 },
   );
   return e;
 }
@@ -79,6 +100,9 @@ function buildIndex(): Doc[] {
     const go = owner.includes('+') ? pairGo(owner as PairId) : () => jump((WEAPON_IDS as readonly string[]).includes(owner) ? `w-${owner}` : 'roster');
     docs.push({ title: m.name, where: `Mechanic · ${m.from}`, body: mechText(m), go });
   }
+  docs.push(...elementDocs());
+  for (const r of RENAMES) docs.push({ title: `${r.old} → ${r.now}`, where: `Renamed on ${RENAMED_ON}`, body: `${r.where} · ${r.why}`, go: () => jump('renamed') });
+  docs.push(...planDocs((id) => () => jump(id)));
   return docs;
 }
 
@@ -126,7 +150,7 @@ function Search(): JSX.Element | null {
           <button class="bk-sq" onClick={close} aria-label="Close search"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" /></svg></button>
         </div>
         <div class="bk-sheet-body">
-          {!words.length ? <p class="bk-small">Search weapon, node, mechanic and pairing names and every rank's text. {index.length} entries.</p> : !hits.length ? <p class="bk-small">Nothing found for “{query.value}”.</p> : (
+          {!words.length ? <p class="bk-small">Search weapon, node, mechanic, pairing and element names, every rank's text, the renamed upgrades and the planned enemies. {index.length} entries.</p> : !hits.length ? <p class="bk-small">Nothing found for “{query.value}”.</p> : (
             <ul class="bk-hits">
               {hits.map((h, i) => (
                 <li key={i}>
@@ -147,8 +171,8 @@ function Search(): JSX.Element | null {
 
 /* ---------- the book ---------- */
 
-const CHAPTERS = ['rules', 'roster', 'weapons', ...WEAPON_IDS.map((w) => `w-${w}`), 'pairings'];
-const TITLES: Record<string, string> = { rules: 'The idea and the rules', roster: 'The roster', weapons: 'The six weapons', pairings: 'The pairings' };
+const CHAPTERS = ['rules', 'roster', 'weapons', ...WEAPON_IDS.map((w) => `w-${w}`), 'pairings', 'elements', 'renamed', 'next'];
+const TITLES: Record<string, string> = { rules: 'The idea and the rules', roster: 'The roster', weapons: 'The six weapons', pairings: 'The pairings', elements: 'Elements', renamed: 'Renamed upgrades', next: 'The next update · planned' };
 
 export function App(): JSX.Element {
   const [cur, setCur] = useState('top');
@@ -205,12 +229,14 @@ export function App(): JSX.Element {
         <div id="top" class="bk-cover">
           <p class="bk-kicker">BFG · the design the game runs on</p>
           <h1>Design book</h1>
-          <p class="bk-lead">Every weapon with its lanes, forms and upgrades, and the thirty pairings with their synergies, all read from the game's data: the same data the playable game fights with, so a number changed there changes here.</p>
+          <p class="bk-lead">Every weapon with its lanes, forms and upgrades, the thirty pairings with their synergies, and the {ELEMENT_IDS.length} elements with their trees, all read from the game's data: the same data the playable game fights with, so a number changed there changes here. At the end, the plan for the next update, marked as planned.</p>
           <div class="bk-facts">
             <div><span class="bk-fact-n">{designed}/6</span><span>weapons designed</span></div>
             <div><span class="bk-fact-n">{pairs}/30</span><span>pairings designed</span></div>
-            <div><span class="bk-fact-n">{NODES.size}</span><span>nodes in the data</span></div>
+            <div><span class="bk-fact-n">{designedCount()}/{ELEMENT_IDS.length}</span><span>elements in the game</span></div>
+            <div><span class="bk-fact-n">{NODES.size}</span><span>weapon nodes in the data</span></div>
           </div>
+          <p class="bk-small">Missing an upgrade? Some were renamed on {RENAMED_ON}: <button class="bk-link-btn" onClick={() => jump('renamed')}>the list of renames</button>.</p>
           <p class="bk-small">Colours: <span class="bk-wn t-p">cyan</span> primary, <span class="bk-wn t-s">purple</span> secondary, <span class="bk-wn t-x">gold</span> synergies. Shapes tell node kinds apart: circle attribute, diamond mechanic, octagon gateway, rounded square hybrid, hexagon keystone.</p>
         </div>
         <RulesChapter />
@@ -222,8 +248,11 @@ export function App(): JSX.Element {
         </section>
         {WEAPON_IDS.map((w, i) => <WeaponChapter key={w} w={w} index={i} />)}
         <PairingsChapter />
+        <ElementsChapter />
+        <RenamesChapter />
+        <NextChapter />
         <footer class="bk-foot">
-          <p class="bk-small">Read from src/rpg/data (the six weapon files and their pairings), src/rpg/model.ts, the owner's design document and VISION.md. Rebuild the book to follow the design.</p>
+          <p class="bk-small">Read from src/rpg/data (the six weapon files with their pairings, and the eight element files), src/rpg/model.ts, the owner's design document, VISION.md and the lead's plan data. Rebuild the book to follow the design.</p>
         </footer>
       </main>
       <PairSheet />

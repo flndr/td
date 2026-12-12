@@ -29,7 +29,7 @@
 import { ELEMENT_IDS, LANES, PATHS, WEAPON_IDS, type ElementId, type LaneId, type NodeDef, type NodeId, type WeaponId } from '../src/rpg/contract';
 import { ELEMENTS, PAIRS, WEAPONS } from '../src/rpg/data';
 import { RULES } from '../src/rpg/data/rules';
-import { createTestFight, type FightTest, type MechanicImpl, type TowerView } from '../src/rpg/sim';
+import { createTestFight, FIGHT_RULES, type FightTest, type MechanicImpl, type TowerView } from '../src/rpg/sim';
 import { offer as modelOffer } from '../src/rpg/model';
 import { WAVE_GAP as WAVE_GAP_S } from '../src/rpg/sim/rules';
 
@@ -80,6 +80,7 @@ export const READY_ELEMENTS: readonly ElementId[] = ELEMENT_IDS.filter((e) => !E
 /** An element's nodes in the order of `branches` (ids or names; default the element's own order), the root left out. */
 export function elementOrder(el: ElementId, branches?: readonly string[]): string[] {
   const def = ELEMENTS[el];
+  if (branches?.includes('root')) return [];   // the root only: the base effect, no element point spent
   const ids = def.branches.map((b) => b.id);
   const want = (branches ?? []).map((x) => ids.find((id) => id === x || id.includes(x) || def.branches.find((b) => b.id === id)!.name.toLowerCase().includes(x.toLowerCase())))
     .filter((x): x is string => !!x);
@@ -554,7 +555,7 @@ function lateOf(samples: readonly WaveSample[], lives: readonly TowerLife[]): Bo
 
 /** The performance budget: 30 towers at level 40 with full builds (specialists and hybrids in turn, every
  *  weapon), 450 enemies on the lane, every mechanic; milliseconds per tick (the budget: 2). */
-export function benchFullLoad(ticks = 600, element: ElementId | null = null): { msPerTick: number; enemies: number; towers: number; p99: number } {
+export function benchFullLoad(ticks = 600, element: ElementId | null = null, deaths = false): { msPerTick: number; enemies: number; towers: number; p99: number; deaths: number } {
   const f = createTestFight({ seed: 7, mechanics: REGISTRY });
   const cache = new Map<WeaponId, Float64Array>();
   f.addGold(1e12);
@@ -572,11 +573,16 @@ export function benchFullLoad(ticks = 600, element: ElementId | null = null): { 
   }
   const len = f.lane.len;
   for (let k = 0; k < 450; k++) f.spawn((['mite', 'brute', 'shield', 'runner', 'splitter', 'healer'] as const)[k % 6], { d: 1 + (k / 450) * (len * 0.8), off: ((k % 7) - 3) * 0.08, hp: 1e13, speed: 0.15, wave: 60 });
-  for (let k = 0; k < 60; k++) f.step();
+  // `deaths`: enemies with real health, topped up to 450 every tick (death effects, spreads and zones exercised)
+  const hp = deaths ? 3 * FIGHT_RULES.refTowerDps(60) : 0;
+  if (deaths) for (const e of f.enemies) { const x = e as { hp: number; maxHp: number }; x.hp = x.maxHp = hp; }   // (healers heal by max health)
+  const topUp = () => { let k = 0; while (deaths && f.enemies.length < 450) f.spawn((['mite', 'brute', 'shield', 'runner', 'splitter', 'healer'] as const)[k++ % 6], { d: 0.5 + (k % 40) * 0.2, off: ((k % 7) - 3) * 0.08, hp, speed: 0.3, wave: 60 }); };
+  for (let k = 0; k < 60; k++) { f.step(); topUp(); }
+  const kills0 = f.stats.kills;
   const times: number[] = [];
-  for (let k = 0; k < ticks; k++) { const t0 = performance.now(); f.step(); times.push(performance.now() - t0); f.drainEvents(); }
+  for (let k = 0; k < ticks; k++) { const t0 = performance.now(); f.step(); times.push(performance.now() - t0); f.drainEvents(); topUp(); }
   times.sort((a, b) => a - b);
-  return { msPerTick: times.reduce((a, b) => a + b, 0) / times.length, enemies: f.enemies.length, towers: f.towers.length, p99: times[Math.floor(times.length * 0.99)] };
+  return { msPerTick: times.reduce((a, b) => a + b, 0) / times.length, enemies: f.enemies.length, towers: f.towers.length, p99: times[Math.floor(times.length * 0.99)], deaths: f.stats.kills - kills0 };
 }
 
 /* ---------------------------------------------------------------- the tables */
@@ -675,9 +681,13 @@ if (import.meta.main) {
   const mix: WeaponId[] = weapons === 'mix' ? ['gunner', 'cannon', 'railgun', 'missile', 'arc', 'beam'] : [weapons as WeaponId];
   const rows: BotResult[] = [];
   if (process.argv.includes('--bench')) {
-    const el = arg('element', '') as ElementId | '';
-    const b = benchFullLoad(600, el || null);
-    console.log(`full load${el ? ` with ${el} on every tower` : ''}: ${b.towers} towers at level 40, ${b.enemies} enemies: ${b.msPerTick.toFixed(3)} ms per tick (p99 ${b.p99.toFixed(3)})`);
+    // --element=<id>|all: that element on every tower; --deaths: enemies die and are replaced (death effects run)
+    const which = arg('element', '');
+    const deaths = process.argv.includes('--deaths');
+    for (const el of (which === 'all' ? [...ELEMENT_IDS] : [which]) as (ElementId | '')[]) {
+      const b = benchFullLoad(600, el || null, deaths);
+      console.log(`full load${el ? ` with ${el} on every tower` : ''}${deaths ? `, enemies dying (${b.deaths} deaths)` : ''}: ${b.towers} towers at level 40, ${b.enemies} enemies: ${b.msPerTick.toFixed(3)} ms per tick (p99 ${b.p99.toFixed(3)})`);
+    }
     process.exit(0);
   }
   if (process.argv.includes('--pace')) {

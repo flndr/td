@@ -14,7 +14,7 @@
 
 A tower defense game for the phone browser, built portrait-first for the iPhone, in which **every tower is a
 build**. Towers level up like characters, and every tower grows the same way: four lanes to push, a form to
-choose, a second weapon on top. Then you see how many waves it holds.
+choose, a second weapon on top, and an element with its own tree. Then you see how many waves it holds.
 
 BFG: big f***ing guns. The name is shooter players' old shorthand for the biggest gun in the game (it goes back
 to Doom). Here every tower can become one. The name is the only thing borrowed.
@@ -32,12 +32,20 @@ to Doom). Here every tower can become one. The name is the only thing borrowed.
   adds: Rapid, Explosive, Homing, Piercing, Charged or Lock-on. That makes 30 pairings, named for what you get
   (Homing Rounds, Explosive Slugs), each with a bar to strengthen it. At level 20 a pairing offers two
   synergies; you pick one, and it brings its own bar. The tower grows the hardware to show it.
+- **Eight elements.** From level 14, after its form, a tower may take one of Fire, Frost, Poison, Corrosion,
+  Electricity, Gravity, Radiation and Void. The choice is free and gives the element's base effect: a meter of
+  its own (Heat, Chill, Toxicity, Corrosion, Voltage, Pressure, Contamination, Decay) that builds up on enemies.
+  Each element has a tree of three branches ending in keystones, paid from element points of their own (one at
+  every even level from 14 to 40, 14 in all: one whole branch, or two keystones). How strongly a tower applies
+  its element depends on its damage, not on how often it fires. The element changes between waves, free.
+  Combinations between towers are not written rules: they come from the fight (gravity packs enemies into a
+  poison pool, corrosion strips armour for everyone).
 - **A boss every ten waves.** It walks the whole lane under every tower's fire; if it gets through, it costs up
   to a quarter of the gate.
 - **Numbers you can trust.** Every choice shows the tower's numbers before and after, and every tower counts
   the damage it really dealt in the fight: its weapon, its second weapon, its synergy.
 
-**Early and playable.** Every lane, form, pairing and synergy is in the game. The balance is still moving, and
+**Early and playable.** Every lane, form, pairing, synergy and element is in the game. The balance is still moving, and
 the hardware of the second weapons is still being drawn for some combinations. The direction is written down in
 [`concept/docs/VISION.md`](concept/docs/VISION.md), the rules of the lanes in
 [`concept/docs/TOWER_RPG_LANES.md`](concept/docs/TOWER_RPG_LANES.md), the design the owner first asked for in
@@ -55,7 +63,7 @@ the hardware of the second weapons is still being drawn for some combinations. T
 |---|---|
 | https://flndr.github.io/td/ | The landing page: the weapons, how a tower grows, what a run is like. |
 | https://flndr.github.io/td/rpg/ | **The game.** One page, made for a phone held upright; a run is saved on the device. |
-| https://flndr.github.io/td/book/ | The design book: every weapon with its lanes, forms and upgrades, the 30 pairings with their synergies, and the rules. It is built from the same data the game fights with. |
+| https://flndr.github.io/td/book/ | The design book: every weapon with its lanes, forms and upgrades, the 30 pairings with their synergies, the eight elements with their trees, the upgrades renamed on 12 December 2026, the rules, and the plan for the next update (marked as planned). It is built from the same data the game fights with. |
 
 https://flndr.github.io/td/version.txt names the commit the site was built from.
 
@@ -75,7 +83,7 @@ bun run dev            # Vite dev server; the game is at http://localhost:5173/r
 bun run typecheck      # tsc --noEmit (TypeScript strict)
 bun test               # unit tests (tests/*.test.ts); the game's own are tests/rpg_*.test.ts
 bun run build:rpggame  # typecheck, then the game into dist-rpggame/ (one index.html with script and style inlined, plus art/ and fonts/)
-bun run build:rpgbook  # typecheck, then the design book into dist-rpgbook/index.html (one file)
+bun run build:rpgbook  # typecheck, then the design book into dist-rpgbook/index.html (one file, plus its pictures in img/)
 bun run build:rpg      # typecheck, then the tower screens as a page of their own into dist-rpg/
 bun run dev:site       # Vite dev server for the website pages
 bun run site           # builds everything (this game, the book, the website) and assembles site-out/
@@ -89,8 +97,9 @@ published build has neither.
 
 - **Unit tests** (`bun test`) run the real rules and the real fight without a browser: the rules engine and the
   data's lint (`rpg_model`, `rpg_data`), the fight's core (`rpg_sim`), every mechanic of every weapon, its
-  second-weapon tree and its pairings (`rpg_sim_<weapon>`), and the sound engine (`rpg_audio`). Tests read
-  balance numbers from the data, so changing a number does not break them. The earlier games' tests are still
+  second-weapon tree and its pairings (`rpg_sim_<weapon>`), the element core and each element
+  (`rpg_elements_core`, `rpg_element_<element>`), the design book's sources (`rpg_book`), and the sound engine
+  (`rpg_audio`). Tests read balance numbers from the data, so changing a number does not break them. The earlier games' tests are still
   there and still run.
 - **In the browser** the game is checked with Playwright scripts against a `VITE_QA=1` build at the sizes a
   phone gives it (390 × 590, 375 × 550, 360 × 520 CSS pixels at device pixel ratio 3). Playwright is not a
@@ -117,14 +126,14 @@ engine, no server: the whole game is static files.
 | Where | What |
 |---|---|
 | `src/rpg/contract.ts` | The data contract everything shares: weapons, lanes, forms, pairings, stats, a tower's build and its sheet. |
-| `src/rpg/data/` | The game's content: `rules.ts` and one file per weapon (`weapons/<weapon>.ts`) with its lanes, forms and upgrades, what it adds as a second weapon, and the five pairings it leads. Texts print their numbers from the stats, and a lint checks it. |
+| `src/rpg/data/` | The game's content: `rules.ts`, one file per weapon (`weapons/<weapon>.ts`) with its lanes, forms and upgrades, what it adds as a second weapon, and the five pairings it leads, and one file per element (`elements/<element>.ts`) with its meter and tree. Texts print their numbers from the stats, and a lint checks it. |
 | `src/rpg/model.ts`, `src/rpg/model/` | The rules engine: what a build is allowed to buy, the tower's sheet, and the before/after offer of every node. |
 | `src/rpg/sim/` | The fight: a combat core (deliveries, triggers, effects, events), `rules.ts` and `waves.ts` for the run's curve, and `mechanics/<weapon>/` for every mechanic of the forms, upgrades and pairings. Deterministic, no browser needed. |
 | `src/rpg/view/` | The board's renderer: sprites drawn down from larger sources at the device's real resolution, attacks, damage numbers, the boss. |
 | `src/rpg/ui/` | The tower's screens: its page and its Build screen (lanes, forms with the tower's picture, upgrades, second weapon, synergy), the damage meter, copying a build. |
 | `src/rpg/game/` | The game around them: title, HUD, placing, the tower panel with its four lane buttons, pause, saving, the end of a run. |
 | `src/rpg/audio/` | Sound, synthesized in the browser (no sound files). |
-| `src/rpg/book/` | The design book, generated from the data. |
+| `src/rpg/book/` | The design book, generated from the data (and the plan for the next update from `concept/docs/next/data/`); the concept art it shows is in `src/rpg/book/public/img/`. |
 | `art/rpg/`, `public/art/rpg/` | The art pipeline and its output (below). |
 | `src/site/`, `site/`, `scripts/site-assemble.ts` | The website. The landing page reads the weapons, their forms, what each adds as a second weapon and the rules' numbers from the game's data at build time. |
 | `concept/docs/` | Vision, design, the fight's rules, balance reports, playtests and the lead's notes. |
@@ -165,11 +174,13 @@ push, because the branch gets many work-in-progress commits.
 
 **What works:**
 - The whole game: six weapons, four lanes, 18 forms with their upgrades, 30 pairings with two synergies each,
-  levels and training, bosses, saving and continuing a run, the damage meter, copying a build.
+  eight elements with their trees, levels and training, bosses, saving and continuing a run, the damage meter,
+  copying a build.
 - The design book and the website, both generated from the game's data.
 - The earlier games (Age of Defense), unchanged in the repository; the site no longer builds or serves them.
 
 **In progress:**
+- The elements' balance: a pass over all eight follows.
 - Balance. Bots and two playtests shaped the run. On boards played by a bot the 18 forms end between wave 112
   and 151 and a mixed board reaches about wave 155; no board of the bots kills a late boss outright, and a
   few pure boss killers cannot hold a lane alone.
@@ -181,7 +192,7 @@ measured there yet: the frame rate late in a long run.
 
 ## Originality
 
-Every design in the game is its own: the weapons and their forms, the lanes, the pairings, the
+Every design in the game is its own: the weapons and their forms, the lanes, the pairings, the elements, the
 towers, the enemies, the boss, the board and the interface. Nothing is copied from another game or film. The
 name alone is a nod: "BFG" is what shooter players have called the biggest gun since Doom.
 

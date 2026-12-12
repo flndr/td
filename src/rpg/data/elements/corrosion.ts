@@ -120,9 +120,9 @@ export const ELEMENT: ElementDef = {
   name: 'Corrosion',
   meter: 'Corrosion',
   line: 'Attacks build up Corrosion, which takes away a share of an enemy\'s armour for every tower that shoots it; on its own it does nothing to enemies without armour.',
-  role: 'Anti-armour, support: every tower on the same enemies hits harder through armour (small hits gain most)',
-  counters: ['Bulwarks', 'armoured elites', 'Guardians', 'armoured bosses'],
-  colour: 'yellow-green',
+  role: 'Anti-armour, support',
+  counters: ['Armour', 'Bosses'],
+  colour: '#c8e02a',
   branches: [
     { id: 'armour-dissolution', name: 'Armour Dissolution', focus: 'The most armour taken away' },
     { id: 'acid-pools', name: 'Acid Pools', focus: 'Acid on the ground that wears armour down' },

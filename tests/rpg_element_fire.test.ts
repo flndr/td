@@ -22,7 +22,7 @@ const near = (a: number, b: number, rel: number) => Math.abs(a - b) <= rel * Mat
 const hold = (f: FightTest, t: TowerView) => { (f.tower(t.id) as { pausedUntil: number }).pausedUntil = 1e9; };
 const S = (f: FightTest, t: TowerView, id: string) => f.tower(t.id)!.sheet.stats[id];
 /** Heat one status tick of decay takes at most (the meter's most x the share a second x the tick). */
-const decayStep = (f: FightTest, t: TowerView) => S(f, t, 'fire.max') * S(f, t, 'fire.decay') * LIM.tick;
+const decayStep = (f: FightTest, t: TowerView) => S(f, t, 'fire.max') * S(f, t, 'fire.decay') / 100 * LIM.tick;
 const kill = (f: FightTest, t: TowerView, e: EnemyView) => probe(f, t, (ctx) => { if (e.alive) ctx.damage(e, 1e3); });
 
 const COMBUSTION: [NodeId, number][] = [['e:fire/thermal-potency', 1], ['e:fire/critical-temperature', 1]];
@@ -73,7 +73,7 @@ describe('Heat and burning (the root)', () => {
     probe(f, t, (ctx) => ctx.apply(e, 100));
     skip(f, 60);
     const fall = 100 - meterOf(e, 'fire');
-    expect(near(fall, S(f, t, 'fire.max') * base('fire.decay'), 0.3)).toBe(true);
+    expect(near(fall, S(f, t, 'fire.max') * base('fire.decay') / 100, 0.3)).toBe(true);
     skip(f, Math.ceil(base('fire.seconds') * 60));
     expect(meterOf(e, 'fire')).toBe(0);
     const hp = e.hp;

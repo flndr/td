@@ -20,7 +20,7 @@ import { branch, ranks, root, statusStats } from './kit';
 
 const STATS: StatDef[] = [
   ...statusStats('fire', 'Heat', { buildup: 40, max: 100, seconds: 2.5 }),
-  { id: 'fire.decay', label: 'Share of its most Heat lost a second', digits: 2, base: 0.1, min: 0.02, max: 1, lowerIsBetter: true, conditional: true },
+  { id: 'fire.decay', label: 'Heat lost a second, of its most', unit: '%', digits: 1, base: 10, min: 2, max: 100, lowerIsBetter: true, conditional: true },
   { id: 'fire.igniteAt', label: 'Heat to burn', base: 30, min: 1, lowerIsBetter: true, conditional: true },
   { id: 'fire.burn', label: 'Burning damage a second per point of Heat', unit: '%', digits: 2, base: 0.2, min: 0, conditional: true },
   // Combustion
@@ -130,8 +130,8 @@ export const ELEMENT: ElementDef = {
   meter: 'Heat',
   line: 'Attacks build up Heat, which flares fast under concentrated fire and sets enemies burning, then fades.',
   role: 'Burst damage, explosions',
-  counters: ['Juggernauts', 'Swarms', 'Splitters', 'Carriers', 'dense groups'],
-  colour: 'orange and red',
+  counters: ['Crowds', 'Tough enemies'],
+  colour: '#ff5a2a',
   branches: [
     { id: 'combustion', name: 'Combustion', focus: 'Heat built up until enemies explode' },
     { id: 'scorched-earth', name: 'Scorched Earth', focus: 'Fire that stays on the ground' },

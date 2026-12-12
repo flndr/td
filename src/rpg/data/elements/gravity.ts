@@ -119,8 +119,8 @@ export const ELEMENT: ElementDef = {
   meter: 'Pressure',
   line: 'Attacks build up Pressure, which slows enemies and pulls them together.',
   role: 'Positioning and grouping',
-  counters: ['Runners', 'Swarms', 'mixed groups', 'spawning enemies'],
-  colour: 'purple',
+  counters: ['Fast enemies', 'Crowds'],
+  colour: '#d27bff',
   branches: [
     { id: 'attraction', name: 'Attraction', focus: 'Pulling enemies together' },
     { id: 'compression', name: 'Compression', focus: 'Pressure turned into implosions' },

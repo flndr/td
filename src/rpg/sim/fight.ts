@@ -10,7 +10,7 @@ import { RULES } from '../data/rules';
 import { newBuild, pickSecondary as modelPick, reset as modelReset, buy as modelBuy, offer as modelOffer, pointsFree, secondaryOptions, sheet as modelSheet,
   pickElement as modelPickElement, clearElement as modelClearElement, resetElement as modelResetElement, elementOptions } from '../model';
 import type { ElementId, NodeId, Sheet, TowerBuild, WeaponId } from '../contract';
-import { ELEMENT_IDS, WEAPON_IDS } from '../contract';
+import { ELEMENT_IDS, WEAPON_IDS, elementPointsAt } from '../contract';
 import { PAIRS, WEAPONS } from '../data';
 import {
   CAUSES, TICK,
@@ -135,6 +135,8 @@ class En implements EnemyView {
     return k;
   }
   get elementTopFill(): number { const k = this.elementTop; return k < 0 ? 0 : this.el!.fill[k]; }
+  get elementStacks(): ArrayLike<number> | null { return this.el ? this.el.stacks : null; }
+  get elementUntil(): ArrayLike<number> | null { return this.el ? this.el.until : null; }
   get pullX(): number { return this.el ? this.el.pullX : this.x; }
   get pullY(): number { return this.el ? this.el.pullY : this.y; }
   get big(): boolean { return this.r >= 0.2; }
@@ -546,10 +548,10 @@ class Fight implements FightTest {
         f.resolve(t as Tw, e as En, amount, 'element', elBit, 1, null, 0, name, 0, 1, false, armorIgnore, shieldMult, 'element', f.newRoot());
         f.curElement = null;
       },
-      slow: (e, share, seconds, t) => f.slowE(e as En, share, seconds, t as Tw | null),
+      slow: (e, share, seconds, t, quiet) => f.slowE(e as En, share, seconds, t as Tw | null, quiet),
       stun: (e, seconds, t) => f.stunE(e as En, seconds, t as Tw | null),
       tag: (e, key, tower) => { const k = f.tagSlot(e as En, key, tower); return k < 0 ? 0 : (e as En).tVal[k]; },
-      tagSet: (e, key, tower, value, seconds) => { f.tagSet(e as En, key, tower, value, seconds); f.assistNote(e as En, f.byId.get(tower)!, 0, true); },
+      tagSet: (e, key, tower, value, seconds, quiet) => { f.tagSet(e as En, key, tower, value, seconds, quiet); f.assistNote(e as En, f.byId.get(tower)!, 0, true); },
       laneBack: (e, tiles) => {
         const en = e as En;
         en.d = Math.max(0, en.d - tiles);
@@ -945,7 +947,7 @@ class Fight implements FightTest {
       this.takeSheet(t, { ...t.build, level: lv, xp: t.xp });
       for (let l = from + 1; l <= lv; l++) {
         const ev = this.emit('levelUp', t.x, t.y);
-        if (ev) { ev.tower = t.id; ev.weapon = t.weapon; ev.amount = l; }
+        if (ev) { ev.tower = t.id; ev.weapon = t.weapon; ev.amount = l; if (elementPointsAt(l) > elementPointsAt(l - 1)) ev.name = 'elementPoint'; }
       }
     } else t.build = { ...t.build, xp: t.xp }; // phase 2: only at commands and levels (allocation)
   }
@@ -2033,12 +2035,15 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     if (ev) { ev.enemy = e.id; ev.amount = s; ev.tower = t ? t.id : -1; }
     return s;
   }
-  slowE(e: En, share: number, seconds: number, t: Tw | null): void {
+  /** `quiet` (the elements' renewals): the 'slow' event only when the slow starts or its share changes by 1 point. */
+  slowE(e: En, share: number, seconds: number, t: Tw | null, quiet = false): void {
     if (!e.alive || !(share > 0) || !(seconds > 0)) return;
     const v = Math.min(CAPS.slow, share * STATUS_RULE[e.statusClass()].slow);
+    const was = this.time < e.slowUntil, old = e.slow;
     if (this.time >= e.slowUntil || v > e.slow) { e.slow = v; e.slowUntil = this.time + seconds; }
     else if (v === e.slow) e.slowUntil = Math.max(e.slowUntil, this.time + seconds);
     if (t) this.assistNote(e, t, 0, true);
+    if (quiet && was && Math.abs(e.slow - old) < 0.01) return;
     const ev = this.emit('slow', e.x, e.y);
     if (ev) { ev.enemy = e.id; ev.amount = v; ev.tower = t ? t.id : -1; }
   }
@@ -2101,7 +2106,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     for (let k = 0; k < MAX_TAGS; k++) if (e.tKey[k] === key && e.tSrc[k] === src && this.time < e.tUntil[k]) return k;
     return -1;
   }
-  tagSet(e: En, key: number, src: number, value: number, seconds: number | undefined): number {
+  tagSet(e: En, key: number, src: number, value: number, seconds: number | undefined, quiet = false): number {
     let k = this.tagSlot(e, key, src);
     if (k < 0) {
       let best = 0, end = Infinity;
@@ -2116,7 +2121,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     const def = tagDefByKey(key);
     e.tVal[k] = value;
     e.tUntil[k] = this.time + (seconds ?? def.keep ?? 4);
-    if ((def.role ?? 'none') !== 'none' && value > 0) {
+    if ((def.role ?? 'none') !== 'none' && value > 0 && !quiet) {
       const ev = this.emit('mark', e.x, e.y);
       if (ev) { ev.enemy = e.id; ev.name = def.id; ev.amount = value; ev.tower = src; }
     }

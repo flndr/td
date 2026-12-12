@@ -443,17 +443,19 @@ export interface ElementDef {
   meter: string;
   /** Its base effect in one plain sentence (the root's text says it with numbers). */
   line: string;
-  /** Its tactical role in a few words ("Sustained damage, spreading"). */
+  /** Its tactical role in a few words, one line of the picker (at most ROLE_MAX characters: "Anti-armour, support"). */
   role: string;
-  /** Enemy kinds it is good against, plain names. */
+  /** What it is good against: two or three words of one fixed vocabulary (COUNTERS in data/elements/kit.ts). */
   counters: string[];
-  /** The colour of its visual identity in words ("green"), for the screens and the renderer. */
+  /** The colour of its visual identity, '#rrggbb': the one source for the screens and the renderer (readable on the
+   *  game's dark blue). */
   colour: string;
   /** The three branches in the specification's order. */
   branches: { id: string; name: string; focus: string }[];
   /** The stats the core reads for the meter: build-up one second of the tower's fire applies to its target, the
    *  meter's most, the seconds the status lasts after the last build-up, and optionally the threshold at which
-   *  'threshold' abilities run (0 or absent = none) and the share of the meter lost per second (decay). */
+   *  'threshold' abilities run (0 or absent = none) and the decay: the share of the meter's most lost a second, a
+   *  stat in % ("10%"). */
   status: { buildup: StatId; max: StatId; seconds: StatId; threshold?: StatId; decay?: StatId };
   stats: StatDef[];
   /** At most 31. The root grants the first (the base effect). */

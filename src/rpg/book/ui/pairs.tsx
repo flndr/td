@@ -128,7 +128,7 @@ function PairBody({ p }: { p: PairDef }): JSX.Element {
       <h3 class="bk-treeh"><span class="bk-swatch" />In the owner's catalogue</h3>
       {owner.length ? (
         <ul class="bk-owner">
-          {owner.map((s, i) => <li key={i}><b>{s.name ?? '(no name)'}</b> <span class="bk-small">({s.source})</span> — {s.effect}</li>)}
+          {owner.map((s, i) => <li key={i}><b>{s.name ?? '(no name)'}</b> <span class="bk-small">({s.source})</span>: {s.effect}</li>)}
         </ul>
       ) : <p class="bk-small">The owner's catalogue does not list {wname(p.primary)} + {wname(p.secondary)}: this pairing is designed from scratch.</p>}
 

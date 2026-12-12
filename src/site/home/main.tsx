@@ -5,7 +5,8 @@
 //   hero      what the game is, the way in, a late board in a phone
 //   sign      the "work in progress" plate (wip.tsx): what is in, what still moves
 //   weapons   the six weapons; a tap on a form shows that tower and what it does
-//   growth    how one tower grows: four lanes, a form, its upgrades, a second weapon's one addition, a synergy
+//   growth    how one tower grows: four lanes, a form, its upgrades, a second weapon's one addition, a synergy,
+//             an element with its own tree (counts and levels from the contract's ELEMENT_IDS and ELEMENT_RULES)
 //   run       what a run is like: bosses, the damage meter, copying a build
 //   status    where the game stands
 import { render } from 'preact';
@@ -23,6 +24,7 @@ import panelShot from '../assets/rpg/panel.webp';
 import buildShot from '../assets/rpg/build.webp';
 import formShot from '../assets/rpg/form.webp';
 import logo from '../../rpg/art/logo.webp';
+import { ELEMENT_IDS, ELEMENT_RULES, elementPointsAt } from '../../rpg/contract';
 
 const ROOT = './';
 const BOOK = ROOT + 'book/';
@@ -59,7 +61,7 @@ function Hero() {
           </h1>
           <p class="hero-pitch">
             A tower defense for your phone in which towers level up like characters. {cap(words(RPG.weapons.length))} weapons, the same {words(RPG.lanes.length)} lanes
-            to push on every one, a form to choose, a second weapon on top. Then you see how many waves it holds.
+            to push on every one, a form to choose, a second weapon on top, and one of {words(ELEMENT_IDS.length)} elements. Then you see how many waves it holds.
           </p>
           <div class="hero-cta">
             <a class="s-btn primary big" href={GAME}>Play</a>
@@ -135,7 +137,7 @@ function Growth() {
     <section class="s-sec grow" id="growth">
       <div class="s-wrap">
         <span class="s-kick">One tower</span>
-        <h2 class="s-h2">Four lanes, one form, one addition</h2>
+        <h2 class="s-h2">Four lanes, one form, one addition, one element</h2>
         <p class="s-lead">
           Nothing to read in the middle of a fight. Every tower grows the same way, and {R.levelCap} levels give {R.levelCap} points:
           enough for about two full lanes, not for everything.
@@ -174,7 +176,12 @@ function Growth() {
             <div class="gstep">
               <em>Level {R.hybridKeystoneLevel}</em>
               <h3>Pick a synergy</h3>
-              <p>Every pairing offers {words(sh.synergies)}. You pick one, and it brings its own bar of {words(sh.barSteps)} steps. That is the whole tree.</p>
+              <p>Every pairing offers {words(sh.synergies)}. You pick one, and it brings its own bar of {words(sh.barSteps)} steps.</p>
+            </div>
+            <div class="gstep">
+              <em>Level {ELEMENT_RULES.level}</em>
+              <h3>An element with its own tree</h3>
+              <p>One of {words(ELEMENT_IDS.length)} elements, free to choose: each brings a meter that builds up on enemies and a tree of {words(ELEMENT_RULES.branches)} branches, paid from element points of their own ({elementPointsAt(R.levelCap)} by level {R.levelCap}). Enough for one whole branch or two keystones. It changes between waves, free.</p>
             </div>
           </div>
           <div class="grow-r">
@@ -182,7 +189,7 @@ function Growth() {
             <Phone src={formShot} alt="Choosing a form: the Autocannon's picture, what it does, what it is best against, its price, and the tower's numbers before and after." />
           </div>
         </div>
-        <p class="grow-more"><a class="s-btn" href={BOOK}>Every form and pairing in the design book</a></p>
+        <p class="grow-more"><a class="s-btn" href={BOOK}>Every form, pairing and element in the design book</a></p>
       </div>
     </section>
   );
@@ -226,7 +233,7 @@ function Status() {
           <h2 class="s-h2">Early, and playable</h2>
           <p class="s-lead">
             The whole game runs in the browser and is made for a phone held upright; a run is saved on the device. Every lane, form,
-            pairing and synergy is in. The balance is still moving, and more of the second weapons' hardware is being drawn.
+            pairing, synergy and element is in. The balance is still moving, and more of the second weapons' hardware is being drawn.
           </p>
           <div class="st-btns">
             <a class="s-btn primary big" href={GAME}>Play</a>

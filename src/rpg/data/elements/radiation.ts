@@ -125,8 +125,8 @@ export const ELEMENT: ElementDef = {
   meter: 'Contamination',
   line: 'Attacks contaminate enemies: they take more damage from every tower and heal less.',
   role: 'Vulnerability, healing cut',
-  counters: ['Medics', 'Revenants', 'Guardians', 'regenerating elites', 'bosses'],
-  colour: 'amber',
+  counters: ['Healing', 'Shields', 'Bosses'],
+  colour: '#ffa12a',
   branches: [
     { id: 'contagion', name: 'Contagion', focus: 'Vulnerability that spreads through a group' },
     { id: 'critical-mass', name: 'Critical Mass', focus: 'Contamination built up until enemies detonate' },

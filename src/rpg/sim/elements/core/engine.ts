@@ -20,7 +20,7 @@ import { CAPS, ELEMENT_LIMITS as LIM, STATUS_RULE, refHit } from '../../rules';
 import { CD_SLOTS, ElemState, NC, NE } from './state';
 import type {
   ChainOpts, CoreTower, ElementAbility, ElementCtx, ElementDamageOpts, ElementHit, ElementImpl, ElementTrigger,
-  ElementZone, ElementZoneSpec, ExplodeOpts, SpreadOpts, TowerElement,
+  ElementZone, ElementZoneSpec, ExplodeOpts, SetOpts, SpreadOpts, TowerElement,
 } from './types';
 
 /* ---------------------------------------------------------------- the fight as the core sees it */
@@ -41,11 +41,13 @@ export interface ElementHost {
   query(x: number, y: number, r: number, exclude: CoreEnemy | null): readonly CoreEnemy[];
   /** Elemental damage through the whole damage pipeline (cause 'element', source 'element'), credited to t. */
   damage(t: CoreTower, e: CoreEnemy, amount: number, name: string, armorIgnore: number, shieldMult: number, el: ElementId): void;
-  slow(e: CoreEnemy, share: number, seconds: number, t: CoreTower | null): void;
+  /** `quiet`: a renewal; the 'slow' event is emitted only when the slow starts or its share changes. */
+  slow(e: CoreEnemy, share: number, seconds: number, t: CoreTower | null, quiet?: boolean): void;
   /** A stun under the boss rule; returns the seconds it took (0 if refused). */
   stun(e: CoreEnemy, seconds: number, t: CoreTower | null): number;
   tag(e: CoreEnemy, key: number, tower: number): number;
-  tagSet(e: CoreEnemy, key: number, tower: number, value: number, seconds: number): void;
+  /** `quiet`: no 'mark' event (a renewal at the same value). */
+  tagSet(e: CoreEnemy, key: number, tower: number, value: number, seconds: number, quiet?: boolean): void;
   /** Moves e back along the lane by `tiles` (never below 0) and puts it there. */
   laneBack(e: CoreEnemy, tiles: number): void;
   /** The lane distance of the lane's point nearest (x, y). */
@@ -81,13 +83,14 @@ interface ElementTable {
 
 /** A queued trigger (tower triggers, thresholds, status applied, shield broken). Pooled. */
 class Trig {
-  kind = 0; k = 0; tower = -1; e: CoreEnemy | null = null; eId = -1; x = 0; y = 0; amount = 0; land = 1;
+  kind = 0; k = 0; tower = -1; e: CoreEnemy | null = null; eId = -1; x = 0; y = 0; amount = 0; land = 1; share = 0; applied = 0;
   cause: ElementHit['cause'] = 'attack'; dealt = 0; crit = false; killed = false; pierced = 0;
 }
 
 class ZoneImpl implements ElementZone {
   id = 0; element: ElementId = 'poison'; k = 0; tower = -1; mechanic = ''; x = 0; y = 0; r = 0; born = 0; until = 0;
   dps = 0; apply = 0; slow = 0; pull = 0; power = 1; depth = 0; every = 0.5; next = 0; mask = 0; pot = 0; alive = true; land = 1;
+  applyMax = Infinity; shieldMult = 1;
   anchorD = 0;
   readonly seen: number[] = [];
   get pulls(): boolean { return this.pull > 0; }
@@ -182,6 +185,7 @@ export class ElementCore {
     if (!info || !e.alive) return;
     let share = LIM.apply.share[cause] ?? 0;
     if ((cause === 'attack' || cause === 'repeat') && pierced > 0) share = Math.min(share, LIM.apply.pierce);
+    let applied = 0;
     if (share > 0 && info.buildup > 0) {
       const s = t.sheet.stats, live = t.live;
       const rate = Math.min(CAPS.rate, Math.max(0.1, (s.rate ?? 1) * live.rate));
@@ -197,12 +201,13 @@ export class ElementCore {
       else if (root > 0) { st.lastRoot[k] = root; st.lastAmt[k] = amt; }
       if (amt > 0) {
         const added = this.applyCore(e, k, t, amt, 0, info.mask, info.potency, true, land);
+        applied = added;
         if (added > 0 && (info.triggers & TRIGGER_BITS.apply)) { const q = this.queue(T.apply, k, t.id, e, e.x, e.y, added); if (q) q.land = land; }
       }
     }
     if (info.triggers & TRIGGER_BITS.hit) {
       const q = this.queue(T.hit, info.k, t.id, e, e.x, e.y, amount);
-      if (q) { q.cause = cause; q.dealt = dealt; q.crit = crit; q.killed = killed; q.pierced = pierced; q.land = land; }
+      if (q) { q.cause = cause; q.dealt = dealt; q.crit = crit; q.killed = killed; q.pierced = pierced; q.land = land; q.share = share; q.applied = applied; }
     }
   }
 
@@ -350,6 +355,13 @@ export class ElementCore {
     if (++this.statusT < TICKS_PER_STATUS) return;
     const dt = this.statusT / 60;
     this.statusT = 0;
+    this.inStatus = true;
+    try { this.statusTicks(dt); } finally { this.inStatus = false; }
+  }
+  /** True while the status ticks run: damage and health damage made there do not spend the per-tower effect budget
+   *  (they are bounded by the enemies x their statuses x the abilities, once per status tick each), like `dot`. */
+  inStatus = false;
+  private statusTicks(dt: number): void {
     const now = this.host.time;
     const list = this.host.enemies;
     for (let n = 0; n < list.length; n++) {
@@ -380,7 +392,8 @@ export class ElementCore {
         // decay
         if (tb.def.status.decay) {
           const i = this.strongest(st, k, -1);
-          const share = i >= 0 ? Math.max(0, this.host.tower(st.cTower[i])!.sheet.stats[tb.def.status.decay] ?? 0) : 0;
+          // the decay stat is a share of the meter's most lost a second, in % (as the sheet shows it: "10%")
+          const share = i >= 0 ? Math.max(0, this.host.tower(st.cTower[i])!.sheet.stats[tb.def.status.decay] ?? 0) / 100 : 0;
           if (share > 0) { const before = st.meter[k]; st.meter[k] = Math.max(0, before - st.cap[k] * share * dt); st.scale(k, before > 0 ? st.meter[k] / before : 0); }
         }
         st.fill[k] = st.cap[k] > 0 ? st.meter[k] / st.cap[k] : 0;
@@ -408,7 +421,7 @@ export class ElementCore {
     if (this.triggers >= LIM.triggersPerTick) { this.host.drop('element triggers'); return null; }
     this.triggers++;
     const q = this.trigPool.pop() ?? new Trig();
-    q.kind = kind; q.k = k; q.tower = tower; q.e = e; q.eId = e ? e.id : -1; q.x = x; q.y = y; q.amount = amount; q.land = 1;
+    q.kind = kind; q.k = k; q.tower = tower; q.e = e; q.eId = e ? e.id : -1; q.x = x; q.y = y; q.amount = amount; q.land = 1; q.share = 0; q.applied = 0;
     this.trigs.push(q);
     return q;
   }
@@ -434,7 +447,7 @@ export class ElementCore {
     }
   }
 
-  private readonly hitObj = { enemy: null as unknown as Foe, x: 0, y: 0, cause: 'attack' as ElementHit['cause'], amount: 0, dealt: 0, crit: false, killed: false, pierced: 0 };
+  private readonly hitObj = { enemy: null as unknown as Foe, x: 0, y: 0, cause: 'attack' as ElementHit['cause'], amount: 0, dealt: 0, crit: false, killed: false, pierced: 0, share: 0, applied: 0 };
   private readonly atkObj = { x: 0, y: 0, target: null as Foe | null };
   private runTower(q: Trig, t: CoreTower, e: CoreEnemy | null, tb: ElementTable): void {
     const info = t.elem!;
@@ -447,7 +460,7 @@ export class ElementCore {
         case 'hit': {
           if (!e && !q.killed) break;
           const H = this.hitObj;
-          H.enemy = q.e!; H.x = q.x; H.y = q.y; H.cause = q.cause; H.amount = q.amount; H.dealt = q.dealt; H.crit = q.crit; H.killed = q.killed; H.pierced = q.pierced;
+          H.enemy = q.e!; H.x = q.x; H.y = q.y; H.cause = q.cause; H.amount = q.amount; H.dealt = q.dealt; H.crit = q.crit; H.killed = q.killed; H.pierced = q.pierced; H.share = q.share; H.applied = q.applied;
           ab.run(this.ctx, H);
           break;
         }
@@ -553,6 +566,8 @@ export class ElementCore {
     z.dps = Math.max(0, spec.dps ?? 0); z.apply = Math.max(0, spec.apply ?? 0); z.slow = Math.max(0, spec.slow ?? 0); z.pull = Math.max(0, spec.pull ?? 0);
     z.power = Math.max(0, Math.min(1, spec.power ?? 1)); z.every = Math.max(Z.minEvery, spec.every ?? Z.every); z.next = now + 1 / 60;
     z.mask = mask; z.pot = pot; z.depth = Math.min(LIM.depth, depth); z.land = land;
+    z.applyMax = spec.applyMax ?? Infinity;
+    z.shieldMult = Math.max(LIM.shieldMult.min, Math.min(LIM.shieldMult.max, spec.shieldMult ?? 1));
     z.anchorD = z.pull > 0 ? this.host.laneD(z.x, z.y) : 0;
     this.zones.push(z);
     this.counts.zones++;
@@ -597,10 +612,14 @@ export class ElementCore {
         st.zoneCnt[z.k]++;
         const first = z.seen.length < 256 && !z.seen.includes(e.id);
         if (first) z.seen.push(e.id);
-        if (z.dps > 0) this.host.damage(t, e, z.dps * z.every * z.land, z.mechanic, 1, 1, z.element);
+        if (z.dps > 0) this.host.damage(t, e, z.dps * z.every * z.land, z.mechanic, 1, z.shieldMult, z.element);
         if (!e.alive) continue;
-        if (z.apply > 0) this.applyCore(e, z.k, t, z.apply * z.every, z.depth, z.mask, z.pot, true, z.land);
-        if (z.slow > 0) this.host.slow(e, z.slow, z.every + 0.1, t);
+        if (z.apply > 0) {
+          // at most up to applyMax on this enemy (Fire's Scorched Earth keeps passing enemies burning low)
+          const room = z.applyMax - (st.mask & (1 << z.k) ? st.meter[z.k] : 0);
+          if (room > 0) this.applyCore(e, z.k, t, Math.min(room, z.apply * z.every), z.depth, z.mask, z.pot, true, z.land);
+        }
+        if (z.slow > 0) this.host.slow(e, z.slow, z.every + 0.1, t, true);
         if (z.pull > 0 && this.order(e, z.anchorD, z.pull * z.every, z.x, z.y)) pulled++;
         for (const en of tb.by[first ? T.zoneEnter : T.zoneTick]) {
           if (en.ab.mechanic !== z.mechanic || !(z.mask & en.bit)) continue;
@@ -668,6 +687,17 @@ export class ElementCore {
     return s;
   }
   table(k: number): ElementDef | null { return this.tables[k]?.def ?? null; }
+  private readonly towerCd = new Map<number, Float64Array>();
+  /** Per-tower cooldowns of an element (ctx.ready): 8 slots per tower. */
+  towerReady(tower: number, k: number, slot: number, seconds: number): boolean {
+    let cd = this.towerCd.get(tower);
+    if (!cd) { cd = new Float64Array(8).fill(-99); this.towerCd.set(tower, cd); }
+    const i = slot & 7;
+    void k;
+    if (this.host.time < cd[i]) return false;
+    cd[i] = this.host.time + seconds;
+    return true;
+  }
   /** Tests and tools: runs fn with the ctx bound to tower t as its own attack would (its element, its unlocked
    *  mechanics, its potency, depth `depth`). Damage dealt here is real; deaths it causes run at the next step(). */
   probe(t: CoreTower, fn: (ctx: ElementCtx) => void, depth = 0, mechanic = ''): void {
@@ -740,6 +770,60 @@ class Ctx implements ElementCtx {
     st.stacks[this.k] -= took;
     return took;
   }
+  tally(e: Foe): number { const st = (e as CoreEnemy).el; return st && st.mask & (1 << this.k) ? st.tally[this.k] : 0; }
+  addTally(e: Foe, n: number, max: number): number {
+    const st = (e as CoreEnemy).el;
+    if (!st || !(st.mask & (1 << this.k)) || !e.alive) return 0;
+    st.tally[this.k] = Math.max(0, Math.min(Math.min(max, LIM.stacksMax), st.tally[this.k] + n));
+    return st.tally[this.k];
+  }
+  consumeTally(e: Foe, n: number): number {
+    const st = (e as CoreEnemy).el;
+    if (!st) return 0;
+    const took = Math.min(st.tally[this.k], Math.max(0, n));
+    st.tally[this.k] -= took;
+    return took;
+  }
+  left(e: Foe, el?: ElementId): number {
+    const st = (e as CoreEnemy).el, k = el ? K_OF[el] : this.k;
+    return st && st.mask & (1 << k) ? Math.max(0, st.until[k] - this.h.time) : 0;
+  }
+  /** The acting tower's own contribution on e (-1 when it has none). */
+  private mine(e: Foe): number {
+    const st = (e as CoreEnemy).el;
+    if (!st || !(st.mask & (1 << this.k))) return -1;
+    for (let i = this.k * NC, n = i + NC; i < n; i++) if (st.cTower[i] === this.t.id) return i;
+    return -1;
+  }
+  own(e: Foe): number { const i = this.mine(e); return i < 0 ? 0 : (e as CoreEnemy).el!.cVal[i]; }
+  addOwn(e: Foe, n: number, max = LIM.stacksMax): number {
+    const i = this.mine(e);
+    if (i < 0 || !e.alive) return 0;   // as addStacks: nothing is added to a dead enemy
+    const st = (e as CoreEnemy).el!;
+    st.cVal[i] = Math.max(0, Math.min(Math.min(max, LIM.stacksMax), st.cVal[i] + n));
+    return st.cVal[i];
+  }
+  takeOwn(e: Foe): number {
+    const i = this.mine(e);
+    if (i < 0) return 0;
+    const st = (e as CoreEnemy).el!, v = st.cVal[i];
+    st.cVal[i] = 0;
+    return v;
+  }
+  ready(slot: number, seconds: number): boolean { return this.c.towerReady(this.t.id, this.k, slot, seconds); }
+  frozen(e: Foe): boolean { const st = (e as CoreEnemy).el; return !!st && this.h.time < st.frozenUntil; }
+  best(e: Foe, stat: string): number {
+    const st = (e as CoreEnemy).el;
+    let v = 0;
+    if (!st || !(st.mask & (1 << this.k))) return v;
+    for (let i = this.k * NC, n = i + NC; i < n; i++) {
+      const id = st.cTower[i];
+      if (id < 0 || st.cUntil[i] <= this.h.time) continue;
+      const t = this.h.tower(id);
+      if (t && t.alive && t.elem && t.elem.k === this.k) v = Math.max(v, t.sheet.stats[stat] ?? 0);
+    }
+    return v;
+  }
   readyOn(e: Foe, slot: number, seconds: number): boolean {
     const st = this.c.state(e as CoreEnemy);
     const i = this.k * CD_SLOTS + (slot & 7);
@@ -749,7 +833,8 @@ class Ctx implements ElementCtx {
   }
 
   private shieldOf(o?: ElementDamageOpts): number { return Math.max(LIM.shieldMult.min, Math.min(LIM.shieldMult.max, o?.shieldMult ?? 1)); }
-  dot(e: Foe, seconds: number, factor = 1): void {
+  dot(e: Foe, seconds: number, factor = 1, o?: { shieldMult?: number }): void {
+    const sm = this.shieldOf(o);
     const en = e as CoreEnemy, st = en.el, k = this.k;
     if (!st || !e.alive || !(st.mask & (1 << k)) || !(seconds > 0)) return;
     const meter = st.meter[k];
@@ -762,11 +847,11 @@ class Ctx implements ElementCtx {
       if (!t || !t.alive) continue;
       const part = sum > 0 ? st.cAmt[i] / sum : 1 / NC;
       const amount = meter * part * st.cPot[i] * st.cLand[i] * seconds * factor;
-      if (amount > 0) this.h.damage(t, en, amount, this.mech, 1, 1, ELEMENT_IDS[k]);
+      if (amount > 0) this.h.damage(t, en, amount, this.mech, 1, sm, ELEMENT_IDS[k]);
     }
   }
   damage(e: Foe, amount: number, o?: ElementDamageOpts): void {
-    if (!e.alive || !(amount > 0) || !this.c.spend(this.t)) return;
+    if (!e.alive || !(amount > 0) || (!this.c.inStatus && !this.c.spend(this.t))) return;
     this.h.damage(this.t, e as CoreEnemy, amount * this.lnd, o?.name ?? this.mech, o?.armorIgnore ?? 1, this.shieldOf(o), this.element);
   }
   explode(x: number, y: number, r: number, amount: number, o?: ExplodeOpts): number {
@@ -790,7 +875,15 @@ class Ctx implements ElementCtx {
     if (!(amount > 0) || this.dep + 1 > LIM.depth || !this.c.spend(this.t)) return 0;
     this.c.counts.spreads++;
     const max = Math.min(LIM.spreadTargets, Math.max(0, Math.floor(o?.targets ?? LIM.spreadTargets)));
-    const list = this.pick(this.bufS, x, y, r, o?.exclude ?? null, max);
+    const k = this.k, below = o?.below, clean = !!o?.clean, filter = o?.filter;
+    // the options choose WHO may receive before the nearest are taken (Fire: not burning yet; Radiation: clean only)
+    const pred = clean || below !== undefined || filter ? (e: CoreEnemy): boolean => {
+      const st = e.el, on = !!st && (st.mask & (1 << k)) !== 0;
+      if (clean && on) return false;
+      if (below !== undefined && on && st!.meter[k] >= below) return false;
+      return !filter || filter(e);
+    } : null;
+    const list = this.pick(this.bufS, x, y, r, o?.exclude ?? null, max, pred);
     const now = this.h.time;
     let n = 0;
     for (const e of list) {
@@ -810,6 +903,7 @@ class Ctx implements ElementCtx {
     const jumps = Math.min(LIM.chainJumps, Math.max(0, Math.floor(o.jumps)));
     const seen = this.seen;
     seen.length = 0; seen.push(from.id);
+    this.chained.length = 0;
     let x = from.x, y = from.y, amount = o.amount, made = 0;
     const sm = this.shieldOf(o), ai = o.armorIgnore ?? 1, name = o.name ?? this.mech;
     for (let j = 0; j < jumps; j++) {
@@ -824,20 +918,25 @@ class Ctx implements ElementCtx {
       const ev = this.c.event('elementChain', x, y, this.k, this.t, name);
       if (ev) { ev.x1 = best.x; ev.y1 = best.y; ev.enemy = best.id; ev.amount = amount; }
       x = best.x; y = best.y;
+      this.chained.push(best);
+      // the build-up first: an enemy the jolt kills carries what it was given into its death effects (they run after)
+      if ((o.apply ?? 0) > 0) this.c.applyCore(best, this.k, this.t, o.apply!, this.dep + 1, this.mask, this.pot, true, this.lnd);
       if (amount > 0) this.h.damage(this.t, best, amount * this.lnd, name, ai, sm, this.element);
-      if (best.alive && (o.apply ?? 0) > 0) this.c.applyCore(best, this.k, this.t, o.apply!, this.dep + 1, this.mask, this.pot, true, this.lnd);
       amount *= o.falloff ?? 1;
       made++;
     }
     return made;
   }
   private readonly seen: number[] = [];
+  private readonly chained: CoreEnemy[] = [];
+  /** The enemies the last chain reached, in order (valid until the next chain). */
+  get reached(): readonly Foe[] { return this.chained; }
   healthDamage(e: Foe, share: number, o?: ElementDamageOpts): void {
     const en = e as CoreEnemy;
     if (!e.alive || !(share > 0)) return;
     const H = LIM.health;
     const amount = Math.min(Math.min(share, H.share) * e.maxHp * H.resist[ElementCore.classOf(en)], H.capHits * this.c.refHit(e.wave));
-    this.damage(e, amount, o);
+    this.damage(e, amount, o);   // in a status tick it spends no effect budget (see ElementCore.inStatus)
   }
 
   zone(spec: ElementZoneSpec): ElementZone | null {
@@ -856,7 +955,7 @@ class Ctx implements ElementCtx {
     for (const e of list) {
       if (!e.alive) continue;
       if (e.d > to + 1e-6) { if (this.c.order(e, to, tiles, ax, ay)) n++; }
-      else if (e.d < to - 0.05) this.h.slow(e, LIM.pull.behindSlow, 0.5, this.t);
+      else if (e.d < to - 0.05) this.h.slow(e, LIM.pull.behindSlow, 0.5, this.t, true);
     }
     this.c.counts.pulls++;
     const ev = this.c.event('elementPull', ax, ay, this.k, this.t, this.mech);
@@ -868,40 +967,51 @@ class Ctx implements ElementCtx {
     const before = en.el?.pullLeft ?? 0;
     return this.c.order(en, Math.max(0, e.d - tiles), tiles, e.x, e.y) ? (en.el!.pullLeft - before) : 0;
   }
-  slow(e: Foe, share: number, seconds: number): void { this.h.slow(e as CoreEnemy, share, seconds, this.t); }
-  freeze(e: Foe, seconds: number): boolean {
+  slow(e: Foe, share: number, seconds: number): void { this.h.slow(e as CoreEnemy, share, seconds, this.t, true); }
+  freeze(e: Foe, seconds: number): number {
     const en = e as CoreEnemy;
-    if (!e.alive || !(seconds > 0)) return false;
+    if (!e.alive || !(seconds > 0)) return 0;
     const st = this.c.state(en);
     const now = this.h.time;
-    if (now < st.freezeImmune) return false;
+    if (now < st.freezeImmune) return 0;
     const took = this.h.stun(en, seconds, this.t);
-    if (!(took > 0)) return false;
+    if (!(took > 0)) return 0;
     st.frozenUntil = now + took;
     st.freezeImmune = st.frozenUntil + Math.max(LIM.freeze.immune, this.c.statusRule(en).immune);
     const ev = this.c.event('elementFreeze', e.x, e.y, this.k, this.t, this.mech);
     if (ev) { ev.enemy = e.id; ev.amount = took; }
-    return true;
+    return took;
   }
-  shred(e: Foe, share: number, seconds: number): void {
-    const en = e as CoreEnemy, key = this.c.shredTag.key;
-    if (!e.alive || !(share > 0)) return;
-    this.h.tagSet(en, key, this.t.id, Math.min(CAPS.shred, Math.max(share, this.h.tag(en, key, this.t.id))), seconds);
+  /** One tower's tag value (shred, expose): the largest while renewed, or with `set` exactly this (it may go down).
+   *  A renewal at (about) the same value makes no 'mark' event. */
+  private tagValue(e: Foe, key: number, share: number, seconds: number, cap: number, set: boolean): void {
+    const en = e as CoreEnemy;
+    if (!e.alive || !(share >= 0) || (!set && !(share > 0))) return;
+    const old = this.h.tag(en, key, this.t.id);
+    const v = Math.min(cap, set ? share : Math.max(share, old));
+    if (!(v > 0) && !(old > 0)) return;
+    this.h.tagSet(en, key, this.t.id, v, seconds, old > 0 && Math.abs(v - old) < 0.01);
   }
-  expose(e: Foe, share: number, seconds: number): void {
-    const en = e as CoreEnemy, key = this.c.exposedTag.key;
-    if (!e.alive || !(share > 0)) return;
-    this.h.tagSet(en, key, this.t.id, Math.min(CAPS.damageTaken, Math.max(share, this.h.tag(en, key, this.t.id))), seconds);
-  }
-  healCut(e: Foe, share: number, seconds: number): void {
+  shred(e: Foe, share: number, seconds: number, o?: SetOpts): void { this.tagValue(e, this.c.shredTag.key, share, seconds, CAPS.shred, !!o?.set); }
+  expose(e: Foe, share: number, seconds: number, o?: SetOpts): void { this.tagValue(e, this.c.exposedTag.key, share, seconds, CAPS.damageTaken, !!o?.set); }
+  /** One cut per enemy (healing, or regeneration): the strongest wins; its own tower may SET it lower (`set`). */
+  healCut(e: Foe, share: number, seconds: number, o?: SetOpts): void {
     const st = this.c.state(e as CoreEnemy), now = this.h.time;
     const v = Math.min(LIM.healCut, Math.max(0, share));
-    if (now >= st.healCutUntil || v >= st.healCut) { st.healCut = v; st.healCutUntil = Math.max(now >= st.healCutUntil ? 0 : st.healCutUntil, now + seconds); }
+    const mine = st.healCutBy === this.t.id;
+    if (now >= st.healCutUntil || v >= st.healCut || (o?.set && mine)) {
+      st.healCutUntil = Math.max(now >= st.healCutUntil || (o?.set && mine) ? 0 : st.healCutUntil, now + seconds);
+      st.healCut = v; st.healCutBy = this.t.id;
+    }
   }
-  regenCut(e: Foe, share: number, seconds: number): void {
+  regenCut(e: Foe, share: number, seconds: number, o?: SetOpts): void {
     const st = this.c.state(e as CoreEnemy), now = this.h.time;
     const v = Math.min(LIM.regenCut, Math.max(0, share));
-    if (now >= st.regenCutUntil || v >= st.regenCut) { st.regenCut = v; st.regenCutUntil = Math.max(now >= st.regenCutUntil ? 0 : st.regenCutUntil, now + seconds); }
+    const mine = st.regenCutBy === this.t.id;
+    if (now >= st.regenCutUntil || v >= st.regenCut || (o?.set && mine)) {
+      st.regenCutUntil = Math.max(now >= st.regenCutUntil || (o?.set && mine) ? 0 : st.regenCutUntil, now + seconds);
+      st.regenCut = v; st.regenCutBy = this.t.id;
+    }
   }
 
   /** Alive enemies within r (their radius counts): the fight's query buffer, valid until 8 more queries. */
@@ -910,8 +1020,9 @@ class Ctx implements ElementCtx {
   private readonly bufS: CoreEnemy[] = [];
   private readonly bufP: CoreEnemy[] = [];
   /** The nearest `max` alive enemies within r, copied into `out` (safe while damage runs further queries). */
-  private pick(out: CoreEnemy[], x: number, y: number, r: number, exclude: Foe | null, max: number): CoreEnemy[] {
+  private pick(out: CoreEnemy[], x: number, y: number, r: number, exclude: Foe | null, max: number, pred: ((e: CoreEnemy) => boolean) | null = null): CoreEnemy[] {
     this.c.copy(out, this.h.query(x, y, r, exclude as CoreEnemy | null));
+    if (pred) { let w = 0; for (let i = 0; i < out.length; i++) if (pred(out[i])) out[w++] = out[i]; out.length = w; }
     if (out.length > max) {
       out.sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y) || a.id - b.id);
       out.length = max;

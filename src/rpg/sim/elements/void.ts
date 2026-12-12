@@ -11,7 +11,8 @@
 //                                   potency) and the health part (one capped call per enemy and tick, for the
 //                                   strongest contribution: two Void towers on one boss do not double it), both x the
 //                                   Instability bonus.
-//  void.accelerated     (mechanic)  'tick': lasting Decay builds Instability (the status's stacks) up to its most.
+//  void.accelerated     (mechanic)  'tick': lasting Decay builds exposure (the status's second counter, ctx.tally) up
+//                                   to its most; it adds to the Instability bonus but never sets off an implosion.
 //  void.oblivion        (keystone)  'threshold': a capped health strike at full Decay, guarded per enemy (slot 0); it
 //                                   uses part of the Decay, so the enemy must be exposed again to be struck again.
 //  void.destabilization (mechanic)  'tick': Decay builds Instability (by how full Decay is) up to instabilityMax.
@@ -35,9 +36,11 @@ const pct = (v: number): number => v / 100;
 const SLOT_OBLIVION = 0;
 const SLOT_IMPLODE = 1;
 
-/** The Decay damage bonus of e's Instability (each point {void.unstable} more). */
+/** The Decay damage bonus of e's Instability (each point {void.unstable} more): the instability that builds to an
+ *  implosion (the stacks) and the exposure of Accelerated Consumption (the core's second counter, ctx.tally), kept
+ *  apart so that an implosion resets only its own part. */
 function unstableBonus(ctx: ElementCtx, e: Foe): number {
-  return 1 + ctx.stacks(e) * pct(ctx.stat('void.unstable'));
+  return 1 + (ctx.stacks(e) + ctx.tally(e)) * pct(ctx.stat('void.unstable'));
 }
 
 /** CAPPED_HEALTH_DAMAGE with Void's own cap: `share` of e's maximum health, at most `capOfDps` x the tower's direct
@@ -73,7 +76,10 @@ export const ELEMENT = defineElement({
     },
     {
       mechanic: 'void.accelerated', on: 'tick',
-      run(ctx, e, dt) { addInstability(ctx, e, ctx.stat('void.exposure') * dt, ctx.stat('void.exposureMax')); },
+      run(ctx, e, dt) {
+        const most = ctx.stat('void.exposureMax'), now = ctx.tally(e);
+        if (now < most) ctx.addTally(e, Math.min(ctx.stat('void.exposure') * dt, most - now), most);
+      },
     },
     {
       mechanic: 'void.destabilization', on: 'tick',

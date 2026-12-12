@@ -89,6 +89,10 @@ export interface EnemyView {
    *  the health bar and a colour at its feet). Computed on read from eight numbers: cheap for 450 enemies. */
   readonly elementTop?: number;
   readonly elementTopFill?: number;
+  /** Stacks of each element (indexed like ELEMENT_IDS; what an element counts: "14 of 20") and the fight time each
+   *  status ends (seconds left = until - FightView.time, while its bit is set). Live arrays; null when untouched. */
+  readonly elementStacks?: ArrayLike<number> | null;
+  readonly elementUntil?: ArrayLike<number> | null;
   /** The point it was last pulled towards (for a sideways lean in the picture) while ST_PULLED is set. */
   readonly pullX?: number;
   readonly pullY?: number;
@@ -483,7 +487,7 @@ export type FightEventType =
   // ---- towers ----
   | 'place' | 'sell' | 'build'   // tower; 'build': its build changed (node, secondary, reset)
   | 'move'        // tower moved: x,y = from, x1,y1 = to, amount = fee
-  | 'levelUp'     // tower, amount = new level
+  | 'levelUp'     // tower, amount = new level; name = 'elementPoint' when this level brings an element point
   | 'xp'          // tower, amount = experience gained since the last 'xp' of that tower (at most 4 a second)
   | 'train'       // tower, amount = levels gained by training (0 if only experience)
   // ---- the run ----

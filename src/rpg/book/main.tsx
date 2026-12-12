@@ -6,6 +6,9 @@ import { PAIRS, WEAPON_IDS, isStub } from './derive';
 import { OWNER_SYNERGIES, RULINGS } from './owner';
 import { wide } from './state';
 import { App } from './ui/app';
+import { ELEMENT_IDS, elStub } from './elements';
+import { PICTURES } from './plan';
+import { RENAMES } from './renames';
 
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 try {
@@ -22,4 +25,7 @@ render(<App />, document.getElementById('app')!);
   pairs: () => Object.keys(PAIRS),
   owner: () => OWNER_SYNERGIES,
   rulings: () => RULINGS,
+  elements: () => ELEMENT_IDS.map((id) => ({ id, stub: elStub(id) })),
+  renames: () => RENAMES.length,
+  pictures: () => PICTURES,
 };

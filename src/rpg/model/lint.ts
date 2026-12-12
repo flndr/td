@@ -16,6 +16,7 @@ import {
   type ElementId, type Mod, type NodeDef, type PairDef, type Req, type StatDef, type TreeId, type WeaponId,
 } from '../contract';
 import type { Catalog, Model } from './engine';
+import { COUNTERS, ROLE_MAX } from '../data/elements/kit';
 
 export const LINT_CHECKS = [
   'ids', 'ranks', 'requirements', 'primary', 'forms', 'secondary', 'pairings', 'stats', 'words',
@@ -527,7 +528,11 @@ export function lintElement(cat: Catalog, el: ElementId): ElementLintResult {
   }
   for (const d of [...E.stats, ...E.mechanics]) if (!d.id.startsWith(`${el}.`)) errors.ids.push(`${d.id}: must start with '${el}.'`);
   for (const [k, v] of [['name', E.name], ['meter', E.meter], ['line', E.line], ['role', E.role], ['colour', E.colour]] as const) if (!v?.trim()) errors.ids.push(`${el}: no ${k}`);
-  if (!E.counters.length) errors.ids.push(`${el}: no counters`);
+  // counters: two or three words of the one vocabulary; role: one line of the picker; colour: '#rrggbb'
+  if (E.counters.length < 2 || E.counters.length > 3) errors.ids.push(`${el}: ${E.counters.length} counters (two or three)`);
+  for (const c of E.counters) if (!(COUNTERS as readonly string[]).includes(c)) errors.ids.push(`${el}: counter '${c}' is not one of ${COUNTERS.join(', ')}`);
+  if (E.role.length > ROLE_MAX) errors.ids.push(`${el}: role has ${E.role.length} characters (at most ${ROLE_MAX}): "${E.role}"`);
+  if (!/^#[0-9a-f]{6}$/i.test(E.colour)) errors.ids.push(`${el}: colour must be '#rrggbb' (has '${E.colour}')`);
 
   /* shape */
   const root = E.nodes[0];

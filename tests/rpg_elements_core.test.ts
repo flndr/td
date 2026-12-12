@@ -10,7 +10,7 @@ import { createTestFight, loadFight, type EnemyView, type FightTest, type TowerV
 import { CAPS, ELEMENT_LIMITS as LIM, STATUS_RULE } from '../src/rpg/sim/rules';
 import { defineElement, type ElementImpl } from '../src/rpg/sim/elements/core';
 import {
-  ALL_MECHANICS, addTower, contributionsOf, coreOf, elementBench, foe, meterOf, probe, skip, stateOf,
+  ALL_MECHANICS, addTower, collect, contributionsOf, coreOf, elementBench, foe, meterOf, probe, skip, stateOf,
 } from '../src/rpg/sim/elements/core/testkit';
 import { ST_ELEMENT, ST_FROZEN, ST_PULLED } from '../src/rpg/sim/contract';
 
@@ -559,9 +559,12 @@ describe('gravity and freezing', () => {
     const { f, t } = bench({ nodes: [] });
     still(f);
     const e = foe(f, 7, { speed: 1 }), boss = foe(f, 6, { kind: 'boss', speed: 1 });
-    let a = false, b = false, c = false;
-    probe(f, t, (ctx) => { a = ctx.freeze(e, 2); b = ctx.freeze(boss, 2); });
-    expect(a && b).toBe(true);
+    let a = 0, b = 0, c = 0, fr = false;
+    probe(f, t, (ctx) => { a = ctx.freeze(e, 2); b = ctx.freeze(boss, 2); fr = ctx.frozen(e); });
+    // it returns the seconds it really holds: the boss rule shortens the boss's
+    expect(a).toBeCloseTo(2 * STATUS_RULE.normal.stun, 9);
+    expect(b).toBeCloseTo(2 * STATUS_RULE.boss.stun, 9);
+    expect(fr).toBe(true);
     skip(f, 1);
     expect(e.status & ST_FROZEN).toBe(ST_FROZEN);
     const d = e.d;
@@ -571,10 +574,10 @@ describe('gravity and freezing', () => {
     expect(boss.status & ST_FROZEN).toBe(0);           // the boss's freeze was a quarter as long
     skip(f, 70);
     probe(f, t, (ctx) => { c = ctx.freeze(e, 2); });
-    expect(c).toBe(false);                             // immune for a while after
+    expect(c).toBe(0);                                 // immune for a while after
     skip(f, Math.ceil(LIM.freeze.immune * 60) + 10);
     probe(f, t, (ctx) => { c = ctx.freeze(e, 2); });
-    expect(c).toBe(true);
+    expect(c).toBeGreaterThan(0);
   });
 });
 
@@ -779,5 +782,147 @@ describe('elemental damage is sized by what the applying hits landed; build-up b
     expect(share).toBeLessThan(0.8);
     expect(near(plated.dot / plain.dot, share, 0.12)).toBe(true);
     console.log(`rule B: bullets landed ${(share * 100).toFixed(0)}%, elemental damage ${(plated.dot / plain.dot * 100).toFixed(0)}%, meters ${plain.meter.toFixed(1)} / ${plated.meter.toFixed(1)}`);
+  });
+});
+
+/* ================================================================== second pass: the options the owners asked for */
+
+describe('second pass: core options', () => {
+  const hold = (f: FightTest, t: TowerView) => { (f.tower(t.id) as { pausedUntil: number }).pausedUntil = 1e9; };
+
+  test('spread: clean, below and filter choose the nearest ALLOWED enemies, with spread lines', () => {
+    const { f, t } = bench({ nodes: [] });
+    hold(f, t);
+    const src = foe(f, 7), a = foe(f, 7.2), b = foe(f, 7.4), c = foe(f, 7.6);
+    probe(f, t, (ctx) => { ctx.apply(src, 50); ctx.apply(a, 60); ctx.apply(b, 10); });
+    f.drainEvents();
+    let n = 0;
+    probe(f, t, (ctx) => { n = ctx.spread(src.x, src.y, 2, 5, { targets: 1, exclude: src, clean: true }); });
+    expect(n).toBe(1);
+    expect(meterOf(c, 'poison')).toBe(5);                     // a and b carry poison: the nearest clean one is c
+    expect(f.drainEvents().filter((e) => e.type === 'elementSpread' && e.enemy === c.id).length).toBe(1);
+    skip(f, 30);
+    probe(f, t, (ctx) => { ctx.spread(src.x, src.y, 2, 5, { targets: 1, exclude: src, below: 20 }); });
+    expect(meterOf(b, 'poison')).toBeCloseTo(15, 6);           // a is at 60: b (10) is the nearest below 20
+    skip(f, 30);
+    probe(f, t, (ctx) => { ctx.spread(src.x, src.y, 2, 5, { targets: 2, exclude: src, filter: (e) => e.id === a.id }); });
+    expect(meterOf(a, 'poison')).toBeCloseTo(65, 6);
+  });
+
+  test('a zone builds up to applyMax at most, and hits shields at its shieldMult', () => {
+    const { f, t } = bench({ nodes: [] });
+    hold(f, t);
+    const e = foe(f, 7), s = foe(f, 9, { shield: 1000 });
+    probe(f, t, (ctx) => { ctx.zone({ x: e.x, y: e.y, r: 0.4, seconds: 5, apply: 100, applyMax: 30 }); ctx.zone({ x: s.x, y: s.y, r: 0.4, seconds: 0.6, dps: 100, shieldMult: 2 }); });
+    skip(f, 120);
+    expect(meterOf(e, 'poison')).toBeCloseTo(30, 6);
+    expect(1000 - s.shield).toBeCloseTo(100 * 0.5 * 2 * 2, 3);   // two ticks of 50, x2 on the shield
+  });
+
+  test('set: a tower\'s expose, shred and cut follow its value down; another tower\'s stronger cut is not lowered', () => {
+    const { f, t } = bench({ nodes: [] });
+    const t2 = addTower(f, { tile: [3, 6], element: 'poison' });
+    hold(f, t); hold(f, t2);
+    const e = foe(f, 7, { armor: 100 });
+    probe(f, t, (ctx) => { ctx.expose(e, 0.5, 2); ctx.expose(e, 0.2, 2); });
+    const hp = e.hp; probe(f, t, (ctx) => ctx.damage(e, 100)); expect(hp - e.hp).toBeCloseTo(150, 6);   // the larger held
+    probe(f, t, (ctx) => ctx.expose(e, 0.2, 2, { set: true }));
+    const hp2 = e.hp; probe(f, t, (ctx) => ctx.damage(e, 100)); expect(hp2 - e.hp).toBeCloseTo(120, 6);
+    probe(f, f.tower(t2.id)!, (ctx) => ctx.healCut(e, 0.6, 2));
+    probe(f, t, (ctx) => ctx.healCut(e, 0.3, 2, { set: true }));   // not its own cut: the 0.6 stays
+    expect(coreOf(f).healMul(e as never)).toBeCloseTo(0.4, 9);
+    probe(f, f.tower(t2.id)!, (ctx) => ctx.healCut(e, 0.1, 2, { set: true }));
+    expect(coreOf(f).healMul(e as never)).toBeCloseTo(0.9, 9);
+  });
+
+  test('renewing a slow or a mark every status tick makes an event when it starts or changes, not each time', () => {
+    const REN = defineElement({ id: 'poison', potency: () => 1, abilities: [{ mechanic: 'poison.toxicity', on: 'tick', run(ctx, e) { ctx.slow(e, 0.3, 0.5); ctx.expose(e, 0.2, 0.5); } }] });
+    const { f, t } = elementBench({ elements: [REN], element: 'poison' });
+    hold(f, t);
+    const e = foe(f, 7);
+    probe(f, t, (ctx) => ctx.apply(e, 50));
+    const evs = collect(f, 120);
+    expect(evs.filter((x) => x.type === 'slow').length).toBe(1);
+    expect(evs.filter((x) => x.type === 'mark').length).toBe(1);
+  });
+
+  test('tally, left, own and per-tower ready', () => {
+    const { f, t } = bench({ nodes: [] });
+    const t2 = addTower(f, { tile: [3, 6], element: 'poison' });
+    hold(f, t); hold(f, t2);
+    const e = foe(f, 7);
+    probe(f, t, (ctx) => { ctx.apply(e, 10); ctx.addStacks(e, 3, 10); ctx.addTally(e, 5, 10); ctx.consumeStacks(e, 3); ctx.addOwn(e, 2); });
+    probe(f, f.tower(t2.id)!, (ctx) => { ctx.apply(e, 10); ctx.addOwn(e, 7); });
+    let r: number[] = [];
+    probe(f, t, (ctx) => { r = [ctx.stacks(e), ctx.tally(e), ctx.left(e), ctx.own(e), ctx.takeOwn(e), ctx.own(e)]; });
+    expect(r.slice(0, 2)).toEqual([0, 5]);
+    expect(r[2]).toBeCloseTo(f.tower(t.id)!.sheet.stats['poison.seconds'], 6);
+    expect(r.slice(3)).toEqual([2, 2, 0]);
+    probe(f, f.tower(t2.id)!, (ctx) => { r = [ctx.own(e)]; });
+    expect(r).toEqual([7]);                                     // the other tower's own value is untouched
+    let a = false, b = false, c = false;
+    probe(f, t, (ctx) => { a = ctx.ready(0, 1); b = ctx.ready(0, 1); });
+    probe(f, f.tower(t2.id)!, (ctx) => { c = ctx.ready(0, 1); });
+    expect([a, b, c]).toEqual([true, false, true]);
+  });
+
+  test('best: the strongest value of a stat among the contributions', () => {
+    const { f, t } = bench({ nodes: [['e:poison/infectious-toxicity', 3]] });
+    const t2 = addTower(f, { tile: [3, 6], element: 'poison' });
+    hold(f, t); hold(f, t2);
+    const e = foe(f, 7);
+    probe(f, f.tower(t2.id)!, (ctx) => ctx.apply(e, 10));
+    let v = 0;
+    probe(f, f.tower(t2.id)!, (ctx) => { v = ctx.best(e, 'poison.buildup'); });
+    expect(v).toBe(25);
+    probe(f, t, (ctx) => ctx.apply(e, 10));
+    probe(f, f.tower(t2.id)!, (ctx) => { v = ctx.best(e, 'poison.buildup'); });
+    expect(v).toBe(f.tower(t.id)!.sheet.stats['poison.buildup']);
+  });
+
+  test('health damage and damage in status ticks are not dropped by the per-tower effect budget', () => {
+    const HD = defineElement({ id: 'poison', potency: () => 1, abilities: [{ mechanic: 'poison.toxicity', on: 'tick', run(ctx, e) { ctx.healthDamage(e, 0.01); ctx.damage(e, 1); } }] });
+    const { f, t } = elementBench({ elements: [HD], element: 'poison' });
+    hold(f, t);
+    const es: EnemyView[] = [];
+    for (let i = 0; i < 200; i++) es.push(foe(f, 1 + (i % 9), { hp: 1e6, off: ((i % 7) - 3) * 0.05 }));
+    probe(f, t, (ctx) => { for (const e of es) ctx.apply(e, 10); });
+    skip(f, 15);
+    expect(es.every((e) => e.hp < 1e6)).toBe(true);
+    expect(f.stats.droppedBy?.['element effects'] ?? 0).toBe(0);
+  });
+
+  test('chain: build-up before damage (a killed enemy carries it into its death), the reached list', () => {
+    const { f, t } = bench({ nodes: TRANSMISSION });
+    hold(f, t);
+    const a = foe(f, 7), b = foe(f, 7.3, { hp: 1 }), c = foe(f, 7.6);
+    let reached: number[] = [];
+    probe(f, t, (ctx) => { ctx.chain(a, { jumps: 2, range: 1, amount: 10, apply: 20 }); reached = ctx.reached.map((x) => x.id); });
+    expect(reached).toEqual([b.id, c.id]);
+    skip(f, 1);
+    expect(b.alive).toBe(false);
+    expect(log.filter((x) => x.startsWith(`death ${b.id}`) && x.endsWith('m20')).length).toBe(1);
+  });
+
+  test('the hit trigger gives the share and the build-up; views give stacks and time left; a level brings an element point', () => {
+    const got: number[][] = [];
+    const H = defineElement({ id: 'poison', potency: () => 1, abilities: [{ mechanic: 'poison.toxicity', on: 'hit', run(_c, h) { got.push([h.share, h.applied]); } }] });
+    const { f } = elementBench({ elements: [H], element: 'poison' });
+    const e = foe(f, 7);
+    skip(f, 10);
+    expect(got.length).toBeGreaterThan(0);
+    expect(got[0][0]).toBe(1);
+    expect(got[0][1]).toBeGreaterThan(0);
+    expect(e.elementStacks![2]).toBe(0);
+    expect(e.elementUntil![2]).toBeGreaterThan(f.time);
+    const g = createTestFight({ seed: 1 });
+    g.addGold(1e9);
+    const p = g.place('gunner', 5, 6);
+    if (!p.ok) throw new Error(p.reason);
+    g.setLevel(p.tower.id, 13);
+    g.drainEvents();
+    g.train(p.tower.id, 2);
+    const ups = g.drainEvents().filter((x) => x.type === 'levelUp').map((x) => [x.amount, x.name]);
+    expect(ups).toEqual([[14, 'elementPoint'], [15, '']]);
   });
 });

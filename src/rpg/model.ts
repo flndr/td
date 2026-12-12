@@ -18,16 +18,25 @@
 // - Direct DPS: see directDps in engine.ts ('continuous': damage is per second, rate does not change DPS).
 // - The lanes shape (concept/docs/TOWER_RPG_LANES.md) needs no special case: lanes are 10-rank nodes, forms and
 //   synergies need only their level, upgrades and bars require their node; tests/rpg_model.test.ts 'the lanes shape'.
-import { PAIRS, RULES, WEAPONS } from './data';
+// - The element (ELEMENTS_BUILD.md): TowerBuild.element (optional), chosen with pickElement once the tower owns a
+//   form and is level 14 (free; changing or clearElement gives its points back; reset removes it with the form).
+//   Its nodes `e:<element>/...` sit in `ranks` but are paid from the element points (one at every even level from
+//   14 to 40), never from the build points; the root is owned with the element. Sheet.element holds the element's
+//   numbers and unlocked mechanics; offer() on an element node gives pool 'element' and `changes` (before / after
+//   text of each mechanic it switches on). A build without an element is exactly what it was before.
+//   Changing, removing or emptying an element is allowed between waves only (the owner): the game passes
+//   { waveRunning } to elementOptions / pickElement / offer and asks elementChangeBlocked; the fight enforces it.
+import { ELEMENTS, PAIRS, RULES, WEAPONS } from './data';
 import { createModel } from './model/engine';
 
-export { createModel, DPS_STAT, type Catalog, type Model, type SecondaryOption } from './model/engine';
+export { createModel, DPS_STAT, type Catalog, type ElementOption, type Model, type SecondaryOption } from './model/engine';
 export { formatNumber } from './model/format';
 
-const M = createModel({ weapons: WEAPONS, pairs: PAIRS, rules: RULES });
+const M = createModel({ weapons: WEAPONS, pairs: PAIRS, rules: RULES, elements: ELEMENTS });
 
 export const {
   newBuild, setLevel, addXp, treesOf, treeNodes, node, treeOf, links, pointsIn, nodeState, offer, buy,
   secondaryOptions, pickSecondary, reset, sheet, formatStat, statDef,
   pointsFree, pointsSpent,
+  elementOptions, pickElement, clearElement, resetElement, elementPoints, elementChangeBlocked,
 } = M;

@@ -2,8 +2,8 @@
 // randomness; builds are immutable values (every function returns a new build or the same one unchanged).
 // src/rpg/model.ts binds it to the real data; tests bind it to their own fixtures.
 import {
-  CORE_STATS, PATHS, WEAPON_IDS,
-  type MechanicDef, type Mod, type NodeDef, type NodeId, type NodeState, type Offer, type OfferLine, type PairDef,
+  CORE_STATS, ELEMENT_IDS, ELEMENT_RULES, PATHS, WEAPON_IDS, elementPointsAt,
+  type ElementDef, type ElementId, type ElementSheet, type MechanicDef, type Mod, type NodeDef, type NodeId, type NodeState, type Offer, type OfferLine, type PairDef,
   type PairId, type Req, type RpgRules, type Sheet, type StatDef, type StatId, type StatLine, type TowerBuild,
   type TreeId, type WeaponDef, type WeaponId,
 } from '../contract';
@@ -13,9 +13,13 @@ export interface Catalog {
   weapons: Partial<Record<WeaponId, WeaponDef>>;
   pairs: Partial<Record<PairId, PairDef>>;
   rules: RpgRules;
+  /** The element trees (optional: a catalogue without them has no element layer). */
+  elements?: Partial<Record<ElementId, ElementDef>>;
 }
 
 export interface SecondaryOption { weapon: WeaponId; pair: PairDef | null; can: boolean; blockers: string[] }
+/** One of the eight elements as the element choice offers it: can it be chosen now, and if not why. */
+export interface ElementOption { element: ElementId; def: ElementDef | null; can: boolean; chosen: boolean; blockers: string[] }
 
 /** Direct DPS is not a stat any node modifies; the model derives it. */
 export const DPS_STAT: StatDef = { id: 'dps', label: 'Direct DPS' };
@@ -24,6 +28,7 @@ const isCore = (id: StatId) => id === 'dps' || CORE_IDS.has(id);
 
 export function createModel(catalog: Catalog) {
   const { weapons, pairs, rules: R } = catalog;
+  const elements = catalog.elements ?? {};
 
   /* ---------- index ---------- */
 
@@ -53,6 +58,18 @@ export function createModel(catalog: Catalog) {
     addTree(`x:${p.id}`, p.nodes);
     addDefs(p.stats, p.mechanics);
   }
+  /** Element mechanic ids (they stay out of Sheet.mechanics and go to Sheet.element). */
+  const elementMechs = new Set<string>();
+  for (const el of ELEMENT_IDS) {
+    const def = elements[el];
+    if (!def) continue;
+    addTree(`e:${el}`, def.nodes);
+    addDefs(def.stats, def.mechanics);
+    for (const m of def.mechanics) elementMechs.add(m.id);
+  }
+  const isElementNode = (id: NodeId) => id.startsWith('e:');
+  const elementOfNode = (id: NodeId): ElementId => id.slice(2, id.indexOf('/') < 0 ? id.length : id.indexOf('/')) as ElementId;
+  const elementRoot = (el: ElementId): NodeId => `e:${el}/root`;
 
   const weaponDef = (w: WeaponId): WeaponDef => {
     const def = weapons[w];
@@ -78,8 +95,11 @@ export function createModel(catalog: Catalog) {
   const node = (id: NodeId): NodeDef | undefined => nodeIndex.get(id);
   const links = (tree: TreeId) => treeNodes(tree).flatMap((n) =>
     (n.requires ?? []).flatMap((r) => ('node' in r ? [{ from: r.node, to: n.id }] : [])));
-  const treesOf = (b: TowerBuild): TreeId[] =>
-    b.secondary ? [`p:${b.weapon}`, `s:${b.secondary}`, `x:${b.weapon}+${b.secondary}`] : [`p:${b.weapon}`];
+  const treesOf = (b: TowerBuild): TreeId[] => {
+    const out: TreeId[] = b.secondary ? [`p:${b.weapon}`, `s:${b.secondary}`, `x:${b.weapon}+${b.secondary}`] : [`p:${b.weapon}`];
+    if (b.element) out.push(`e:${b.element}`);
+    return out;
+  };
 
   const isGateway = (n: NodeDef) => n.kind === 'gateway';
   /** Points for rank `rank` (1-based). The gateway's price is the rule's, whatever the data says. */
@@ -87,7 +107,7 @@ export function createModel(catalog: Catalog) {
     isGateway(n) ? R.gateway.cost : n.cost[rank - 1] ?? n.cost[n.cost.length - 1] ?? 0;
   const ownedCost = (b: TowerBuild, id: NodeId, rank: number): number => {
     const n = node(id);
-    if (!n || id === rootOf(b.weapon)) return 0;
+    if (!n || id === rootOf(b.weapon) || n.kind === 'root') return 0;
     let sum = 0;
     for (let r = 1; r <= rank; r++) sum += rankCost(n, r);
     return sum;
@@ -97,7 +117,14 @@ export function createModel(catalog: Catalog) {
 
   const clampLevel = (level: number) => Math.max(1, Math.min(R.levelCap, Math.floor(level)));
   const pointsTotal = (b: TowerBuild) => b.level * R.pointsPerLevel;
-  const pointsSpent = (b: TowerBuild) => Object.entries(b.ranks).reduce((s, [id, r]) => s + ownedCost(b, id, r), 0);
+  /** Build points spent: every owned node but the element's (those are paid from the element points). */
+  const pointsSpent = (b: TowerBuild) => Object.entries(b.ranks).reduce((s, [id, r]) => s + (isElementNode(id) ? 0 : ownedCost(b, id, r)), 0);
+  /** Element points: one at every even level from 14 to 40 (ELEMENT_RULES), a pool of their own. */
+  const elementPoints = (b: TowerBuild): { total: number; spent: number; free: number } => {
+    const total = elementPointsAt(b.level);
+    const spent = Object.entries(b.ranks).reduce((s, [id, r]) => s + (isElementNode(id) ? ownedCost(b, id, r) : 0), 0);
+    return { total, spent, free: total - spent };
+  };
   const pointsFree = (b: TowerBuild) => pointsTotal(b) - pointsSpent(b);
   /** Points spent in a tree, or in one path of it. The free root counts 0; the gateway counts its 2. */
   const pointsIn = (b: TowerBuild, tree: TreeId, path?: string) => Object.entries(b.ranks).reduce((s, [id, r]) => {
@@ -111,7 +138,7 @@ export function createModel(catalog: Catalog) {
 
   /** The lowest level the node may be owned at: its own `level` requirements, and the rules' gates by kind. */
   const minLevel = (n: NodeDef): number => {
-    let lv = 1;
+    let lv = isElementNode(n.id) ? ELEMENT_RULES.level : 1;
     for (const r of n.requires ?? []) if ('level' in r && !isGateway(n)) lv = Math.max(lv, r.level);
     if (n.kind === 'keystone') lv = Math.max(lv, R.keystoneLevel);
     if (n.kind === 'hybridKeystone') lv = Math.max(lv, R.hybridKeystoneLevel);
@@ -125,6 +152,7 @@ export function createModel(catalog: Catalog) {
     const lv = clampLevel(level);
     if (lv === b.level) return b;
     if (pointsSpent(b) > lv * R.pointsPerLevel) return b;
+    if (b.element && (lv < ELEMENT_RULES.level || elementPoints(b).spent > elementPointsAt(lv))) return b;
     for (const [id, r] of Object.entries(b.ranks)) {
       const n = node(id);
       if (r > 0 && n && minLevel(n) > lv) return b;
@@ -152,6 +180,7 @@ export function createModel(catalog: Catalog) {
       if (kind === 's') return weapons[rest as WeaponId]?.secondary.paths.find((p) => p.id === path)?.name ?? path;
       return path;
     }
+    if (kind === 'e') return `the ${elements[rest as ElementId]?.name ?? rest} tree`;
     if (kind === 'p') return `the ${weaponName(rest)} tree`;
     if (kind === 's') return `${weaponName(rest)} mastery`;
     return pairs[rest as PairId]?.name ?? `${rest.split('+').map(weaponName).join(' + ')}`;
@@ -188,6 +217,11 @@ export function createModel(catalog: Catalog) {
       blockers.push(b.secondary
         ? `Needs ${weaponName(rest)} as the secondary mastery (this tower has ${weaponName(b.secondary)}).`
         : `Needs ${weaponName(rest)} as the secondary mastery.`);
+    } else if (kind === 'e') {
+      const elName = elements[rest as ElementId]?.name ?? rest;
+      if (b.element !== rest) blockers.push(b.element
+        ? `Needs ${elName} as the element (this tower has ${elements[b.element]?.name ?? b.element}).`
+        : `Needs ${elName} as the element.`);
     } else if (kind === 'x') {
       const [pw, sw] = rest.split('+');
       if (pw !== b.weapon) blockers.push(`Belongs to the ${weaponName(pw)} pairings, not this tower's.`);
@@ -216,9 +250,9 @@ export function createModel(catalog: Catalog) {
       }
     }
 
-    const free = pointsFree(b);
+    const free = kind === 'e' ? elementPoints(b).free : pointsFree(b);
     const short = cost > free;
-    if (short) blockers.push(`Costs ${pts(cost)} (you have ${free}).`);
+    if (short) blockers.push(kind === 'e' ? `Costs ${cost} element point${cost === 1 ? '' : 's'} (you have ${free}).` : `Costs ${pts(cost)} (you have ${free}).`);
     const state: NodeState = rank > 0 ? 'owned' : excluded ? 'excluded' : locked ? 'locked' : short ? 'unaffordable' : 'available';
     return { state, blockers, cost, rank, max };
   };
@@ -253,7 +287,7 @@ export function createModel(catalog: Catalog) {
   /** Buys the next rank, or null when that is not allowed. Never buys a gateway: use pickSecondary. */
   const buy = (b: TowerBuild, id: NodeId): TowerBuild | null => {
     const n = node(id);
-    if (!n || isGateway(n)) return null;
+    if (!n || isGateway(n) || n.kind === 'root') return null;
     const c = check(b, id);
     if (!canBuyNext(c)) return null;
     return { ...b, ranks: { ...b.ranks, [id]: c.rank + 1 } };
@@ -290,8 +324,59 @@ export function createModel(catalog: Catalog) {
   const pickSecondary = (b: TowerBuild, s: WeaponId): TowerBuild | null =>
     pickBlockers(b, s).length === 0 ? withSecondary(b, s) : null;
 
-  /** Keeps weapon, level and experience; every point comes back; the root stays. */
-  const reset = (b: TowerBuild): TowerBuild => ({ ...b, ranks: rootRanks(b.weapon), secondary: null });
+  /** Keeps weapon, level and experience; every point comes back; the root stays. The element goes too (a tower
+   *  started over has no form, and an element needs one). */
+  const reset = (b: TowerBuild): TowerBuild => {
+    const { element: _gone, ...rest } = b;
+    return { ...rest, ranks: rootRanks(b.weapon), secondary: null };
+  };
+
+  /* ---------- the element (ELEMENTS_BUILD.md, decisions 1 to 3) ---------- */
+
+  /** The form a build owns (one of PATHS' keystones), or null. */
+  const formOf = (b: TowerBuild): NodeId | null => {
+    for (const p of PATHS[b.weapon] ?? []) { const id = `p:${b.weapon}/${p.keystone}`; if ((b.ranks[id] ?? 0) > 0) return id; }
+    return null;
+  };
+  /** Everything in the way of choosing `el` now, as sentences (empty = it can be chosen). */
+  /** The owner's rule (2026-12-12): an element is CHANGED or REMOVED (or its tree emptied) between waves only; the
+   *  first element and element points may be taken at any time. The model does not know waves: the game passes
+   *  `waveRunning`. Returns the reason to show, or null. */
+  const elementChangeBlocked = (b: TowerBuild, waveRunning = false): string | null => (waveRunning && b.element ? 'Change between waves.' : null);
+  const elementBlockers = (b: TowerBuild, el: ElementId, waveRunning = false): string[] => {
+    const def = elements[el];
+    if (!def) return [`There is no element '${el}'.`];
+    if (def.stub) return [`${def.name} is not available yet.`];
+    if (b.element === el) return [`${def.name} is already this tower's element.`];
+    const out: string[] = [];
+    const busy = elementChangeBlocked(b, waveRunning);
+    if (busy) out.push(busy);
+    if (!formOf(b)) out.push('Needs a form first.');
+    if (b.level < ELEMENT_RULES.level) out.push(`Needs tower level ${ELEMENT_RULES.level} (it is ${b.level}).`);
+    return out;
+  };
+  const elementOptions = (b: TowerBuild, o?: { waveRunning?: boolean }): ElementOption[] => ELEMENT_IDS.map((el) => {
+    const blockers = elementBlockers(b, el, o?.waveRunning);
+    return { element: el, def: elements[el] ?? null, can: blockers.length === 0, chosen: b.element === el, blockers };
+  });
+  const withoutElementRanks = (ranks: Record<NodeId, number>): Record<NodeId, number> => {
+    const out: Record<NodeId, number> = {};
+    for (const [id, r] of Object.entries(ranks)) if (!isElementNode(id)) out[id] = r;
+    return out;
+  };
+  const elementAfterPick = (b: TowerBuild, el: ElementId): TowerBuild =>
+    ({ ...b, element: el, ranks: { ...withoutElementRanks(b.ranks), [elementRoot(el)]: 1 } });
+  /** Chooses (or changes) the tower's element: free; the old element's points come back; its root (the base effect)
+   *  is owned at once. null when not allowed (elementOptions says why). */
+  const pickElement = (b: TowerBuild, el: ElementId, o?: { waveRunning?: boolean }): TowerBuild | null => (elementBlockers(b, el, o?.waveRunning).length ? null : elementAfterPick(b, el));
+  /** Removes the element (free): its points come back. A build without one is returned as it is. */
+  const clearElement = (b: TowerBuild): TowerBuild => {
+    if (!b.element && !Object.keys(b.ranks).some(isElementNode)) return b;
+    const { element: _gone, ...rest } = b;
+    return { ...rest, ranks: withoutElementRanks(b.ranks) };
+  };
+  /** Keeps the element and empties its tree: every element point comes back, the root stays. */
+  const resetElement = (b: TowerBuild): TowerBuild => (b.element ? elementAfterPick(b, b.element) : b);
 
   /* ---------- stats ---------- */
 
@@ -370,6 +455,8 @@ export function createModel(catalog: Catalog) {
     };
     for (const s of statOrder(b)) if (s.id !== 'dps') slot(s.id);
     for (const id of Object.keys(w.base)) slot(id);
+    const eDef = b.element ? elements[b.element] : undefined;
+    if (eDef) for (const s of eDef.stats) slot(s.id);
     for (const m of ownedMods(b)) {
       const s = slot(m.stat);
       if (m.op === 'add') s.add += m.value;
@@ -426,7 +513,7 @@ export function createModel(catalog: Catalog) {
     const on = ownedMechanics(b);
     const sec = b.secondary ? weapons[b.secondary]?.secondary : undefined;
     const mechDefs = [...w.mechanics, ...(sec?.mechanics ?? []), ...(pair?.mechanics ?? [])];
-    for (const id of on) if (!mechDefs.some((m) => m.id === id) && mechIndex.has(id)) mechDefs.push(mechIndex.get(id)!);
+    for (const id of on) if (!elementMechs.has(id) && !mechDefs.some((m) => m.id === id) && mechIndex.has(id)) mechDefs.push(mechIndex.get(id)!);
     const active = mechDefs.filter((m) => on.has(m.id));
     // A non-core stat that is a parameter of a mechanic that is off means nothing yet: leave it out.
     const params = new Set(mechDefs.flatMap((m) => m.stats));
@@ -461,14 +548,45 @@ export function createModel(catalog: Catalog) {
       })),
       stats,
       has,
+      element: elementSheet(b, stats, on),
+    };
+  };
+
+  /** The element part of the sheet: points, the meter's numbers, the unlocked mechanics, the branches. */
+  const elementSheet = (b: TowerBuild, stats: Record<StatId, number>, on: Set<string>): ElementSheet | null => {
+    const def = b.element ? elements[b.element] : undefined;
+    if (!def) return null;
+    const pts = elementPoints(b);
+    const active = def.mechanics.filter((m) => on.has(m.id));
+    const activeParams = new Set(active.flatMap((m) => m.stats));
+    const params = new Set(def.mechanics.flatMap((m) => m.stats));
+    const status = new Set([def.status.buildup, def.status.max, def.status.seconds]);
+    const value = (sd: StatDef) => stats[sd.id] ?? limit(sd, sd.base ?? 0);
+    return {
+      def,
+      pointsTotal: pts.total, pointsSpent: pts.spent, pointsFree: pts.free,
+      meter: def.meter,
+      lines: def.stats.filter((sd) => status.has(sd.id) || !params.has(sd.id) || activeParams.has(sd.id)).map((sd) => line(sd, value(sd))),
+      mechanics: active.map((m) => ({
+        def: m,
+        text: mechanicText(m, b, stats),
+        lines: m.stats.map((id) => { const sd = statDef(id, b) ?? { id, label: id }; return line(sd, stats[id] ?? limit(sd, sd.base ?? 0)); }),
+      })),
+      branches: def.branches.map((br) => {
+        let points = 0, keystone = false;
+        for (const n of def.nodes) if (n.branch === br.id && (b.ranks[n.id] ?? 0) > 0) { points += ownedCost(b, n.id, b.ranks[n.id]); if (n.kind === 'keystone') keystone = true; }
+        return { id: br.id, name: br.name, points, keystone };
+      }),
     };
   };
 
   /* ---------- the offer: one node's details with before and after ---------- */
 
-  const offer = (b: TowerBuild, id: NodeId): Offer => {
+  /** `o.waveRunning` (element roots only): a change of element is refused while a wave runs. */
+  const offer = (b: TowerBuild, id: NodeId, o?: { waveRunning?: boolean }): Offer => {
     const n = node(id);
     if (!n) throw new Error(`rpg model: no node '${id}'`);
+    if (isElementNode(id)) return elementOffer(b, n, o?.waveRunning ?? false);
     const c = check(b, id);
     const gateway = isGateway(n);
     const sWeapon = treeOf(id).slice(2) as WeaponId;
@@ -528,9 +646,59 @@ export function createModel(catalog: Catalog) {
     };
   };
 
+  /** The offer of an element node: the root is the element's choice (its blockers and its result are
+   *  pickElement's); every other node is bought with element points. Lines: the element's numbers that change;
+   *  changes: what each mechanic it switches on does, before and after. */
+  const elementOffer = (b: TowerBuild, n: NodeDef, waveRunning: boolean): Offer => {
+    const el = elementOfNode(n.id);
+    const def = elements[el];
+    const isRoot = n.kind === 'root';
+    const c = check(b, n.id);
+    const maxed = c.state === 'owned' && c.rank >= c.max;
+    const state: NodeState = isRoot ? (b.element === el ? 'maxed' : elementBlockers(b, el, waveRunning).length ? 'locked' : 'available') : maxed ? 'maxed' : c.state;
+    const blockers = isRoot ? (b.element === el ? [] : elementBlockers(b, el, waveRunning)) : c.blockers;
+    const can = isRoot ? b.element !== el && blockers.length === 0 : canBuyNext(c);
+    const after: TowerBuild = isRoot ? (b.element === el ? b : elementAfterPick(b, el))
+      : maxed ? b : { ...b, ranks: { ...b.ranks, [n.id]: c.rank + 1 } };
+    const before = sheet(b);
+    const post = after === b ? before : sheet(after);
+    const lines: OfferLine[] = [];
+    const shown = isRoot ? new Set(post.element?.lines.map((l) => l.id) ?? []) : null;
+    for (const sd of def?.stats ?? []) {
+      if (shown && !shown.has(sd.id)) continue;
+      const v0 = before.element?.def.id === el ? before.stats[sd.id] ?? limit(sd, sd.base ?? 0) : limit(sd, sd.base ?? 0);
+      const v1 = post.stats[sd.id] ?? limit(sd, sd.base ?? 0);
+      const delta = deltaText(sd, v0, v1, false);
+      if (delta === '' && !(isRoot && b.element !== el)) continue;
+      const better = sd.lowerIsBetter ? v1 < v0 : v1 > v0;
+      lines.push({ id: sd.id, label: sd.label, before: formatStat(sd, v0), after: formatStat(sd, v1), delta, dir: delta === '' ? 'same' : better ? 'up' : 'down', conditional: true });
+    }
+    const rank = isRoot ? 1 : maxed ? c.rank : c.rank + 1;
+    const gainIds = (isRoot ? b.element !== el : c.rank === 0) ? n.grants ?? [] : [];
+    const gains = gainIds.filter((g) => post.has[g]).flatMap((g) => (mechIndex.has(g) ? [mechIndex.get(g)!] : []));
+    const changes = gains.map((m) => {
+      const prev = m.upgrades ? mechIndex.get(m.upgrades) : undefined;
+      return { id: m.id, name: m.name, before: prev && before.has[prev.id] ? mechanicText(prev, b, before.stats) : '', after: mechanicText(m, after, post.stats) };
+    });
+    const pool = elementPoints(b);
+    const cost = isRoot || maxed ? 0 : c.cost;
+    return {
+      node: n, state, rankNow: isRoot ? (b.element === el ? 1 : 0) : c.rank, rankMax: n.ranks.length, cost, can, blockers,
+      text: n.ranks[Math.max(0, rank - 1)]?.text ?? '',
+      ranks: n.ranks.map((r, i) => ({ rank: i + 1, text: r.text, cost: isRoot ? 0 : rankCost(n, i + 1), owned: isRoot ? b.element === el : i < c.rank })),
+      lines, gains,
+      loses: isRoot && b.element && b.element !== el ? before.element?.mechanics.map((m) => m.def) ?? [] : [],
+      tradeoff: n.tradeoff ?? '',
+      pointsFree: pool.free, pointsAfter: isRoot ? elementPointsAt(b.level) : pool.free - cost,
+      pool: 'element', changes,
+    };
+  };
+
   return {
     newBuild, setLevel, addXp, treesOf, treeNodes, node, treeOf, links, pointsIn, nodeState, offer, buy,
     secondaryOptions, pickSecondary, reset, sheet, formatStat, statDef,
+    // the element layer
+    elementOptions, pickElement, clearElement, resetElement, elementPoints, elementChangeBlocked, formOf,
     // extras for screens and tests
     pointsFree, pointsSpent, rootOf, minLevel, rankCost,
   };

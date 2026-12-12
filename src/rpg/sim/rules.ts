@@ -8,6 +8,7 @@ import type { Cause, EnemyKind } from './contract';
 /** Proc coefficient of a hit by its cause: chance procs (ctx.chance) are scaled by it. */
 export const PROC: Readonly<Record<Cause, number>> = {
   attack: 1, repeat: 1, projectile: 0.5, chain: 0.5, discharge: 0.5, explosion: 0.25, dot: 0, zone: 0.25, link: 0.25, effect: 0.25,
+  element: 0,
 };
 
 export const LIMITS = {
@@ -52,6 +53,81 @@ export const CAPS = {
   /** Slows never take more than 60% of an enemy's speed (the designers capped slows at 60). */
   slow: 0.6,
 };
+
+/* ---------- the element layer: EVERY limit of the elements, in one place (ELEMENTS_BUILD.md, decision 6) ----------
+ * An element's own numbers are stats in its data file (src/rpg/data/elements/<element>.ts); these are the hard
+ * limits the core applies on top of them, whatever the data says. The caps above (CAPS: slows 60%, shred 75%, extra
+ * damage taken +100%, the boss rule) hold for elements and weapons together. */
+export const ELEMENT_LIMITS = {
+  /** Towers whose contribution an enemy keeps per element (decision 7): the weakest goes when a fifth comes. */
+  contributions: 4,
+  /** No meter goes above this, whatever an element's `max` stat says; stacks likewise. */
+  meterMax: 400,
+  stacksMax: 50,
+  /** An elemental status lasts at most this long after its last build-up, whatever its `seconds` stat says. */
+  secondsMax: 20,
+  /** How often statuses tick (damage over time, decay, expiry), seconds: the same cadence as the weapons' burns. */
+  tick: 0.25,
+  /** The application resolver (decision 5): a hit applies `buildup x (seconds of the tower's fire the hit is worth)
+   *  x share`, where the main target of an attack (cause attack or repeat, the first enemy) has share 1, and every
+   *  other enemy the attack reaches has the share of its cause (an enemy pierced: `pierce`). One attack never
+   *  applies more to one enemy than its largest single share (a shell's hit and its blast are not added). A hit is
+   *  worth at most `maxSeconds` of fire. Elemental damage ('element') applies nothing by itself. */
+  apply: {
+    pierce: 0.6,
+    share: { attack: 1, repeat: 1, projectile: 0.5, chain: 0.5, discharge: 0.5, explosion: 0.35, zone: 0.4, link: 0.4, dot: 0, effect: 0, element: 0 } as Readonly<Record<Cause, number>>,
+    maxSeconds: 2,
+  },
+  /** Build-up taken by enemy class (elites, champions and bosses partly resist elements: spec section 22). */
+  resist: { normal: 1, large: 1, elite: 0.85, champion: 0.6, boss: 0.4 },
+  /** A threshold fires at most once per this many seconds per enemy and element (its ability may add its own). */
+  thresholdGuard: 0.25,
+  /** Propagation (spread, chain, bursts that apply): build-up carries a depth, +1 per step; nothing applies deeper
+   *  than `depth`. One step passes on at most `spreadShare` of what it spreads from (attenuation), to at most
+   *  `spreadTargets` enemies; an enemy takes one spread of an element per `spreadGuard` seconds. */
+  depth: 4,
+  spreadShare: 0.8,
+  spreadTargets: 8,
+  spreadGuard: 0.25,
+  /** Enemies one elemental explosion hits at most (the nearest first), jumps of one elemental chain. */
+  explosionTargets: 24,
+  chainJumps: 8,
+  /** Effects (explosions, spreads, chains, zones, direct damage) elements may start in one tick, by one tower and
+   *  in all; queued triggers (threshold, hit, attack, impact) per tick. Over a budget an effect is dropped and
+   *  counted in FightStats.droppedBy ('element effects'). */
+  actionsPerTower: 120,
+  actionsPerTick: 1500,
+  triggersPerTick: 1200,
+  /** Cosmetic element events per tick (beyond: thinned, never counted). */
+  eventsPerTick: 96,
+  /** Ground zones: per tower and in all (the oldest gives way), at most `overlap` zones of one element count on one
+   *  enemy per zone tick (capped stacking), at most `targets` enemies per zone tick, radius and seconds bounds, and
+   *  a new zone of the same tower and mechanic closer than `merge` x radius to an old one renews the old one. */
+  zones: { perTower: 6, total: 48, overlap: 2, targets: 30, every: 0.5, minEvery: 0.1, maxR: 3, maxSeconds: 15, merge: 0.6 },
+  /** Gravity (decision 8): pulls move an enemy back along the lane towards an anchor behind it, never forward, at
+   *  most `perTick` tiles a tick from all anchors together (overlapping fields are capped, not summed), and at most
+   *  `budget` tiles in its whole life by class (no permanent hold), times `resist` by class. Enemies within reach
+   *  but before the anchor are slowed by `behindSlow` instead (under the slow cap). */
+  pull: {
+    perTick: 0.08,
+    budget: { normal: 4, large: 2.5, champion: 1.2, boss: 0.5 },
+    resist: { normal: 1, large: 0.6, champion: 0.35, boss: 0.15 },
+    behindSlow: 0.3,
+    show: 0.3,
+  },
+  /** Freezing is a stun under the boss rule (STATUS_RULE); after a freeze ends the enemy cannot be frozen for at
+   *  least `immune` seconds (or the boss rule's own immunity if longer). */
+  freeze: { immune: 3 },
+  /** Damage by maximum health: one call deals at most `share` of it, times `resist` by class, and never more than
+   *  `capHits` times the wave's reference hit (refHit: the yardstick armour uses), so ever bigger enemies do not mean
+   *  ever more damage. */
+  health: { share: 0.1, capHits: 20, resist: { normal: 1, large: 1, elite: 0.6, champion: 0.35, boss: 0.15 } },
+  /** Elemental damage against shields: x this, clamped. */
+  shieldMult: { min: 0.25, max: 3 },
+  /** Healing and regeneration (today: the healers' heals and shield recharge) cut by elements: at most this. */
+  healCut: 0.75,
+  regenCut: 0.75,
+} as const;
 
 /** Armour is a flat cut per hit; a hit never falls below this share of itself (old game: 0.3). */
 export const ARMOR_FLOOR = 0.25;

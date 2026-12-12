@@ -22,8 +22,12 @@
 // - hybrid:      the form at 12, a second weapon at 8 (`secondary`, default the first pairing), its lane, the
 //                synergy (`keystone`: index) at 20 and its bar, then the upgrades and lanes.
 // - tall:        3 towers, every coin into training them, the specialist's build.
-import { LANES, PATHS, WEAPON_IDS, type LaneId, type NodeDef, type NodeId, type WeaponId } from '../src/rpg/contract';
-import { PAIRS, WEAPONS } from '../src/rpg/data';
+// Elements (concept/docs/next/ELEMENTS_BUILD.md): a build may name an element and the order of its branches
+// (BuildSpec.element, .branches); from level 14, once the form is owned, the tower takes the element and spends its
+// element points (a pool of their own) branch by branch, each node to its last rank. The `human` policy gives every
+// other tower an element (the elements that are not stubs, in turn; `--elements=none` turns that off).
+import { ELEMENT_IDS, LANES, PATHS, WEAPON_IDS, type ElementId, type LaneId, type NodeDef, type NodeId, type WeaponId } from '../src/rpg/contract';
+import { ELEMENTS, PAIRS, WEAPONS } from '../src/rpg/data';
 import { RULES } from '../src/rpg/data/rules';
 import { createTestFight, type FightTest, type MechanicImpl, type TowerView } from '../src/rpg/sim';
 import { offer as modelOffer } from '../src/rpg/model';
@@ -65,8 +69,23 @@ export interface BotPolicy {
   spendEvery?: number;
   /** Besides `train`: one level for the lowest tower at the start of every n-th wave, if the gold is there. */
   trainEvery?: number;
+  /** human: give every other tower an element (default true). */
+  elements?: boolean;
 }
-export type Wish = { secondary: WeaponId | null; strict: string[]; greedy: string[] };
+/** A build as a wish list; `element`: the element and its nodes in the order to buy them (each to its last rank). */
+export type Wish = { secondary: WeaponId | null; strict: string[]; greedy: string[]; element?: { id: ElementId; nodes: string[] } | null };
+
+/** Elements a bot may take: those that are not stubs. */
+export const READY_ELEMENTS: readonly ElementId[] = ELEMENT_IDS.filter((e) => !ELEMENTS[e].stub);
+/** An element's nodes in the order of `branches` (ids or names; default the element's own order), the root left out. */
+export function elementOrder(el: ElementId, branches?: readonly string[]): string[] {
+  const def = ELEMENTS[el];
+  const ids = def.branches.map((b) => b.id);
+  const want = (branches ?? []).map((x) => ids.find((id) => id === x || id.includes(x) || def.branches.find((b) => b.id === id)!.name.toLowerCase().includes(x.toLowerCase())))
+    .filter((x): x is string => !!x);
+  const order = [...want, ...ids].filter((x, i, a) => a.indexOf(x) === i);
+  return order.flatMap((b) => def.nodes.filter((n) => n.branch === b).map((n) => n.id));
+}
 
 /** The board when wave `wave` was sent. */
 export interface WaveSample {
@@ -137,7 +156,11 @@ export const registry = (): readonly MechanicImpl<any>[] => REGISTRY;
 
 /** One build: a form (a PATHS id or its keystone's slug), lanes in the order to push them, and optionally a second
  *  weapon and its synergy (a hybrid keystone's slug or index). */
-export interface BuildSpec { weapon: WeaponId; form: string; lanes?: readonly LaneId[]; secondary?: WeaponId | null; synergy?: string | number }
+export interface BuildSpec {
+  weapon: WeaponId; form: string; lanes?: readonly LaneId[]; secondary?: WeaponId | null; synergy?: string | number;
+  /** An element from level 14 and the order of its branches (ids or a word of their names). */
+  element?: ElementId | null; branches?: readonly string[];
+}
 
 const formOf = (w: WeaponId, form: string) => {
   const p = PATHS[w].find((x) => x.id === form || x.keystone === form);
@@ -182,13 +205,15 @@ export function buildWish(b: BuildSpec, split = false): Wish {
   const ups = W.primary.filter((n) => n.role === 'upgrade' && n.path === f.id).map((n) => n.id);
   const greedy = [lane(1), lane(2), lane(3)];
   const pre = (pts: number) => (split ? [`${lane(0)}@${Math.ceil(pts / 2)}`, `${lane(1)}@${Math.floor(pts / 2)}`] : [`${lane(0)}@${pts}`]);
-  if (!b.secondary) return { secondary: null, strict: [...pre(9), form, ups[0], lane(0), ...ups.slice(1), lane(1)].filter(Boolean), greedy };
+  const element = b.element ? { id: b.element, nodes: elementOrder(b.element, b.branches) } : null;
+  if (!b.secondary) return { secondary: null, strict: [...pre(9), form, ups[0], lane(0), ...ups.slice(1), lane(1)].filter(Boolean), greedy, element };
   const s = b.secondary;
   const { syn, bar } = synergyOf(w, s, b.synergy);
   return {
     secondary: s,
     strict: [...pre(6), `secondary:${s}`, `${lane(0)}@${split ? 4 : 7}`, form, `x:${w}+${s}/lane`, syn.id, ...(bar ? [bar.id] : []), ups[0], lane(0), ...ups.slice(1)].filter(Boolean),
     greedy,
+    element,
   };
 }
 
@@ -208,8 +233,11 @@ export function policyBuild(policy: BotPolicy, w: WeaponId, id: number): { wish:
     case 'hybrid': return { wish: buildWish({ weapon: w, form: form(policy.path ?? 0), lanes: policy.lanes, secondary: secondOf(w, policy), synergy: policy.keystone ?? 0 }), split: false };
     case 'human': {
       const second = id % 2 === 1;
+      // every other tower (by id) takes an element, the ready ones in turn, its branches in a turn of their own
+      const el = policy.elements !== false && READY_ELEMENTS.length && id % 2 === 0 ? READY_ELEMENTS[(id >> 1) % READY_ELEMENTS.length] : null;
+      const branches = el ? [ELEMENTS[el].branches[(id >> 1) % 3].id] : undefined;
       return {
-        wish: buildWish({ weapon: w, form: form(id), lanes: policy.lanes, secondary: second ? secondOf(w, policy, id >> 1) : null, synergy: (id >> 1) % 2 }, true),
+        wish: buildWish({ weapon: w, form: form(id), lanes: policy.lanes, secondary: second ? secondOf(w, policy, id >> 1) : null, synergy: (id >> 1) % 2, element: el, branches }, true),
         split: true,
       };
     }
@@ -219,6 +247,7 @@ export function policyBuild(policy: BotPolicy, w: WeaponId, id: number): { wish:
 const NODE_BY_ID = new Map<string, NodeDef>();
 for (const w of Object.values(WEAPONS)) for (const n of [...w.primary, ...w.secondary.nodes]) NODE_BY_ID.set(n.id, n);
 for (const p of Object.values(PAIRS)) if (p) for (const n of p.nodes) NODE_BY_ID.set(n.id, n);
+for (const e of Object.values(ELEMENTS)) for (const n of e.nodes) NODE_BY_ID.set(n.id, n);
 
 /** A fixed wish list (BotPolicy.wish): the strict part in order, then the greedy part. A form or synergy of the
  *  strict part that the tower's level does not allow yet is skipped (the points go on down the list); when the level
@@ -229,8 +258,22 @@ const KEY_LEVEL = (n: NodeDef | undefined): number => {
   return n && (n.kind === 'keystone' || n.kind === 'hybridKeystone') && r ? r.level : 0;
 };
 const RESPECCED = new WeakMap<object, Set<string>>();
-export function spendWish(t: { build: { ranks: Record<string, number>; secondary: WeaponId | null }; pointsFree: number; level: number },
-  wish: Wish, buy: (id: NodeId) => boolean, pick: (w: WeaponId) => boolean, respec?: () => boolean): void {
+type WishTower = { build: { ranks: Record<string, number>; secondary: WeaponId | null; element?: ElementId | null }; pointsFree: number; level: number; sheet?: { element: { pointsFree: number } | null } };
+/** Spends the build points (spendMain) and the element points (spendElement) along a wish. */
+export function spendWish(t: WishTower, wish: Wish, buy: (id: NodeId) => boolean, pick: (w: WeaponId) => boolean, respec?: () => boolean, pickEl?: (e: ElementId) => boolean): void {
+  spendMain(t, wish, buy, pick, respec);
+  if (wish.element && pickEl) spendElement(t, wish.element, buy, pickEl);
+}
+/** The element of a wish: chosen as soon as the tower may (a form and level 14), then its nodes in order. */
+export function spendElement(t: WishTower, el: { id: ElementId; nodes: string[] }, buy: (id: NodeId) => boolean, pickEl: (e: ElementId) => boolean): void {
+  if (t.level < 14) return;
+  if (t.build.element !== el.id && !pickEl(el.id)) return;
+  for (let guard = 0; guard < 60 && (t.sheet?.element?.pointsFree ?? 0) > 0; guard++) {
+    const next = el.nodes.find((id) => (t.build.ranks[id] ?? 0) < (NODE_BY_ID.get(id)?.ranks.length ?? 1));
+    if (!next || !buy(next)) return;
+  }
+}
+function spendMain(t: WishTower, wish: Wish, buy: (id: NodeId) => boolean, pick: (w: WeaponId) => boolean, respec?: () => boolean): void {
   // a keystone is due once the level allows it AND the tower has the points for the strict list up to it; until
   // then it is skipped. When it is due and not owned, reset once and rebuild in order.
   const due = new Set<string>();
@@ -287,15 +330,19 @@ export function spendWish(t: { build: { ranks: Record<string, number>; secondary
 
 const WISHES = new Map<string, Wish | null>();
 function spendPoints(f: FightTest, t: TowerView, policy: BotPolicy): void {
-  if (policy.points === 'none' || t.pointsFree <= 0) return;
+  if (policy.points === 'none') return;
   let wish = policy.wish ?? null;
   if (!wish) {
-    const key = `${policy.name}/${policy.points}/${t.weapon}/${t.id}/${policy.path ?? 0}/${policy.keystone ?? 0}`;
+    const key = `${policy.name}/${policy.points}/${t.weapon}/${t.id}/${policy.path ?? 0}/${policy.keystone ?? 0}/${policy.elements !== false}`;
     if (!WISHES.has(key)) WISHES.set(key, policyBuild(policy, t.weapon, t.id).wish);
     wish = WISHES.get(key)!;
   }
   if (!wish) return;
-  spendWish(t, wish, (id) => f.buy(t.id, id).ok, (w) => f.pickSecondary(t.id, w).ok, () => f.respec(t.id).ok);
+  // as before the elements: nothing to do without build points, unless the wish's element has points to spend
+  const elementDue = !!wish.element && t.level >= 14 && (t.build.element !== wish.element.id || (t.sheet.element?.pointsFree ?? 0) > 0);
+  if (t.pointsFree <= 0 && !elementDue) return;
+  if (t.pointsFree <= 0) { spendElement(t, wish.element!, (id) => f.buy(t.id, id).ok, (e) => f.pickElement!(t.id, e).ok); return; }
+  spendWish(t, wish, (id) => f.buy(t.id, id).ok, (w) => f.pickSecondary(t.id, w).ok, () => f.respec(t.id).ok, (e) => f.pickElement!(t.id, e).ok);
 }
 
 /* ---------------------------------------------------------------- placement */
@@ -507,7 +554,7 @@ function lateOf(samples: readonly WaveSample[], lives: readonly TowerLife[]): Bo
 
 /** The performance budget: 30 towers at level 40 with full builds (specialists and hybrids in turn, every
  *  weapon), 450 enemies on the lane, every mechanic; milliseconds per tick (the budget: 2). */
-export function benchFullLoad(ticks = 600): { msPerTick: number; enemies: number; towers: number; p99: number } {
+export function benchFullLoad(ticks = 600, element: ElementId | null = null): { msPerTick: number; enemies: number; towers: number; p99: number } {
   const f = createTestFight({ seed: 7, mechanics: REGISTRY });
   const cache = new Map<WeaponId, Float64Array>();
   f.addGold(1e12);
@@ -520,6 +567,8 @@ export function benchFullLoad(ticks = 600): { msPerTick: number; enemies: number
     if (!p.ok) break;
     f.setLevel(p.tower.id, 40);
     spendPoints(f, p.tower, { ...(i % 2 ? POLICIES.hybrid : POLICIES.specialist), weapons: mix, path: i % 3, keystone: i % 2 });
+    // with an element: every tower takes it, and the branches in turn
+    if (element) spendElement(p.tower, { id: element, nodes: elementOrder(element, [ELEMENTS[element].branches[i % 3].id]) }, (id) => f.buy(p.tower.id, id).ok, (e) => f.pickElement!(p.tower.id, e).ok);
   }
   const len = f.lane.len;
   for (let k = 0; k < 450; k++) f.spawn((['mite', 'brute', 'shield', 'runner', 'splitter', 'healer'] as const)[k % 6], { d: 1 + (k / 450) * (len * 0.8), off: ((k % 7) - 3) * 0.08, hp: 1e13, speed: 0.15, wave: 60 });
@@ -626,8 +675,9 @@ if (import.meta.main) {
   const mix: WeaponId[] = weapons === 'mix' ? ['gunner', 'cannon', 'railgun', 'missile', 'arc', 'beam'] : [weapons as WeaponId];
   const rows: BotResult[] = [];
   if (process.argv.includes('--bench')) {
-    const b = benchFullLoad();
-    console.log(`full load: ${b.towers} towers at level 40, ${b.enemies} enemies: ${b.msPerTick.toFixed(3)} ms per tick (p99 ${b.p99.toFixed(3)})`);
+    const el = arg('element', '') as ElementId | '';
+    const b = benchFullLoad(600, el || null);
+    console.log(`full load${el ? ` with ${el} on every tower` : ''}: ${b.towers} towers at level 40, ${b.enemies} enemies: ${b.msPerTick.toFixed(3)} ms per tick (p99 ${b.p99.toFixed(3)})`);
     process.exit(0);
   }
   if (process.argv.includes('--pace')) {
@@ -636,7 +686,7 @@ if (import.meta.main) {
     for (let s = seed0; s < seed0 + seeds; s++) rows.push(runBot({ ...POLICIES.specialist, weapons: mix }, s, { maxWave: Math.min(maxWave, 80), difficulty: 0.5, lateAt }));
   } else {
     for (const name of pol === 'all' ? Object.keys(POLICIES) : pol.split(',')) {
-      for (let s = seed0; s < seed0 + seeds; s++) rows.push(runBot({ ...POLICIES[name], weapons: mix }, s, { maxWave, lateAt, difficulty }));
+      for (let s = seed0; s < seed0 + seeds; s++) rows.push(runBot({ ...POLICIES[name], weapons: mix, elements: arg('elements', 'on') !== 'none' }, s, { maxWave, lateAt, difficulty }));
     }
   }
   console.log(table(rows));

@@ -7,6 +7,7 @@ import * as railgun from './weapons/railgun';
 import * as arc from './weapons/arc';
 import * as beam from './weapons/beam';
 export { RULES } from './rules';
+export { ELEMENTS } from './elements';
 
 const files = { gunner, cannon, missile, railgun, arc, beam };
 

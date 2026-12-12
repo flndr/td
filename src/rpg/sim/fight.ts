@@ -7,13 +7,15 @@
 // ticks). PHASE 2 deepens them where marked "phase 2:" (flight physics, splitters and healers, pierce in
 // flight, saves, per-tick budgets per tower, performance passes).
 import { RULES } from '../data/rules';
-import { newBuild, pickSecondary as modelPick, reset as modelReset, buy as modelBuy, offer as modelOffer, pointsFree, secondaryOptions, sheet as modelSheet } from '../model';
-import type { NodeId, Sheet, TowerBuild, WeaponId } from '../contract';
-import { WEAPON_IDS } from '../contract';
+import { newBuild, pickSecondary as modelPick, reset as modelReset, buy as modelBuy, offer as modelOffer, pointsFree, secondaryOptions, sheet as modelSheet,
+  pickElement as modelPickElement, clearElement as modelClearElement, resetElement as modelResetElement, elementOptions } from '../model';
+import type { ElementId, NodeId, Sheet, TowerBuild, WeaponId } from '../contract';
+import { ELEMENT_IDS, WEAPON_IDS } from '../contract';
 import { PAIRS, WEAPONS } from '../data';
 import {
   CAUSES, TICK,
   ST_CHARGED, ST_EXPOSED, ST_LINKED, ST_LOCKED, ST_MARKED, ST_PUSHED, ST_RESISTING, ST_SHIELDED, ST_SHREDDED, ST_SLOWED, ST_STUNNED, ST_BURNING,
+  ST_ELEMENT, ST_FROZEN, ST_PULLED, type ElementZoneView,
   type Cause, type ChainEnd, type ChainSpec, type Ctx, type DamageOpts, type Delivery, type EnemyKind, type EnemyRank, type EnemyView,
   type ExplodeOpts, type FieldKind, type FieldView, type FightApi, type FightEvent, type FightEventType, type FightOptions, type FightStats, type FightTest,
   type Foe, type Hit, type Jump, type Landing, type LaneView, type Link, type LinkKind, type LinkSpec, type LinkView, type LaunchSpec,
@@ -32,6 +34,8 @@ import {
   xpBetween, type KindDef,
 } from './rules';
 import { makeWave, type Spawn, type WaveDef } from './waves';
+import { ElementCore, type ElementHost, type ElementImpl, type ElemState, type TowerElement } from './elements/core';
+import { ALL_ELEMENTS } from './elements';
 
 const NT = BOARD_COLS * BOARD_ROWS;
 /** The largest enemy body radius (the queries pad by it). */
@@ -75,9 +79,11 @@ for (const p of Object.values(PAIRS)) if (p) for (const n of p.nodes) if (n.kind
 }
 /** Where a mechanic sits in a tower's build: its own weapon's mechanics are 'primary', another weapon's (the lent
  *  mastery) and a pairing's are 'secondary', a pairing's that a hybrid keystone of this tower grants 'keystone'. */
+const ELEMENT_HEADS = new Set<string>(ELEMENT_IDS);
 export function buildSource(id: string, build: TowerBuild): BuildSource {
   const dot = id.indexOf('.');
   const head = dot > 0 ? id.slice(0, dot) : id;
+  if (ELEMENT_HEADS.has(head)) return 'element';
   if (head.includes('+')) {
     const by = KEYSTONE_GRANTS.get(id);
     if (by) for (const n of by) if ((build.ranks[n] ?? 0) > 0) return 'keystone';
@@ -117,6 +123,20 @@ class En implements EnemyView {
   readonly aAt = new Float64Array(ASSIST_SLOTS);
   readonly aDealt = new Float64Array(ASSIST_SLOTS);
   riderXp = 0;
+  /** The element layer's state (src/rpg/sim/elements/core/state.ts), made the first time an element touches it. */
+  el: ElemState | null = null;
+  get elements(): number { return this.el ? this.el.mask : 0; }
+  get elementFill(): ArrayLike<number> | null { return this.el ? this.el.fill : null; }
+  get elementTop(): number {
+    const st = this.el;
+    if (!st || !st.mask) return -1;
+    let k = -1, f = -1;
+    for (let i = 0; i < 8; i++) if (st.mask & (1 << i) && st.fill[i] > f) { f = st.fill[i]; k = i; }
+    return k;
+  }
+  get elementTopFill(): number { const k = this.elementTop; return k < 0 ? 0 : this.el!.fill[k]; }
+  get pullX(): number { return this.el ? this.el.pullX : this.x; }
+  get pullY(): number { return this.el ? this.el.pullY : this.y; }
   get big(): boolean { return this.r >= 0.2; }
   statusClass(): 'normal' | 'large' | 'champion' | 'boss' {
     return this.rank === 'boss' ? 'boss' : this.rank === 'champion' ? 'champion' : this.big ? 'large' : 'normal';
@@ -202,19 +222,25 @@ class Tw implements TowerView {
   hooks: Record<HookName, Inst[]> = emptyHooks();
   actionsThisTick = 0; launchesThisTick = 0;
   beamLink: LinkImpl | null = null;
+  /** Its element, taken with the sheet (null without one). */
+  elem: TowerElement | null = null;
+  get element(): ElementId | null { return this.elem ? this.elem.id : null; }
+  get elementMechanics(): readonly string[] { return this.elem ? this.elem.mechanics : NO_MECHANICS; }
   readonly meter: TowerMeter;
   constructor(build: TowerBuild, clock: { readonly time: number }) { this.build = build; this.sheet = modelSheet(build); this.meter = new TowerMeter(clock, this); }
   get rangeTiles(): number { return units(Math.min(CAPS.range, (this.sheet.stats.range ?? 0) * this.live.range)); }
 }
+const NO_MECHANICS: readonly string[] = [];
 /* ---------------------------------------------------------------- the damage meter (contract: DamageMeter) */
 
-const SRC_INDEX: Readonly<Record<BuildSource, number>> = { primary: 0, secondary: 1, keystone: 2 };
+const SRC_INDEX: Readonly<Record<BuildSource, number>> = { primary: 0, secondary: 1, keystone: 2, element: 3 };
+const NSRC = 4;
 const METER_STEPS = Math.round(METER_WINDOW / METER_STEP);
-/** One step of the window: primary, secondary, keystone, then one value per name slot. */
-const METER_ROW = 3 + METER_SLOTS;
+/** One step of the window: primary, secondary, keystone, element, then one value per name slot. */
+const METER_ROW = NSRC + METER_SLOTS;
 const OTHER = 'other';
 
-class Split implements MeterSplit { primary = 0; secondary = 0; keystone = 0; all = 0; }
+class Split implements MeterSplit { primary = 0; secondary = 0; keystone = 0; element = 0; all = 0; }
 class Entry implements MeterEntry { name = ''; source: BuildSource = 'primary'; total = 0; recent = 0; }
 const byTotal = (a: Entry, b: Entry): number => b.total - a.total;
 
@@ -223,7 +249,7 @@ const byTotal = (a: Entry, b: Entry): number => b.total - a.total;
  *  empty, so nothing has to run while the tower is idle). add() allocates nothing; the read side fills reused
  *  objects when it is read. */
 class TowerMeter implements DamageMeter {
-  private readonly src = new Float64Array(3);
+  private readonly src = new Float64Array(NSRC);
   private readonly slots: string[] = [];
   private readonly nameSrc: BuildSource[] = [];
   private readonly nameTot = new Float64Array(METER_SLOTS);
@@ -263,25 +289,25 @@ class TowerMeter implements DamageMeter {
     const st = this.step(time), b = st % METER_STEPS, o = b * METER_ROW;
     if (this.stamp[b] !== st) { this.stamp[b] = st; this.win.fill(0, o, o + METER_ROW); }
     this.win[o + s] += amount;
-    this.win[o + 3 + k] += amount;
+    this.win[o + NSRC + k] += amount;
   }
   /** Whether step b of the ring is inside the window that ends with the step of `now`. */
   private inWindow(b: number, now: number): boolean { const st = this.stamp[b]; return st <= now && st > now - METER_STEPS; }
 
   get total(): MeterSplit {
     const T = this.tot, v = this.src;
-    T.primary = v[0]; T.secondary = v[1]; T.keystone = v[2]; T.all = v[0] + v[1] + v[2];
+    T.primary = v[0]; T.secondary = v[1]; T.keystone = v[2]; T.element = v[3]; T.all = v[0] + v[1] + v[2] + v[3];
     return T;
   }
   get recent(): MeterSplit {
     const R = this.rec, now = this.step(this.clock.time);
-    let p = 0, q = 0, k = 0;
+    let p = 0, q = 0, k = 0, x = 0;
     for (let b = 0; b < METER_STEPS; b++) {
       if (!this.inWindow(b, now)) continue;
       const o = b * METER_ROW;
-      p += this.win[o]; q += this.win[o + 1]; k += this.win[o + 2];
+      p += this.win[o]; q += this.win[o + 1]; k += this.win[o + 2]; x += this.win[o + 3];
     }
-    R.primary = p; R.secondary = q; R.keystone = k; R.all = p + q + k;
+    R.primary = p; R.secondary = q; R.keystone = k; R.element = x; R.all = p + q + k + x;
     return R;
   }
   get window(): number { return Math.max(TICK, Math.min(METER_WINDOW, this.clock.time - this.tw.born)); }
@@ -293,7 +319,7 @@ class TowerMeter implements DamageMeter {
       const E = this.pool[k];
       E.name = this.slots[k]; E.source = this.nameSrc[k]; E.total = this.nameTot[k];
       let r = 0;
-      for (let b = 0; b < METER_STEPS; b++) if (this.inWindow(b, now)) r += this.win[b * METER_ROW + 3 + k];
+      for (let b = 0; b < METER_STEPS; b++) if (this.inWindow(b, now)) r += this.win[b * METER_ROW + NSRC + k];
       E.recent = r;
       list.push(E);
     }
@@ -304,29 +330,37 @@ class TowerMeter implements DamageMeter {
     return top;
   }
 
+  /** Saved as before the elements (rows: step, primary, secondary, keystone, then the names), the element's part
+   *  apart (src[3] and `ew`, one number per row), so that older saves load unchanged. */
   save(): MeterSave {
-    const now = this.step(this.clock.time), win: number[][] = [];
+    const now = this.step(this.clock.time), win: number[][] = [], ew: number[] = [];
     for (let b = 0; b < METER_STEPS; b++) {
       if (!this.inWindow(b, now)) continue;
       const o = b * METER_ROW, row = [this.stamp[b]];
-      for (let j = 0; j < 3 + this.slots.length; j++) row.push(this.win[o + j]);
+      for (let j = 0; j < 3; j++) row.push(this.win[o + j]);
+      for (let j = 0; j < this.slots.length; j++) row.push(this.win[o + NSRC + j]);
       win.push(row);
+      ew.push(this.win[o + 3]);
     }
-    return {
+    const out: MeterSave = {
       src: [this.src[0], this.src[1], this.src[2]],
       names: this.slots.map((n, k) => [n, this.nameSrc[k], this.nameTot[k]] as [string, BuildSource, number]),
       win,
     };
+    if (this.src[3] > 0) { out.src = [this.src[0], this.src[1], this.src[2], this.src[3]]; out.ew = ew; }
+    return out;
   }
   load(sv: MeterSave): void {
-    for (let j = 0; j < 3; j++) this.src[j] = sv.src[j] ?? 0;
+    for (let j = 0; j < NSRC; j++) this.src[j] = sv.src[j] ?? 0;
     const n = Math.min(METER_SLOTS, sv.names.length);
     for (let k = 0; k < n; k++) { const [name, src, tot] = sv.names[k]; this.slots.push(name); this.nameSrc.push(src); this.nameTot[k] = tot; }
-    for (const row of sv.win) {
+    sv.win.forEach((row, i) => {
       const st = row[0], b = ((st % METER_STEPS) + METER_STEPS) % METER_STEPS, o = b * METER_ROW;
       this.stamp[b] = st;
-      for (let j = 0; j < 3 + n && j + 1 < row.length; j++) this.win[o + j] = row[j + 1];
-    }
+      for (let j = 0; j < 3 && j + 1 < row.length; j++) this.win[o + j] = row[j + 1];
+      for (let j = 0; j < n && j + 4 < row.length; j++) this.win[o + NSRC + j] = row[j + 4];
+      this.win[o + 3] = sv.ew?.[i] ?? 0;
+    });
   }
 }
 
@@ -464,6 +498,10 @@ class Fight implements FightTest {
   private groupSize = 1;
   private groupSeq = 0;
   private readonly landHits: En[] = [];
+  /** The element layer (src/rpg/sim/elements/core). */
+  private readonly el: ElementCore;
+  /** The element of the elemental damage being resolved (for its events). */
+  private curElement: ElementId | null = null;
   /** A loop guard or budget refused something: counted in stats.dropped and stats.droppedBy[why]. */
   drop(why: string, n = 1): void { this.stats.dropped += n; this.stats.droppedBy[why] = (this.stats.droppedBy[why] ?? 0) + n; }
   /** The root (the attack, tick or zone pulse an effect comes from) of what is being handled now. */
@@ -489,6 +527,46 @@ class Fight implements FightTest {
     this.reg = buildRegistry(opts.mechanics ?? ALL_MECHANICS);
     this.ctx = new CtxImpl(this);
     this.main = new Reader(this);
+    this.el = new ElementCore(this.elementHost(), (opts.elements as readonly ElementImpl[] | undefined) ?? ALL_ELEMENTS);
+  }
+
+  /** What the element core may do in the fight (ElementHost). */
+  private elementHost(): ElementHost {
+    const f = this;
+    const elBit = bit('element');
+    return {
+      get time() { return f.time; },
+      get tick() { return f.tick; },
+      get enemies() { return f.enemies; },
+      random: () => f.rng.next(),
+      tower: (id) => f.byId.get(id) ?? null,
+      query: (x, y, r, exclude) => f.query(x, y, r, true, exclude as En | null),
+      damage: (t, e, amount, name, armorIgnore, shieldMult, el) => {
+        f.curElement = el;
+        f.resolve(t as Tw, e as En, amount, 'element', elBit, 1, null, 0, name, 0, 1, false, armorIgnore, shieldMult, 'element', f.newRoot());
+        f.curElement = null;
+      },
+      slow: (e, share, seconds, t) => f.slowE(e as En, share, seconds, t as Tw | null),
+      stun: (e, seconds, t) => f.stunE(e as En, seconds, t as Tw | null),
+      tag: (e, key, tower) => { const k = f.tagSlot(e as En, key, tower); return k < 0 ? 0 : (e as En).tVal[k]; },
+      tagSet: (e, key, tower, value, seconds) => { f.tagSet(e as En, key, tower, value, seconds); f.assistNote(e as En, f.byId.get(tower)!, 0, true); },
+      laneBack: (e, tiles) => {
+        const en = e as En;
+        en.d = Math.max(0, en.d - tiles);
+        f.ln.at(en.d, en.off, f.pt);
+        en.x = f.pt.x; en.y = f.pt.y;
+      },
+      laneD: (x, y) => {
+        const L = f.ln;
+        let best = 0, bd = Infinity;
+        for (let i = 0; i < L.n; i += 4) { const dx = L.px[i] - x, dy = L.py[i] - y, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = i; } }
+        for (let i = Math.max(0, best - 4); i <= Math.min(L.n - 1, best + 4); i++) { const dx = L.px[i] - x, dy = L.py[i] - y, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = i; } }
+        return Math.min(L.len, best * (L.len / Math.max(1, L.n - 1)));
+      },
+      emit: (type, x, y) => f.emit(type, x, y),
+      drop: (why, n) => f.drop(why, n),
+      assist: (e, t) => f.assistNote(e as En, t as Tw, 0, true),
+    };
   }
 
   /* ---------------------------------------------------------------- read helpers */
@@ -526,14 +604,20 @@ class Fight implements FightTest {
   emit(type: FightEventType, x: number, y: number): FightEvent | null {
     const k = this.evSeq & EVENT_MASK;
     let ev = this.ev[k];
-    if (!ev) { ev = { type, time: 0, tower: -1, enemy: -1, weapon: null, x: 0, y: 0, x1: 0, y1: 0, r: 0, amount: 0, cause: null, name: '', source: null }; this.ev[k] = ev; }
+    if (!ev) { ev = { type, time: 0, tower: -1, enemy: -1, weapon: null, x: 0, y: 0, x1: 0, y1: 0, r: 0, amount: 0, cause: null, name: '', source: null, element: null }; this.ev[k] = ev; }
     this.evSeq++;
     ev.type = type; ev.time = this.time; ev.tower = -1; ev.enemy = -1; ev.weapon = null; ev.x = x; ev.y = y; ev.x1 = x; ev.y1 = y;
-    ev.r = 0; ev.amount = 0; ev.cause = null; ev.name = ''; ev.source = null;
+    ev.r = 0; ev.amount = 0; ev.cause = null; ev.name = ''; ev.source = null; ev.element = null;
     return ev;
   }
   drainEvents(): readonly FightEvent[] { return this.readFor(this.main); }
   get events(): EventReader { return this.main; }
+  /** A wave is on the board: something still to spawn, or enemies alive (FightView.waveRunning). */
+  get waveRunning(): boolean { return this.runs.length > 0 || this.enemies.length > 0; }
+  /** The elements' ground zones (FightView.elementZones). */
+  get elementZones(): readonly ElementZoneView[] { return this.el.zones; }
+  /** The element core, for tests and tools (counters, limits). */
+  get elementCore(): ElementCore { return this.el; }
   subscribe(): EventReader {
     const r = new Reader(this);
     r.cursor = this.evSeq;
@@ -604,6 +688,7 @@ class Fight implements FightTest {
     const refund = this.sellValue(id);
     this.gold += refund;
     for (const i of t.insts) this.callOff(t, i);
+    this.el.towerGone(t.id);
     for (const z of this.fields) if (z.owner === t) z.until = -1;
     for (const l of this.links) if (l.owner === t) l.until = -1;
     for (const p of this.projectiles) if (p.owner === t) { p.owner = null; p.tower = -1; }
@@ -621,6 +706,13 @@ class Fight implements FightTest {
     if (build.weapon !== t.weapon) return this.refuse('build', 'A tower keeps its weapon for life.');
     const legal = replay(t.weapon, t.level, build);
     if (!legal.ok) return this.refuse('build', legal.reason);
+    // the owner's rule: an element is changed, removed or emptied between waves only
+    const had = t.build.element ?? null;
+    if (had && this.waveRunning) {
+      const now = legal.build.element ?? null;
+      const lost = now !== had || Object.entries(t.build.ranks).some(([id, r]) => id.startsWith('e:') && (legal.build.ranks[id] ?? 0) < r);
+      if (lost) return this.refuse('wave', 'Change between waves.');
+    }
     this.takeSheet(t, { ...legal.build, xp: t.xp });
     const ev = this.emit('build', t.x, t.y);
     if (ev) { ev.tower = t.id; ev.weapon = t.weapon; }
@@ -658,6 +750,26 @@ class Fight implements FightTest {
     const r = this.setBuild(id, modelReset({ ...t.build, level: t.level, xp: t.xp }));
     if (r.ok) this.gold -= RESPEC_COST;
     return r;
+  }
+
+  pickElement(id: number, element: ElementId | null): Result<{ tower: TowerView }> {
+    const t = this.tw(id);
+    if (!t) return this.refuse('tower', 'There is no such tower.');
+    const b = { ...t.build, level: t.level, xp: t.xp };
+    const busy = { waveRunning: this.waveRunning };
+    if (element === null) return b.element && busy.waveRunning ? this.refuse('wave', 'Change between waves.') : this.setBuild(id, modelClearElement(b));
+    const next = modelPickElement(b, element, busy);
+    if (!next) {
+      const why = elementOptions(b, busy).find((o) => o.element === element)?.blockers[0] ?? 'This element cannot be chosen now.';
+      return this.refuse(why === 'Change between waves.' ? 'wave' : 'build', why);
+    }
+    return this.setBuild(id, next);
+  }
+
+  resetElement(id: number): Result<{ tower: TowerView }> {
+    const t = this.tw(id);
+    if (!t) return this.refuse('tower', 'There is no such tower.');
+    return this.setBuild(id, modelResetElement({ ...t.build, level: t.level, xp: t.xp }));
   }
 
   trainQuote(id: number, levels: number | 'max'): TrainQuote {
@@ -758,6 +870,9 @@ class Fight implements FightTest {
     t.sheet = modelSheet(build);
     t.xpNext = t.level >= RULES.levelCap ? 0 : RULES.xpToNext(t.level);
     t.pointsFree = pointsFree(build);
+    const hadEl = t.elem ? t.elem.id : null;
+    t.elem = this.el.towerOf(t);
+    if (hadEl && hadEl !== (t.elem ? t.elem.id : null)) this.el.towerGone(t.id);   // its old element's zones end
     const order: string[] = [];
     for (const m of t.sheet.mechanics) order.push(m.def.id);
     for (const id of Object.keys(t.sheet.has)) if (!order.includes(id)) order.push(id);
@@ -929,6 +1044,7 @@ class Fight implements FightTest {
     e.stunUntil = 0; e.immuneUntil = 0; e.slow = 0; e.slowUntil = 0; e.pushed = 0; e.pushAt = -99; e.shieldAt = -99;
     e.healT = this.rng.next() * 0.5; e.healedAt = -99; e.lastTower = -1;
     e.tKey.fill(-1); e.burns.length = 0; e.aTw.fill(-1);
+    if (e.el) e.el.clear();
     this.ln.at(0, e.off, this.pt);
     e.x = this.pt.x; e.y = this.pt.y; e.hx = this.pt.hx; e.hy = this.pt.hy;
     this.enemies.push(e);
@@ -969,14 +1085,17 @@ class Fight implements FightTest {
     this.spawnStep(dt);
     this.moveEnemies(dt);
     if (this.over) return;
+    this.el.moveStep();
     this.bucket();
     this.healers(dt);
     this.dotStep();
+    this.el.statusStep();
     for (const t of this.towers) this.towerStep(t, dt);
     this.projectileStep(dt);
     this.zoneStep(dt);
     this.linkStep(dt);
     this.runActions();
+    this.el.step();
     if (this.splits.length) this.releaseSplits();
     this.sweep();
     this.settleAll();
@@ -990,7 +1109,7 @@ class Fight implements FightTest {
       if (!e.alive) continue;
       if (e.flash > 0) e.flash = Math.max(0, e.flash - fdec);
       if (e.maxShield > 0 && e.shield < e.maxShield && time - e.shieldAt > SHIELD.delay) {
-        e.shield = Math.min(e.maxShield, e.shield + e.maxShield * SHIELD.regen * dt);
+        e.shield = Math.min(e.maxShield, e.shield + e.maxShield * SHIELD.regen * dt * (e.el ? this.el.regenMul(e) : 1));
       }
       let v = 0;
       if (time >= e.stunUntil) v = e.speed * (time < e.slowUntil ? 1 - e.slow : 1);
@@ -1029,6 +1148,7 @@ class Fight implements FightTest {
     if (charge > 0) s |= ST_CHARGED;
     if (lock > 0) s |= ST_LOCKED;
     e.charge = charge; e.lock = lock;
+    if (e.el) s |= this.el.bits(e, ST_ELEMENT, ST_FROZEN, ST_PULLED);
     e.status = s | (e.status & ST_LINKED);
   }
 
@@ -1061,7 +1181,7 @@ class Fight implements FightTest {
       for (const o of near) {
         if (o === e || o.hp >= o.maxHp || this.time - o.healedAt < HEAL.gap) continue;
         o.healedAt = this.time;
-        o.hp = Math.min(o.maxHp, o.hp + o.maxHp * e.def.heal * 0.5);
+        o.hp = Math.min(o.maxHp, o.hp + o.maxHp * e.def.heal * 0.5 * (o.el ? this.el.healMul(o) : 1));
       }
     }
   }
@@ -1393,6 +1513,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
       if (shot.cancel) { t.activity = 'charging'; return; }
     }
     t.recoil = 1;
+    if (t.elem) this.el.attack(t, shot.tx, shot.ty, target);
     const ev = this.emit('fire', t.x, t.y);
     if (ev) { ev.tower = t.id; ev.weapon = t.weapon; ev.x1 = shot.tx; ev.y1 = shot.ty; ev.name = shot.look; ev.cause = cause; ev.source = shot.src; ev.amount = shot.damage; }
     this.deliver(t, shot, t.x, t.y, -1);
@@ -1690,6 +1811,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
   /** A shot ended: land hooks. The mechanic that launched a projectile always sees its landing (rules 1 and 2
    *  are not applied to that one call; what it makes there is one deeper, so MAX_DEPTH still ends a loop). */
   private landing(t: Tw, shot: ShotImpl, x: number, y: number, e: En | null, pierced: number, kills: number, hits: readonly En[], launcher: Inst | null = null): void {
+    if (t.elem && t.alive) this.el.impact(t, x, y, e);
     if (t.hooks.land.length === 0 || !t.alive) return;
     const L = this.land;
     L.shot = shot; L.x = x; L.y = y; L.enemy = e; L.pierced = pierced; L.kills = kills; L.hits = hits;
@@ -1721,7 +1843,8 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     h.set(t ? t.id : -1, e, cause, lineage | bit(cause), depth, shot, pierced, name, amount, critChance, critMult, forceCrit, armorIgnore, shieldMult);
     h.group = this.group; h.groupSize = this.groupSize; h.root = this.curRoot;
     if (!e.alive || !(amount > 0)) return h;
-    if (t) for (const i of t.hooks.preHit) {
+    const own = cause !== 'element';   // elemental damage never runs the tower's weapon mechanics
+    if (t && own) for (const i of t.hooks.preHit) {
       if (!this.eligible(i, cause, h.lineage, depth, t)) continue;
       this.ctx.bind(t, i, h.lineage, depth, h.proc);
       i.impl.hooks.preHit!(this.ctx, h);
@@ -1742,15 +1865,19 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
       else if (role === 'shred') shred += e.tVal[k];
     }
     if (amp > 0) dmg *= 1 + Math.min(CAPS.damageTaken, amp);
+    const preArmour = dmg;   // the element's landed share: (after armour and the shield multiplier) / this
     if (!(bit(cause) & DOT_LIKE) && e.armor > 0) {
       const a = e.armor * (1 - Math.min(CAPS.shred, shred)) * (1 - Math.min(CAPS.armorIgnore, Math.max(0, h.armorIgnore)));
       if (a > 0) dmg = Math.max(dmg - a, dmg * ARMOR_FLOOR);
     }
     let taken = 0;
+    let landed = dmg;
+    const sh0 = e.shield;
     if (e.shield > 0) {
       const sm = Math.max(0.01, h.shieldMult);
       const absorbed = Math.min(e.shield, dmg * sm);
       e.shield -= absorbed; dmg -= absorbed / sm; taken += absorbed;
+      landed = absorbed + dmg;
     }
     e.shieldAt = time;
     const hpTaken = Math.min(e.hp, dmg);
@@ -1773,13 +1900,18 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     if (this.hitEvents < HIT_EVENTS_PER_TICK) {
       this.hitEvents++;
       const ev = this.emit(crit ? 'crit' : 'hit', e.x, e.y);
-      if (ev) { ev.enemy = e.id; ev.tower = tid; ev.amount = taken; ev.cause = cause; ev.name = name; ev.weapon = t ? t.weapon : null; ev.source = src; }
+      if (ev) { ev.enemy = e.id; ev.tower = tid; ev.amount = taken; ev.cause = cause; ev.name = name; ev.weapon = t ? t.weapon : null; ev.source = src; ev.element = own ? null : this.curElement; }
     }
+    // the element of the tower: build-up from this hit, BEFORE its kill is processed (a lethal hit still qualifies the
+    // enemy for on-death effects); nothing else of an element runs inside a hit
+    if (t && t.elem && own) this.el.applyHit(t, e, cause, pierced, shot ? shot.damage : 0, h.amount, this.curRoot, taken, crit, h.killed,
+      preArmour > 0 ? Math.max(0, Math.min(1, landed / preArmour)) : 1);
+    if (sh0 > 0 && e.shield <= 0 && e.el) this.el.shieldBroken(e);   // ON_SHIELD_BROKEN (after the hit's own build-up)
     // a killed enemy is dead (alive false) before any hook sees the hit; hit and crit hooks may still tag it
     // (the killing hit's own charge counts), then its death hooks run, then the kill hooks
     const died = h.killed && e.alive;
     if (died) { this.kill(e, t); this.dying = e; }
-    if (t) {
+    if (t && own) {
       for (const i of t.hooks.hit) {
         if (!this.eligible(i, cause, h.lineage, depth, t)) continue;
         this.ctx.bind(t, i, h.lineage, depth, h.proc);
@@ -1794,7 +1926,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     if (died) {
       this.dying = null;
       this.deathHooks(e);
-      if (t) for (const i of t.hooks.kill) {
+      if (t && own) for (const i of t.hooks.kill) {
         if (!this.eligible(i, cause, h.lineage, depth, t)) continue;
         this.ctx.bind(t, i, h.lineage, depth, h.proc);
         i.impl.hooks.kill!(this.ctx, h);
@@ -1806,6 +1938,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
   private kill(e: En, t: Tw | null): void {
     e.alive = false;
     e.hp = 0;
+    if (e.el) this.el.onDeath(e, t ? t.id : -1);
     if (e.run) e.run.left--;
     this.gold += e.gold;
     this.stats.goldEarned += e.gold;
@@ -1887,16 +2020,18 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
 
   /* ---------------------------------------------------------------- statuses */
 
-  stunE(e: En, seconds: number, t: Tw | null): void {
-    if (!e.alive || !(seconds > 0) || this.time < e.immuneUntil) return;
+  /** Returns the seconds the stun took (0 when refused). */
+  stunE(e: En, seconds: number, t: Tw | null): number {
+    if (!e.alive || !(seconds > 0) || this.time < e.immuneUntil) return 0;
     const rule = STATUS_RULE[e.statusClass()];
     const s = seconds * rule.stun;
-    if (s <= 0) return;
+    if (s <= 0) return 0;
     e.stunUntil = Math.max(e.stunUntil, this.time + s);
     e.immuneUntil = e.stunUntil + rule.immune;
     if (t) this.assistNote(e, t, 0, true);
     const ev = this.emit('stun', e.x, e.y);
     if (ev) { ev.enemy = e.id; ev.amount = s; ev.tower = t ? t.id : -1; }
+    return s;
   }
   slowE(e: En, share: number, seconds: number, t: Tw | null): void {
     if (!e.alive || !(share > 0) || !(seconds > 0)) return;
@@ -2378,6 +2513,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
         id: t.id, c: t.c, r: t.r, weapon: t.weapon, level: t.level, xp: t.xp, ranks: { ...t.build.ranks }, secondary: t.build.secondary,
         targeting: t.targeting, price: t.price, training: t.training, dealt: t.dealt, kills: t.kills, born: t.born,
         meter: t.meter.save(),
+        ...(t.build.element ? { element: t.build.element } : {}),
       })),
     };
   }
@@ -2397,7 +2533,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     this.nextWaveIn = this.started ? WAVE_GAP : Infinity;
     this.countdownFull = WAVE_GAP;
     for (const ts of sv.towers) {
-      const legal = replay(ts.weapon, ts.level, { weapon: ts.weapon, level: ts.level, xp: ts.xp, ranks: ts.ranks, secondary: ts.secondary });
+      const legal = replay(ts.weapon, ts.level, { weapon: ts.weapon, level: ts.level, xp: ts.xp, ranks: ts.ranks, secondary: ts.secondary, ...(ts.element ? { element: ts.element } : {}) });
       const build = legal.ok ? { ...legal.build, xp: ts.xp } : { ...newBuild(ts.weapon, ts.level), xp: ts.xp };
       const t = new Tw(build, this);
       t.id = ts.id; t.c = ts.c; t.r = ts.r; t.x = ts.c + 0.5; t.y = ts.r + 0.5; t.weapon = ts.weapon; t.targeting = ts.targeting;
@@ -2450,6 +2586,11 @@ function replay(weapon: WeaponId, level: number, want: TowerBuild): { ok: true; 
   const target = want.ranks;
   for (let pass = 0; pass < 64; pass++) {
     let progress = false, missing = false;
+    // the element needs the form: chosen as soon as the build allows it
+    if (want.element && b.element !== want.element) {
+      const p = modelPickElement(b, want.element);
+      if (p) { b = p; progress = true; } else missing = true;
+    }
     for (const [id, r] of Object.entries(target)) {
       while ((b.ranks[id] ?? 0) < r) {
         const n = modelBuy(b, id);
@@ -2459,18 +2600,20 @@ function replay(weapon: WeaponId, level: number, want: TowerBuild): { ok: true; 
     }
     if (!missing) break;
     if (!progress) {
+      if (want.element && b.element !== want.element) return { ok: false, reason: elementOptions(b).find((o) => o.element === want.element)?.blockers[0] ?? 'The element cannot be chosen.' };
       const id = Object.keys(target).find((k) => (b.ranks[k] ?? 0) < (target[k] ?? 0))!;
       const o = modelOffer(b, id);
       return { ok: false, reason: o.blockers[0] ?? `'${id}' cannot be owned by this tower now.` };
     }
   }
+  if ((want.element ?? null) !== (b.element ?? null)) return { ok: false, reason: 'The element does not match this tower.' };
   for (const id of new Set([...Object.keys(b.ranks), ...Object.keys(target)])) {
     if (isRoot(id)) continue;
     if ((b.ranks[id] ?? 0) !== (target[id] ?? 0)) return { ok: false, reason: `The build does not match this tower (${id}).` };
   }
   return { ok: true, build: b };
 }
-function isRoot(id: string): boolean { return /^p:[a-z]+\/root$/.test(id); }
+function isRoot(id: string): boolean { return /^[pe]:[a-z]+\/root$/.test(id); }
 
 /* ====================================================================================================== */
 /* the hit object and the ctx                                                                               */

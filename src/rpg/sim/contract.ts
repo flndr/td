@@ -13,7 +13,7 @@
 //   screen (y down), the same as the art's facings.
 // - Shares: the sheet writes percentages (arc.jumpShare 50 = 50%). Everything a mechanic passes to ctx is a
 //   FRACTION (0.5) or an absolute amount. Convert once, at the call.
-import type { NodeId, Sheet, StatId, TowerBuild, WeaponId } from '../contract';
+import type { ElementId, NodeId, Sheet, StatId, TowerBuild, WeaponId } from '../contract';
 
 export const TICK = 1 / 60;
 
@@ -41,6 +41,9 @@ export const ST_PUSHED = 256;      // pushed back in the last 0.15 s
 export const ST_SHIELDED = 512;    // shield up (EnemyView.shield > 0)
 export const ST_LINKED = 1024;     // an end of a standing link (tether, static link)
 export const ST_RESISTING = 2048;  // inside its stun immunity after a stun (draw a faint ring: "can't be stunned")
+export const ST_ELEMENT = 4096;    // carries at least one elemental status (EnemyView.elements says which)
+export const ST_FROZEN = 8192;     // frozen by an element (a stun under the boss rule; ST_STUNNED is set too)
+export const ST_PULLED = 16384;    // moved back along the lane by an element's pull in the last 0.3 s (EnemyView.pullX/Y)
 
 export interface EnemyView {
   /** Unique for the whole fight (never reused, even when the object is). */
@@ -76,6 +79,19 @@ export interface EnemyView {
   readonly flash: number;
   /** Walking speed in tiles/s before slows and stuns. */
   readonly speed?: number;
+  // ---- the element layer (ELEMENTS_BUILD.md; read each frame, no allocation) ----
+  /** Elemental statuses on it: bit i = ELEMENT_IDS[i] (src/rpg/contract.ts). 0 = none. */
+  readonly elements?: number;
+  /** How full each element's meter is, 0..1, indexed like ELEMENT_IDS; null for an enemy no element ever touched.
+   *  A live array of the fight: read it, never keep it past the frame. */
+  readonly elementFill?: ArrayLike<number> | null;
+  /** Its FULLEST elemental meter: the element's index in ELEMENT_IDS (-1 none) and how full, 0..1 (a thin line under
+   *  the health bar and a colour at its feet). Computed on read from eight numbers: cheap for 450 enemies. */
+  readonly elementTop?: number;
+  readonly elementTopFill?: number;
+  /** The point it was last pulled towards (for a sideways lean in the picture) while ST_PULLED is set. */
+  readonly pullX?: number;
+  readonly pullY?: number;
 }
 
 /** 'thickest': the enemy with the most others close around it (offered to area weapons only: FightView.modes). */
@@ -140,6 +156,9 @@ export interface TowerView {
   /** What this tower's damage is made of, by build source and by mechanic, since it was placed and over the last
    *  METER_WINDOW seconds (phase 4; see DamageMeter). Live object, same identity for the tower's life. */
   readonly meter?: DamageMeter;
+  /** Its element (sheet.element.def.id) and the element mechanics it has unlocked (ids, the base effect first). */
+  readonly element?: ElementId | null;
+  readonly elementMechanics?: readonly string[];
 }
 
 /** The damage meter's rolling window in seconds of fight time, kept in METER_STEP steps (phase 4). */
@@ -155,7 +174,9 @@ export interface MeterSplit {
   readonly primary: number;
   readonly secondary: number;
   readonly keystone: number;
-  /** The three together. */
+  /** The tower's element (its statuses, explosions, zones). */
+  readonly element: number;
+  /** All four together. */
   readonly all: number;
 }
 
@@ -200,8 +221,10 @@ export interface DamageMeter {
 
 /** A meter in a save (FightSave towers' `meter`): totals by source, the names, and the window's steps. */
 export interface MeterSave {
-  /** Totals: primary, secondary, keystone. */
-  src: [number, number, number];
+  /** Totals: primary, secondary, keystone, and element (absent in saves made before the elements). */
+  src: [number, number, number, number?];
+  /** The element's part of each `win` row, in the same order (absent before the elements). */
+  ew?: number[];
   /** [name, source, total] per tracked name. */
   names: [string, BuildSource, number][];
   /** The window: for each step still inside it, [step number, primary, secondary, keystone, ...per name]. */
@@ -214,7 +237,7 @@ export interface MeterSave {
  *  - 'secondary': a mechanic of the lent mastery ('arc.charge' on a Gunner) or of the pairing ('gunner+arc.*');
  *  - 'keystone':  the effect of a hybrid keystone the tower owns (a pairing mechanic that a node of kind
  *                 'hybridKeystone' of this tower grants). */
-export type BuildSource = 'primary' | 'secondary' | 'keystone';
+export type BuildSource = 'primary' | 'secondary' | 'keystone' | 'element';
 
 /** Things that fly. `look` is a mechanic's name for a special round ('gunner+arc.overload', 'gunner+missile.rocket'),
  *  '' for the weapon's plain shot: the renderer maps known looks and draws the plain kind for others. */
@@ -297,6 +320,27 @@ export interface FieldView {
   readonly source?: BuildSource;
 }
 
+/** A ground zone of an element (a toxic pool, frozen ground, a gravity well ...), for drawing and for the screens.
+ *  Live objects of the fight, reused: read them each frame (FightView.elementZones). */
+export interface ElementZoneView {
+  readonly id: number;
+  readonly element: ElementId;
+  /** The tower that made it and the element mechanic it belongs to ('poison.residue'). */
+  readonly tower: number;
+  readonly mechanic: string;
+  readonly x: number;
+  readonly y: number;
+  /** Radius in tiles. */
+  readonly r: number;
+  readonly born: number;
+  /** Fight time it ends. */
+  readonly until: number;
+  /** 0..1, for drawing strength (a keystone's zone is 1, a plain one less; the element decides). */
+  readonly power: number;
+  /** It pulls enemies (a gravity well): draw inward motion. */
+  readonly pulls: boolean;
+}
+
 /** The lane, for drawing and for placing (same samples as src/path.ts of the old game). */
 export interface LaneView {
   readonly len: number;
@@ -357,6 +401,11 @@ export interface FightView {
   modes(tower: number): readonly TargetMode[];
   /** The tower's damage meter (the same live object as TowerView.meter), null for no such tower (phase 4). */
   meter?(tower: number): DamageMeter | null;
+  /** True while a wave is on the board (spawning or enemies alive): an element can then be chosen for a tower that has
+   *  none and its points spent, but not changed, removed or emptied (the owner: between waves only). */
+  readonly waveRunning?: boolean;
+  /** The elements' ground zones alive now (live list, reused objects). */
+  readonly elementZones?: readonly ElementZoneView[];
   /** The bonus for calling the next wave now (phase 3): a live object, refreshed every tick and at every
    *  command; read it each frame (no allocation). */
   readonly callBonus: CallBonus;
@@ -421,6 +470,16 @@ export type FightEventType =
   | 'slow'        // enemy, amount = share 0..1
   | 'push'        // enemy, amount = tiles pushed
   | 'mark'        // a mark, exposed or shred was put on: enemy, name = the tag id, amount = its value
+  // ---- elements (ELEMENTS_BUILD.md, "What the screens and the renderer read"). `element` is set on all of them,
+  //      `name` is the element mechanic that made it ('poison.rupture'), tower the tower it counts for. Elemental
+  //      damage itself comes as 'hit' with cause 'element' and source 'element'. Thinned under load. ----
+  | 'elementExplosion' // x,y, r = radius (tiles), amount = damage per enemy, enemy = the enemy it came from (-1 none)
+  | 'elementSpread'    // a status passed on: x,y = from, x1,y1 = to, enemy = the one that received it, amount = build-up
+  | 'elementChain'     // one jump of an elemental chain: x,y -> x1,y1, enemy = the one reached, amount = damage
+  | 'elementPull'      // a pull: x,y = the anchor, r = radius, amount = enemies moved
+  | 'elementFreeze'    // enemy frozen: x,y, enemy, amount = seconds (after the boss rule)
+  | 'elementZone'      // a ground zone was born (or grown by a merge): x,y, r, amount = seconds it lasts
+  | 'elementTrigger'   // an element mechanic fired on an enemy (a threshold reached, a death effect): enemy, x,y
   // ---- towers ----
   | 'place' | 'sell' | 'build'   // tower; 'build': its build changed (node, secondary, reset)
   | 'move'        // tower moved: x,y = from, x1,y1 = to, amount = fee
@@ -454,6 +513,8 @@ export interface FightEvent {
    *  events (hit and crit since phase 4: the source of the shot, effect, burn, zone or link that dealt it); null
    *  (or absent) on others. */
   source?: BuildSource | null;
+  /** The element of an element event or of elemental damage, null on others. */
+  element?: ElementId | null;
 }
 
 /** How many of the newest events the fight keeps for its readers (phase 4). The events live in one ring of this
@@ -543,6 +604,12 @@ export interface FightCommands {
    *  build and experience are kept; it does not fire for MOVE.pause seconds. */
   moveQuote?(tower: number, c: number, r: number): { ok: boolean; cost: number; afford: boolean; reason: string };
   move?(tower: number, c: number, r: number): Result<{ cost: number }>;
+  /** Chooses, changes (free: the old element's points come back) or removes (null) the tower's element: needs a form
+   *  and level 14 (model.pickElement says why not). Changing or removing is refused while a wave runs (code 'wave',
+   *  reason "Change between waves."); choosing the first element is not. */
+  pickElement?(tower: number, element: ElementId | null): Result<{ tower: TowerView }>;
+  /** Empties the element's tree (its points come back), keeping the element. Between waves only. */
+  resetElement?(tower: number): Result<{ tower: TowerView }>;
 }
 
 /** The whole fight: read side, commands, and the loop. */
@@ -603,6 +670,8 @@ export interface FightSave {
     price: number; training: number; dealt: number; kills: number; born: number;
     /** The damage meter (phase 4; absent in older saves: the meter then starts empty). */
     meter?: MeterSave;
+    /** Its element (absent in saves made before the elements, and for a tower without one). */
+    element?: ElementId | null;
   }[];
 }
 
@@ -610,6 +679,9 @@ export interface FightOptions {
   seed?: number;
   /** The mechanics to run (default: the registry of ./mechanics). Tests pass their own. */
   mechanics?: readonly MechanicImpl<any>[];
+  /** The elements to run (default: every element of ./elements). Tests pass their own. Typed loosely here; the
+   *  shape is ElementImpl in ./elements/core/types.ts. */
+  elements?: readonly unknown[];
   startGold?: number;
   /** Enemy health x this (default 1): an easy mode, and bots that measure the pace (experience is a share of a
    *  wave's health, so the pace does not depend on it). */
@@ -676,9 +748,11 @@ export type Cause =
   | 'dot'         // damage over time on one enemy (burn, emitters, scorch)
   | 'zone'        // damage from standing in a field or line (Conductive Field, orbital strike, live line)
   | 'link'        // damage along a standing link (tether, static link, tracer beam, held beam)
-  | 'effect';     // anything else a mechanic deals
+  | 'effect'      // anything else a mechanic deals
+  | 'element';    // damage of the tower's element (its statuses, explosions, zones: src/rpg/sim/elements). The
+                  //   tower's weapon mechanics never see these hits (no preHit, hit, crit or kill hook runs for them)
 
-export const CAUSES: readonly Cause[] = ['attack', 'repeat', 'projectile', 'chain', 'discharge', 'explosion', 'dot', 'zone', 'link', 'effect'];
+export const CAUSES: readonly Cause[] = ['attack', 'repeat', 'projectile', 'chain', 'discharge', 'explosion', 'dot', 'zone', 'link', 'effect', 'element'];
 
 /** A read-only enemy as mechanics see it. */
 export type Foe = EnemyView;

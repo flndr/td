@@ -24,7 +24,7 @@ export const LATER_WEAPONS = [
 ] as const;
 
 export type PairId = `${WeaponId}+${WeaponId}`;
-export type TreeId = `p:${WeaponId}` | `s:${WeaponId}` | `x:${PairId}`;
+export type TreeId = `p:${WeaponId}` | `s:${WeaponId}` | `x:${PairId}` | `e:${ElementId}`;
 /** `<tree>/<slug>`, for example 'p:gunner/fire-rate', 's:arc/gateway', 'x:gunner+arc/thunderstorm'. Unique. */
 export type NodeId = string;
 
@@ -114,11 +114,16 @@ export interface MechanicDef {
   text: string;
   /** Its parameters, in the order to show them. */
   stats: StatId[];
+  /** Element mechanics: the mechanic this one improves (a keystone over its branch's mechanic). The offer shows the
+   *  older one's text as "Current" and this one's as "After upgrade". */
+  upgrades?: string;
 }
 
 /* ---------- nodes ---------- */
 
 export type NodeKind =
+  | 'root'             // an element tree's root: the element's base effect, owned with the element (free)
+  | 'enhancement'      // an element tree: improves a mechanic the branch unlocked (numbers): 1 point per rank
   | 'attribute'        // a number goes up: 1 point per rank
   | 'mechanic'         // adds or changes a behaviour: 1 to 3 points per rank
   | 'gateway'          // first node of a secondary tree: 2 points
@@ -200,6 +205,8 @@ export interface NodeDef {
   /** Forms and synergies: what it is best against, in one or two words for a chip ("Crowds", "Armour",
    *  "Bosses", "One big enemy"). */
   best?: string;
+  /** Element trees: the branch the node belongs to (an ElementDef.branches id; the root has 'root'). */
+  branch?: string;
 }
 
 /* ---------- weapons and pairings ---------- */
@@ -286,9 +293,13 @@ export interface TowerBuild {
   weapon: WeaponId;
   level: number;
   xp: number;
-  /** Rank owned per node; absent means 0. */
+  /** Rank owned per node; absent means 0. Element nodes (`e:<element>/...`) are here too; they are paid from the
+   *  element points, never from the build points. */
   ranks: Record<NodeId, number>;
   secondary: WeaponId | null;
+  /** The tower's element (the third layer: ELEMENTS_BUILD.md), absent or null for none. Optional: every build
+   *  and save made before the elements has none and behaves exactly as before. */
+  element?: ElementId | null;
 }
 
 /* ---------- what the model gives the screens and the fight (src/rpg/model.ts) ---------- */
@@ -317,9 +328,29 @@ export interface Sheet {
   lines: StatLine[];
   /** Mechanics that are switched on, each with its parameters. */
   mechanics: { def: MechanicDef; text: string; lines: StatLine[] }[];
-  /** Raw values for the fight. */
+  /** Raw values for the fight (the element's stats are here too, under their '<element>.' ids). */
   stats: Record<StatId, number>;
+  /** Every mechanic that is on, the element's included. */
   has: Record<string, boolean>;
+  /** The element layer, null when the tower has no element. */
+  element: ElementSheet | null;
+}
+
+/** The element part of a tower's sheet (Sheet.element). */
+export interface ElementSheet {
+  def: ElementDef;
+  /** Element points (ELEMENT_RULES): a pool of their own, one at every even level from 14 to 40. */
+  pointsTotal: number;
+  pointsSpent: number;
+  pointsFree: number;
+  /** The meter's name ("Toxicity") and the numbers of the element, in the data's order (conditional ones too:
+   *  everything an element does is conditional), without the parameters of mechanics that are not unlocked. */
+  meter: string;
+  lines: StatLine[];
+  /** The element's mechanics that are unlocked (the root's base effect first), each with its parameters. */
+  mechanics: { def: MechanicDef; text: string; lines: StatLine[] }[];
+  /** The branches with the points spent in each. */
+  branches: { id: string; name: string; points: number; keystone: boolean }[];
 }
 
 export type NodeState =
@@ -364,4 +395,71 @@ export interface Offer {
   tradeoff: string;
   pointsFree: number;
   pointsAfter: number;
+  /** Which pool the node is paid from: 'build' (the tower's points) or 'element' (element points; then pointsFree
+   *  and pointsAfter count element points). Absent = 'build'. */
+  pool?: 'build' | 'element';
+  /** For every mechanic the purchase switches on: what the tower did before (the text of the mechanic it builds on,
+   *  or '' when it is new) and what it does after, with the numbers after the purchase ("Current / After upgrade"). */
+  changes?: { id: string; name: string; before: string; after: string }[];
+}
+
+/* ---------- elements (concept/docs/next/ELEMENTS_BUILD.md, concept/docs/BFG_ELEMENTS_OWNER_SPEC.md) ---------- */
+
+export const ELEMENT_IDS = ['fire', 'frost', 'poison', 'corrosion', 'electricity', 'gravity', 'radiation', 'void'] as const;
+export type ElementId = (typeof ELEMENT_IDS)[number];
+
+/** The rules of the element layer (the lead's decisions 1 to 3). */
+export const ELEMENT_RULES = {
+  /** A tower may take an element once it owns a form and has reached this level. */
+  level: 14,
+  /** Element points: one at every `every`-th level from `from` to `to` (14 in all at 40). */
+  points: { from: 14, to: 40, every: 2 },
+  /** Ranks of each kind of element node by default (a mechanic step may also have 3 ranks: it unlocks at rank 1 and
+   *  grows; an enhancement step may have 1: a fixed change), and points per rank. */
+  ranks: { attribute: 3, enhancement: 3, mechanic: 1, keystone: 1 },
+  cost: { attribute: 1, enhancement: 1, mechanic: 1, keystone: 3 },
+  /** Branches per tree and nodes per branch: 1 an attribute (3 ranks), 2 to 4 mechanics and enhancements of which
+   *  EXACTLY ONE has 1 rank and the other two 3, 5 the keystone (1 rank of 3 points). So every branch costs exactly
+   *  `branchCost` in full and `keystonePath` by the shortest way to its keystone (the owner: 14 points = one whole
+   *  branch or two keystones, never three). */
+  branches: 3,
+  branchNodes: 5,
+  branchCost: 13,
+  keystonePath: 7,
+} as const;
+
+/** Element points a tower of this level has. */
+export function elementPointsAt(level: number): number {
+  const P = ELEMENT_RULES.points;
+  if (level < P.from) return 0;
+  return Math.floor((Math.min(level, P.to) - P.from) / P.every) + 1;
+}
+
+/** One element: its tree `e:<id>` and everything the screens show before a player commits. */
+export interface ElementDef {
+  id: ElementId;
+  name: string;
+  /** The name of its one meter (decision 4): "Heat", "Chill", "Toxicity" ... */
+  meter: string;
+  /** Its base effect in one plain sentence (the root's text says it with numbers). */
+  line: string;
+  /** Its tactical role in a few words ("Sustained damage, spreading"). */
+  role: string;
+  /** Enemy kinds it is good against, plain names. */
+  counters: string[];
+  /** The colour of its visual identity in words ("green"), for the screens and the renderer. */
+  colour: string;
+  /** The three branches in the specification's order. */
+  branches: { id: string; name: string; focus: string }[];
+  /** The stats the core reads for the meter: build-up one second of the tower's fire applies to its target, the
+   *  meter's most, the seconds the status lasts after the last build-up, and optionally the threshold at which
+   *  'threshold' abilities run (0 or absent = none) and the share of the meter lost per second (decay). */
+  status: { buildup: StatId; max: StatId; seconds: StatId; threshold?: StatId; decay?: StatId };
+  stats: StatDef[];
+  /** At most 31. The root grants the first (the base effect). */
+  mechanics: MechanicDef[];
+  /** The tree: the root `e:<id>/root` first, then each branch's five nodes in order. */
+  nodes: NodeDef[];
+  /** True while only the shape exists (names, kinds, branches); a stub cannot be chosen. */
+  stub?: boolean;
 }

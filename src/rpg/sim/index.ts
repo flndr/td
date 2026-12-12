@@ -6,3 +6,8 @@ export { coverage, dataMechanics, dataStats, defineMechanic, defineTag, shotFlag
 export { BOARD_COLS, BOARD_ROWS, SCENERY_TILES, WAYPOINTS } from './board';
 export { makeWave } from './waves';
 export * as FIGHT_RULES from './rules';
+export { ALL_ELEMENTS } from './elements';
+export {
+  defineElement, elementCoverage, type ElementAbility, type ElementCtx, type ElementImpl, type ElementTrigger, type ElementZone,
+  type ElementZoneSpec,
+} from './elements/core';

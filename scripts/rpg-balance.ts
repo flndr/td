@@ -17,7 +17,10 @@
 // keystone's slug (thunderstorm) or index (0, 1); <lanes> the lanes to push first, joined by '+' (speed+spread;
 // the rest follow by the form's `best`). Without <form>, a hybrid takes the form whose `best` matches the synergy's.
 // Forms and synergies are skipped until the level allows them; then the tower resets (free) and rebuilds.
-import { LANES, PATHS, WEAPON_IDS, type LaneId, type WeaponId } from '../src/rpg/contract';
+// An element: one more part anywhere after the kind, `el:<element>[:<branch>+<branch>]` (gunner/spec/gatling/el:poison,
+// cannon/spec/heavy/el:poison:wasteland+rupture): taken at level 14 with the form, its branches bought in that order.
+//   bun scripts/rpg-balance.ts profile --builds=gunner/spec/gatling,gunner/spec/gatling/el:poison --levels=20,40
+import { ELEMENT_IDS, LANES, PATHS, WEAPON_IDS, type ElementId, type LaneId, type WeaponId } from '../src/rpg/contract';
 import { PAIRS, WEAPONS } from '../src/rpg/data';
 import { createTestFight, FIGHT_RULES, type FightTest, type TowerView } from '../src/rpg/sim';
 import { POLICIES, buildWish, registry, runBot, spendWish, type BotPolicy, type BotResult, type BuildSpec, type Wish } from './rpg-bots';
@@ -28,13 +31,18 @@ const isLanes = (x: string) => x.split('+').every((l) => (LANES as readonly stri
 
 /** A build key as a BuildSpec (see the key syntax above). */
 export function parseBuild(key: string): BuildSpec {
-  const [weapon, kind, ...rest] = key.split('/') as [WeaponId, string, ...string[]];
+  const parts = key.split('/');
+  const elPart = parts.find((x) => x.startsWith('el:'));
+  const [weapon, kind, ...rest] = parts.filter((x) => x !== elPart) as [WeaponId, string, ...string[]];
   if (!WEAPONS[weapon]) throw new Error(`no weapon in ${key}`);
+  const [, elId, br] = elPart ? elPart.split(':') : [];
+  if (elId && !(ELEMENT_IDS as readonly string[]).includes(elId)) throw new Error(`no element '${elId}' in ${key}`);
+  const el = elId ? { element: elId as ElementId, branches: br ? br.split('+') : undefined } : {};
   const lanesPart = rest.length && isLanes(rest[rest.length - 1]) ? rest.pop()! : '';
   const lanes = lanesPart ? lanesPart.split('+') as LaneId[] : undefined;
   if (kind === 'spec') {
     if (!rest[0]) throw new Error(`no form in ${key}`);
-    return { weapon, form: rest[0], lanes };
+    return { weapon, form: rest[0], lanes, ...el };
   }
   if (kind === 'hyb') {
     const [second, syn, form] = rest as [WeaponId, string, string?];
@@ -50,7 +58,7 @@ export function parseBuild(key: string): BuildSpec {
       const crowd = /crowd|swarm|group/.test(best);
       f = (forms.find((x) => crowd === /crowd|swarm|group/.test(x.best)) ?? forms[0]).p.id;
     }
-    return { weapon, form: f, lanes, secondary: second, synergy };
+    return { weapon, form: f, lanes, secondary: second, synergy, ...el };
   }
   throw new Error(`bad build key ${key}`);
 }
@@ -130,7 +138,7 @@ export function profileOne(build: string, level: number, crowd: Crowd, extra?: (
   if (!p.ok) throw new Error(p.reason);
   const t = p.tower;
   f.setLevel(t.id, level);
-  spendWish(t, wishFor(build), (id) => f.buy(t.id, id).ok, (w) => f.pickSecondary(t.id, w).ok, () => f.respec(t.id).ok);
+  spendWish(t, wishFor(build), (id) => f.buy(t.id, id).ok, (w) => f.pickSecondary(t.id, w).ok, () => f.respec(t.id).ok, (e) => f.pickElement!(t.id, e).ok);
   extra?.(f, t);
   const wave = WAVE_AT[level] ?? Math.round(level * 1.75);
   const ref = FIGHT_RULES.refTowerDps(wave);
@@ -307,7 +315,7 @@ if (import.meta.main) {
     const build = arg('build', '');
     const out: unknown[] = [];
     for (const seed of seeds) {
-      const policy: BotPolicy = { ...POLICIES[pol], weapons, ...(build ? { wish: wishFor(build) } : {}) };
+      const policy: BotPolicy = { ...POLICIES[pol], weapons, elements: arg('elements', 'on') !== 'none', ...(build ? { wish: wishFor(build) } : {}) };
       const r = runBot(policy, seed, { maxWave: Number(arg('max', '200')) });
       const top = (w: number) => { const x = r.samples.find((q) => q.wave === w); return x ? Math.max(...Object.values(x.levels)) : 0; };
       // the cliff: from the last wave the gate stood at 100 (or the first loss) to the end

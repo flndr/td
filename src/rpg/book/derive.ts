@@ -103,6 +103,7 @@ export const nodeName = (id: NodeId): string => NODES.get(id)?.def.name ?? id;
 
 export const KIND_LABEL: Record<NodeKind, string> = {
   attribute: 'Attribute', mechanic: 'Mechanic', gateway: 'Gateway', keystone: 'Keystone', hybrid: 'Hybrid', hybridKeystone: 'Hybrid keystone',
+  root: 'Element', enhancement: 'Enhancement', // element trees (CORE, 2026-12-12: the two node kinds the element layer added)
 };
 
 export const DELIVERY_WORDS: Record<WeaponDef['delivery'], string> = {

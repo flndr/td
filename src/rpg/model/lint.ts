@@ -12,8 +12,8 @@
 //   SHAPE.synergyCost points, best, tradeoff) and one bar per synergy (role 'bar', requires only it,
 //   SHAPE.barSteps ranks of 1 point); its name is '<secondary adds> <primary noun>'.
 import {
-  CORE_STATS, LANES, PATHS, SHAPE, WEAPON_IDS,
-  type Mod, type NodeDef, type PairDef, type Req, type StatDef, type TreeId, type WeaponId,
+  CORE_STATS, ELEMENT_IDS, ELEMENT_RULES, LANES, PATHS, SHAPE, WEAPON_IDS,
+  type ElementId, type Mod, type NodeDef, type PairDef, type Req, type StatDef, type TreeId, type WeaponId,
 } from '../contract';
 import type { Catalog, Model } from './engine';
 
@@ -465,4 +465,214 @@ function lintGameRules(cat: Catalog, w: WeaponId, errors: Record<LintCheck, stri
     if (!d.unit && (d.digits ?? 0) === 0 && /\b(jumps|bounces|count|hits|enemies|stacks|links|arcs|fragments|bomblets|pods|shells|sparks|turns|strokes|missiles|lines|every|re-targets|fly-ons|charges|emitters|slugs|marks|locks|bullets|times|loops|restarts)\b/i.test(d.label) && !d.integer)
       warnings.push(`${d.id} (${d.label}): a count, but not integer`);
   }
+}
+
+/* ================================================================================================================
+ * Element trees (concept/docs/next/ELEMENTS_BUILD.md; ELEMENT_RULES in src/rpg/contract.ts). One element's file:
+ * - ids: `e:<el>/root` and `e:<el>/<slug>`, unique in the game; stats and mechanics prefixed '<el>.'.
+ * - shape: the root (kind 'root', 1 rank, row 0, no requirement, granting the first mechanic) and three branches
+ *   (ElementDef.branches) of exactly five nodes each, every node carrying its branch id.
+ * - kinds: node 1 an attribute, nodes 2 to 4 mechanics or enhancements, node 5 the keystone; ranks and costs as
+ *   ELEMENT_RULES says; node 1 requires the root, node n requires node n - 1, nothing else.
+ * - status: the meter's stats are the element's own; at most 31 mechanics; a mechanic's `upgrades` is its own.
+ * - stats: nodes modify only the element's own stats (elements add mechanics, not plain damage) and grant only its
+ *   own mechanics; every {stat} and parameter declared.
+ * - texts, vocabulary, names: as for the weapons (numbers of mods stated in the rank text, no bare numbers in
+ *   mechanic texts, British spelling, Title Case names unique within the tree). Names shared with another element or
+ *   a weapon are WARNINGS (the lead decides renames: decision 10).
+ * A stub (ElementDef.stub) is checked for ids, shape, kinds and requirements only.
+ * ================================================================================================================ */
+
+export const ELEMENT_LINT_CHECKS = ['ids', 'shape', 'kinds', 'requirements', 'status', 'stats', 'texts', 'vocabulary', 'names'] as const;
+export type ElementLintCheck = (typeof ELEMENT_LINT_CHECKS)[number];
+export interface ElementLintResult { errors: Record<ElementLintCheck, string[]>; warnings: string[] }
+
+const numbersOf = (t: string) => [...t.replace(/−/g, '-').matchAll(/(\d+(?:\.\d+)?)/g)].map((m) => round(Number(m[1])));
+const WORD_NUMS: [RegExp, number][] = [[/\b(once|one)\b/i, 1], [/\b(twice|double[sd]?|two)\b/i, 2], [/\b(three|triple[sd]?)\b/i, 3],
+  [/\bhal(f|ves|ved)\b/i, 0.5], [/\ball\b/i, 100], [/\b(a quarter|quartered)\b/i, 0.25], [/\b(a third)\b/i, 1 / 3]];
+/** Whether `text` states the number of mod m (the value, or base + value for an add, or the factor / percent of a
+ *  mul), as the weapons' texts check does. */
+export function statesMod(text: string, m: Mod, base: number): boolean {
+  const nums = numbersOf(text);
+  const words = WORD_NUMS.filter(([re]) => re.test(text)).map(([, v]) => round(v));
+  const has = (x: number) => nums.includes(round(Math.abs(x))) || words.includes(round(Math.abs(x)));
+  if (m.op === 'add') return has(m.value) || has(base + m.value);
+  if (m.op === 'pct') return has(m.value) || has(base * (1 + m.value / 100));
+  if (m.value === 0) return /\b(no|not|never|none|nothing|zero)\b/i.test(text);
+  return has(m.value) || has((1 - m.value) * 100) || has((m.value - 1) * 100) || has(m.value * 100) || has(1 / m.value) || has(base * m.value);
+}
+
+export function lintElement(cat: Catalog, el: ElementId): ElementLintResult {
+  const errors = Object.fromEntries(ELEMENT_LINT_CHECKS.map((c) => [c, [] as string[]])) as Record<ElementLintCheck, string[]>;
+  const warnings: string[] = [];
+  const E = cat.elements?.[el];
+  if (!E) { errors.ids.push(`no element '${el}'`); return { errors, warnings }; }
+  const stub = !!E.stub;
+  const tree = `e:${el}`;
+  const rootId = `${tree}/root`;
+
+  /* ids */
+  if (E.id !== el) errors.ids.push(`${el}: ElementDef.id is '${E.id}'`);
+  const others = new Set<string>();
+  for (const w of Object.values(cat.weapons)) if (w) for (const n of [...w.primary, ...w.secondary.nodes]) others.add(n.id);
+  for (const p of Object.values(cat.pairs)) if (p) for (const n of p.nodes) others.add(n.id);
+  for (const o of ELEMENT_IDS) if (o !== el) for (const n of cat.elements?.[o]?.nodes ?? []) others.add(n.id);
+  const seen = new Set<string>();
+  for (const n of E.nodes) {
+    const slash = n.id.indexOf('/');
+    if (n.id.slice(0, slash) !== tree || !SLUG.test(n.id.slice(slash + 1))) errors.ids.push(`${n.id}: id must be '${tree}/<slug>'`);
+    if (seen.has(n.id)) errors.ids.push(`${n.id}: used twice`);
+    if (others.has(n.id)) errors.ids.push(`${n.id}: also used by another file`);
+    seen.add(n.id);
+  }
+  for (const d of [...E.stats, ...E.mechanics]) if (!d.id.startsWith(`${el}.`)) errors.ids.push(`${d.id}: must start with '${el}.'`);
+  for (const [k, v] of [['name', E.name], ['meter', E.meter], ['line', E.line], ['role', E.role], ['colour', E.colour]] as const) if (!v?.trim()) errors.ids.push(`${el}: no ${k}`);
+  if (!E.counters.length) errors.ids.push(`${el}: no counters`);
+
+  /* shape */
+  const root = E.nodes[0];
+  if (!root || root.id !== rootId) errors.shape.push(`${tree}: the first node must be '${rootId}'`);
+  else {
+    if (root.kind !== 'root' || root.ranks.length !== 1 || root.requires?.length || root.row !== 0 || root.branch !== 'root') errors.shape.push(`${rootId}: kind 'root', 1 rank, row 0, branch 'root', no requirement`);
+    if (!E.mechanics.length || !root.grants?.includes(E.mechanics[0].id)) errors.shape.push(`${rootId}: must grant the first mechanic (the base effect)`);
+  }
+  if (E.branches.length !== ELEMENT_RULES.branches) errors.shape.push(`${tree}: ${E.branches.length} branches (${ELEMENT_RULES.branches})`);
+  if (new Set(E.branches.map((b) => b.id)).size !== E.branches.length) errors.shape.push(`${tree}: branch ids must be unique`);
+  for (const b of E.branches) if (!b.name.trim() || !b.focus.trim() || !SLUG.test(b.id)) errors.shape.push(`${tree}: branch '${b.id}' needs a slug id, a name and a focus`);
+  for (const n of E.nodes.slice(1)) if (!E.branches.some((b) => b.id === n.branch)) errors.shape.push(`${n.id}: branch '${n.branch}' is not one of the element's branches`);
+  if (E.nodes.length !== 1 + ELEMENT_RULES.branches * ELEMENT_RULES.branchNodes) errors.shape.push(`${tree}: ${E.nodes.length} nodes (${1 + ELEMENT_RULES.branches * ELEMENT_RULES.branchNodes})`);
+  for (const n of E.nodes) if (n.exclusive || n.role || n.lane || n.path) errors.shape.push(`${n.id}: element nodes have no exclusive group, role, lane or path`);
+
+  /* kinds and requirements, branch by branch */
+  const same = (a: Req[] | undefined, b: Req[]) => JSON.stringify(a ?? []) === JSON.stringify(b);
+  for (const b of E.branches) {
+    const ns = E.nodes.filter((n) => n.branch === b.id);
+    if (ns.length !== ELEMENT_RULES.branchNodes) { errors.shape.push(`${tree} branch ${b.id}: ${ns.length} nodes (${ELEMENT_RULES.branchNodes})`); continue; }
+    // the cost rule: node 1 three ranks, nodes 2 to 4 exactly one of 1 rank and two of 3, the keystone 1 rank of 3
+    // points, every other rank 1 point: a full branch costs ELEMENT_RULES.branchCost, its keystone keystonePath away
+    const full = ns.reduce((a, n) => a + n.cost.reduce((x, c) => x + c, 0), 0);
+    const shortest = ns.reduce((a, n) => a + (n.cost[0] ?? 0), 0);
+    if (full !== ELEMENT_RULES.branchCost) errors.kinds.push(`${tree} branch ${b.id}: costs ${full} in full (${ELEMENT_RULES.branchCost}: one step of nodes 2 to 4 has 1 rank, the other two 3)`);
+    if (shortest !== ELEMENT_RULES.keystonePath) errors.kinds.push(`${tree} branch ${b.id}: its keystone is ${shortest} points away (${ELEMENT_RULES.keystonePath})`);
+    const singles = ns.slice(1, 4).filter((n) => n.ranks.length === 1).length;
+    if (singles !== 1) errors.kinds.push(`${tree} branch ${b.id}: ${singles} one-rank steps among nodes 2 to 4 (exactly 1)`);
+    ns.forEach((n, i) => {
+      const want = i === 0 ? ['attribute'] : i === ns.length - 1 ? ['keystone'] : ['mechanic', 'enhancement'];
+      if (!want.includes(n.kind)) errors.kinds.push(`${n.id}: node ${i + 1} of a branch is ${want.join(' or ')} (has '${n.kind}')`);
+      const k = n.kind as keyof typeof ELEMENT_RULES.cost;
+      const okRanks = i === 0 ? [3] : i === ns.length - 1 ? [1] : [1, 3];
+      if (!okRanks.includes(n.ranks.length) || n.cost.length !== n.ranks.length || (k in ELEMENT_RULES.cost && n.cost.some((c) => c !== ELEMENT_RULES.cost[k]))) errors.kinds.push(`${n.id}: node ${i + 1} has ${okRanks.join(' or ')} rank(s) of ${ELEMENT_RULES.cost[k] ?? 1} point(s)`);
+      if (n.kind === 'mechanic' && !n.grants?.length && !stub) errors.kinds.push(`${n.id}: a mechanic node grants a mechanic`);
+      if (n.kind === 'keystone' && !n.grants?.length && !stub) errors.kinds.push(`${n.id}: a keystone grants a mechanic`);
+      if ((n.kind === 'attribute' || n.kind === 'enhancement') && n.grants?.length) errors.kinds.push(`${n.id}: an ${n.kind} changes numbers only (no grants)`);
+      const prev = i === 0 ? rootId : ns[i - 1].id;
+      if (!same(n.requires, [{ node: prev }])) errors.requirements.push(`${n.id}: requires [{ node: '${prev}' }] and nothing else`);
+      if (n.row !== i + 1) errors.shape.push(`${n.id}: row ${i + 1}`);
+    });
+  }
+
+  /* status */
+  const own = new Map(E.stats.map((d) => [d.id, d]));
+  for (const [k, id] of Object.entries(E.status)) if (id && !own.has(id)) errors.status.push(`${el}: status.${k} '${id}' is not one of its stats`);
+  if (E.mechanics.length > 31) errors.status.push(`${el}: ${E.mechanics.length} mechanics (at most 31)`);
+  if (stub) return { errors, warnings };
+
+  /* stats */
+  const mechs = new Map(E.mechanics.map((m) => [m.id, m]));
+  for (const m of E.mechanics) {
+    if (m.upgrades && !mechs.has(m.upgrades)) errors.stats.push(`mechanic ${m.id}: upgrades '${m.upgrades}', not one of the element's`);
+    for (const sid of [...m.stats, ...[...m.text.matchAll(/\{([^{}]+)\}/g)].map((x) => x[1])]) if (!own.has(sid)) errors.stats.push(`mechanic ${m.id}: stat '${sid}' is not the element's`);
+  }
+  const granted = new Set<string>();
+  for (const n of E.nodes) {
+    n.ranks.forEach((r, i) => {
+      for (const m of r.mods ?? []) {
+        if (!own.has(m.stat)) errors.stats.push(`${n.id} rank ${i + 1}: stat '${m.stat}' is not the element's (element nodes change the element's numbers only)`);
+        if (!['add', 'pct', 'mul'].includes(m.op) || !Number.isFinite(m.value)) errors.stats.push(`${n.id}: bad mod ${JSON.stringify(m)}`);
+      }
+      if (/\{[^{}]+\}/.test(r.text)) errors.stats.push(`${n.id} rank ${i + 1}: {stat} placeholders belong in mechanic texts`);
+    });
+    for (const g of n.grants ?? []) { granted.add(g); if (!mechs.has(g)) errors.stats.push(`${n.id}: grants '${g}', not one of the element's mechanics`); }
+  }
+  for (const m of E.mechanics) if (!granted.has(m.id)) warnings.push(`mechanic ${m.id}: no node grants it`);
+  for (const d of E.stats) if (d.min !== undefined && d.max !== undefined && d.min > d.max) errors.stats.push(`${d.id}: min above max`);
+
+  /* texts */
+  for (const n of E.nodes) n.ranks.forEach((r, i) => {
+    for (const m of r.mods ?? []) if (!statesMod(r.text, m, own.get(m.stat)?.base ?? 0)) errors.texts.push(`${n.id} rank ${i + 1}: the text does not state ${m.stat} ${m.op} ${m.value}: "${r.text}"`);
+    if (r.text.length > WORDS.upgradeLine + 25) warnings.push(`${n.id} rank ${i + 1}: ${r.text.length} characters (one line): "${r.text}"`);
+  });
+  for (const m of E.mechanics) {
+    const bare = m.text.replace(/\{[^{}]+\}/g, '').match(/\d+(?:\.\d+)?/g);
+    if (bare) errors.texts.push(`mechanic ${m.id}: the number(s) ${bare.join(', ')} must be stats printed as {stat.id}: "${m.text}"`);
+  }
+
+  /* vocabulary */
+  const texts: [string, string][] = [[`${el} line`, E.line], [`${el} role`, E.role]];
+  for (const n of E.nodes) n.ranks.forEach((r, i) => texts.push([`${n.id} rank ${i + 1}`, r.text]));
+  for (const m of E.mechanics) texts.push([`mechanic ${m.id}`, m.text]);
+  for (const d of E.stats) texts.push([`stat ${d.id} label`, d.label]);
+  for (const b of E.branches) texts.push([`branch ${b.id}`, `${b.name}: ${b.focus}`]);
+  for (const [where, t] of texts) {
+    for (const [re, use] of RETIRED_WORDS) { const m = re.exec(t.replace(/\{[^{}]+\}/g, '{}')); if (m) errors.vocabulary.push(`${where}: '${m[0]}' (use ${use}): "${t}"`); }
+    const b = BANNED.exec(t); if (b) errors.vocabulary.push(`${where}: '${b[0]}' in "${t}"`);
+  }
+  for (const n of E.nodes) n.ranks.forEach((r, i) => { if (/\.\s*$/.test(r.text)) errors.vocabulary.push(`${n.id} rank ${i + 1}: rank texts end without a full stop: "${r.text}"`); });
+  const labels = new Map<string, string>();
+  for (const d of E.stats) { const k = d.label.toLowerCase(); if (labels.has(k)) errors.vocabulary.push(`${el}: label '${d.label}' is used by both ${labels.get(k)} and ${d.id}`); labels.set(k, d.id); }
+
+  /* names: Title Case, unique within the tree (a node and the mechanic it grants are one thing) */
+  const titleCase = (n: string) => n.split(/\s+/).every((word, i) => word.split('-').every((part, j) => !/^[a-z]/.test(part) || ((i > 0 || j > 0) && SMALL_WORDS.has(part))));
+  const names = new Map<string, string[]>();
+  const add = (name: string, what: string) => names.set(nameKey(name), [...(names.get(nameKey(name)) ?? []), what]);
+  for (const n of E.nodes) if (n.kind !== 'root') add(n.name, `node ${n.id}`);
+  for (const m of E.mechanics) if (!E.nodes.some((n) => n.name === m.name && n.grants?.includes(m.id)) && m.id !== E.mechanics[0].id) add(m.name, `mech ${m.id}`);
+  for (const x of [...E.nodes.filter((n) => n.kind !== 'root'), ...E.mechanics]) if (!titleCase(x.name)) errors.names.push(`${x.id}: '${x.name}' is not in Title Case`);
+  for (const [, list] of names) if (list.length > 1) errors.names.push(`'${list.join("', '")}' share one name`);
+  for (const c of elementNameCollisions(cat).filter((c) => c.where.some((w) => w.includes(`${tree}/`) || w.startsWith(`mech ${el}.`)))) warnings.push(`name '${c.name}' is also used by ${c.where.filter((w) => !w.includes(`${tree}/`)).join(', ')} (the lead decides: decision 10)`);
+  return { errors, warnings };
+}
+
+/** Every name an element tree shares with another element, a weapon, a pairing or their nodes and mechanics (and
+ *  with branch names of other elements): the list the lead decides renames from. */
+export function elementNameCollisions(cat: Catalog): { name: string; where: string[] }[] {
+  const all = new Map<string, { name: string; where: Set<string> }>();
+  const add = (name: string, where: string) => { const k = nameKey(name); const e = all.get(k) ?? { name, where: new Set<string>() }; e.where.add(where); all.set(k, e); };
+  for (const w of Object.values(cat.weapons)) if (w && !w.stub) {
+    add(w.name, `weapon ${w.id}`);
+    for (const n of [...w.primary, ...w.secondary.nodes]) if (n.role !== 'lane') add(n.name, `node ${n.id}`);
+    for (const m of [...w.mechanics, ...w.secondary.mechanics]) add(m.name, `mech ${m.id}`);
+    for (const p of PATHS[w.id]) add(p.name, `path ${w.id}/${p.id}`);
+  }
+  for (const p of Object.values(cat.pairs)) if (p) {
+    add(p.name, `pairing ${p.id}`);
+    for (const n of p.nodes) if (n.role !== 'lane') add(n.name, `node ${n.id}`);
+    for (const m of p.mechanics) add(m.name, `mech ${m.id}`);
+  }
+  for (const el of ELEMENT_IDS) {
+    const E = cat.elements?.[el];
+    if (!E) continue;
+    add(E.name, `element ${el}`);
+    add(E.meter, `meter ${el}`);
+    for (const b of E.branches) add(b.name, `branch ${el}/${b.id}`);
+    for (const n of E.nodes) if (n.kind !== 'root') add(n.name, `node ${n.id}`);
+    for (const m of E.mechanics) if (!E.nodes.some((n) => n.name === m.name && n.grants?.includes(m.id))) add(m.name, `mech ${m.id}`);
+  }
+  const out: { name: string; where: string[] }[] = [];
+  for (const { name, where } of all.values()) {
+    const w = [...where];
+    if (w.length < 2 || !w.some((x) => /^(node e:|mech [a-z]+\.|branch |meter |element )/.test(x) && ELEMENT_IDS.some((el) => x.includes(`e:${el}/`) || x.startsWith(`mech ${el}.`) || x.startsWith(`branch ${el}/`) || x.startsWith(`meter ${el}`) || x === `element ${el}`))) continue;
+    // an element, its meter and its base effect may share a name ("Toxicity", "Corrosion": decision 4)
+    const elOf = (x: string) => ELEMENT_IDS.find((el) => x.includes(`e:${el}/`) || x.startsWith(`branch ${el}/`) || x.startsWith(`mech ${el}.`) || x.startsWith(`meter ${el}`) || x === `element ${el}`);
+    const one = elOf(w[0]);
+    if (one && w.every((x) => elOf(x) === one && (x.startsWith('meter ') || x.startsWith('element ') || x === `mech ${cat.elements?.[one]?.mechanics[0]?.id}`))) continue;
+    // a branch and its own keystone of the same name are one thing (decision 3)
+    const els = new Set(w.map((x) => ELEMENT_IDS.find((el) => x.includes(`e:${el}/`) || x.startsWith(`branch ${el}/`) || x.startsWith(`mech ${el}.`) || x.startsWith(`meter ${el}`) || x === `element ${el}`) ?? x));
+    if (els.size < 2 && w.every((x) => /^(node e:|branch )/.test(x)) && w.length === 2 && w.some((x) => x.startsWith('branch ')) && w.some((x) => x.startsWith('node e:'))) {
+      const node = cat.elements?.[[...els][0] as ElementId]?.nodes.find((n) => `node ${n.id}` === w.find((x) => x.startsWith('node ')));
+      if (node?.kind === 'keystone') continue;
+    }
+    out.push({ name, where: w });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
 }

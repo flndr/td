@@ -3,10 +3,10 @@
 // (concept/docs/TOWER_RPG_LANES.md). A weapon whose WeaponDef still has `stub: true` is skipped. Points and soft
 // guidance are printed as warnings and never fail.
 import { describe, expect, setDefaultTimeout, test } from 'bun:test';
-import { WEAPON_IDS } from '../src/rpg/contract';
-import { PAIRS, RULES, WEAPONS } from '../src/rpg/data';
+import { ELEMENT_IDS, WEAPON_IDS } from '../src/rpg/contract';
+import { ELEMENTS, PAIRS, RULES, WEAPONS } from '../src/rpg/data';
 import * as M from '../src/rpg/model';
-import { LINT_CHECKS, lintWeapon } from '../src/rpg/model/lint';
+import { ELEMENT_LINT_CHECKS, LINT_CHECKS, elementNameCollisions, lintElement, lintWeapon } from '../src/rpg/model/lint';
 
 // The lint walks every node of six weapons; on a loaded machine it needs more than bun's 5 s.
 setDefaultTimeout(60_000);
@@ -39,6 +39,78 @@ for (const w of WEAPON_IDS) {
     });
   });
 }
+
+/* ---------- the element trees (ELEMENTS_BUILD.md; a stub is checked for its shape only) ---------- */
+
+test('every element id has an ElementDef with that id', () => {
+  for (const el of ELEMENT_IDS) expect(ELEMENTS[el].id).toBe(el);
+});
+
+for (const el of ELEMENT_IDS) {
+  const stub = !!ELEMENTS[el].stub;
+  describe(`element ${el}${stub ? ' (stub: shape only)' : ''}`, () => {
+    let cached: ReturnType<typeof lintElement> | null = null;
+    const result = () => (cached ??= lintElement({ weapons: WEAPONS, pairs: PAIRS, rules: RULES, elements: ELEMENTS }, el));
+    for (const check of ELEMENT_LINT_CHECKS) test(check, () => { expect(result().errors[check]).toEqual([]); });
+    test('guidance (warnings only)', () => {
+      const r = result();
+      if (r.warnings.length) console.log([`rpg element lint, ${el}:`, ...r.warnings.map((x) => `  warning ${x}`)].join('\n'));
+      expect(true).toBe(true);
+    });
+  });
+}
+
+describe('element lint catches broken data', () => {
+  const broken = (plant: (els: typeof ELEMENTS) => void) => {
+    const elements = structuredClone(ELEMENTS);
+    plant(elements);
+    return lintElement({ weapons: WEAPONS, pairs: PAIRS, rules: RULES, elements }, 'poison').errors;
+  };
+  test('a keystone that costs 1, an out-of-order requirement, a node on a core stat, an unstated number', () => {
+    const e = broken((els) => {
+      const n = els.poison.nodes;
+      const pandemic = n.find((x) => x.id === 'e:poison/pandemic')!;
+      pandemic.cost = [1];
+      const potent = n.find((x) => x.id === 'e:poison/potent-infection')!;
+      potent.requires = [{ node: 'e:poison/root' }];
+      const tp = n.find((x) => x.id === 'e:poison/toxic-potency')!;
+      tp.ranks[0].mods = [{ stat: 'damage', op: 'pct', value: 20 }];
+      const tc = n.find((x) => x.id === 'e:poison/toxic-capacity')!;
+      tc.ranks[1].text = 'More Toxicity';
+    });
+    expect(e.kinds.some((x) => x.includes('pandemic'))).toBe(true);
+    expect(e.requirements.some((x) => x.includes('potent-infection'))).toBe(true);
+    expect(e.stats.some((x) => x.includes("'damage'"))).toBe(true);
+    expect(e.texts.some((x) => x.includes('toxic-capacity'))).toBe(true);
+  });
+  test('a branch that costs more than 13 or puts its keystone more than 7 away', () => {
+    const e = broken((els) => {
+      const n = els.poison.nodes.find((x) => x.id === 'e:poison/death-transmission')!;
+      n.ranks = [n.ranks[0], n.ranks[0], n.ranks[0]]; n.cost = [1, 1, 1];          // no one-rank step left: 15
+      const k = els.poison.nodes.find((x) => x.id === 'e:poison/toxic-rupture')!;
+      k.cost = [4];
+    });
+    expect(e.kinds.some((x) => x.includes('infection') && x.includes('costs 15'))).toBe(true);
+    expect(e.kinds.some((x) => x.includes('toxic-rupture') && x.includes('8 points away'))).toBe(true);
+    expect(e.kinds.some((x) => x.includes('one-rank steps'))).toBe(true);
+  });
+  test('every branch of every element, stubs included, costs 13 and puts its keystone 7 away', () => {
+    for (const el of ELEMENT_IDS) for (const b of ELEMENTS[el].branches) {
+      const ns = ELEMENTS[el].nodes.filter((n) => n.branch === b.id);
+      expect([el, b.id, ns.reduce((a, n) => a + n.cost.reduce((x, c) => x + c, 0), 0), ns.reduce((a, n) => a + n.cost[0], 0)]).toEqual([el, b.id, 13, 7]);
+    }
+  });
+  test('a branch with four nodes and a node without a branch', () => {
+    const e = broken((els) => { els.poison.nodes = els.poison.nodes.filter((x) => x.id !== 'e:poison/wider-pools'); els.poison.nodes[2].branch = undefined; });
+    expect(e.shape.length).toBeGreaterThan(0);
+  });
+});
+
+test('name collisions of the element trees are listed (the lead decides renames)', () => {
+  const list = elementNameCollisions({ weapons: WEAPONS, pairs: PAIRS, rules: RULES, elements: ELEMENTS });
+  console.log(`element name collisions:\n${list.map((c) => `  ${c.name}: ${c.where.join(', ')}`).join('\n')}`);
+  expect(list.some((c) => c.name === 'Overload')).toBe(true);
+});
 
 /* ---------- the checks catch what they guard against (defects planted in the Gunner's file) ---------- */
 

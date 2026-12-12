@@ -48,7 +48,7 @@ export interface MeterView {
   /** recent.all / window. */
   readonly dps: number;
   /** The biggest contributors, largest first: 'direct' (the plain attack), a mechanic id, an effect's name, or 'other'. */
-  readonly names: readonly { readonly name: string; readonly source: 'primary' | 'secondary' | 'keystone'; readonly total: number }[];
+  readonly names: readonly { readonly name: string; readonly source: 'primary' | 'secondary' | 'keystone' | 'element'; readonly total: number }[];
 }
 
 /** Another tower of the same weapon whose build can be copied. */

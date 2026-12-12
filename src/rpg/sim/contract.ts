@@ -138,8 +138,12 @@ export interface EnemyView {
   readonly slowPower?: number;
   /** The enemy whose protection it gets now (-1 none): draw who protects whom. */
   readonly protectFrom?: number;
-  /** The boss it is tied to as one of its guard (the Overlord's), -1 none: draw the guard lines from it. */
+  /** The boss it is tied to as one of its guard (the Overlord's), -1 none: draw the guard lines from it. A guard walks
+   *  in a formation around its boss while the boss lives. */
   readonly guardOf?: number;
+  /** A boss's damage-taken multiplier set by its module (the Overlord: 0.5 while 3 or more of its guard live; 1 none).
+   *  While below 1 the protected bit is set: "Guarded: half damage". */
+  readonly takenMult?: number;
   /** Boss phase: its index (0 first) and the health share at which the next begins (0 for the last). */
   readonly phase?: number;
   readonly nextPhaseAt?: number;

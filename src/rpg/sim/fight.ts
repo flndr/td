@@ -55,6 +55,8 @@ const bit = (c: Cause) => 1 << CAUSES.indexOf(c);
 const ATTACK_BIT = bit('attack');
 const DEFAULT_LISTENS = bit('attack') | bit('repeat');
 const DOT_LIKE = bit('dot') | bit('zone') | bit('link');
+/** Places of a boss's guard in its formation: tiles ahead (+) or behind (-) of the boss, in spawn order. */
+const GUARD_SLOTS = [0.7, -0.5, 0.35, -0.9, 1, -0.2, 0.5, -0.7];
 const SHELL_FLIGHT = 0.6;
 const SHELL_BASE = 0.35;    // a shell's flight: 0.35 s + distance / SHELL_SPEED
 const SHELL_SPEED = 9;
@@ -149,7 +151,9 @@ class En implements EnemyView {
   readonly abImpl: (EnemyAbilityImpl<any> | null)[] = new Array(MAX_ABILITIES).fill(null);
   readonly abS = new Float64Array(MAX_ABILITIES * AB_STATE);
   readonly abNext = new Float64Array(MAX_ABILITIES);
-  childXp = 0; vNow = 0; bornAt = 0; easeFrom = -1; guardOf = -1; shieldDown = false; bossProtect = 0;
+  childXp = 0; vNow = 0; bornAt = 0; easeFrom = -1; guardOf = -1; guardBoss: En | null = null; guardSlot = 0; shieldDown = false; bossProtect = 0;
+  /** The boss module's damage-taken multiplier (EnemyView.takenMult; ctx.takes). */
+  get takenMult(): number { return this.bossMul; }
   /** Boss rules: speed share in a stagger, its own shield rule, extra damage taken (phase or cycle step), the module's
    *  damage-taken multiplier, its cycle step and the time of its next change. */
   staggerMul = 0.5; shieldDelay = SHIELD.delay; shieldRegen = SHIELD.regen; takes = 0; bossMul = 1; cycle = -1; cycleNext = Infinity;
@@ -435,7 +439,7 @@ class LinkImpl implements LinkView {
 interface WaveRun {
   def: WaveDef; i: number; t: number; left: number; cleared: boolean; save?: FightSave;
   /** Fight time it was sent (rhythms shared by a wave: a Phantom group hides together); its boss's id. */
-  start: number; boss?: number;
+  start: number; boss?: number; bossEn?: En; guards?: number;
   /** The wave's shared experience (SHARED of each killed enemy's worth) and the towers that fought in it. */
   pool?: number; fought?: number[];
   /** One of its enemies reached the gate (then the gate does not recover when it is cleared). */
@@ -1151,8 +1155,12 @@ class Fight implements FightTest {
       while (run.i < sp.length && sp[run.i].t <= run.t && this.enemies.length < cap) {
         const s = sp[run.i];
         const e = this.spawnEnemy(run, s, false, run.def.wave);
-        if (s.boss) run.boss = e.id;
-        else if (s.guard && run.boss !== undefined) e.guardOf = run.boss;
+        if (s.boss) { run.boss = e.id; run.bossEn = e; run.guards = 0; }
+        else if (s.guard && run.bossEn) {
+          // the boss's guard: tied to it, walking in a formation around it (GUARD_SLOTS tiles ahead or behind)
+          e.guardOf = run.boss!; e.guardBoss = run.bossEn; e.guardSlot = GUARD_SLOTS[(run.guards ?? 0) % GUARD_SLOTS.length];
+          run.guards = (run.guards ?? 0) + 1;
+        }
         run.i++;
       }
     }
@@ -1191,7 +1199,7 @@ class Fight implements FightTest {
     e.repT.fill(-99); e.repA.fill(0); e.repairedAt = -99; e.repairRate = 0; e.repair = 0; e.repTick = 0;
     e.phase = 0; e.phaseFloor = 1; e.staggerUntil = -1; e.nextPhaseAt = 0;
     e.staggerMul = 0.5; e.shieldDelay = SHIELD.delay; e.shieldRegen = SHIELD.regen; e.takes = 0; e.bossMul = 1; e.cycle = -1; e.cycleNext = Infinity; e.changeIn = Infinity;
-    e.bornAt = this.time; e.easeFrom = -1; e.guardOf = -1; e.vNow = e.speed; e.childXp = 0; e.riderXp = 0;
+    e.bornAt = this.time; e.easeFrom = -1; e.guardOf = -1; e.guardBoss = null; e.guardSlot = 0; e.vNow = e.speed; e.childXp = 0; e.riderXp = 0;
     e.tKey.fill(-1); e.burns.length = 0; e.aTw.fill(-1);
     if (e.el) e.el.clear();
     this.ln.at(0, e.off, this.pt);
@@ -1354,6 +1362,13 @@ class Fight implements FightTest {
       if (time < e.staggerUntil) own *= e.staggerMul;
       let v = 0;
       if (time >= e.stunUntil) v = own * (time < e.slowUntil ? 1 - e.slow : 1);
+      // a boss's guard walks at the boss's pace while it lives: never past its place in the formation (it catches
+      // up at no more than its own speed, slows and stuns included); after the boss dies it goes its own way
+      const gb = e.guardBoss;
+      if (gb) {
+        if (gb.alive && gb.id === e.guardOf) v = Math.min(v, Math.max(0, (gb.d + e.guardSlot - e.d) / dt));
+        else e.guardBoss = null;
+      }
       e.vNow = v;
       e.d += v * dt;
       e.walk += v * dt;

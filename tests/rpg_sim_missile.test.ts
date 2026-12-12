@@ -187,7 +187,7 @@ describe('p:missile: forms and upgrades', () => {
     const f = fight();
     const t = tower(f, 'missile', 12, { nodes: [SWARM] });
     expect(t.sheet.has['missile.swarm']).toBe(true);
-    expect(stat(t, 'missile.barrageRate')).toBe(0);
+    expect(stat(t, 'missile.barrageMissiles')).toBe(0);
     const n = stat(t, 'missile.spreadTargets');
     expect(n).toBe(3 + modOf(SWARM, 'missile.spreadTargets'));
     const list = Array.from({ length: n + 1 }, (_, k) => foe(f, 1.8 + k * (5.4 / n)));

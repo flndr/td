@@ -115,10 +115,11 @@ describe('the Overlord: its guard', () => {
     for (const g of guard) tie(g, boss);
     run(f, 0.3);
     close(hit(f, boss), 500);
-    // with 2 left the half is gone; a living Guardian beside it still gives what it gives any enemy (30%)
+    // with 2 left the half is gone; a living Guardian beside it gives it nothing (the lead: protection never covers a
+    // boss; changed by ENGINE, batch 6)
     strike(f, guard[2], 1e12);
     run(f, 1 / 60);
-    close(hit(f, boss), 700);
+    close(hit(f, boss), 1000);
   });
 
   test('no heal: Medics beside it never heal it, and it has no repair of its own', () => {

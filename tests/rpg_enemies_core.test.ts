@@ -12,7 +12,7 @@ import { clearComposeCache, compose } from '../src/rpg/sim/enemies/core/compose'
 import { stubEnemy } from '../src/rpg/data/enemies/kit';
 import { campaignWave } from '../src/rpg/sim/waves/index';
 import { defineAbility } from '../src/rpg/sim/enemies/core/abilities';
-import { ST_WARN } from '../src/rpg/sim/contract';
+import { ST_WARN, type EnemyView } from '../src/rpg/sim/contract';
 
 const close = (a: number, b: number, rel = 1e-6) => expect(Math.abs(a - b)).toBeLessThanOrEqual(rel * Math.max(1, Math.abs(b)));
 
@@ -117,7 +117,7 @@ describe('repair', () => {
     run(f, 0.05);
     const h0 = e.hp;
     run(f, 2);
-    expect(e.hp - h0).toBeLessThanOrEqual(REPAIR_CAP * 1000 * 2.06 + 1e-6);
+    expect(e.hp - h0).toBeLessThanOrEqual(REPAIR_CAP * 1000 * 2 + 1e-6);   // strict: any second at most 10%
     expect(e.hp - h0).toBeGreaterThan(REPAIR_CAP * 1000 * 1.5);
     run(f, 20);
     expect(e.hp).toBe(1000);
@@ -395,9 +395,12 @@ describe('bosses, batch 1: still stagger, cycles by time, the module\'s damage-t
     close(strike(f, b, 100, { armorIgnore: 1 }).dealt, 200);
   });
   test('the Hive\'s most Hatchlings: its lay data is the one source (WAVES\' maxOffspring must agree)', () => {
-    const lay = BOSSES.hive.abilities.find((a) => a.id === 'lay') ?? BOSSES.hive.phases.flatMap((p) => p.abilities ?? []).find((a) => a.id === 'lay');
+    const isLay = (a: { id: string }) => a.id === 'lay' || a.id === 'hive.lay';
+    const lay = BOSSES.hive.abilities.find(isLay) ?? BOSSES.hive.phases.flatMap((p) => p.abilities ?? []).find(isLay);
     const w = campaignWave(60).boss;
-    if (lay && w && w.id === 'hive') expect(lay.max).toBe(w.maxOffspring);
+    expect(lay).toBeDefined();
+    expect(w?.id).toBe('hive');
+    expect(lay!.max).toBe(w!.maxOffspring);
   });
 });
 
@@ -455,5 +458,78 @@ describe('batch 3: the repair a second on screen, the regeneration cut, a Phanto
   });
   test('one speed curve: rules.speedScale is the wave generator\'s', () => {
     for (const w of [1, 10, 40, 77, 100, 140]) close(speedScale(w), campaignWave(w).speedScale, 1e-9);
+  });
+});
+
+describe('batches 4 to 6', () => {
+  test('a boss keeps its tier; a test spawn with a tier or modifiers composes its health', () => {
+    const { f } = enemyBench();
+    const g = campaignWave(1).gruntHp;
+    const c = enemy(f, 'grunt', 7, { tier: 'champion' });
+    close(c.maxHp, 1.5 * g);
+    const b = enemy(f, 'harvester', 6, { hp: 1000, tier: 'elite' });
+    expect(b.tier).toBe('elite');
+    expect(b.rank).toBe('boss');
+  });
+  test('offspring of a parent at the very start stand at or behind it, spread across the lane', () => {
+    const { f } = enemyBench();
+    const s = enemy(f, 'splitter', 0.005, { hp: 10 });
+    strike(f, s, 1e9);
+    run(f, 1 / 60);
+    const kids = alive(f, 'splitling');
+    expect(kids.length).toBe(3);
+    for (const k of kids) expect(k.d).toBeLessThanOrEqual(0.005 + 1e-12);
+    expect(new Set(kids.map((k) => Math.round(k.x * 1000))).size).toBeGreaterThan(1);
+  });
+  test('the hidden bit is set on the tick the cloak starts', () => {
+    const { f } = enemyBench();
+    const e = enemy(f, 'grunt', 7, { hp: 1e9, abilities: [{ id: 'cloak', visible: 0.5, hidden: 2, warn: 0.1 }] });
+    let seen = false;
+    for (let k = 0; k < 60 && !seen; k++) {
+      f.step();
+      for (const ev of f.drainEvents()) if (ev.type === 'cloakIn' && ev.enemy === e.id) { seen = true; expect(e.status & ST_HIDDEN).toBeTruthy(); }
+    }
+    expect(seen).toBe(true);
+  });
+  test('protection never covers a boss', () => {
+    const { f } = enemyBench();
+    enemy(f, 'grunt', 7, { hp: 1e9, abilities: [{ id: 'protect', radius: 2, share: 0.3 }] });
+    const b = enemy(f, 'harvester', 7.3, { hp: 1e9 });
+    run(f, 0.3);
+    close(strike(f, b, 100, { armorIgnore: 1 }).dealt, 100);
+  });
+  test('a boss\'s ability keeps its state through a phase change', () => {
+    const count = defineAbility({ id: 'test.count', every: () => 0.1, first: () => 0, passive: true, pulse(_x, _e, _p, s) { s[0]++; } });
+    const L = BOSSES.leviathan as unknown as Record<string, unknown>;
+    const keep = { phases: L.phases, abilities: L.abilities, stagger: L.stagger };
+    L.phases = [{ at: 1, name: 'A', line: '' }, { at: 0.5, name: 'B', line: '', armour: 0 }];
+    L.abilities = [{ id: 'test.count' }]; L.stagger = 0;
+    clearComposeCache();
+    try {
+      const { f, rt } = enemyBench({ abilities: [count] });
+      const b = enemy(f, 'leviathan', 7, { hp: 1000 });
+      run(f, 1);
+      const st = (b as unknown as { abS: Float64Array }).abS;
+      const before = st[0];
+      expect(before).toBeGreaterThan(5);
+      strike(f, b, 600, { armorIgnore: 1 });
+      expect(b.phase).toBe(1);
+      expect(st[0]).toBe(before);
+      void rt;
+    } finally { Object.assign(L, keep); clearComposeCache(); }
+  });
+  test('wave 80: the Overlord\'s guard walks with it, in a formation within about a tile', () => {
+    const base = createTestFight({ seed: 5, mechanics: [] });
+    const sv = base.save!();
+    const f = loadFight({ ...sv, wave: 79, started: true }, { mechanics: [] }) as ReturnType<typeof createTestFight>;
+    for (let k = 0; k < 60 * 60 && f.wave < 80; k++) f.step();
+    expect(f.wave).toBe(80);
+    let boss: EnemyView | undefined;
+    for (let k = 0; k < 60 * 60 && !boss; k++) { f.step(); f.drainEvents(); boss = f.enemies.find((e) => e.alive && e.arch === 'overlord'); }
+    expect(boss).toBeDefined();
+    for (let k = 0; k < 60 * 17; k++) { f.step(); f.drainEvents(); }
+    const guards = f.enemies.filter((e) => e.alive && e.guardOf === boss!.id);
+    expect(guards.length).toBe(8);
+    for (const g of guards) expect(Math.abs(g.d - boss!.d)).toBeLessThanOrEqual(1.05);
   });
 });

@@ -1,0 +1,95 @@
+{
+  "agent": "ART-C",
+  "model": "art/rpg/world/next/bosses.js",
+  "stillsDir": "/tmp/claude-0/s/158573741181/scratchpad/next/art/",
+  "lineup": "lineup-bosses.png",
+  "lightCode": {
+    "red": "the army's own lights, no mechanic",
+    "paleBlue": "an energy shield is up (as the game's existing enemy-shield arc)",
+    "green": "repair: regeneration and healing",
+    "none": "armour, read from the shape (slabs, bolts, bulk)"
+  },
+  "sizeNote": "size = tiles across on the phone as view.ts draws a boss (UNIT_SCALE 1.7, 39 CSS px tile), measured from the sprite; today's Harvester measures 2.5",
+  "bosses": [
+    {
+      "id": "leviathan",
+      "name": "The Leviathan",
+      "still": "boss-leviathan.png",
+      "states": [
+        { "id": "full", "still": "boss-leviathan-full.png", "means": "all three armour layers: three rims of red light" },
+        { "id": "two", "still": "boss-leviathan-two.png", "means": "two layers left: two rims" },
+        { "id": "last", "still": "boss-leviathan-last.png", "means": "one layer left: one rim, the tracks bare" },
+        { "id": "core", "still": "boss-leviathan-core.png", "means": "no layer left: the dark core with burning reactor ribs" }
+      ],
+      "idea": "A land-ship whose hull is a stack of nested armour casings; every layer shot off leaves a smaller ship.",
+      "silhouette": "Long and low on two tracks, a ram prow with tusks, a stepped ziggurat hull, a bridge with a twin gun on top.",
+      "runtime": ["debris and sparks when a layer comes off (FX_BLAST, larger)", "layer pips on the boss bar"],
+      "size": 2.6,
+      "phoneCss": [103, 91],
+      "cost": "4 states; recommended 16 facings x 1 frame for the hull plus a separate track sprite, or 8 facings; about 1.5 days"
+    },
+    {
+      "id": "hive",
+      "name": "The Hive",
+      "still": "boss-hive.png",
+      "states": [
+        { "id": "full", "still": "boss-hive-full.png", "means": "seven cells, a drone docked in each" },
+        { "id": "half", "still": "boss-hive-half.png", "means": "three of seven cells still full" },
+        { "id": "spent", "still": "boss-hive-spent.png", "means": "every cell empty: it releases nothing more" }
+      ],
+      "idea": "A hive-truck carrying its brood in a dome of launch cells and letting them out at the back.",
+      "silhouette": "Squat and hexagonal on six big wheels, a raised dome of seven hexagonal cells, a stern launch bay with a ramp.",
+      "runtime": ["a red flash in the stern bay and the drone sliding down the ramp at each release (small FX_RING)", "'holds N' on the boss bar"],
+      "size": 2.2,
+      "phoneCss": [84, 75],
+      "cost": "4 baked fill levels (7, 5, 3, 0) x 16 facings x 2 frames, or cells as an overlay; about 1.5 days"
+    },
+    {
+      "id": "aegis",
+      "name": "The Aegis",
+      "still": "boss-aegis.png",
+      "states": [
+        { "id": "shielded", "still": "boss-aegis-shielded.png", "means": "vanes raised like a crown, emitters blue, dome up" },
+        { "id": "warning", "still": "boss-aegis-warning.png", "means": "vanes half-way, emitters dim, dome dashed and flickering, timer arc: the phase is about to change" },
+        { "id": "exposed", "still": "boss-aegis-exposed.png", "means": "vanes folded flat and dark, hatch open on the glowing core, no dome" }
+      ],
+      "idea": "A walking shield engine that opens and closes like a flower on a fixed clock.",
+      "silhouette": "A round red body on three long legs, a tall emitter spire, four tall vanes round the body.",
+      "runtime": ["the shield dome: translucent pale-blue ellipsoid with a bright rim and lattice lines (only while shielded or warning)", "warning: dome dashed and flickering, a white timer arc on the ground"],
+      "size": 1.9,
+      "phoneCss": [76, 101],
+      "cost": "3 poses x 16 facings x 2 frames, or the vanes as an overlay; dome and timer in view.ts; about 1.5 days"
+    },
+    {
+      "id": "overlord",
+      "name": "The Overlord",
+      "still": "boss-overlord.png",
+      "states": [
+        { "id": "aura", "still": "boss-overlord-aura.png", "means": "with three escorts: the aura ring on the ground and a healing pulse (both drawn by the renderer)" }
+      ],
+      "idea": "A floating command throne that walks its army in, protecting and healing the escort around it.",
+      "silhouette": "An octagonal red deck on four hover pads, a tall pale-ceramic spire with crown fins, a red halo ring on top, two arms with green emitters.",
+      "runtime": ["the aura: a red ground ring of the aura's real radius with turning brackets and a faint fill", "a green line from an emitter to the healed enemy with a '+' at each heal", "a small red bracket under each protected escort"],
+      "size": 2.1,
+      "phoneCss": [82, 93],
+      "cost": "one state, hover: 16 facings x 1 to 2 frames; aura and heal lines in view.ts; about 1.5 days"
+    },
+    {
+      "id": "colossus",
+      "name": "The Colossus",
+      "still": "boss-colossus.png",
+      "states": [
+        { "id": "armoured", "still": "boss-colossus-armoured.png", "means": "armour phase: slab plates, larger pauldrons, visor a slit, no mechanic light" },
+        { "id": "shielded", "still": "boss-colossus-shielded.png", "means": "shield phase: blue emitter fins on the shoulders, a blue lattice screen in front" },
+        { "id": "regenerating", "still": "boss-colossus-regenerating.png", "means": "regeneration phase: chest open on a green core, repair arms, green vents, green rings rising" }
+      ],
+      "idea": "A giant that changes its defence at health thresholds, each one an ordinary enemy's defence made huge.",
+      "silhouette": "Upright hulking giant, huge shoulder hump, head low and forward, triple-cannon right arm, great left fist, column legs.",
+      "runtime": ["regeneration: two green rings rising from the ground", "shield: the usual blue shield arc and fill", "a burst at each threshold (plates falling off or locking on)", "threshold marks on the boss bar"],
+      "size": 2.5,
+      "phoneCss": [99, 99],
+      "cost": "3 states x 16 facings x 2 to 4 frames (about 2.5 MB at 4) or 8 facings; about 2 days"
+    }
+  ],
+  "harvester": "Kept as the mini-boss of the tenth-wave fights between the bosses (e.g. waves 10, 30, 50, 70, 90 with bosses at 20, 40, 60, 80, 100): finished art, plain health and armour, drawn with the champion's gold marker instead of the boss's red one. It fits none of the five: its shell segments run along its length and cannot be counted as layers."
+}

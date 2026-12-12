@@ -1,0 +1,252 @@
+{
+ "agent": "ART-A",
+ "model": "art/rpg/world/next/heavy-energy.js",
+ "stillsDir": "/tmp/claude-0/s/158573741181/scratchpad/next/art/",
+ "lineup": "lineup-a.png",
+ "sheet": "sheet-a.png",
+ "note": "Stills 768 x 768, see-through, facing 1 of 8 (walking to the lower right). size = height in tiles on the board (sprite only), width in tiles; cssHeight at 39 CSS px per tile. Line-up at 78 px per tile, plus 39 px per tile and 4 x rows. Bake costs are estimates scaled from the README's measured bakes.",
+ "colours": {
+  "shield": "#5CB8FF",
+  "shieldRim": "#BDEBFF",
+  "heal": "#62E36C",
+  "cloakOutline": "#DCE8F4",
+  "enemyLight": "#FF2A12"
+ },
+ "units": [
+  {
+   "id": "juggernaut",
+   "name": "Juggernaut",
+   "still": "juggernaut.png",
+   "states": [
+    "walking"
+   ],
+   "stills": {
+    "walking": "juggernaut.png"
+   },
+   "idea": "A walking mass: the biggest ordinary enemy, all health and no plating.",
+   "silhouette": "A hunched knuckle-walker: one big round red hull leaning forward, a ballast drum on its back, round shoulders, two huge ringed forearms planted in front, short legs behind, a small head with one wide red visor.",
+   "shows": "In the model: size (twice a Grunt) says much health; only round tanks, hoops and ball joints, never stepped plates, so it does not read as armour; a slow heavy arm swing.",
+   "runtime": [
+    "optional: a small dust puff on each fist landing (2 per walk cycle)"
+   ],
+   "size": 0.73,
+   "width": 0.58,
+   "cssHeight": 28.6,
+   "frames": 4,
+   "facings": 16,
+   "cost": "64 sprites, about 110 s bake, about 195 KB (estimate)",
+   "new": true,
+   "model": "juggernaut"
+  },
+  {
+   "id": "revenant",
+   "name": "Revenant",
+   "still": "revenant.png",
+   "states": [
+    "repairing"
+   ],
+   "stills": {
+    "repairing": "revenant.png"
+   },
+   "idea": "A patched android that welds itself back together as it walks.",
+   "silhouette": "An upright android in burnt red with bare steel patches, crowned by two thin welding arms arching from its back over its shoulders.",
+   "shows": "In the model: a caged green repair core, green weld seams and green torch flames. At run time: the repair pulse.",
+   "runtime": [
+    "repair pulse every regeneration tick (suggested 1.0 s) while hurt: a green ring (radius 0.1 tile, 1.2-1.5 CSS px) climbs from the feet to the chest in 0.6 s and fades, back half dimmer",
+    "the core flares (additive green glow, radius 0.08 tile) with each pulse",
+    "one or two small green plus marks rise",
+    "regeneration paused: no ring, core dimmed"
+   ],
+   "size": 0.45,
+   "width": 0.27,
+   "cssHeight": 17.4,
+   "frames": 4,
+   "facings": 8,
+   "cost": "32 sprites, about 30 s bake, about 55 KB",
+   "new": true,
+   "model": "revenant"
+  },
+  {
+   "id": "phantom",
+   "name": "Phantom",
+   "still": "phantom.png",
+   "states": [
+    "visible",
+    "cloaking",
+    "cloaked"
+   ],
+   "stills": {
+    "visible": "phantom.png",
+    "cloaking": "phantom-cloaking.png",
+    "cloaked": "phantom-cloaked.png"
+   },
+   "idea": "A hooded wraith that hovers along the lane and fades in a cycle you can learn.",
+   "silhouette": "Legless: a narrow red torso and a tall peaked hood with one red eye on a bell-shaped robe of ten slats with lit hems, over a dim hover glow.",
+   "shows": "Visible: the model. Announced 0.6 s before by flaring hem lights and a climbing pale shimmer ring; fades in 0.3 s; cloaked = partial transparency plus a dashed pale outline (shape cue), never invisible; the outline brightens 0.4 s before it reappears.",
+   "runtime": [
+    "announce (0.6 s): hem lights flare (additive pass or baked charge variant) and a pale ring (#DCE8F4) climbs the robe, a second ring on the ground",
+    "fade (0.3 s): opacity 1 to the cloaked look, bottom to top",
+    "cloaked: sprite at about 15 % opacity with horizontal shimmer bands, red lights at half, a dashed pale outline about 1.2 CSS px (edge mask built at load like the white hit-flash sprites), shadow at a third",
+    "return (0.4 s): outline to full, then body fades in",
+    "suggested cycle: 3 s visible, 2 s cloaked (for the waves/engine designers)"
+   ],
+   "size": 0.38,
+   "width": 0.27,
+   "cssHeight": 14.6,
+   "frames": 4,
+   "facings": 8,
+   "cost": "32 sprites, about 30 s bake, about 50 KB, plus outline masks at load",
+   "new": true,
+   "model": "phantom"
+  },
+  {
+   "id": "grunt",
+   "name": "Grunt",
+   "still": "grunt.png",
+   "states": [],
+   "idea": "The baseline soldier of the army.",
+   "silhouette": "An upright android with a long rifle across the body and a crest.",
+   "shows": "Nothing special: that is its role.",
+   "runtime": [],
+   "size": 0.37,
+   "width": 0.24,
+   "cssHeight": 14.5,
+   "frames": 4,
+   "facings": 8,
+   "cost": "none (baked today)",
+   "change": "none",
+   "new": false,
+   "model": "units.js trooper",
+   "from": "mite"
+  },
+  {
+   "id": "swarm",
+   "name": "Swarm",
+   "still": "swarm.png",
+   "states": [],
+   "idea": "Small drones that come in clouds.",
+   "silhouette": "A hexagonal shell with three rotor rings: the only flat three-pointed shape.",
+   "shows": "Smallness (7 CSS px) and numbers.",
+   "runtime": [],
+   "size": 0.18,
+   "width": 0.2,
+   "cssHeight": 7.1,
+   "frames": 4,
+   "facings": 8,
+   "cost": "none",
+   "change": "none (optional scale 1.15 if too hard to see)",
+   "new": false,
+   "model": "units.js drone",
+   "from": "swarmling"
+  },
+  {
+   "id": "runner",
+   "name": "Runner",
+   "still": "runner.png",
+   "states": [],
+   "idea": "A hover bike that tries to slip through.",
+   "silhouette": "A long, low raked hull, long along its direction of travel.",
+   "shows": "Speed by its shape and its speed on the board.",
+   "runtime": [
+    "optional: two short pale speed streaks behind it while faster than average (also for Accelerated)"
+   ],
+   "size": 0.37,
+   "width": 0.37,
+   "cssHeight": 14.4,
+   "frames": 1,
+   "facings": 8,
+   "cost": "none",
+   "change": "none",
+   "new": false,
+   "model": "units.js hoverBike",
+   "from": "runner"
+  },
+  {
+   "id": "bulwark",
+   "name": "Bulwark",
+   "still": "bulwark.png",
+   "proposalStill": "bulwark-next.png",
+   "states": [],
+   "idea": "The armoured enemy: a heavy exo-frame clad in steel slabs that small hits bounce off.",
+   "silhouette": "A broad exo-suit with the head sunk between stacked shoulder slabs, a rotary cannon and a slab shield.",
+   "shows": "Proposal (model change): bolted unpainted steel plating over the red (three glacis slabs, stacked shoulder slabs, thigh plates, slab shield): a grey stepped block at board size. As it is, it reads only as a big red robot.",
+   "runtime": [
+    "recommended: a grey spark and a short deflection flick when a hit is reduced by armour"
+   ],
+   "size": 0.52,
+   "width": 0.4,
+   "cssHeight": 20.3,
+   "frames": 4,
+   "facings": 8,
+   "cost": "rebake about 50 s, about 85 KB; model done (bulwarkNext)",
+   "change": "model: steel plating (bulwarkNext)",
+   "new": false,
+   "model": "units.js exoSuit; proposal bulwarkNext",
+   "from": "brute"
+  },
+  {
+   "id": "sentinel",
+   "name": "Sentinel",
+   "still": "sentinel.png",
+   "proposalStill": "sentinel-next.png",
+   "states": [
+    "shield up",
+    "shield down"
+   ],
+   "stills": {
+    "shield up": "sentinel.png",
+    "shield down": "sentinel-down.png",
+    "proposal": "sentinel-next.png"
+   },
+   "idea": "A trooper behind a regenerating energy field.",
+   "silhouette": "An android behind a curved screen in a heavy frame with posts to the ground.",
+   "shows": "Up: a pale blue energy bubble with a hex lattice and bright rim, opacity = shield fraction. Down: bubble and pane gone, blue sparks at the emitter, a dashed outline and a recharge arc filling clockwise until it returns.",
+   "runtime": [
+    "shield bubble: radial fill #5CB8FF, hex lattice, rim #BDEBFF stronger at the front, alpha follows shield/max (replaces today's thin ellipse; same for every shielded enemy)",
+    "break: 0.2 s flash and shards",
+    "down: dashed outline where the bubble returns and a recharge arc filling clockwise over delay plus refill; blue sparks at the emitter"
+   ],
+   "size": 0.45,
+   "width": 0.24,
+   "cssHeight": 17.5,
+   "frames": 4,
+   "facings": 8,
+   "cost": "two atlases (pane on, pane off): 64 sprites, about 70 s bake, about 110 KB; model done (sentinel pane option)",
+   "change": "model: pane in shield blue when up, pane off when down",
+   "new": false,
+   "model": "sentinel(phase, {pane})",
+   "from": "shield"
+  },
+  {
+   "id": "medic",
+   "name": "Medic",
+   "still": "medic.png",
+   "proposalStill": "medic-next.png",
+   "states": [
+    "healing"
+   ],
+   "stills": {
+    "healing": "medic.png",
+    "proposal": "medic-next.png"
+   },
+   "idea": "The army's field mechanic that patches up the units around it.",
+   "silhouette": "The only pale (white ceramic) unit, with a tall beacon mast.",
+   "shows": "At run time: a green pulse ring on the ground at each heal tick and green beams from the beacon to each healed unit; proposal: beacon, ring and chest cross in heal green.",
+   "runtime": [
+    "heal tick: green ring (#62E36C) expands on the ground to the heal radius and fades in about 0.5 s",
+    "green beams (soft wide line, pale core) from the beacon to each healed unit for 0.3 s, up to the target maximum; never to itself",
+    "a small green plus mark on each target"
+   ],
+   "size": 0.44,
+   "width": 0.21,
+   "cssHeight": 17.1,
+   "frames": 4,
+   "facings": 8,
+   "cost": "rebake about 30 s for the green lights",
+   "change": "model: lights in heal green (medicNext)",
+   "new": false,
+   "model": "units.js technician; proposal medicNext",
+   "from": "healer"
+  }
+ ]
+}

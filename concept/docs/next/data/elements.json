@@ -1,0 +1,457 @@
+{
+  "unlockLevel": 16,
+  "requires": "the tower's form (level 12) and level 16",
+  "cost": 2,
+  "barSteps": 5,
+  "barStepCost": 1,
+  "change": "Free at any time; the bar's steps move to the new element. Forms and second weapons still change only by starting the tower over.",
+  "budgetNote": "Today 67 points of things for 40 points (lanes 40, form 3, upgrades 9, second weapon 2 + 5, synergy 3 + 5). With an element (2 + bar of 5) it is 74 for 40. A tower that takes everything except lanes (form, all upgrades, second weapon, synergy, element, all bars) has 6 points left for lanes; a typical tower takes the element's pick (2) and one or two steps. Element steps do NOT carry the pairing step's +5% damage (pairstep.ts): an element is strong against its enemies and weak elsewhere, and that is its price. A new choice comes every four levels: second weapon 8, form 12, element 16, synergy 20.",
+  "rules": {
+    "damageElements": "Burn and Plasma are a fixed share of the damage the tower's hits deal (after crits, before armour and shield), so fire rate does not matter: 40 small hits and 2 big ones of the same total give the same fire.",
+    "conditionElements": "Corrosion, Frost and Static build in 5 steps on the enemy. A tower adds 2 steps for each second it keeps hitting that enemy (counted from the time since its last step there, at most 2 per hit); the first hit on an enemy adds 2 at once. Full after 1.5 s of fire (up to 2 s for a weapon that hits only once or twice a second, since a step lands with a hit). Steps are shared by all towers with the same element (two towers fill it faster, never past 5). They last 3 s after the last step added, then all fall.",
+    "spread": "Every enemy an attack hits carries the element: blasts, bomblets, jumps, pierced enemies, ricochets, fragments, pods, the beam's fan and spill, and hits from the second weapon (explosive rounds, discharges). Damage over time, pools, tethers and links never carry an element, and an element never sets off another element.",
+    "resistance": "Status resistance (the Resistant modifier) halves how long element steps and fire last; it never stops them. Frost is a slow: the boss rule (champions x0.5, bosses x0.35) and Unstoppable (x0.5) apply.",
+    "offspring": "Offspring are born without any element. Only Plasma pools, which stay on the ground, can hurt offspring that appear inside them.",
+    "mixing": "One enemy can carry several elements from different towers at once. Elements do not react with each other."
+  },
+  "elements": [
+    {
+      "id": "burn",
+      "name": "Burn",
+      "colour": "#ff6a1a",
+      "shape": "flame",
+      "best": "Repair",
+      "oneLine": "Hits set enemies on fire: 30% of the damage again over 3 s; burning enemies cannot repair",
+      "numbersLine": "Fire 30% of each hit over 3 s · no regeneration · healing -50% · shields block fire",
+      "status": "Burning: every hit adds 30% of its damage (before armour) as fire that burns over the next 3 s; while burning, the enemy regenerates no health and is healed 50% less. Fire ignores armour. Fire cannot burn a shield: while the enemy's shield is up the fire does nothing (its time still runs) and does not stop the shield from recharging.",
+      "stacking": "Every hit adds its share; fire from one tower adds up into one burn on that enemy (steady state: 30% of what the tower lands on it). Fire from different towers adds up. Every other burn in the game (Scorch, emitters, Thermal Execution) is Burning too and follows the same two rules.",
+      "cap": "None needed: the fire is a share of damage dealt. On a Resistant enemy the fire lasts 1.5 s (half the fire).",
+      "step": "Fire +6% of each hit (30% to 60%)",
+      "barSteps": [
+        "Fire: 36% of each hit",
+        "Fire: 42% of each hit",
+        "Fire: 48% of each hit",
+        "Fire: 54% of each hit",
+        "Fire: 60% of each hit"
+      ],
+      "strongAgainst": [
+        "revenant",
+        "medic"
+      ],
+      "weakAgainst": [
+        "swarm",
+        "runner",
+        "sentinel",
+        "carrier"
+      ],
+      "defences": {
+        "health": "works",
+        "armour": "works",
+        "shield": "weak",
+        "regeneration": "strong",
+        "cloak": "works",
+        "swarm": "weak",
+        "healing": "strong",
+        "aura": "works"
+      },
+      "defenceWhy": {
+        "health": "30% more damage on anything that lives through 3 s",
+        "armour": "fire ignores armour: on a Gatling against a Bulwark it adds about 55% to what gets through",
+        "shield": "a shield blocks fire completely while it holds",
+        "regeneration": "a burning enemy regenerates nothing",
+        "cloak": "fire keeps burning while the enemy is cloaked",
+        "swarm": "enemies that die from the hit never burn; offspring are born without fire",
+        "healing": "a burning enemy gets half of a Medic's heal",
+        "aura": "fire is damage like any other: the Guardian's protection cuts it as it cuts hits"
+      },
+      "byWeapon": {
+        "gunner": "Gatling (crowds): 600 a bullet, up to 40 a second, each lights 180 fire; most of a swarm dies before it burns, but on a Bulwark fire adds about 55% to what gets through the armour. Sniper (bosses): 1,885 a shot lights 566 fire, about 5,000 fire a second on a boss.",
+        "cannon": "Cluster Cannon (crowds): every enemy under a bomblet (300 each) burns 90; small enemies die first. Siege Cannon (bosses): 5,569 a shell lights 1,670 fire, about 3,700 a second on one target.",
+        "missile": "Swarm Launcher (crowds): 428 a missile over 6 enemies, 128 fire each. Seeker Battery (bosses): 8,568 a missile lights 2,570 fire, about 15,000 fire a second on a boss.",
+        "railgun": "Hypervelocity (crowds): every one of up to 13 enemies a slug passes takes 147 fire. Multi-Rail (bosses): three rails on the target, 15 hits a second, about 3,500 fire a second (30% of its 11,700).",
+        "arc": "Chain Lightning (crowds): every enemy of the chain burns 30% of its jump, the later jumps hardest. High Voltage (bosses): 1,964 a bolt lights 589 fire, about 2,600 a second.",
+        "beam": "Sweeping Laser (crowds): the target and its 3 to 6 fan enemies each burn 1,540 a second on top of Scorch. Focused Laser (bosses): 30% of 8,739 a second and more as heat climbs: 2,600 fire a second and up."
+      },
+      "look": "Shots trail orange embers; a hit throws a small flame puff. A burning enemy carries the flames the game draws today; on a shielded enemy the fire sputters as grey smoke against the shield (blocked). A Revenant's repair pulse is drawn crossed out while it burns.",
+      "chip": "Repair"
+    },
+    {
+      "id": "corrosion",
+      "name": "Corrosion",
+      "colour": "#a6e22e",
+      "shape": "drop",
+      "best": "Armour",
+      "oneLine": "Hits corrode: after 1.5 s of fire, 30% less armour and protection against all towers",
+      "numbersLine": "Full corrosion: armour -30% and protection -30%, for all towers · full in 1.5 s · lasts 3 s",
+      "status": "Corroded: each of 5 steps takes 6% off the enemy's armour and 6% off its damage protection (a Guardian's aura, the protection of a phase), up to 30% at full, against every tower. No damage of its own.",
+      "stacking": "Steps by time under fire (2 a second, 2 at the first hit), shared by all Corrosion towers. Its armour part is armour shred: it adds to Shredder and Thermal Execution's armour burn under the one shred cap of 75%; armour that a hit ignores is taken from what is left.",
+      "cap": "Armour: all shred together at most 75% (rules.ts CAPS.shred). Protection: at most 50% off from Corrosion.",
+      "step": "Full corrosion: armour and protection -4% more (30% to 50%)",
+      "barSteps": [
+        "Full corrosion: armour -34%",
+        "Full corrosion: armour -38%",
+        "Full corrosion: armour -42%",
+        "Full corrosion: armour -46%",
+        "Full corrosion: armour -50%"
+      ],
+      "strongAgainst": [
+        "bulwark",
+        "guardian"
+      ],
+      "weakAgainst": [
+        "grunt",
+        "swarm",
+        "runner",
+        "juggernaut",
+        "sentinel",
+        "revenant",
+        "phantom",
+        "medic"
+      ],
+      "defences": {
+        "health": "weak",
+        "armour": "strong",
+        "shield": "weak",
+        "regeneration": "weak",
+        "cloak": "weak",
+        "swarm": "weak",
+        "healing": "weak",
+        "aura": "strong"
+      },
+      "defenceWhy": {
+        "health": "no damage of its own",
+        "armour": "takes up to 50% of the armour away for every tower on the board",
+        "shield": "armour protects health, not shields: nothing to corrode",
+        "regeneration": "does not touch repair",
+        "cloak": "does not touch cloaking",
+        "swarm": "small enemies have no armour",
+        "healing": "does not touch healing",
+        "aura": "the protection an enemy gets from a Guardian falls by the same share"
+      },
+      "byWeapon": {
+        "gunner": "Gatling (crowds): the weapon that loses most to armour gains most; its target and every glance target corrode, full in 1.5 s. Sniper (bosses): one target full in 1.5 s; its own big hits gain little, the rest of the board gains.",
+        "cannon": "Cluster Cannon (crowds): every enemy under the bomblets gets 2 steps at once; a Phalanx is corroded in 1.5 s. Siege Cannon (bosses): target and blast, full in about 2 s.",
+        "missile": "Swarm Launcher (crowds): six enemies at a time, full in 1.5 s. Seeker Battery (bosses): one target; every enemy a kill flies on to gets 2 steps.",
+        "railgun": "Hypervelocity (crowds): the whole line of up to 13 enemies, full in 1.5 s. Mass Driver ignores all armour itself: Corrosion on it only helps the other towers (the Build screen says so).",
+        "arc": "Chain Lightning (crowds): 5 to 9 enemies a bolt. High Voltage (bosses): its target and one jump; full in 1.5 s.",
+        "beam": "Sweeping Laser (crowds): target, fan and spill. Focused Laser (bosses): one target, full in 1.5 s; Pulsed Laser fills slowest (2 steps a pulse, full on the third)."
+      },
+      "look": "Shots trail green droplets; a hit splashes green. A corroded enemy drips green from its plates (more drops at more steps) and the cracked-plate mark beside its health bar, drawn today for armour shred, turns green with a small drop. A Guardian's aura ring around a corroded enemy is drawn thinner.",
+      "chip": "Armour"
+    },
+    {
+      "id": "frost",
+      "name": "Frost",
+      "colour": "#8fd8ff",
+      "shape": "crystal",
+      "best": "Fast enemies",
+      "chip": "Speed",
+      "oneLine": "Hits chill: after 1.5 s of fire the enemy is 30% slower (champions and bosses less)",
+      "numbersLine": "Full chill: 30% slower · full in 1.5 s · lasts 3 s · champions x0.5, bosses x0.35",
+      "status": "Chilled: each of 5 steps slows the enemy 6%, 30% at full. It is a slow like Shock Blast and Sonic Wake. No damage of its own.",
+      "stacking": "Steps by time under fire (2 a second, 2 at the first hit, so one hit already slows 12%), shared by all Frost towers. Slows never add up: the strongest slow on an enemy counts (rules today), at most 60%.",
+      "cap": "60% for all slows together (CAPS.slow). Champions x0.5, bosses x0.35 (STATUS_RULE), Unstoppable x0.5, heavy enemies by their status resistance (asked of COMBAT).",
+      "step": "Full chill: 2% slower (30% to 40%)",
+      "barSteps": [
+        "Full chill: 32% slower",
+        "Full chill: 34% slower",
+        "Full chill: 36% slower",
+        "Full chill: 38% slower",
+        "Full chill: 40% slower"
+      ],
+      "strongAgainst": [
+        "runner",
+        "phantom"
+      ],
+      "weakAgainst": [
+        "juggernaut",
+        "bulwark",
+        "broodmother"
+      ],
+      "defences": {
+        "health": "works",
+        "armour": "works",
+        "shield": "works",
+        "regeneration": "weak",
+        "cloak": "works",
+        "swarm": "works",
+        "healing": "works",
+        "aura": "works"
+      },
+      "defenceWhy": {
+        "health": "every tower gets up to 43% more time on the enemy (30% slower)",
+        "armour": "more time, not more damage per hit; heavy enemies resist part of the slow",
+        "shield": "more time under fire, but the shield is untouched",
+        "regeneration": "a slower enemy is longer on the board and repairs for longer",
+        "cloak": "the chill stays on a cloaked enemy; it spends its visible time longer in range",
+        "swarm": "single swarm units die before it matters; with a blast or a chain the whole pack is slowed and bunches up for the next blast",
+        "healing": "neutral: Medic and patient are slowed alike",
+        "aura": "neutral: the Guardian and its escort stay together"
+      },
+      "byWeapon": {
+        "gunner": "Gatling (crowds): its target and every glance target chilled at once, full in 1.5 s. Sniper (bosses): one target; the boss rule leaves 10% at full.",
+        "cannon": "Cluster Cannon (crowds): a whole group 12% slower from one shell, 30% after 1.5 s: the strongest crowd Frost. Siege Cannon (bosses): target and blast, but bosses keep 65% of their speed.",
+        "missile": "Swarm Launcher (crowds): six enemies, full in 1.5 s; blasts spread the first 2 steps. Seeker Battery (bosses): one target at a time.",
+        "railgun": "Hypervelocity (crowds): every runner on the line slowed 12% by the first slug, 30% after 1.5 s. Mass Driver: one heavy target, which resists most.",
+        "arc": "Chain Lightning (crowds): 5 to 9 enemies a bolt, the best Frost against a spread-out Blitz. High Voltage (bosses): one target and a jump.",
+        "beam": "Sweeping Laser (crowds): target and fan. Focused Laser (bosses): one target held slowed while it melts; bosses only 10% at full."
+      },
+      "look": "Shots get a frosted white edge; a hit throws ice shards. A chilled enemy wears the ice ring with diamond shards the game draws today for any slow; the ring thickens with each step, and at full chill the body takes a pale frosted coat. Champions and bosses show the ring thin (the boss rule)."
+    },
+    {
+      "id": "static",
+      "name": "Static",
+      "colour": "#f5e663",
+      "shape": "bolt in a broken ring",
+      "best": "Shields",
+      "oneLine": "Hits scramble energy: shields stop recharging and cloaks fail; full: shields take +50%",
+      "numbersLine": "Any static: no shield recharge, no cloaking · full: shields take +50% from all towers · full in 1.5 s · lasts 3 s",
+      "status": "Static: from the first step the enemy's shield does not recharge and it cannot cloak (a cloaked Phantom reappears). Each step makes its shield take 10% more damage from every tower, +50% at full. No damage of its own; health and armour are untouched. No stun.",
+      "stacking": "Steps by time under fire (2 a second, 2 at the first hit), shared by all Static towers. The shield bonus multiplies the shield damage a hit does (on top of any weapon's own shield multiplier); it is not extra damage taken and does not count under the +100% cap of marks and exposed.",
+      "cap": "+100% shield damage at most from Static. On a Resistant enemy the steps last 1.5 s.",
+      "step": "Full static: shields take +10% more (50% to 100%)",
+      "barSteps": [
+        "Full static: shields take +60%",
+        "Full static: shields take +70%",
+        "Full static: shields take +80%",
+        "Full static: shields take +90%",
+        "Full static: shields take +100%"
+      ],
+      "strongAgainst": [
+        "sentinel",
+        "phantom"
+      ],
+      "weakAgainst": [
+        "grunt",
+        "swarm",
+        "runner",
+        "juggernaut",
+        "bulwark",
+        "revenant",
+        "splitter",
+        "carrier",
+        "broodmother",
+        "medic"
+      ],
+      "defences": {
+        "health": "weak",
+        "armour": "weak",
+        "shield": "strong",
+        "regeneration": "weak",
+        "cloak": "strong",
+        "swarm": "weak",
+        "healing": "weak",
+        "aura": "works"
+      },
+      "defenceWhy": {
+        "health": "no damage of its own",
+        "armour": "does not touch armour",
+        "shield": "no recharge while it lasts, and up to double damage to the shield from every tower",
+        "regeneration": "health repair is not energy: untouched",
+        "cloak": "a Phantom with static cannot cloak for 3 s after the last hit",
+        "swarm": "nothing to scramble",
+        "healing": "does not touch healing",
+        "aura": "a Guardian's own shield falls faster; the protection it gives others is Corrosion's"
+      },
+      "byWeapon": {
+        "gunner": "Gatling (crowds): its stream keeps every Sentinel it touches from recharging; full in 1.5 s. Sniper (bosses): one target, full in 1.5 s; keeps an Aegis's shield down between other towers' fire.",
+        "cannon": "Cluster Cannon (crowds): a whole Energy Assault gets 2 steps from one shell; cloaked Phantoms in the blast reappear. Siege Cannon (bosses): target and blast.",
+        "missile": "Swarm Launcher (crowds): six shielded enemies at a time. Seeker Battery (bosses): one target; its kills fly on and scramble the next.",
+        "railgun": "Hypervelocity (crowds): a slug scrambles the whole line of up to 13. Multi-Rail (bosses): the target takes three rails a shot, full in 1.5 s.",
+        "arc": "On an Arc the bolt carries Static down its whole chain (5 to 9 enemies): the best spreader. It adds no lightning, no charge and no damage: the Arc's own bolt is the lightning. High Voltage (bosses): target and one jump.",
+        "beam": "Sweeping Laser (crowds): target and fan. Focused Laser (bosses): its sustained beam with full Static takes a shield down twice as fast."
+      },
+      "look": "Shots carry a pale yellow crackle; a hit throws a small yellow spark star. A scrambled enemy flickers with jagged yellow lines; its shield bubble is drawn with a broken, dashed outline and the shield bar beside its health is striped (not recharging). A Phantom with static stays solid instead of fading. A small icon beside the health bar: a bolt in a broken ring. It never uses the Arc's blue charge ring.",
+      "chip": "Shields"
+    },
+    {
+      "id": "plasma",
+      "name": "Plasma",
+      "colour": "#ff4fd8",
+      "shape": "pool",
+      "best": "Crowds",
+      "oneLine": "Hits leave plasma pools on the ground: 20% of the damage again to every enemy inside",
+      "numbersLine": "A pool every 0.5 s under the target · 1.2 tiles wide · 2 s · 20% of the half-second's damage to each enemy inside",
+      "status": "Every 0.5 s while the tower hits, it leaves a plasma pool 1.2 tiles wide under its target for 2 s. The pool holds the damage the tower dealt in that half-second and burns 10% of it per second (20% in all) into every enemy inside, cloaked enemies and newly spawned offspring included. Pool damage ignores armour, hits shields like any damage, and does not set the enemy Burning.",
+      "stacking": "Pools from one tower overlap (at most 4 alive, its own allowance beside the 8 zones a tower's mechanics may keep); pools of several towers overlap freely.",
+      "cap": "4 pools per tower. A slow enemy standing in all four takes about 20% of the tower's damage per second extra; a runner crosses a pool in half a second (about 5%).",
+      "step": "Pools +4% of the damage (20% to 40%)",
+      "barSteps": [
+        "Pools: 24% of the damage",
+        "Pools: 28% of the damage",
+        "Pools: 32% of the damage",
+        "Pools: 36% of the damage",
+        "Pools: 40% of the damage"
+      ],
+      "strongAgainst": [
+        "swarm",
+        "splitter",
+        "carrier",
+        "broodmother"
+      ],
+      "weakAgainst": [
+        "runner",
+        "juggernaut"
+      ],
+      "defences": {
+        "health": "works",
+        "armour": "works",
+        "shield": "works",
+        "regeneration": "works",
+        "cloak": "strong",
+        "swarm": "strong",
+        "healing": "works",
+        "aura": "works"
+      },
+      "defenceWhy": {
+        "health": "20% more against one enemy, much more against many standing in the pools",
+        "armour": "pool damage ignores armour",
+        "shield": "ordinary damage to the shield",
+        "regeneration": "damage only; repair goes on",
+        "cloak": "pools burn whatever is inside, cloaked or not",
+        "swarm": "every offspring born inside a pool and every pack walking through takes it",
+        "healing": "damage only",
+        "aura": "damage like any other: the protection cuts it"
+      },
+      "byWeapon": {
+        "gunner": "Gatling (crowds): a pool every 0.5 s holding about 9,500 damage: 1,900 to each enemy in it; six enemies inside take 11,300 together, more than the half-second's bullets dealt. Sniper (bosses): pools under one target, about 20% extra on a slow boss.",
+        "cannon": "Cluster Cannon (crowds): pools under the blast where the group stands: the strongest Plasma. Siege Cannon (bosses): long range means pools far up the lane, where bosses walk slowly.",
+        "missile": "Swarm Launcher (crowds): pools under its current target in a dense group. Seeker Battery (bosses): one big target: Plasma is the weaker choice here; Burn gives more.",
+        "railgun": "Hypervelocity (crowds): the whole line's damage goes into a pool under the target. Mass Driver (bosses): two pools a second under one enemy, about 20% extra.",
+        "arc": "Chain Lightning (crowds): the chain's damage pools under its first target, often in the middle of the group. High Voltage (bosses): about 20% extra on one slow target.",
+        "beam": "Sweeping Laser (crowds): the fan's damage pools under the target. Focused Laser (bosses): the pool sits under the boss as long as the beam holds it."
+      },
+      "look": "Shots have a magenta core. Pools are flat magenta puddles with a white-hot rim that bubble and shrink over their 2 s; an enemy inside glows magenta from below, a cloaked Phantom inside shows as a magenta outline. Pools are drawn under enemies and never cover a health bar.",
+      "chip": "Crowds"
+    }
+  ],
+  "overlaps": [
+    {
+      "with": "Charged (the Arc as second weapon: charge and discharge, mechanic arc.charge, status ST_CHARGED)",
+      "where": "src/rpg/data/weapons/arc.ts (secondary), src/rpg/sim/mechanics/arc/secondary.ts",
+      "settled": "Separate and renamed. The electric element is called Static, not Charged or Shock; it adds no lightning, no charge and no damage. Discharges are hits, so they carry Static like any hit. Static is drawn in yellow with a broken ring, the charge in the Arc's blue ring."
+    },
+    {
+      "with": "Static Link (Arc Network's link, mechanic arc.link)",
+      "where": "src/rpg/data/weapons/arc.ts",
+      "settled": "Renamed to 'Arc Link' so that no player sees two things named Static."
+    },
+    {
+      "with": "Static Charge (bar of Thunderhead, missile+arc)",
+      "where": "src/rpg/data/weapons/missile.ts",
+      "settled": "Renamed to 'Spark Rate' (it shortens the time between sparks)."
+    },
+    {
+      "with": "Shock (mechanic arc.shock: a discharge stuns; granted by nothing)",
+      "where": "src/rpg/data/weapons/arc.ts, src/rpg/sim/mechanics/arc/secondary.ts",
+      "settled": "Deleted with the planned cleanup of ungranted mechanics. No element is called Shock, because 'shock' already means a stun or a blast in five names."
+    },
+    {
+      "with": "Stuns: Stun Rounds, Stunning Shock, Overload, High Voltage, Shockwave, Heavy Artillery, concussion (missile+cannon), Impact Stun, Shock Pulse",
+      "where": "gunner.ts, arc.ts, cannon.ts, missile.ts, railgun.ts, beam.ts and their mechanics",
+      "settled": "Unchanged. No element stuns; the names with 'Shock' keep meaning a stun or a blast."
+    },
+    {
+      "with": "Slows: Shock Blast (missile.shockBlast, 60% for 1 s), Sonic Wake (railgun.wake, 30% for 1 s), the boss rule",
+      "where": "src/rpg/data/weapons/missile.ts, railgun.ts; src/rpg/sim/rules.ts STATUS_RULE, CAPS.slow",
+      "settled": "Frost is a slow and follows the slow rules: the strongest slow on an enemy counts (they never add), at most 60%, champions x0.5, bosses x0.35. A Cruise Missile with Shock Blast gains little from Frost; the element sheet says so."
+    },
+    {
+      "with": "Burns: Scorch (beam.scorch), emitters, Lance Emitters and Meltdown (cannon+beam), Thermal Execution and its bar Hotter Burn (missile+beam), Lock Heat (beam.lockHeat, granted by nothing)",
+      "where": "beam.ts, cannon.ts, missile.ts; src/rpg/sim/mechanics/beam/primary.ts, cannon/pairs.ts, missile/pairs.ts",
+      "settled": "One word, one rule: every burn is Burning: no regeneration, healing halved, a shield blocks it. The element's fire is its own burn and adds to these (no shared cap). Lock Heat goes with the cleanup."
+    },
+    {
+      "with": "Armour shred: Shredder (gunner.shred, also exposed), Thermal Execution's armour burn (missile+beam.armorBurn), Armour Breaker (railgun.sunder, granted by nothing)",
+      "where": "gunner.ts, missile.ts, railgun.ts; rules.ts CAPS.shred",
+      "settled": "Corrosion's armour part is armour shred: it adds to the others under the one cap of 75%."
+    },
+    {
+      "with": "Armour ignored: Autocannon and Armour-Piercing, Penetrator Tip, Mass Driver, Heavy Artillery, the Railgun's 30% and Overpenetration, Breach (every x+railgun gateway)",
+      "where": "gunner.ts, missile.ts, railgun.ts, cannon.ts; fight.ts resolve",
+      "settled": "Stacks as today: a hit ignores its share of the armour left after shred. On a tower that ignores all armour, Corrosion helps only the other towers; its sheet says 'helps your other towers'."
+    },
+    {
+      "with": "Extra damage taken (marks and exposed): Armour Crack, Exposed, Lock Mark, Exit Wound, Ionized, Core Drill, Target Marking",
+      "where": "cannon.ts, beam.ts, railgun.ts, arc.ts, missile.ts; rules.ts CAPS.damageTaken",
+      "settled": "No element adds damage taken. Static multiplies only the damage a shield takes, in the shield step; it is outside the +100% cap. Name note: Cannon's 'Armour Crack' is damage taken, not armour; with Corrosion beside it I recommend renaming it 'Crack' (lead's choice)."
+    },
+    {
+      "with": "Zones and links: Orbital Strike (missile+beam), Held Line (railgun+beam), Arc Network links, Aftershock, tethers (arc+beam)",
+      "where": "missile.ts, railgun.ts, arc.ts, cannon.ts; rules.ts LIMITS.zonesPerTower",
+      "settled": "Plasma pools are zones with their own allowance of 4 per tower, so they never crowd out a mechanic's zones (8). Zone, link and damage-over-time damage never carries an element."
+    },
+    {
+      "with": "Status bits ST_BURNING, ST_SLOWED, ST_SHREDDED",
+      "where": "src/rpg/sim/contract.ts",
+      "settled": "Burn sets ST_BURNING, Frost ST_SLOWED, Corrosion ST_SHREDDED (drawn with the element's tint and pips). New: one bit for Static. Plasma pools set no status (they are on the ground)."
+    },
+    {
+      "with": "Weapon shield multipliers (DamageOpts.shieldMult, used by Arc discharges)",
+      "where": "src/rpg/sim/mechanics/arc/shared.ts; fight.ts resolve",
+      "settled": "Static's bonus multiplies on top of any weapon's own shield multiplier."
+    },
+    {
+      "with": "The pairing step: +5% damage for every step of a pairing's lane and a synergy's bar",
+      "where": "src/rpg/data/pairstep.ts",
+      "settled": "Element bar steps do not carry it (to be measured; see the report)."
+    },
+    {
+      "with": "VISION.md pillar 2: 'No third mastery, no separate element system'",
+      "where": "concept/docs/VISION.md",
+      "settled": "Replaced by the owner's word of 2026-12-12; the lead updates the pillar: one element per tower, one rule each."
+    },
+    {
+      "with": "Beam 'heat' (its damage climb on one target)",
+      "where": "src/rpg/data/weapons/beam.ts",
+      "settled": "Not fire. Burn's texts never say heat; Beam's never say fire."
+    },
+    {
+      "with": "The enemy modifier 'Volatile' and the Cannon mechanic 'Volatile' (cannon.volatile, granted by nothing)",
+      "where": "specification section 9; src/rpg/data/weapons/cannon.ts",
+      "settled": "Not an element, found on the way: the Cannon mechanic goes with the cleanup so the modifier keeps the name (for COMBAT and the lead)."
+    },
+    {
+      "with": "Glyphs 'burn' and 'shock'",
+      "where": "src/rpg/contract.ts GlyphId",
+      "settled": "Burn uses 'burn'. Static gets its own icon (bolt in a broken ring), not 'shock', which Thunderstorm and others use. New icons: drop (Corrosion), crystal (Frost), pool (Plasma)."
+    },
+    {
+      "with": "The specification's mastery opportunities: Gunner Poison, Missile Poison payloads, Cannon slowing explosions and persistent area damage, Beam shield disruption, Railgun armour destruction and plasma secondary damage",
+      "where": "specification 6.2 to 6.7",
+      "settled": "Answered by the elements (Burn, Frost, Plasma, Static, Corrosion), not by new masteries; the specification's section 17 asks for a separate decision for new masteries, and the owner made it for elements."
+    }
+  ],
+  "left out": [
+    {
+      "name": "Poison",
+      "why": "Two damage-over-time elements read the same in a fight (a green number and an orange one). Its spec role, 'sustained damage over time', is Burn's; its look, acid, is Corrosion's. If the owner wants it back it would be the one element that deals a share of the enemy's maximum health (the Juggernaut answer), which needs its own boss cap."
+    },
+    {
+      "name": "Shock (as a stunning electric element)",
+      "why": "Stuns already exist in nine nodes with a boss rule; a stun on every hit of any weapon would be an answer to everything. The electric element became Static: energy defences fail, no stun."
+    },
+    {
+      "name": "Water or Wet, and reactions between elements",
+      "why": "Combos between elements (wet plus frost freezes) are hard to read on a phone and are the signature of other games; one element per tower, no reactions."
+    },
+    {
+      "name": "Gravity or Void (pull)",
+      "why": "Moving enemies is push-back's job, which has a lifetime budget; a pull on every hit fights that budget and the owner's rule against surprises near the end of the lane."
+    },
+    {
+      "name": "Radiation (spreading damage)",
+      "why": "A damage over time that jumps on death overlaps Plasma's crowd job and is hard to predict."
+    },
+    {
+      "name": "Light or Holy, Dark",
+      "why": "No defence of the specification for them to answer."
+    }
+  ],
+  "ifPlasmaIsAWeapon": "If the owner makes Plasma a seventh weapon (energy damage, strong against shields, lasting zones), the Plasma element goes: lasting zones would be the weapon's identity and its second-weapon word, and a weapon and an element must not share a name. The set becomes Burn, Corrosion, Frost and Static. Static keeps its place (the weapon damages shields; Static stops recharge and cloaking for the whole board). The crowd and offspring answer then comes from the Plasma weapon, Cannon and Arc. The Build screen's element row has four chips.",
+  "needs": {
+    "COMBAT": "Armour, shield, regeneration, healing and aura numbers per archetype; the Guardian's aura and phase protection as a share of damage (Corrosion takes a share of it); status resistance against slows for Juggernaut, Bulwark and Broodmother (40% suggested, so Frost is weak there); the Resistant modifier as 'statuses last half as long'.",
+    "ENGINE": "TowerBuild.element and a tree e:<element> (pick and bar); BuildSource 'element' for the meter; element steps per enemy shared per element with a per-tower build timer; Burn as one pooled burn per tower per enemy (the core keeps 16 burns per enemy); the Burning rules for every burn; Static's shield multiplier, recharge and cloak block; Plasma pools as zones with an allowance of 4; a status bit for Static; meter lines for the support elements; bots and balance keys with an element.",
+    "WAVES": "When armour, shields, regeneration, cloaking and offspring first appear (an element needs its enemies by level 16, about wave 18 at today's pace); the wave preview should name the defences so that changing an element before a wave is a real choice."
+  }
+}

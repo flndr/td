@@ -1,0 +1,836 @@
+{
+ "gaps": [
+  {
+   "item": "Archetype: Grunt",
+   "status": "change",
+   "where": "src/rpg/sim/rules.ts:KINDS.mite -> src/rpg/data/enemies.ts",
+   "size": "S",
+   "note": "Rename and rebase mite (100% health, 100% speed); art id stays mite until new art."
+  },
+  {
+   "item": "Archetype: Swarm",
+   "status": "change",
+   "where": "src/rpg/sim/rules.ts:KINDS.swarmling",
+   "size": "S",
+   "note": "10% health, 120% speed; counts capped at about 400 per wave."
+  },
+  {
+   "item": "Archetype: Runner",
+   "status": "change",
+   "where": "src/rpg/sim/rules.ts:KINDS.runner",
+   "size": "S",
+   "note": "Today 300% speed, spec 250%."
+  },
+  {
+   "item": "Archetype: Juggernaut",
+   "status": "new",
+   "where": "src/rpg/data/enemies.ts",
+   "size": "S",
+   "note": "Numbers only (800% health, 40% speed); new art."
+  },
+  {
+   "item": "Archetype: Bulwark",
+   "status": "change",
+   "where": "src/rpg/sim/rules.ts:KINDS.brute",
+   "size": "S",
+   "note": "High armour; relies on the new armour order and continuous rule."
+  },
+  {
+   "item": "Archetype: Sentinel",
+   "status": "change",
+   "where": "src/rpg/sim/rules.ts:KINDS.shield, fight.ts:moveEnemies",
+   "size": "S",
+   "note": "Shield regeneration becomes an ability with its own delay and rate."
+  },
+  {
+   "item": "Archetype: Revenant",
+   "status": "new",
+   "where": "src/rpg/sim/enemies/abilities/regen.ts",
+   "size": "S",
+   "note": "Needs the regen ability."
+  },
+  {
+   "item": "Archetype: Phantom",
+   "status": "new",
+   "where": "src/rpg/sim/enemies/abilities/cloak.ts, src/rpg/sim/targeting.ts",
+   "size": "M",
+   "note": "Cloak cycle; every selection path must skip it."
+  },
+  {
+   "item": "Archetype: Splitter",
+   "status": "change",
+   "where": "fight.ts:kill, fight.ts:releaseSplits",
+   "size": "S",
+   "note": "2 to 3 offspring behind the parent with a speed override (today 4, two ahead, faster)."
+  },
+  {
+   "item": "Archetype: Carrier",
+   "status": "new",
+   "where": "src/rpg/sim/enemies/abilities/spawnOnDeath.ts",
+   "size": "S",
+   "note": "6 to 12 offspring via the generic child spawner."
+  },
+  {
+   "item": "Archetype: Broodmother",
+   "status": "new",
+   "where": "src/rpg/sim/enemies/abilities/spawnPeriodic.ts",
+   "size": "M",
+   "note": "Interval, maximum, stops on death; threat and reward accounting."
+  },
+  {
+   "item": "Archetype: Medic",
+   "status": "change",
+   "where": "fight.ts:healers -> abilities/heal.ts",
+   "size": "S",
+   "note": "Target cap, most damaged first, amount per archetype, never itself."
+  },
+  {
+   "item": "Archetype: Guardian",
+   "status": "new",
+   "where": "src/rpg/sim/enemies/abilities/aura.ts, damage.ts:resolve",
+   "size": "M",
+   "note": "Protection aura through the new resistance step, strongest wins, never summed."
+  },
+  {
+   "item": "Defence: Health",
+   "status": "exists",
+   "where": "fight.ts:En.hp, fight.ts:resolve",
+   "size": "S",
+   "note": "Only the per-archetype share of the wave Grunt health is new."
+  },
+  {
+   "item": "Defence: Armour (flat per hit, floor)",
+   "status": "change",
+   "where": "fight.ts:resolve",
+   "size": "M",
+   "note": "Moves after the shield (protects health only); continuous rule for beams and damage over time."
+  },
+  {
+   "item": "Defence: Armour penetration",
+   "status": "change",
+   "where": "Shot.armorIgnore, mechanics/railgun railgun.armorPen",
+   "size": "S",
+   "note": "Becomes core stat armorPen read by the core for every weapon."
+  },
+  {
+   "item": "Defence: Energy shield",
+   "status": "change",
+   "where": "fight.ts:resolve, fight.ts:moveEnemies, rules.ts:SHIELD",
+   "size": "S",
+   "note": "Per-archetype delay and rate; armour no longer protects it; shieldMult core stat."
+  },
+  {
+   "item": "Defence: HP regeneration",
+   "status": "new",
+   "where": "src/rpg/sim/enemies/abilities/regen.ts",
+   "size": "S",
+   "note": "Never above max; optional pause after a hit."
+  },
+  {
+   "item": "Defence: Damage resistance (capped)",
+   "status": "new",
+   "where": "damage.ts:resolve, En.resistOwn, rules.ts:RESIST",
+   "size": "S",
+   "note": "By cause group (all, area, dot), one total cap 50%."
+  },
+  {
+   "item": "Defence: Status resistance",
+   "status": "change",
+   "where": "rules.ts:STATUS_RULE, fight.ts:stunE/slowE/burnE/dotE/tagSet",
+   "size": "S",
+   "note": "Per-enemy duration and slow multipliers with floors (never immune)."
+  },
+  {
+   "item": "Ability framework",
+   "status": "new",
+   "where": "src/rpg/sim/enemies/abilities.ts, fight.ts:step (abilityStep)",
+   "size": "M",
+   "note": "Registry like mechanics, fixed-cadence pulses, per-enemy state slots."
+  },
+  {
+   "item": "Ability: Shield regeneration",
+   "status": "change",
+   "where": "fight.ts:moveEnemies -> abilities/shieldRegen.ts",
+   "size": "S",
+   "note": "Same maths, parameters per archetype and modifier."
+  },
+  {
+   "item": "Ability: Health regeneration",
+   "status": "new",
+   "where": "abilities/regen.ts",
+   "size": "S",
+   "note": "Arithmetic every 15 ticks."
+  },
+  {
+   "item": "Ability: Cloaking",
+   "status": "new",
+   "where": "abilities/cloak.ts + targeting.ts",
+   "size": "M",
+   "note": "Timer cycle with a warning; selection skips, geometry hits."
+  },
+  {
+   "item": "Ability: Spawn on death",
+   "status": "change",
+   "where": "fight.ts:kill/releaseSplits -> abilities/spawnOnDeath.ts",
+   "size": "M",
+   "note": "Generic child spawner enforcing spec section 8."
+  },
+  {
+   "item": "Ability: Periodic spawning",
+   "status": "new",
+   "where": "abilities/spawnPeriodic.ts",
+   "size": "M",
+   "note": "Same child spawner with timer and cap."
+  },
+  {
+   "item": "Ability: Area healing",
+   "status": "change",
+   "where": "fight.ts:healers -> abilities/heal.ts",
+   "size": "S",
+   "note": "Cap, priority, cadence."
+  },
+  {
+   "item": "Ability: Protection aura",
+   "status": "new",
+   "where": "abilities/aura.ts",
+   "size": "S",
+   "note": "Pushes the strongest aura value into covered enemies at 4 Hz."
+  },
+  {
+   "item": "Ability: Defensive phase transitions",
+   "status": "new",
+   "where": "abilities/phases.ts, damage.ts:resolve",
+   "size": "M",
+   "note": "Health- or time-triggered steps that set defences; for bosses."
+  },
+  {
+   "item": "Modifier: Reinforced",
+   "status": "new",
+   "where": "src/rpg/data/enemies.ts:MODIFIERS",
+   "size": "S",
+   "note": "Health x."
+  },
+  {
+   "item": "Modifier: Accelerated",
+   "status": "new",
+   "where": "src/rpg/data/enemies.ts:MODIFIERS",
+   "size": "S",
+   "note": "Speed x; never on offspring; composition cap with durability."
+  },
+  {
+   "item": "Modifier: Hardened",
+   "status": "new",
+   "where": "src/rpg/data/enemies.ts:MODIFIERS",
+   "size": "S",
+   "note": "Armour +."
+  },
+  {
+   "item": "Modifier: Energized",
+   "status": "new",
+   "where": "src/rpg/data/enemies.ts:MODIFIERS",
+   "size": "S",
+   "note": "Shield +, adds shieldRegen if absent."
+  },
+  {
+   "item": "Modifier: Regenerative",
+   "status": "new",
+   "where": "src/rpg/data/enemies.ts:MODIFIERS",
+   "size": "S",
+   "note": "Adds regen."
+  },
+  {
+   "item": "Modifier: Resistant",
+   "status": "new",
+   "where": "src/rpg/data/enemies.ts:MODIFIERS",
+   "size": "S",
+   "note": "Status durations x."
+  },
+  {
+   "item": "Modifier: Unstoppable",
+   "status": "new",
+   "where": "src/rpg/data/enemies.ts:MODIFIERS",
+   "size": "S",
+   "note": "Slow share x."
+  },
+  {
+   "item": "Modifier: Volatile",
+   "status": "new",
+   "where": "src/rpg/data/enemies.ts:MODIFIERS",
+   "size": "S",
+   "note": "Adds spawnOnDeath; never on offspring or spawners."
+  },
+  {
+   "item": "Modifier compatibility rules",
+   "status": "new",
+   "where": "src/rpg/sim/waves/compat.ts",
+   "size": "S",
+   "note": "Data exclusions plus hard engine rules."
+  },
+  {
+   "item": "Tiers Normal/Enhanced/Elite/Champion",
+   "status": "change",
+   "where": "fight.ts:spawnEnemy (ELITE), waves.ts:makeWave (CHAMPION)",
+   "size": "M",
+   "note": "Decided by the generator, not rolled at spawn; Champion becomes a tier, not a kind."
+  },
+  {
+   "item": "Modifier visuals",
+   "status": "new",
+   "where": "src/rpg/view/view.ts",
+   "size": "M",
+   "note": "One badge shape per modifier, thinned in crowds."
+  },
+  {
+   "item": "Formations: 12 (data)",
+   "status": "new",
+   "where": "src/rpg/data/formations.ts",
+   "size": "M",
+   "note": "Engine gives the shape; WAVES writes the content."
+  },
+  {
+   "item": "Formation features (distribution, modifiers, order, group size, intervals, delays, minimum wave, budget share)",
+   "status": "new",
+   "where": "src/rpg/sim/waves/generate.ts",
+   "size": "M",
+   "note": "All fields of EnemyFormation."
+  },
+  {
+   "item": "Threat budget and ThreatEvaluator",
+   "status": "new",
+   "where": "src/rpg/sim/waves/threat.ts",
+   "size": "M",
+   "note": "Cost from health, armour, shield, speed, regen, support, offspring, modifiers, synergy."
+  },
+  {
+   "item": "Wave generation step 1: budget",
+   "status": "new",
+   "where": "src/rpg/data/progression.ts:budget",
+   "size": "S",
+   "note": "Knot curve; Grunt health anchored to today waveHp(w)."
+  },
+  {
+   "item": "Wave generation step 2: unlocked archetypes",
+   "status": "change",
+   "where": "rules.ts:KINDS.from -> ProgressionConfig.phases",
+   "size": "S",
+   "note": ""
+  },
+  {
+   "item": "Wave generation step 3: unlocked modifiers",
+   "status": "new",
+   "where": "ProgressionConfig.phases",
+   "size": "S",
+   "note": ""
+  },
+  {
+   "item": "Wave generation step 4: formation selection",
+   "status": "new",
+   "where": "sim/waves/generate.ts",
+   "size": "S",
+   "note": "Seeded weighted pick; one new mechanic alone first."
+  },
+  {
+   "item": "Wave generation step 5: budget allocation",
+   "status": "new",
+   "where": "sim/waves/generate.ts",
+   "size": "S",
+   "note": ""
+  },
+  {
+   "item": "Wave generation step 6: compatibility",
+   "status": "new",
+   "where": "sim/waves/compat.ts",
+   "size": "S",
+   "note": ""
+  },
+  {
+   "item": "Wave generation step 7: spawn schedule",
+   "status": "change",
+   "where": "waves.ts:makeWave",
+   "size": "S",
+   "note": "Groups, intervals and delays instead of even bursts."
+  },
+  {
+   "item": "Wave generation step 8: validation",
+   "status": "new",
+   "where": "sim/waves/validate.ts",
+   "size": "S",
+   "note": "Count, alive, spawn rate, offspring; repair into fewer tougher enemies, never reject."
+  },
+  {
+   "item": "Wave generation step 9: preview",
+   "status": "change",
+   "where": "sim/contract.ts:WavePreview, src/rpg/game/dock.tsx:WaveBar",
+   "size": "M",
+   "note": "Formation, counts, tiers, modifiers, boss, defences; today raw ids like \"40 mite\"."
+  },
+  {
+   "item": "Progression model (100 waves, 7 phases)",
+   "status": "new",
+   "where": "src/rpg/data/progression.ts",
+   "size": "M",
+   "note": "Engine: the ProgressionConfig shape; WAVES: content."
+  },
+  {
+   "item": "Endless after wave 100",
+   "status": "change",
+   "where": "waves.ts, FightView, FightSave.won",
+   "size": "S",
+   "note": "Same generator past 100; campaign won event."
+  },
+  {
+   "item": "Enemy information panel",
+   "status": "new",
+   "where": "FightView.enemyAt, EnemyView fields, src/rpg/game panel",
+   "size": "M",
+   "note": "Name, health, shield, armour, speed, modifiers, statuses, abilities, offspring."
+  },
+  {
+   "item": "Visual language (armour, shield, regen, heal, aura, cloak, elite, spawner)",
+   "status": "change",
+   "where": "src/rpg/view/view.ts",
+   "size": "M",
+   "note": "Shield ring and rank chevrons exist; the rest new, shapes not colour."
+  },
+  {
+   "item": "Targeting: First",
+   "status": "exists",
+   "where": "fight.ts:pickPlain",
+   "size": "S",
+   "note": ""
+  },
+  {
+   "item": "Targeting: Last",
+   "status": "exists",
+   "where": "fight.ts:pickPlain",
+   "size": "S",
+   "note": ""
+  },
+  {
+   "item": "Targeting: Strongest",
+   "status": "exists",
+   "where": "fight.ts:pickPlain (strong)",
+   "size": "S",
+   "note": "Keep id strong for saves; label Strongest."
+  },
+  {
+   "item": "Targeting: Weakest",
+   "status": "new",
+   "where": "sim/targeting.ts:pickPlain",
+   "size": "S",
+   "note": "Lowest health + shield."
+  },
+  {
+   "item": "Targeting: Fastest",
+   "status": "new",
+   "where": "sim/targeting.ts:pickPlain",
+   "size": "S",
+   "note": "Highest current speed."
+  },
+  {
+   "item": "Targeting: Support",
+   "status": "new",
+   "where": "sim/targeting.ts:pickPlain",
+   "size": "S",
+   "note": "Archetype support flag; fallback First."
+  },
+  {
+   "item": "Targeting: Shielded",
+   "status": "new",
+   "where": "sim/targeting.ts:pickPlain",
+   "size": "S",
+   "note": "Most shield; fallback First."
+  },
+  {
+   "item": "Targeting: Armoured",
+   "status": "new",
+   "where": "sim/targeting.ts:pickPlain",
+   "size": "S",
+   "note": "Highest effective armour; fallback First."
+  },
+  {
+   "item": "Targeting fallback rule",
+   "status": "new",
+   "where": "sim/targeting.ts:pickPlain",
+   "size": "S",
+   "note": "Single pass: matching enemies score above, else by distance walked."
+  },
+  {
+   "item": "Target switching (charge-up, travel, focus)",
+   "status": "change",
+   "where": "fight.ts:towerStep",
+   "size": "M",
+   "note": "Re-judge at 4 Hz, keep valid target; sticky while charging or holding."
+  },
+  {
+   "item": "Cloak in targeting and selection queries",
+   "status": "new",
+   "where": "pick, aim results, nearestFresh, runChain nextOf, CtxImpl inRange/nearest/strongest/densest, launch",
+   "size": "M",
+   "note": "Plus an audit of 30 query calls in mechanics."
+  },
+  {
+   "item": "Spawn rule 1: never fast runners",
+   "status": "new",
+   "where": "sim/enemies/core.ts:queueChild",
+   "size": "S",
+   "note": "Child archetypes speed <= Grunt."
+  },
+  {
+   "item": "Spawn rule 2: normal or reduced speed",
+   "status": "change",
+   "where": "fight.ts:releaseSplits",
+   "size": "S",
+   "note": "Speed override in the ability."
+  },
+  {
+   "item": "Spawn rule 3: no sudden acceleration",
+   "status": "new",
+   "where": "queueChild, moveEnemies",
+   "size": "S",
+   "note": "Start at the parent speed, ease over 1 s."
+  },
+  {
+   "item": "Spawn rule 4: at or behind the parent",
+   "status": "change",
+   "where": "fight.ts:releaseSplits",
+   "size": "S",
+   "note": "Today two of four riders spawn ahead."
+  },
+  {
+   "item": "Spawn rule 5: no invulnerability",
+   "status": "exists",
+   "where": "-",
+   "size": "S",
+   "note": "Guarded by a test."
+  },
+  {
+   "item": "Spawn rule 6: offspring never spawn",
+   "status": "change",
+   "where": "queueChild (En.child)",
+   "size": "S",
+   "note": "Strip spawn abilities and Volatile generically."
+  },
+  {
+   "item": "Spawn rule 7: maximum configurable",
+   "status": "change",
+   "where": "ability params",
+   "size": "S",
+   "note": "Today fixed at 4."
+  },
+  {
+   "item": "Spawn rule 8: offspring in the threat budget",
+   "status": "new",
+   "where": "sim/waves/threat.ts",
+   "size": "S",
+   "note": ""
+  },
+  {
+   "item": "Spawn rule 9: immediately targetable",
+   "status": "exists",
+   "where": "fight.ts:releaseSplits",
+   "size": "S",
+   "note": "Listed at end of tick, in the grid next tick."
+  },
+  {
+   "item": "Spawn rule 10: visual feedback",
+   "status": "new",
+   "where": "event spawnChild, view",
+   "size": "S",
+   "note": ""
+  },
+  {
+   "item": "Death ordering: killing attack never hits offspring",
+   "status": "exists",
+   "where": "fight.ts:step (runActions then releaseSplits)",
+   "size": "S",
+   "note": "Keep, generalise, test."
+  },
+  {
+   "item": "Reward accounting for offspring",
+   "status": "change",
+   "where": "fight.ts:kill (riderXp)",
+   "size": "S",
+   "note": "No gold from children; experience from the parent share; periodic spawns too."
+  },
+  {
+   "item": "Offspring at the alive cap",
+   "status": "change",
+   "where": "fight.ts:releaseSplits, spawnStep",
+   "size": "S",
+   "note": "Today dropped silently; reserve 40 places and a 2 s wait queue."
+  },
+  {
+   "item": "Boss slot every 10th wave",
+   "status": "exists",
+   "where": "waves.ts:makeWave, rules.ts:BOSS",
+   "size": "S",
+   "note": "Five bosses replace or join the Harvester."
+  },
+  {
+   "item": "Boss: Leviathan",
+   "status": "new",
+   "where": "abilities/phases.ts (by health)",
+   "size": "M",
+   "note": "Armour layers as phase steps."
+  },
+  {
+   "item": "Boss: Hive",
+   "status": "new",
+   "where": "abilities/spawnPeriodic.ts",
+   "size": "S",
+   "note": "Bigger spawn budget."
+  },
+  {
+   "item": "Boss: Aegis",
+   "status": "new",
+   "where": "abilities/phases.ts (by time) + shieldRegen",
+   "size": "M",
+   "note": "Shielded and exposed cycle, shown timer."
+  },
+  {
+   "item": "Boss: Overlord",
+   "status": "new",
+   "where": "abilities/aura.ts + heal.ts + boss formation",
+   "size": "S",
+   "note": "Reuses support abilities."
+  },
+  {
+   "item": "Boss: Colossus",
+   "status": "new",
+   "where": "abilities/phases.ts (by health)",
+   "size": "M",
+   "note": "Armour, shield, regen in turn."
+  },
+  {
+   "item": "Boss art (five)",
+   "status": "new",
+   "where": "art/rpg/world",
+   "size": "L",
+   "note": "Art agent; today one boss atlas is about 34 MB decoded."
+  },
+  {
+   "item": "Static vs runtime separation",
+   "status": "change",
+   "where": "rules.ts:KINDS + fight.ts:En -> EnemyArchetype + En",
+   "size": "M",
+   "note": ""
+  },
+  {
+   "item": "Spatial index",
+   "status": "exists",
+   "where": "fight.ts:bucket, fight.ts:query",
+   "size": "S",
+   "note": "Per-tile grid 10 x 14, rebuilt each tick."
+  },
+  {
+   "item": "Area query cap",
+   "status": "exists",
+   "where": "rules.ts:LIMITS.areaTargets",
+   "size": "S",
+   "note": "40 nearest."
+  },
+  {
+   "item": "Object pooling",
+   "status": "exists",
+   "where": "fight.ts enPool, pjPool, actPool",
+   "size": "S",
+   "note": "Zones and links not pooled."
+  },
+  {
+   "item": "Ability cadence independent of frame rate",
+   "status": "new",
+   "where": "fight.ts:step abilityStep",
+   "size": "S",
+   "note": "Fixed tick already; pulses at fixed cadences."
+  },
+  {
+   "item": "Concurrent enemy cap",
+   "status": "exists",
+   "where": "rules.ts:HARD_CAP",
+   "size": "S",
+   "note": "450."
+  },
+  {
+   "item": "Performance bench with abilities",
+   "status": "change",
+   "where": "scripts/rpg-bots.ts:benchFullLoad",
+   "size": "S",
+   "note": "Mix the new archetypes; keep the 2 ms budget."
+  },
+  {
+   "item": "Save format",
+   "status": "change",
+   "where": "sim/contract.ts:FightSave, fight.ts:restore",
+   "size": "S",
+   "note": "Optional gen, won, meter 4-tuple; no version bump; check targeting ids."
+  },
+  {
+   "item": "Per-archetype art",
+   "status": "change",
+   "where": "src/rpg/view/world.ts, view.ts",
+   "size": "M",
+   "note": "Draw by e.art, not by kind."
+  },
+  {
+   "item": "Ability events",
+   "status": "new",
+   "where": "sim/contract.ts:FightEventType",
+   "size": "S",
+   "note": "ability, spawnChild, cloak, phase."
+  },
+  {
+   "item": "Weapon attribute: charge-up time",
+   "status": "new",
+   "where": "fight.ts:towerStep, core stat charge",
+   "size": "M",
+   "note": "Telegraphed; target held; charge kept on loss."
+  },
+  {
+   "item": "Weapon attribute: turn speed",
+   "status": "new",
+   "where": "fight.ts:towerStep, core stat turn",
+   "size": "S",
+   "note": ""
+  },
+  {
+   "item": "Weapon attribute: projectile speed",
+   "status": "change",
+   "where": "fight.ts:fire (BULLET_SPEED, SHELL_SPEED)",
+   "size": "S",
+   "note": "Core stat shotSpeed; missile.speed stays."
+  },
+  {
+   "item": "Weapon attribute: minimum range",
+   "status": "new",
+   "where": "sim/targeting.ts, core stat minRange",
+   "size": "S",
+   "note": ""
+  },
+  {
+   "item": "Weapon attribute: acquisition delay",
+   "status": "new",
+   "where": "fight.ts:towerStep, core stat acquire",
+   "size": "S",
+   "note": ""
+  },
+  {
+   "item": "Weapon attribute: armour penetration",
+   "status": "change",
+   "where": "core stat armorPen",
+   "size": "S",
+   "note": ""
+  },
+  {
+   "item": "Weapon attribute: shield multiplier",
+   "status": "change",
+   "where": "core stat shieldMult",
+   "size": "S",
+   "note": "Shot.shieldMult exists, nothing sets it."
+  },
+  {
+   "item": "Element statuses (burn, corrosion, shock, frost)",
+   "status": "exists",
+   "where": "fight.ts:burnE/dotE/slowE/stunE, registry.ts:defineTag",
+   "size": "S",
+   "note": "Parts exist; new tag role unresist and status flag (S)."
+  },
+  {
+   "item": "Element in the damage meter",
+   "status": "new",
+   "where": "fight.ts:TowerMeter, contract BuildSource",
+   "size": "S",
+   "note": "Fourth source element."
+  },
+  {
+   "item": "Element step in the build",
+   "status": "change",
+   "where": "src/rpg/contract.ts:NodeKind, src/rpg/model.ts",
+   "size": "M",
+   "note": "A node kind element keeps saves and replay unchanged."
+  }
+ ],
+ "phases": [
+  {
+   "name": "Phase 0: foundation",
+   "does": [
+    "Split fight.ts into enemies/core.ts, damage.ts, targeting.ts, waves/ with no change of behaviour (bots identical)",
+    "Contract section 5 types (EnemyArchetype, EnemyAbility, EnemyModifier, EnemyFormation, WaveDefinition, ProgressionConfig)",
+    "New pipeline order: amps, resistance, shield, armour on health; continuous armour rule",
+    "Ability framework (abilityStep, releaseChildren), status resistance hooks, events",
+    "Core stats armorPen and shieldMult (neutral defaults); selection vs geometry queries for cloaking with the mechanic audit"
+   ],
+   "size": "L"
+  },
+  {
+   "name": "Phase 1: core enemies",
+   "does": [
+    "data/enemies.ts: Grunt, Swarm, Runner, Juggernaut, Bulwark, Sentinel",
+    "ThreatEvaluator; generator v1 with Assault, Flood, Blitz, Siege",
+    "Wave preview v1 in WaveBar",
+    "Targeting Weakest, Fastest, Shielded, Armoured; 4 Hz re-judge",
+    "Phone measurement of drawing"
+   ],
+   "size": "M"
+  },
+  {
+   "name": "Phase 2: advanced mechanics",
+   "does": [
+    "Abilities regen, cloak, spawnOnDeath, spawnPeriodic, heal, aura",
+    "Revenant, Phantom, Splitter, Carrier, Broodmother, Medic, Guardian",
+    "Child spawner with the spec section 8 rules, reserve at the alive cap",
+    "Support targeting; offspring in the threat budget"
+   ],
+   "size": "L"
+  },
+  {
+   "name": "Phase 3: progression and elites",
+   "does": [
+    "Eight modifiers and compatibility rules",
+    "Tiers decided by the generator",
+    "All 12 formations; data/progression.ts for 100 waves",
+    "Preview with tiers and modifiers; enemy information panel"
+   ],
+   "size": "M"
+  },
+  {
+   "name": "Phase 4: bosses and endgame",
+   "does": [
+    "phases ability",
+    "Leviathan, Hive, Aegis, Overlord, Colossus and their formations",
+    "Campaign won after wave 100, endless beyond",
+    "Boss art (art agent, L)"
+   ],
+   "size": "M"
+  },
+  {
+   "name": "Phase 5: balance and performance",
+   "does": [
+    "Tower x archetype effectiveness matrix in rpg-balance.ts",
+    "Threat cost calibration by bots",
+    "Wave difficulty curve checks",
+    "Extended bench below 2 ms per tick; playtests"
+   ],
+   "size": "M"
+  },
+  {
+   "name": "Parallel streams after phase 0",
+   "does": [
+    "Enemy data (COMBAT numbers): data/enemies.ts",
+    "Abilities A (regen, shieldRegen, heal, aura) and B (spawn, cloak, phases): separate files",
+    "Waves: data/formations.ts, data/progression.ts, sim/waves/*",
+    "Targeting and weapon attributes: sim/targeting.ts, CORE_STATS, weapon base",
+    "Elements: sim/mechanics/elements/*, NodeKind element",
+    "View and shell: src/rpg/view/*, dock.tsx, info panel",
+    "Art: art/rpg/world/*",
+    "Bots: scripts/rpg-*.ts"
+   ],
+   "size": "parallel"
+  }
+ ],
+ "risks": [
+  "The core change moves every weapon's balance: armour after shield, the continuous armour rule, resistance and the 4 Hz re-judge touch the hot path of the 215 implemented mechanics in one 2676-line file. Refactor first with identical bots, then each rule behind a switch, measured before and after.",
+  "Phones are limited by drawing and memory, not simulation (measured 0.42 to 0.50 ms per tick at 450 enemies with 30 full towers): more kinds, badges, auras, cloaks and five boss atlases (today one is about 34 MB decoded). Needs a drawing budget, smaller boss atlases and a phone measurement in phase 1.",
+  "Generated waves may lose today's tuned difficulty curve and readability: a threat budget replaces a health curve tuned by playtests, and modifiers, ten targeting modes and new defences must read in one glance. Anchor Grunt health to waveHp(w), hand-shape early waves, gate waves with bots."
+ ]
+}

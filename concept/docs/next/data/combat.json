@@ -1,0 +1,2994 @@
+{
+ "about": "COMBAT design round 2026-12-12 (concept/docs/next/COMBAT.md). \"now\" numbers of weapons are read from src/rpg/data/weapons at level 1 (forms: the level-1 numbers times the form's multipliers); \"measuredLevel24\" is measured in the game's fight (one tower, level 24, the Profile wish list, a standing target without armour). \"next\" numbers are proposed, at level 1, set by the combat model so that each column keeps today's overall strength. Ranges in tiles (4 range units to a tile). Enemy hp and speed relative to the Grunt; speedTiles in tiles a second before the wave's speed growth; armour in reference hits of the wave (rules.ts refHit); shield as a share of health; regen as a share of health a second.",
+ "weapons": [
+  {
+   "id": "gunner",
+   "name": "Gunner",
+   "identity": "A hose of small bullets: it never wastes a shot and it hates armour.",
+   "now": {
+    "rate": 10,
+    "damage": 48,
+    "dps": 480,
+    "range": 3,
+    "targets": "1",
+    "delivery": "bullets (0.07 s flight)",
+    "measuredLevel1": {
+     "hitsPerSecond": 10,
+     "damagePerHit": 51,
+     "dps": 509,
+     "rangeTiles": 3,
+     "enemiesTouchedIn12": 1
+    }
+   },
+   "next": {
+    "rate": 12,
+    "damage": 40,
+    "dps": 480,
+    "range": 3,
+    "targets": "1",
+    "delivery": "bullets (0.07 s flight), new target at once",
+    "armourPen": 0,
+    "shieldMult": 1,
+    "windUp": 0
+   },
+   "feel": [
+    "the fastest stream of tracer in the game: 12 small numbers a second",
+    "the first shot is out the moment an enemy steps in",
+    "against plating the numbers shrink to a quarter"
+   ],
+   "cost": "Damage per bullet -17%: the Gunner loses more to armour than today (on purpose: armour now bites).",
+   "strong": [
+    "swarm",
+    "runner"
+   ],
+   "weak": [
+    "juggernaut",
+    "bulwark"
+   ],
+   "forms": [
+    {
+     "id": "rapid",
+     "name": "Gatling",
+     "now": {
+      "rate": 22.5,
+      "damage": 168,
+      "dps": 3780,
+      "range": 3,
+      "targets": "1 + 1 glance at 70% (not off armour)",
+      "delivery": "bullets; +50% fire rate, +50% more at full spin (3 s); -30% damage to armoured enemies",
+      "measuredLevel24": {
+       "hitsPerSecond": 39.75,
+       "damagePerHit": 428,
+       "dps": 17001,
+       "rangeTiles": 3,
+       "enemiesTouchedIn12": 4.7
+      }
+     },
+     "next": {
+      "rate": 30,
+      "damage": 104,
+      "dps": 3120,
+      "range": 3,
+      "targets": "1 + 1 glance at 70%",
+      "delivery": "bullets; 18 a second at once, 30 at full spin (1.5 s)",
+      "armourPen": 0,
+      "shieldMult": 1,
+      "windUp": 1.5
+     },
+     "note": "Spins up faster and higher (30 a second), bullets -38%. Its own armour penalty (-30%, no glance off armour) goes: with the new armour scale, plating alone takes three quarters of every Gatling bullet. The true bullet hose, and the worst answer to plating.",
+     "strong": [
+      "swarm",
+      "runner"
+     ],
+     "weak": [
+      "juggernaut",
+      "bulwark"
+     ]
+    },
+    {
+     "id": "heavy",
+     "name": "Autocannon",
+     "now": {
+      "rate": 5.5,
+      "damage": 720,
+      "dps": 3960,
+      "range": 3,
+      "targets": "1",
+      "delivery": "bullets; ignores 40% armour; every 4th hit stuns 0.6 s",
+      "measuredLevel24": {
+       "hitsPerSecond": 6.6,
+       "damagePerHit": 3068,
+       "dps": 20246,
+       "rangeTiles": 3,
+       "enemiesTouchedIn12": 1
+      }
+     },
+     "next": {
+      "rate": 6,
+      "damage": 620,
+      "dps": 3720,
+      "range": 3,
+      "targets": "1",
+      "delivery": "bullets; ignores 40% armour; every 4th hit stuns 0.6 s (+75% damage taken)",
+      "armourPen": 40,
+      "shieldMult": 1,
+      "windUp": 0
+     },
+     "note": "Kept nearly as it is: it is already the Gunner's armour answer and it still fires six times as often as any Railgun.",
+     "strong": [
+      "runner",
+      "juggernaut",
+      "bulwark"
+     ],
+     "weak": [
+      "swarm"
+     ]
+    },
+    {
+     "id": "precision",
+     "name": "Sniper",
+     "now": {
+      "rate": 3,
+      "damage": 528,
+      "dps": 1584,
+      "range": 4.8,
+      "targets": "1",
+      "delivery": "bullets; crit 15% x3; first shot at a new target crits",
+      "measuredLevel24": {
+       "hitsPerSecond": 3,
+       "damagePerHit": 5880,
+       "dps": 17640,
+       "rangeTiles": 4.8,
+       "enemiesTouchedIn12": 1.2
+      }
+     },
+     "next": {
+      "rate": 2.4,
+      "damage": 780,
+      "dps": 1872,
+      "range": 4.5,
+      "targets": "1",
+      "delivery": "bullets; crit 15% x3; first shot at a new target crits",
+      "armourPen": 0,
+      "shieldMult": 1,
+      "windUp": 0
+     },
+     "note": "Slower and harder (+48% a shot), a little shorter so the Railgun keeps the longest reach. Still five times the Railgun's rate: a marksman, not a cannon.",
+     "strong": [
+      "runner",
+      "juggernaut",
+      "bulwark"
+     ],
+     "weak": [
+      "swarm"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cannon",
+   "name": "Cannon",
+   "identity": "Slow lobbed shells that burst on a crowd and land where the enemy will be, even an invisible one.",
+   "now": {
+    "rate": 1.5,
+    "damage": 240,
+    "dps": 360,
+    "range": 3.5,
+    "targets": "blast: others within 1 tile take 50%",
+    "delivery": "shell, 0.63 s flight, at the predicted point",
+    "measuredLevel1": {
+     "hitsPerSecond": 1.5,
+     "damagePerHit": 256,
+     "dps": 384,
+     "rangeTiles": 3.5,
+     "enemiesTouchedIn12": 12
+    }
+   },
+   "next": {
+    "rate": 0.8,
+    "damage": 480,
+    "dps": 384,
+    "range": 4,
+    "targets": "blast: others within 1 tile take 40%",
+    "delivery": "shell lobbed in a high arc, 1.0 s flight, at the predicted point; may aim at a cloaked enemy",
+    "armourPen": 0,
+    "shieldMult": 1,
+    "windUp": 0
+   },
+   "feel": [
+    "one deep boom a second and a bit, numbers twice today's",
+    "shells in the air: a runner or a turn can slip out of the blast",
+    "the only plain weapon that shells a cloaked Phantom"
+   ],
+   "cost": "Fire rate -47%: more overkill on small enemies, shields recover between shells.",
+   "strong": [
+    "grunt",
+    "swarm",
+    "phantom"
+   ],
+   "weak": [
+    "runner",
+    "sentinel"
+   ],
+   "forms": [
+    {
+     "id": "heavy",
+     "name": "Heavy Artillery",
+     "now": {
+      "rate": 0.75,
+      "damage": 624,
+      "dps": 468,
+      "range": 3.5,
+      "targets": "impact x10 on the target; blast 1.5 tiles at 65%",
+      "delivery": "shell; ignores armour; no shots closer than 1.5 tiles",
+      "measuredLevel24": {
+       "hitsPerSecond": 1.75,
+       "damagePerHit": 10832,
+       "dps": 18957,
+       "rangeTiles": 3.5,
+       "enemiesTouchedIn12": 12
+      }
+     },
+     "next": {
+      "rate": 0.5,
+      "damage": 1780,
+      "dps": 890,
+      "range": 4,
+      "targets": "impact x10 on the target; blast 1.5 tiles at 55%",
+      "delivery": "shell, 1.2 s flight; ignores armour; stuns 0.4 s; no shots closer than 1.5 tiles",
+      "armourPen": 100,
+      "shieldMult": 1,
+      "windUp": 0
+     },
+     "note": "One shell every two seconds that shakes the screen. Rate -33%, shell x2.9.",
+     "strong": [
+      "swarm",
+      "juggernaut",
+      "bulwark",
+      "phantom",
+      "carrier"
+     ],
+     "weak": [
+      "runner",
+      "sentinel",
+      "revenant",
+      "splitter",
+      "guardian"
+     ]
+    },
+    {
+     "id": "cluster",
+     "name": "Cluster Cannon",
+     "now": {
+      "rate": 1.875,
+      "damage": 240,
+      "dps": 450,
+      "range": 3.5,
+      "targets": "8 bomblets of 35%, one per enemy within 1.5 tiles",
+      "delivery": "shell breaks over the group",
+      "measuredLevel24": {
+       "hitsPerSecond": 17.2,
+       "damagePerHit": 170,
+       "dps": 2929,
+       "rangeTiles": 3.5,
+       "enemiesTouchedIn12": 12
+      }
+     },
+     "next": {
+      "rate": 1,
+      "damage": 430,
+      "dps": 430,
+      "range": 4,
+      "targets": "8 bomblets of 35%, one per enemy within 1.5 tiles",
+      "delivery": "shell breaks over the group, 1.0 s flight",
+      "armourPen": 0,
+      "shieldMult": 1,
+      "windUp": 0
+     },
+     "note": "Half the shells, each nearly twice as big: a rain of bomblets once a second.",
+     "strong": [
+      "grunt",
+      "swarm",
+      "phantom",
+      "splitter"
+     ],
+     "weak": [
+      "runner",
+      "juggernaut",
+      "bulwark"
+     ]
+    },
+    {
+     "id": "siege",
+     "name": "Siege Cannon",
+     "now": {
+      "rate": 1.05,
+      "damage": 1560,
+      "dps": 1640,
+      "range": 5.6,
+      "targets": "blast 0.75 tile at 50%",
+      "delivery": "shell; +3% per range unit flown beyond 8",
+      "measuredLevel24": {
+       "hitsPerSecond": 1.05,
+       "damagePerHit": 6972,
+       "dps": 7320,
+       "rangeTiles": 5.6,
+       "enemiesTouchedIn12": 12
+      }
+     },
+     "next": {
+      "rate": 0.9,
+      "damage": 2460,
+      "dps": 2210,
+      "range": 6,
+      "targets": "blast 0.75 tile at 40%",
+      "delivery": "shell, 1.3 s flight; +12% per tile flown beyond 2",
+      "armourPen": 0,
+      "shieldMult": 1,
+      "windUp": 0
+     },
+     "note": "Longest-reaching shells, the longest flight: the long-range breaker of big enemies.",
+     "strong": [
+      "bulwark",
+      "phantom",
+      "carrier",
+      "guardian"
+     ],
+     "weak": [
+      "runner"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "missile",
+   "name": "Missile Launcher",
+   "identity": "Pairs of guided missiles from far away that never miss and turn to a new target if theirs dies.",
+   "now": {
+    "rate": 3,
+    "damage": 150,
+    "dps": 450,
+    "range": 3.5,
+    "targets": "blast: others within 0.5 tile take 50%",
+    "delivery": "homing missile, 4 tiles/s",
+    "measuredLevel1": {
+     "hitsPerSecond": 2.95,
+     "damagePerHit": 160,
+     "dps": 473,
+     "rangeTiles": 3.5,
+     "enemiesTouchedIn12": 8
+    }
+   },
+   "next": {
+    "rate": 1,
+    "damage": 340,
+    "dps": 340,
+    "range": 5,
+    "targets": "blast: others within 0.6 tile take 40%",
+    "delivery": "a salvo of 2 every 2 s; homing at 3.5 tiles/s, turns to a new target; may aim at a cloaked enemy",
+    "armourPen": 0,
+    "shieldMult": 1,
+    "windUp": 0
+   },
+   "feel": [
+    "a pair of trails every two seconds, curving after their target",
+    "reaches past every weapon but the Railgun",
+    "a runner outpaces its missiles"
+   ],
+   "cost": "Direct damage per second -24% (calibrated: homing wastes nothing, the longer range gives more time).",
+   "strong": [
+    "swarm"
+   ],
+   "weak": [
+    "runner"
+   ],
+   "forms": [
+    {
+     "id": "swarm",
+     "name": "Swarm Launcher",
+     "now": {
+      "rate": 10.5,
+      "damage": 120,
+      "dps": 1260,
+      "range": 3.5,
+      "targets": "spread over 6 enemies; blast 80%",
+      "delivery": "homing missiles",
+      "measuredLevel24": {
+       "hitsPerSecond": 68.55,
+       "damagePerHit": 130,
+       "dps": 8891,
+       "rangeTiles": 3.5,
+       "enemiesTouchedIn12": 9.7
+      }
+     },
+     "next": {
+      "rate": 5.6,
+      "damage": 150,
+      "dps": 840,
+      "range": 5,
+      "targets": "salvos of 4 every 0.7 s, spread over 6 enemies; blast 70%",
+      "delivery": "homing missiles",
+      "armourPen": 0,
+      "shieldMult": 1,
+      "windUp": 0
+     },
+     "note": "Salvos instead of a stream, so it reads as rockets, not as a second Gatling.",
+     "strong": [
+      "grunt",
+      "swarm",
+      "phantom",
+      "guardian"
+     ],
+     "weak": [
+      "juggernaut",
+      "bulwark",
+      "carrier"
+     ]
+    },
+    {
+     "id": "cruise",
+     "name": "Cruise Missile",
+     "now": {
+      "rate": 0.9,
+      "damage": 1200,
+      "dps": 1080,
+      "range": 4.9,
+      "targets": "1 + blast",
+      "delivery": "one heavy missile at the toughest enemy, 2.4 tiles/s",
+      "measuredLevel24": {
+       "hitsPerSecond": 1.05,
+       "damagePerHit": 5116,
+       "dps": 5372,
+       "rangeTiles": 4.9,
+       "enemiesTouchedIn12": 10
+      }
+     },
+     "next": {
+      "rate": 0.45,
+      "damage": 1900,
+      "dps": 855,
+      "range": 7,
+      "targets": "1 + blast",
+      "delivery": "one heavy missile at the toughest enemy, 2.1 tiles/s, from the longest range in the game",
+      "armourPen": 0,
+      "shieldMult": 1,
+      "windUp": 0
+     },
+     "note": "One slow missile every two seconds from 7 tiles. Runners outrun it (rated -).",
+     "strong": [
+      "bulwark",
+      "phantom"
+     ],
+     "weak": [
+      "runner"
+     ]
+    },
+    {
+     "id": "seeker",
+     "name": "Seeker Battery",
+     "now": {
+      "rate": 2.25,
+      "damage": 2400,
+      "dps": 5400,
+      "range": 3.5,
+      "targets": "1; a kill flies on 2 times",
+      "delivery": "seekers; crit 20% x2.5; marks +20%; no blast",
+      "measuredLevel24": {
+       "hitsPerSecond": 4.4,
+       "damagePerHit": 11924,
+       "dps": 52464,
+       "rangeTiles": 4.02,
+       "enemiesTouchedIn12": 2
+      }
+     },
+     "next": {
+      "rate": 1.8,
+      "damage": 1560,
+      "dps": 2810,
+      "range": 5,
+      "targets": "1; a kill flies on 2 times",
+      "delivery": "salvos of 3 every 1.7 s; crit 20% x2.5; marks +20%; no blast",
+      "armourPen": 0,
+      "shieldMult": 1,
+      "windUp": 0
+     },
+     "note": "Trimmed by a quarter of its strength in the model: it measured 5 to 10 times the boss damage of the other boss forms (TOWER_RPG_BALANCE.md 6, open). Salvos of three.",
+     "strong": [
+      "runner",
+      "bulwark",
+      "revenant",
+      "phantom"
+     ],
+     "weak": [
+      "swarm"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "railgun",
+   "name": "Railgun",
+   "identity": "One enormous slug every two seconds through a line of enemies, from the longest range in the game.",
+   "now": {
+    "rate": 2.5,
+    "damage": 160,
+    "dps": 400,
+    "range": 4,
+    "targets": "pierces 3 enemies, -20% each",
+    "delivery": "instant line",
+    "measuredLevel1": {
+     "hitsPerSecond": 2.5,
+     "damagePerHit": 173,
+     "dps": 432,
+     "rangeTiles": 4,
+     "enemiesTouchedIn12": 3
+    }
+   },
+   "next": {
+    "rate": 0.5,
+    "damage": 1430,
+    "dps": 715,
+    "range": 5.5,
+    "targets": "pierces 3 enemies in a line, -20% each",
+    "delivery": "instant line; the rails charge 0.5 s before the first shot after a pause",
+    "armourPen": 40,
+    "shieldMult": 0.5,
+    "windUp": 0.5
+   },
+   "feel": [
+    "the rails glow, a crack, one huge number",
+    "two seconds of nothing between shots",
+    "a swarm laughs at it; a Bulwark does not"
+   ],
+   "cost": "Fire rate -80%: massive overkill on small enemies (calibrated: its damage rises x9 to keep its strength); weaker early (-27% at wave 15 in the model), stronger late.",
+   "strong": [
+    "juggernaut",
+    "bulwark",
+    "revenant"
+   ],
+   "weak": [
+    "swarm",
+    "phantom",
+    "splitter",
+    "carrier"
+   ],
+   "forms": [
+    {
+     "id": "velocity",
+     "name": "Hypervelocity",
+     "now": {
+      "rate": 8.75,
+      "damage": 80,
+      "dps": 700,
+      "range": 5,
+      "targets": "pierces 13, no loss",
+      "delivery": "instant line",
+      "measuredLevel24": {
+       "hitsPerSecond": 11.25,
+       "damagePerHit": 201,
+       "dps": 2256,
+       "rangeTiles": 5.4,
+       "enemiesTouchedIn12": 10
+      }
+     },
+     "next": {
+      "rate": 1,
+      "damage": 530,
+      "dps": 530,
+      "range": 6.9,
+      "targets": "pierces 13, no loss",
+      "delivery": "instant line, one a second",
+      "armourPen": 40,
+      "shieldMult": 0.5,
+      "windUp": 0.5
+     },
+     "note": "Today it fires 8.75 a second (measured 11 at level 12), as fast as a plain Gunner: the clearest overlap between two weapons. Now one line a second through the whole lane.",
+     "strong": [
+      "grunt",
+      "swarm",
+      "runner",
+      "phantom"
+     ],
+     "weak": [
+      "sentinel",
+      "revenant",
+      "broodmother"
+     ]
+    },
+    {
+     "id": "mass",
+     "name": "Mass Driver",
+     "now": {
+      "rate": 1.125,
+      "damage": 1120,
+      "dps": 1260,
+      "range": 4,
+      "targets": "pierces 3, +15% per enemy",
+      "delivery": "instant line; ignores all armour",
+      "measuredLevel24": {
+       "hitsPerSecond": 1.4,
+       "damagePerHit": 3708,
+       "dps": 5191,
+       "rangeTiles": 4,
+       "enemiesTouchedIn12": 2.6
+      }
+     },
+     "next": {
+      "rate": 0.5,
+      "damage": 3600,
+      "dps": 1800,
+      "range": 5.5,
+      "targets": "pierces 3, +15% per enemy",
+      "delivery": "instant line; ignores all armour; charges 0.8 s",
+      "armourPen": 100,
+      "shieldMult": 0.5,
+      "windUp": 0.8
+     },
+     "note": "The icon of the slow end: one slug in two seconds, three times today's.",
+     "strong": [
+      "juggernaut",
+      "bulwark",
+      "revenant",
+      "guardian"
+     ],
+     "weak": [
+      "swarm",
+      "phantom",
+      "splitter",
+      "carrier"
+     ]
+    },
+    {
+     "id": "multi",
+     "name": "Multi-Rail",
+     "now": {
+      "rate": 2.5,
+      "damage": 160,
+      "dps": 1200,
+      "range": 4,
+      "targets": "3 rails cross at the target (x3), 1 each before and behind",
+      "delivery": "instant lines",
+      "measuredLevel24": {
+       "hitsPerSecond": 7.5,
+       "damagePerHit": 1356,
+       "dps": 10170,
+       "rangeTiles": 4,
+       "enemiesTouchedIn12": 5
+      }
+     },
+     "next": {
+      "rate": 0.8,
+      "damage": 530,
+      "dps": 1272,
+      "range": 5.5,
+      "targets": "3 rails cross at the target (x3), 1 each before and behind",
+      "delivery": "instant lines",
+      "armourPen": 40,
+      "shieldMult": 0.5,
+      "windUp": 0.5
+     },
+     "note": "Three rails, a third of the rate.",
+     "strong": [
+      "juggernaut",
+      "bulwark"
+     ],
+     "weak": [
+      "swarm"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "arc",
+   "name": "Arc Emitter",
+   "identity": "Short-range lightning that needs neighbours: alone it is the weakest gun, in a crowd it lights up five.",
+   "now": {
+    "rate": 3,
+    "damage": 110,
+    "dps": 330,
+    "range": 3,
+    "targets": "jumps to 2 more within 2 tiles at 70%",
+    "delivery": "instant bolt",
+    "measuredLevel1": {
+     "hitsPerSecond": 3,
+     "damagePerHit": 117,
+     "dps": 352,
+     "rangeTiles": 3,
+     "enemiesTouchedIn12": 3
+    }
+   },
+   "next": {
+    "rate": 2.5,
+    "damage": 130,
+    "dps": 325,
+    "range": 2.75,
+    "targets": "jumps to 5 more within 1.5 tiles at 50%",
+    "delivery": "instant bolt; jumps also reach cloaked enemies",
+    "armourPen": 0,
+    "shieldMult": 2,
+    "windUp": 0
+   },
+   "feel": [
+    "a white tree of lightning across the pack",
+    "the shortest reach of all",
+    "shields pop at double speed, plating shrugs the small jolts off"
+   ],
+   "cost": "Range -8%, jumps 2 at 70% become 5 at 50%: +44% damage with six enemies in reach, -2% on a lone target.",
+   "strong": [
+    "swarm",
+    "runner",
+    "guardian"
+   ],
+   "weak": [
+    "juggernaut",
+    "bulwark"
+   ],
+   "forms": [
+    {
+     "id": "chain",
+     "name": "Chain Lightning",
+     "now": {
+      "rate": 3,
+      "damage": 82.5,
+      "dps": 248,
+      "range": 3,
+      "targets": "5 jumps at 70%, each +90% of the hit more",
+      "delivery": "instant bolt",
+      "measuredLevel24": {
+       "hitsPerSecond": 42,
+       "damagePerHit": 139,
+       "dps": 5852,
+       "rangeTiles": 3,
+       "enemiesTouchedIn12": 9.6
+      }
+     },
+     "next": {
+      "rate": 2.5,
+      "damage": 105,
+      "dps": 263,
+      "range": 2.75,
+      "targets": "8 jumps at 50%, each +90% of the hit more, within 1.9 tiles",
+      "delivery": "instant bolt",
+      "armourPen": 0,
+      "shieldMult": 2,
+      "windUp": 0
+     },
+     "note": "More jumps from the plain Arc's five: the crowd form becomes the strongest crowd weapon and the weakest boss weapon.",
+     "strong": [
+      "grunt",
+      "swarm",
+      "runner",
+      "phantom",
+      "splitter",
+      "guardian"
+     ],
+     "weak": [
+      "juggernaut",
+      "bulwark",
+      "revenant",
+      "carrier",
+      "broodmother"
+     ]
+    },
+    {
+     "id": "voltage",
+     "name": "High Voltage",
+     "now": {
+      "rate": 2.1,
+      "damage": 550,
+      "dps": 1155,
+      "range": 3,
+      "targets": "1 jump at 100%",
+      "delivery": "instant bolt; 20% stun 0.3 s; +100% to stunned",
+      "measuredLevel24": {
+       "hitsPerSecond": 2.55,
+       "damagePerHit": 5275,
+       "dps": 13452,
+       "rangeTiles": 3,
+       "enemiesTouchedIn12": 2
+      }
+     },
+     "next": {
+      "rate": 1.75,
+      "damage": 600,
+      "dps": 1050,
+      "range": 2.75,
+      "targets": "2 jumps at 80%",
+      "delivery": "instant bolt; 20% stun 0.3 s; +100% to stunned",
+      "armourPen": 0,
+      "shieldMult": 2,
+      "windUp": 0
+     },
+     "note": "The Arc's answer to plating: big bolts that pass armour (rated + on Bulwark where the plain Arc is -).",
+     "strong": [
+      "runner"
+     ],
+     "weak": [
+      "swarm"
+     ]
+    },
+    {
+     "id": "network",
+     "name": "Arc Network",
+     "now": {
+      "rate": 2.25,
+      "damage": 93.5,
+      "dps": 210,
+      "range": 3,
+      "targets": "2 jumps; links 520% a second to both ends, 8 links",
+      "delivery": "instant bolt + links",
+      "measuredLevel24": {
+       "hitsPerSecond": 4.5,
+       "damagePerHit": 165,
+       "dps": 743,
+       "rangeTiles": 3,
+       "enemiesTouchedIn12": 4
+      }
+     },
+     "next": {
+      "rate": 1.9,
+      "damage": 107,
+      "dps": 203,
+      "range": 2.75,
+      "targets": "5 jumps; links 520% a second to both ends, 8 links",
+      "delivery": "instant bolt + links (damage over time: no armour)",
+      "armourPen": 0,
+      "shieldMult": 2,
+      "windUp": 0
+     },
+     "note": "Unchanged in kind; links ignore armour as all damage over time does, which makes it the Arc's Bulwark answer too.",
+     "strong": [
+      "grunt",
+      "runner",
+      "bulwark",
+      "sentinel",
+      "phantom",
+      "splitter",
+      "medic",
+      "guardian"
+     ],
+     "weak": [
+      "juggernaut",
+      "broodmother"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "beam",
+   "name": "Beam Emitter",
+   "identity": "A beam that locks on and heats up: it melts one big enemy and is lost in a crowd.",
+   "now": {
+    "rate": 10,
+    "damage": 400,
+    "dps": 400,
+    "range": 3.5,
+    "targets": "1",
+    "delivery": "continuous; heat +10% a second up to +60%",
+    "measuredLevel1": {
+     "hitsPerSecond": 10,
+     "damagePerHit": 64,
+     "dps": 639,
+     "rangeTiles": 3.5,
+     "enemiesTouchedIn12": 1
+    }
+   },
+   "next": {
+    "rate": 4,
+    "damage": 250,
+    "dps": 250,
+    "range": 3.5,
+    "targets": "1",
+    "delivery": "continuous; heat +50% a second up to +150% (625 a second after 3 s); keeps half its heat on a new target; armour counted once per quarter second",
+    "armourPen": 0,
+    "shieldMult": 2,
+    "windUp": 0
+   },
+   "feel": [
+    "a thin line that thickens and turns white in three seconds",
+    "damage numbers climb while it holds",
+    "it never misses and never overkills, but it can only hold one"
+   ],
+   "cost": "Cold damage -38%, hot damage -2%: weaker against crowds of small enemies, as strong as today on a big one; rate 4 is its armour count, not a fire rate.",
+   "strong": [
+    "runner",
+    "sentinel"
+   ],
+   "weak": [
+    "swarm",
+    "bulwark",
+    "phantom"
+   ],
+   "forms": [
+    {
+     "id": "sweep",
+     "name": "Sweeping Laser",
+     "now": {
+      "rate": 10,
+      "damage": 800,
+      "dps": 800,
+      "range": 3.5,
+      "targets": "1 + 3 within 2 tiles, full damage",
+      "delivery": "continuous; heat cap +30%",
+      "measuredLevel24": {
+       "hitsPerSecond": 14,
+       "damagePerHit": 373,
+       "dps": 5218,
+       "rangeTiles": 3.5,
+       "enemiesTouchedIn12": 7
+      }
+     },
+     "next": {
+      "rate": 4,
+      "damage": 540,
+      "dps": 540,
+      "range": 3.5,
+      "targets": "1 + 3 within 2 tiles, full damage",
+      "delivery": "continuous; heat +50% a second up to +75%; keeps half",
+      "armourPen": 0,
+      "shieldMult": 2,
+      "windUp": 0
+     },
+     "note": "The beam that holds four: still the Beam's crowd form.",
+     "strong": [
+      "runner",
+      "sentinel",
+      "guardian"
+     ],
+     "weak": [
+      "bulwark",
+      "broodmother"
+     ]
+    },
+    {
+     "id": "pulse",
+     "name": "Pulsed Laser",
+     "now": {
+      "rate": 1.5,
+      "damage": 2600,
+      "dps": 3900,
+      "range": 3.5,
+      "targets": "1",
+      "delivery": "1 heavy pulse a second + a bonus pulse every 2 s",
+      "measuredLevel24": {
+       "hitsPerSecond": 1.75,
+       "damagePerHit": 18267,
+       "dps": 31967,
+       "rangeTiles": 3.5,
+       "enemiesTouchedIn12": 1
+      }
+     },
+     "next": {
+      "rate": 2,
+      "damage": 1440,
+      "dps": 2880,
+      "range": 3.5,
+      "targets": "1",
+      "delivery": "2 pulses a second, crit damage x3.5",
+      "armourPen": 0,
+      "shieldMult": 2,
+      "windUp": 0
+     },
+     "note": "Today it is a fourth \"one heavy hit a second\" weapon (with Mass Driver, Cruise, Heavy Artillery). Two pulses a second keep it a stuttering beam: four times the Railgun's rate, a fifteenth of the Gatling's.",
+     "strong": [
+      "juggernaut",
+      "bulwark",
+      "sentinel",
+      "revenant",
+      "broodmother"
+     ],
+     "weak": [
+      "swarm",
+      "splitter"
+     ]
+    },
+    {
+     "id": "focus",
+     "name": "Focused Laser",
+     "now": {
+      "rate": 10,
+      "damage": 1360,
+      "dps": 1360,
+      "range": 3.5,
+      "targets": "1",
+      "delivery": "continuous; heat +25% a second to +460%; new target from 0",
+      "measuredLevel24": {
+       "hitsPerSecond": 10,
+       "damagePerHit": 1148,
+       "dps": 11482,
+       "rangeTiles": 3.5,
+       "enemiesTouchedIn12": 7
+      }
+     },
+     "next": {
+      "rate": 4,
+      "damage": 760,
+      "dps": 760,
+      "range": 3.5,
+      "targets": "1",
+      "delivery": "continuous; heat +125% a second to +460% (full in 3.7 s, 4260 a second); new target from 0",
+      "armourPen": 0,
+      "shieldMult": 2,
+      "windUp": 3.7
+     },
+     "note": "Heats five times faster from a lower start: today it takes 18 s to full heat, which no player sees.",
+     "strong": [
+      "juggernaut",
+      "bulwark",
+      "sentinel",
+      "broodmother"
+     ],
+     "weak": [
+      "grunt",
+      "swarm",
+      "phantom",
+      "splitter"
+     ]
+    }
+   ]
+  }
+ ],
+ "archetypes": [
+  {
+   "id": "grunt",
+   "name": "Grunt",
+   "family": "standard",
+   "was": "mite",
+   "hp": 1,
+   "speed": 1,
+   "speedTiles": 0.8,
+   "armour": 0,
+   "armourWord": "None",
+   "shield": 0,
+   "shieldWord": "None",
+   "regen": 0,
+   "special": "Nothing special: the yardstick.",
+   "numbers": {
+    "healthAtWave": {
+     "15": 11.92,
+     "40": 20.22,
+     "80": 35.78,
+     "unit": "reference hits of the wave"
+    }
+   },
+   "threat": 1,
+   "threatSpec": 1,
+   "threatComputed": 1,
+   "counters": [
+    "Chain Lightning",
+    "Hypervelocity",
+    "Arc Network",
+    "Cluster Cannon",
+    "Swarm Launcher",
+    "Cannon"
+   ],
+   "struggles": [
+    "Focused Laser"
+   ]
+  },
+  {
+   "id": "swarm",
+   "name": "Swarm",
+   "family": "standard",
+   "was": "swarmling",
+   "hp": 0.1,
+   "speed": 1.2,
+   "speedTiles": 0.96,
+   "armour": 0,
+   "armourWord": "None",
+   "shield": 0,
+   "shieldWord": "None",
+   "regen": 0,
+   "special": "Comes in packs of 30 to 60 that walk shoulder to shoulder.",
+   "numbers": {
+    "packSize": "30-60",
+    "healthAtWave": {
+     "15": 1.19,
+     "40": 2.02,
+     "80": 3.58,
+     "unit": "reference hits of the wave"
+    }
+   },
+   "threat": 0.3,
+   "threatSpec": 0.1,
+   "threatComputed": 0.29,
+   "counters": [
+    "Swarm Launcher",
+    "Chain Lightning",
+    "Cluster Cannon",
+    "Cannon",
+    "Hypervelocity",
+    "Missile"
+   ],
+   "struggles": [
+    "Mass Driver",
+    "Railgun",
+    "Pulsed Laser",
+    "Seeker Battery",
+    "Autocannon",
+    "Multi-Rail"
+   ]
+  },
+  {
+   "id": "runner",
+   "name": "Runner",
+   "family": "standard",
+   "was": "runner",
+   "hp": 0.5,
+   "speed": 2.5,
+   "speedTiles": 2,
+   "armour": 0,
+   "armourWord": "None",
+   "shield": 0,
+   "shieldWord": "None",
+   "regen": 0,
+   "special": "Runs at 2 tiles a second, in single file.",
+   "numbers": {
+    "healthAtWave": {
+     "15": 5.96,
+     "40": 10.11,
+     "80": 17.89,
+     "unit": "reference hits of the wave"
+    }
+   },
+   "threat": 2,
+   "threatSpec": 1.5,
+   "threatComputed": 2.06,
+   "counters": [
+    "Chain Lightning",
+    "Arc",
+    "Gatling",
+    "Arc Network",
+    "Gunner",
+    "High Voltage"
+   ],
+   "struggles": [
+    "Siege Cannon",
+    "Cruise Missile",
+    "Cannon",
+    "Heavy Artillery",
+    "Cluster Cannon",
+    "Missile"
+   ]
+  },
+  {
+   "id": "juggernaut",
+   "name": "Juggernaut",
+   "family": "heavy",
+   "was": null,
+   "hp": 8,
+   "speed": 0.4,
+   "speedTiles": 0.32,
+   "armour": 1,
+   "armourWord": "Low",
+   "shield": 0,
+   "shieldWord": "None",
+   "regen": 0,
+   "special": "Eight Grunts of health under thin plating; slow.",
+   "numbers": {
+    "healthAtWave": {
+     "15": 95.36,
+     "40": 161.78,
+     "80": 286.22,
+     "unit": "reference hits of the wave"
+    }
+   },
+   "threat": 3.5,
+   "threatSpec": 10,
+   "threatComputed": 3.47,
+   "counters": [
+    "Mass Driver",
+    "Railgun",
+    "Focused Laser",
+    "Multi-Rail",
+    "Pulsed Laser",
+    "Heavy Artillery"
+   ],
+   "struggles": [
+    "Arc Network",
+    "Chain Lightning",
+    "Swarm Launcher",
+    "Cluster Cannon",
+    "Gatling",
+    "Arc"
+   ]
+  },
+  {
+   "id": "bulwark",
+   "name": "Bulwark",
+   "family": "heavy",
+   "was": "brute",
+   "hp": 2.5,
+   "speed": 0.6,
+   "speedTiles": 0.48,
+   "armour": 8,
+   "armourWord": "High",
+   "shield": 0,
+   "shieldWord": "None",
+   "regen": 0,
+   "special": "Heavy plating: every hit loses 8 reference hits, never more than three quarters of itself.",
+   "numbers": {
+    "healthAtWave": {
+     "15": 29.8,
+     "40": 50.56,
+     "80": 89.44,
+     "unit": "reference hits of the wave"
+    }
+   },
+   "threat": 3.5,
+   "threatSpec": 5,
+   "threatComputed": 3.36,
+   "counters": [
+    "Mass Driver",
+    "Railgun",
+    "Multi-Rail",
+    "Seeker Battery",
+    "Pulsed Laser",
+    "Focused Laser"
+   ],
+   "struggles": [
+    "Swarm Launcher",
+    "Chain Lightning",
+    "Cluster Cannon",
+    "Arc",
+    "Sweeping Laser",
+    "Gatling"
+   ]
+  },
+  {
+   "id": "sentinel",
+   "name": "Sentinel",
+   "family": "energy",
+   "was": "shield",
+   "hp": 1.5,
+   "speed": 0.8,
+   "speedTiles": 0.64,
+   "armour": 0,
+   "armourWord": "None",
+   "shield": 1,
+   "shieldWord": "High",
+   "regen": 0,
+   "special": "An energy shield as big as its health; it recovers 1 s after the last hit, half of it a second.",
+   "numbers": {
+    "shieldDelay": 1,
+    "shieldRegenPerSecond": 0.5,
+    "healthAtWave": {
+     "15": 17.88,
+     "40": 30.33,
+     "80": 53.67,
+     "unit": "reference hits of the wave"
+    }
+   },
+   "threat": 3,
+   "threatSpec": 4,
+   "threatComputed": 2.76,
+   "counters": [
+    "Pulsed Laser",
+    "Arc Network",
+    "Sweeping Laser",
+    "Beam",
+    "Focused Laser"
+   ],
+   "struggles": [
+    "Hypervelocity",
+    "Heavy Artillery",
+    "Cannon"
+   ]
+  },
+  {
+   "id": "revenant",
+   "name": "Revenant",
+   "family": "energy",
+   "was": null,
+   "hp": 2,
+   "speed": 0.8,
+   "speedTiles": 0.64,
+   "armour": 0,
+   "armourWord": "None",
+   "shield": 0,
+   "shieldWord": "None",
+   "regen": 0.08,
+   "special": "Repairs 8% of its health every second, never above full.",
+   "numbers": {
+    "regenPerSecond": 0.08,
+    "healthAtWave": {
+     "15": 23.84,
+     "40": 40.44,
+     "80": 71.56,
+     "unit": "reference hits of the wave"
+    }
+   },
+   "threat": 2.3,
+   "threatSpec": 4,
+   "threatComputed": 2.29,
+   "counters": [
+    "Railgun",
+    "Mass Driver",
+    "Seeker Battery",
+    "Pulsed Laser"
+   ],
+   "struggles": [
+    "Hypervelocity",
+    "Heavy Artillery",
+    "Chain Lightning"
+   ]
+  },
+  {
+   "id": "phantom",
+   "name": "Phantom",
+   "family": "energy",
+   "was": null,
+   "hp": 1,
+   "speed": 1.3,
+   "speedTiles": 1.04,
+   "armour": 0,
+   "armourWord": "None",
+   "shield": 0,
+   "shieldWord": "None",
+   "regen": 0,
+   "special": "Visible 2.5 s, cloaked 2.5 s, the whole group in one rhythm; cloaked it cannot be aimed at, but blasts, jumps, lines and missiles already flying still hit it.",
+   "numbers": {
+    "visible": 2.5,
+    "cloaked": 2.5,
+    "cloak": {
+     "on": 2.5,
+     "off": 2.5
+    },
+    "healthAtWave": {
+     "15": 11.92,
+     "40": 20.22,
+     "80": 35.78,
+     "unit": "reference hits of the wave"
+    }
+   },
+   "threat": 2.5,
+   "threatSpec": 2.5,
+   "threatComputed": 2.41,
+   "counters": [
+    "Heavy Artillery",
+    "Cluster Cannon",
+    "Swarm Launcher",
+    "Siege Cannon",
+    "Arc Network",
+    "Cannon"
+   ],
+   "struggles": [
+    "Focused Laser",
+    "Mass Driver",
+    "Railgun",
+    "Beam"
+   ]
+  },
+  {
+   "id": "splitter",
+   "name": "Splitter",
+   "family": "spawner",
+   "was": "splitter",
+   "hp": 1.5,
+   "speed": 0.8,
+   "speedTiles": 0.64,
+   "armour": 0,
+   "armourWord": "None",
+   "shield": 0,
+   "shieldWord": "None",
+   "regen": 0,
+   "special": "Breaks into 3 Splitlings (0.3 health each, Grunt speed) where it dies.",
+   "numbers": {
+    "offspring": 3,
+    "offspringHp": 0.3,
+    "offspringSpeedTiles": 0.64,
+    "offspringHealthShare": 0.6,
+    "healthAtWave": {
+     "15": 17.88,
+     "40": 30.33,
+     "80": 53.67,
+     "unit": "reference hits of the wave"
+    }
+   },
+   "threat": 2.5,
+   "threatSpec": 3,
+   "threatComputed": 2.42,
+   "counters": [
+    "Cluster Cannon",
+    "Arc Network",
+    "Chain Lightning"
+   ],
+   "struggles": [
+    "Mass Driver",
+    "Railgun",
+    "Focused Laser",
+    "Pulsed Laser",
+    "Heavy Artillery"
+   ]
+  },
+  {
+   "id": "carrier",
+   "name": "Carrier",
+   "family": "spawner",
+   "was": null,
+   "hp": 3,
+   "speed": 0.7,
+   "speedTiles": 0.56,
+   "armour": 1,
+   "armourWord": "Low",
+   "shield": 0,
+   "shieldWord": "None",
+   "regen": 0,
+   "special": "Releases 8 Carrier spawn (0.1 health each, 0.64 tiles/s) at and behind the place it dies.",
+   "numbers": {
+    "offspring": 8,
+    "offspringHp": 0.1,
+    "offspringSpeedTiles": 0.64,
+    "offspringHealthShare": 0.27,
+    "healthAtWave": {
+     "15": 35.76,
+     "40": 60.67,
+     "80": 107.33,
+     "unit": "reference hits of the wave"
+    }
+   },
+   "threat": 5,
+   "threatSpec": 5,
+   "threatComputed": 4.78,
+   "counters": [
+    "Heavy Artillery",
+    "Siege Cannon"
+   ],
+   "struggles": [
+    "Chain Lightning",
+    "Mass Driver",
+    "Railgun",
+    "Swarm Launcher"
+   ]
+  },
+  {
+   "id": "broodmother",
+   "name": "Broodmother",
+   "family": "spawner",
+   "was": null,
+   "hp": 4,
+   "speed": 0.5,
+   "speedTiles": 0.4,
+   "armour": 1,
+   "armourWord": "Low",
+   "shield": 0,
+   "shieldWord": "None",
+   "regen": 0,
+   "special": "Lays 2 Broodlings (0.1 health, 0.6 tiles/s) behind itself every 2.5 s, 12 at most; stops when it dies.",
+   "numbers": {
+    "every": 2.5,
+    "perLay": 2,
+    "max": 12,
+    "offspringHp": 0.1,
+    "offspringSpeedTiles": 0.6,
+    "offspringHealthShare": 0.3,
+    "healthAtWave": {
+     "15": 47.68,
+     "40": 80.89,
+     "80": 143.11,
+     "unit": "reference hits of the wave"
+    }
+   },
+   "threat": 5,
+   "threatSpec": 8,
+   "threatComputed": 4.85,
+   "counters": [
+    "Focused Laser",
+    "Pulsed Laser"
+   ],
+   "struggles": [
+    "Arc Network",
+    "Chain Lightning",
+    "Hypervelocity",
+    "Sweeping Laser"
+   ]
+  },
+  {
+   "id": "medic",
+   "name": "Medic",
+   "family": "support",
+   "was": "healer",
+   "hp": 0.8,
+   "speed": 1,
+   "speedTiles": 0.8,
+   "armour": 0,
+   "armourWord": "None",
+   "shield": 0,
+   "shieldWord": "None",
+   "regen": 0,
+   "special": "Every second heals the 4 most hurt enemies within 2 tiles by 12% of their health; not itself.",
+   "numbers": {
+    "every": 1,
+    "healShare": 0.12,
+    "targets": 4,
+    "radiusTiles": 2,
+    "healthAtWave": {
+     "15": 9.54,
+     "40": 16.18,
+     "80": 28.62,
+     "unit": "reference hits of the wave"
+    }
+   },
+   "threat": 4,
+   "threatSpec": 3,
+   "threatComputed": 4.1,
+   "counters": [
+    "Arc Network"
+   ],
+   "struggles": []
+  },
+  {
+   "id": "guardian",
+   "name": "Guardian",
+   "family": "support",
+   "was": null,
+   "hp": 2,
+   "speed": 0.7,
+   "speedTiles": 0.56,
+   "armour": 4,
+   "armourWord": "Medium",
+   "shield": 0.5,
+   "shieldWord": "Medium",
+   "regen": 0,
+   "special": "Enemies within 1.5 tiles take 35% less damage (not the Guardian; auras do not stack); plated and shielded itself.",
+   "numbers": {
+    "auraRadiusTiles": 1.5,
+    "damageCut": 0.35,
+    "healthAtWave": {
+     "15": 23.84,
+     "40": 40.44,
+     "80": 71.56,
+     "unit": "reference hits of the wave"
+    }
+   },
+   "threat": 7.5,
+   "threatSpec": 5,
+   "threatComputed": 8.3,
+   "counters": [
+    "Arc Network",
+    "Sweeping Laser",
+    "Swarm Launcher",
+    "Chain Lightning",
+    "Mass Driver",
+    "Siege Cannon"
+   ],
+   "struggles": [
+    "Heavy Artillery"
+   ]
+  }
+ ],
+ "formula": {
+  "armour": "dealt = max(raw x 0.25, raw - armour x (1 - armour ignored)), per hit; armour = archetype armour x refHit(wave); a beam counts as one hit every quarter second whatever the tick rate; damage over time (burning, links, zones) ignores armour, as today",
+  "shield": "a hit first meets the shield: the shield takes raw x shield multiplier (no armour against shields); what is left of the hit goes on to health and meets the armour there. The shield recovers 1 s after the last hit from any tower, 50% of its full size a second (today 3 s and 25%). Multipliers: Arc x2, Beam x2 (Pulsed Laser too), Railgun x0.5, others x1",
+  "regeneration": "a share of maximum health a second, never above maximum; at most 10% a second on any enemy, modifiers included",
+  "resistance": "a proportional cut (Guardian aura 35%, the Resistant modifier); auras do not stack (the strongest applies); all resistance together at most 50%",
+  "statusResistance": "shortens slows, stuns and burns by a share; at most 50%, never an immunity",
+  "floor": 0.25,
+  "caps": {
+   "resistance": 0.5,
+   "regenPerSecond": 0.1,
+   "statusResistance": 0.5,
+   "shieldMult": [
+    0.5,
+    2
+   ],
+   "armourIgnored": 1,
+   "damageTaken": 1,
+   "armourFloor": 0.25,
+   "auraStacks": 1
+  },
+  "armourScale": {
+   "None": 0,
+   "Low": 1,
+   "Medium": 4,
+   "High": 8,
+   "unit": "reference hits (rules.ts refHit(w)); today the brute has 0.35"
+  }
+ },
+ "rule": "Model: one tower of the fitting level beside a straight lane, a typical group of one archetype walking through its range (src: scratchpad next/combat/model.ts). For each weapon and group: the fire-rate multiplier m it needs so that at most 5% of the group's health (offspring and shields counted) gets past. Efficiency = group health / (m x group speed). Double-centred: each column divided by its own geometric mean over the 11 non-support archetypes (weapons are balanced to equal overall strength), each row by the six plain weapons' geometric mean. Support rows (Medic, Guardian) are the escort with the support enemy against the escort alone (Medic: 4 Grunts and a Juggernaut; Guardian: 4 Grunts and a Bulwark). Mean of waves 15, 40 and 80: ++ at 1.3 or more, + 0.9 to 1.3, ~ 0.7 to 0.9, - under 0.7.",
+ "matrix": {
+  "grunt": {
+   "gunner": "+",
+   "cannon": "++",
+   "missile": "+",
+   "railgun": "~",
+   "arc": "+",
+   "beam": "~",
+   "plasma": null
+  },
+  "swarm": {
+   "gunner": "++",
+   "cannon": "++",
+   "missile": "++",
+   "railgun": "-",
+   "arc": "++",
+   "beam": "-",
+   "plasma": null
+  },
+  "runner": {
+   "gunner": "++",
+   "cannon": "-",
+   "missile": "-",
+   "railgun": "~",
+   "arc": "++",
+   "beam": "++",
+   "plasma": null
+  },
+  "juggernaut": {
+   "gunner": "-",
+   "cannon": "~",
+   "missile": "~",
+   "railgun": "++",
+   "arc": "-",
+   "beam": "+",
+   "plasma": null
+  },
+  "bulwark": {
+   "gunner": "-",
+   "cannon": "+",
+   "missile": "+",
+   "railgun": "++",
+   "arc": "-",
+   "beam": "-",
+   "plasma": null
+  },
+  "sentinel": {
+   "gunner": "+",
+   "cannon": "-",
+   "missile": "~",
+   "railgun": "+",
+   "arc": "+",
+   "beam": "++",
+   "plasma": null
+  },
+  "revenant": {
+   "gunner": "+",
+   "cannon": "~",
+   "missile": "~",
+   "railgun": "++",
+   "arc": "~",
+   "beam": "+",
+   "plasma": null
+  },
+  "phantom": {
+   "gunner": "~",
+   "cannon": "++",
+   "missile": "+",
+   "railgun": "-",
+   "arc": "+",
+   "beam": "-",
+   "plasma": null
+  },
+  "splitter": {
+   "gunner": "+",
+   "cannon": "+",
+   "missile": "+",
+   "railgun": "-",
+   "arc": "+",
+   "beam": "~",
+   "plasma": null
+  },
+  "carrier": {
+   "gunner": "+",
+   "cannon": "+",
+   "missile": "+",
+   "railgun": "-",
+   "arc": "+",
+   "beam": "+",
+   "plasma": null
+  },
+  "broodmother": {
+   "gunner": "+",
+   "cannon": "+",
+   "missile": "+",
+   "railgun": "+",
+   "arc": "~",
+   "beam": "+",
+   "plasma": null
+  },
+  "medic": {
+   "gunner": "~",
+   "cannon": "+",
+   "missile": "+",
+   "railgun": "+",
+   "arc": "+",
+   "beam": "~",
+   "plasma": null
+  },
+  "guardian": {
+   "gunner": "+",
+   "cannon": "~",
+   "missile": "~",
+   "railgun": "+",
+   "arc": "++",
+   "beam": "+",
+   "plasma": null
+  }
+ },
+ "matrixValues": {
+  "grunt": {
+   "gunner": 0.91,
+   "cannon": 1.35,
+   "missile": 0.96,
+   "railgun": 0.85,
+   "arc": 1.28,
+   "beam": 0.77
+  },
+  "swarm": {
+   "gunner": 1.45,
+   "cannon": 2.15,
+   "missile": 1.8,
+   "railgun": 0.19,
+   "arc": 1.43,
+   "beam": 0.64
+  },
+  "runner": {
+   "gunner": 2.16,
+   "cannon": 0.22,
+   "missile": 0.63,
+   "railgun": 0.85,
+   "arc": 2.4,
+   "beam": 1.61
+  },
+  "juggernaut": {
+   "gunner": 0.69,
+   "cannon": 0.81,
+   "missile": 0.75,
+   "railgun": 2.76,
+   "arc": 0.68,
+   "beam": 1.27
+  },
+  "bulwark": {
+   "gunner": 0.55,
+   "cannon": 1.05,
+   "missile": 1.07,
+   "railgun": 5.55,
+   "arc": 0.42,
+   "beam": 0.7
+  },
+  "sentinel": {
+   "gunner": 0.97,
+   "cannon": 0.67,
+   "missile": 0.75,
+   "railgun": 1.13,
+   "arc": 1.2,
+   "beam": 1.5
+  },
+  "revenant": {
+   "gunner": 0.99,
+   "cannon": 0.83,
+   "missile": 0.9,
+   "railgun": 1.71,
+   "arc": 0.7,
+   "beam": 1.13
+  },
+  "phantom": {
+   "gunner": 0.88,
+   "cannon": 1.96,
+   "missile": 1.08,
+   "railgun": 0.66,
+   "arc": 1.22,
+   "beam": 0.67
+  },
+  "splitter": {
+   "gunner": 1.01,
+   "cannon": 1.19,
+   "missile": 1.3,
+   "railgun": 0.62,
+   "arc": 1.22,
+   "beam": 0.84
+  },
+  "carrier": {
+   "gunner": 1.14,
+   "cannon": 1.23,
+   "missile": 1.14,
+   "railgun": 0.59,
+   "arc": 0.9,
+   "beam": 1.19
+  },
+  "broodmother": {
+   "gunner": 0.95,
+   "cannon": 1.14,
+   "missile": 1.07,
+   "railgun": 0.99,
+   "arc": 0.71,
+   "beam": 1.24
+  },
+  "medic": {
+   "gunner": 0.79,
+   "cannon": 1.06,
+   "missile": 1.04,
+   "railgun": 1.2,
+   "arc": 1.11,
+   "beam": 0.87
+  },
+  "guardian": {
+   "gunner": 0.91,
+   "cannon": 0.79,
+   "missile": 0.89,
+   "railgun": 1.14,
+   "arc": 1.33,
+   "beam": 1.03
+  }
+ },
+ "matrixWaves": {
+  "grunt": {
+   "gunner": {
+    "15": 0.9,
+    "40": 0.92,
+    "80": 0.92
+   },
+   "cannon": {
+    "15": 1.59,
+    "40": 1.25,
+    "80": 1.25
+   },
+   "missile": {
+    "15": 0.94,
+    "40": 1.01,
+    "80": 0.93
+   },
+   "railgun": {
+    "15": 0.71,
+    "40": 0.81,
+    "80": 1.08
+   },
+   "arc": {
+    "15": 1.3,
+    "40": 1.29,
+    "80": 1.25
+   },
+   "beam": {
+    "15": 0.8,
+    "40": 0.81,
+    "80": 0.7
+   }
+  },
+  "swarm": {
+   "gunner": {
+    "15": 1.6,
+    "40": 1.74,
+    "80": 1.09
+   },
+   "cannon": {
+    "15": 1.91,
+    "40": 2.16,
+    "80": 2.42
+   },
+   "missile": {
+    "15": 1.82,
+    "40": 1.76,
+    "80": 1.83
+   },
+   "railgun": {
+    "15": 0.23,
+    "40": 0.18,
+    "80": 0.17
+   },
+   "arc": {
+    "15": 1.31,
+    "40": 1.36,
+    "80": 1.66
+   },
+   "beam": {
+    "15": 0.6,
+    "40": 0.61,
+    "80": 0.72
+   }
+  },
+  "runner": {
+   "gunner": {
+    "15": 1.99,
+    "40": 2.27,
+    "80": 2.23
+   },
+   "cannon": {
+    "15": 0.41,
+    "40": 0.2,
+    "80": 0.14
+   },
+   "missile": {
+    "15": 0.44,
+    "40": 0.65,
+    "80": 0.88
+   },
+   "railgun": {
+    "15": 0.72,
+    "40": 0.81,
+    "80": 1.03
+   },
+   "arc": {
+    "15": 2.29,
+    "40": 2.55,
+    "80": 2.37
+   },
+   "beam": {
+    "15": 1.71,
+    "40": 1.6,
+    "80": 1.53
+   }
+  },
+  "juggernaut": {
+   "gunner": {
+    "15": 0.65,
+    "40": 0.69,
+    "80": 0.75
+   },
+   "cannon": {
+    "15": 0.73,
+    "40": 0.84,
+    "80": 0.87
+   },
+   "missile": {
+    "15": 0.79,
+    "40": 0.74,
+    "80": 0.72
+   },
+   "railgun": {
+    "15": 3.25,
+    "40": 2.61,
+    "80": 2.48
+   },
+   "arc": {
+    "15": 0.65,
+    "40": 0.69,
+    "80": 0.69
+   },
+   "beam": {
+    "15": 1.28,
+    "40": 1.29,
+    "80": 1.25
+   }
+  },
+  "bulwark": {
+   "gunner": {
+    "15": 0.51,
+    "40": 0.53,
+    "80": 0.62
+   },
+   "cannon": {
+    "15": 0.96,
+    "40": 0.98,
+    "80": 1.23
+   },
+   "missile": {
+    "15": 1.26,
+    "40": 0.94,
+    "80": 1.02
+   },
+   "railgun": {
+    "15": 5.91,
+    "40": 7.26,
+    "80": 3.98
+   },
+   "arc": {
+    "15": 0.4,
+    "40": 0.41,
+    "80": 0.44
+   },
+   "beam": {
+    "15": 0.69,
+    "40": 0.68,
+    "80": 0.72
+   }
+  },
+  "sentinel": {
+   "gunner": {
+    "15": 0.94,
+    "40": 0.93,
+    "80": 1.03
+   },
+   "cannon": {
+    "15": 0.51,
+    "40": 0.64,
+    "80": 0.92
+   },
+   "missile": {
+    "15": 0.72,
+    "40": 0.69,
+    "80": 0.86
+   },
+   "railgun": {
+    "15": 1.75,
+    "40": 1.25,
+    "80": 0.67
+   },
+   "arc": {
+    "15": 1.04,
+    "40": 1.3,
+    "80": 1.28
+   },
+   "beam": {
+    "15": 1.59,
+    "40": 1.49,
+    "80": 1.44
+   }
+  },
+  "revenant": {
+   "gunner": {
+    "15": 0.96,
+    "40": 0.99,
+    "80": 1.01
+   },
+   "cannon": {
+    "15": 0.85,
+    "40": 0.85,
+    "80": 0.78
+   },
+   "missile": {
+    "15": 0.99,
+    "40": 0.9,
+    "80": 0.81
+   },
+   "railgun": {
+    "15": 1.41,
+    "40": 1.64,
+    "80": 2.15
+   },
+   "arc": {
+    "15": 0.74,
+    "40": 0.68,
+    "80": 0.69
+   },
+   "beam": {
+    "15": 1.18,
+    "40": 1.17,
+    "80": 1.05
+   }
+  },
+  "phantom": {
+   "gunner": {
+    "15": 0.97,
+    "40": 0.87,
+    "80": 0.81
+   },
+   "cannon": {
+    "15": 1.95,
+    "40": 2.04,
+    "80": 1.88
+   },
+   "missile": {
+    "15": 1.07,
+    "40": 1.14,
+    "80": 1.03
+   },
+   "railgun": {
+    "15": 0.55,
+    "40": 0.57,
+    "80": 0.93
+   },
+   "arc": {
+    "15": 1.31,
+    "40": 1.28,
+    "80": 1.09
+   },
+   "beam": {
+    "15": 0.69,
+    "40": 0.68,
+    "80": 0.63
+   }
+  },
+  "splitter": {
+   "gunner": {
+    "15": 1.02,
+    "40": 0.95,
+    "80": 1.06
+   },
+   "cannon": {
+    "15": 1.01,
+    "40": 1.19,
+    "80": 1.39
+   },
+   "missile": {
+    "15": 1.58,
+    "40": 1.32,
+    "80": 1.05
+   },
+   "railgun": {
+    "15": 0.59,
+    "40": 0.62,
+    "80": 0.67
+   },
+   "arc": {
+    "15": 1.26,
+    "40": 1.21,
+    "80": 1.18
+   },
+   "beam": {
+    "15": 0.83,
+    "40": 0.89,
+    "80": 0.82
+   }
+  },
+  "carrier": {
+   "gunner": {
+    "15": 1.19,
+    "40": 1.11,
+    "80": 1.12
+   },
+   "cannon": {
+    "15": 1.25,
+    "40": 1.41,
+    "80": 1.05
+   },
+   "missile": {
+    "15": 1.19,
+    "40": 1.15,
+    "80": 1.07
+   },
+   "railgun": {
+    "15": 0.55,
+    "40": 0.56,
+    "80": 0.66
+   },
+   "arc": {
+    "15": 0.96,
+    "40": 0.86,
+    "80": 0.88
+   },
+   "beam": {
+    "15": 1.07,
+    "40": 1.15,
+    "80": 1.37
+   }
+  },
+  "broodmother": {
+   "gunner": {
+    "15": 1,
+    "40": 0.88,
+    "80": 0.96
+   },
+   "cannon": {
+    "15": 1.1,
+    "40": 1.16,
+    "80": 1.15
+   },
+   "missile": {
+    "15": 0.94,
+    "40": 1.14,
+    "80": 1.13
+   },
+   "railgun": {
+    "15": 1.02,
+    "40": 1.08,
+    "80": 0.89
+   },
+   "arc": {
+    "15": 0.79,
+    "40": 0.67,
+    "80": 0.66
+   },
+   "beam": {
+    "15": 1.2,
+    "40": 1.18,
+    "80": 1.36
+   }
+  },
+  "medic": {
+   "gunner": {
+    "15": 0.73,
+    "40": 0.8,
+    "80": 0.84
+   },
+   "cannon": {
+    "15": 1.16,
+    "40": 1.06,
+    "80": 0.96
+   },
+   "missile": {
+    "15": 1.16,
+    "40": 1.01,
+    "80": 0.97
+   },
+   "railgun": {
+    "15": 1.16,
+    "40": 1.22,
+    "80": 1.21
+   },
+   "arc": {
+    "15": 1.07,
+    "40": 1.11,
+    "80": 1.15
+   },
+   "beam": {
+    "15": 0.82,
+    "40": 0.87,
+    "80": 0.92
+   }
+  },
+  "guardian": {
+   "gunner": {
+    "15": 0.89,
+    "40": 0.9,
+    "80": 0.95
+   },
+   "cannon": {
+    "15": 0.64,
+    "40": 0.78,
+    "80": 1
+   },
+   "missile": {
+    "15": 0.82,
+    "40": 0.85,
+    "80": 1.01
+   },
+   "railgun": {
+    "15": 1.82,
+    "40": 1.19,
+    "80": 0.69
+   },
+   "arc": {
+    "15": 1.23,
+    "40": 1.35,
+    "80": 1.41
+   },
+   "beam": {
+    "15": 0.96,
+    "40": 1.05,
+    "80": 1.08
+   }
+  }
+ },
+ "matrixForms": {
+  "grunt": {
+   "gunner/rapid": "+",
+   "gunner/heavy": "~",
+   "gunner/precision": "~",
+   "cannon/heavy": "+",
+   "cannon/cluster": "++",
+   "cannon/siege": "+",
+   "missile/swarm": "++",
+   "missile/cruise": "+",
+   "missile/seeker": "~",
+   "railgun/velocity": "++",
+   "railgun/mass": "~",
+   "railgun/multi": "~",
+   "arc/chain": "++",
+   "arc/voltage": "+",
+   "arc/network": "++",
+   "beam/sweep": "+",
+   "beam/pulse": "~",
+   "beam/focus": "-"
+  },
+  "swarm": {
+   "gunner/rapid": "++",
+   "gunner/heavy": "-",
+   "gunner/precision": "-",
+   "cannon/heavy": "++",
+   "cannon/cluster": "++",
+   "cannon/siege": "+",
+   "missile/swarm": "++",
+   "missile/cruise": "+",
+   "missile/seeker": "-",
+   "railgun/velocity": "++",
+   "railgun/mass": "-",
+   "railgun/multi": "-",
+   "arc/chain": "++",
+   "arc/voltage": "-",
+   "arc/network": "+",
+   "beam/sweep": "+",
+   "beam/pulse": "-",
+   "beam/focus": "-"
+  },
+  "runner": {
+   "gunner/rapid": "++",
+   "gunner/heavy": "++",
+   "gunner/precision": "++",
+   "cannon/heavy": "-",
+   "cannon/cluster": "-",
+   "cannon/siege": "-",
+   "missile/swarm": "~",
+   "missile/cruise": "-",
+   "missile/seeker": "++",
+   "railgun/velocity": "++",
+   "railgun/mass": "~",
+   "railgun/multi": "+",
+   "arc/chain": "++",
+   "arc/voltage": "++",
+   "arc/network": "++",
+   "beam/sweep": "++",
+   "beam/pulse": "+",
+   "beam/focus": "+"
+  },
+  "juggernaut": {
+   "gunner/rapid": "-",
+   "gunner/heavy": "++",
+   "gunner/precision": "++",
+   "cannon/heavy": "++",
+   "cannon/cluster": "-",
+   "cannon/siege": "+",
+   "missile/swarm": "-",
+   "missile/cruise": "+",
+   "missile/seeker": "+",
+   "railgun/velocity": "+",
+   "railgun/mass": "++",
+   "railgun/multi": "++",
+   "arc/chain": "-",
+   "arc/voltage": "+",
+   "arc/network": "-",
+   "beam/sweep": "~",
+   "beam/pulse": "++",
+   "beam/focus": "++"
+  },
+  "bulwark": {
+   "gunner/rapid": "-",
+   "gunner/heavy": "++",
+   "gunner/precision": "++",
+   "cannon/heavy": "++",
+   "cannon/cluster": "-",
+   "cannon/siege": "++",
+   "missile/swarm": "-",
+   "missile/cruise": "++",
+   "missile/seeker": "++",
+   "railgun/velocity": "+",
+   "railgun/mass": "++",
+   "railgun/multi": "++",
+   "arc/chain": "-",
+   "arc/voltage": "+",
+   "arc/network": "++",
+   "beam/sweep": "-",
+   "beam/pulse": "++",
+   "beam/focus": "++"
+  },
+  "sentinel": {
+   "gunner/rapid": "+",
+   "gunner/heavy": "+",
+   "gunner/precision": "+",
+   "cannon/heavy": "-",
+   "cannon/cluster": "+",
+   "cannon/siege": "~",
+   "missile/swarm": "+",
+   "missile/cruise": "+",
+   "missile/seeker": "+",
+   "railgun/velocity": "-",
+   "railgun/mass": "+",
+   "railgun/multi": "~",
+   "arc/chain": "+",
+   "arc/voltage": "+",
+   "arc/network": "++",
+   "beam/sweep": "++",
+   "beam/pulse": "++",
+   "beam/focus": "++"
+  },
+  "revenant": {
+   "gunner/rapid": "+",
+   "gunner/heavy": "+",
+   "gunner/precision": "+",
+   "cannon/heavy": "-",
+   "cannon/cluster": "~",
+   "cannon/siege": "+",
+   "missile/swarm": "+",
+   "missile/cruise": "+",
+   "missile/seeker": "++",
+   "railgun/velocity": "-",
+   "railgun/mass": "++",
+   "railgun/multi": "+",
+   "arc/chain": "-",
+   "arc/voltage": "~",
+   "arc/network": "+",
+   "beam/sweep": "~",
+   "beam/pulse": "++",
+   "beam/focus": "+"
+  },
+  "phantom": {
+   "gunner/rapid": "+",
+   "gunner/heavy": "+",
+   "gunner/precision": "+",
+   "cannon/heavy": "++",
+   "cannon/cluster": "++",
+   "cannon/siege": "++",
+   "missile/swarm": "++",
+   "missile/cruise": "++",
+   "missile/seeker": "++",
+   "railgun/velocity": "++",
+   "railgun/mass": "-",
+   "railgun/multi": "~",
+   "arc/chain": "++",
+   "arc/voltage": "+",
+   "arc/network": "++",
+   "beam/sweep": "+",
+   "beam/pulse": "+",
+   "beam/focus": "-"
+  },
+  "splitter": {
+   "gunner/rapid": "+",
+   "gunner/heavy": "~",
+   "gunner/precision": "~",
+   "cannon/heavy": "-",
+   "cannon/cluster": "++",
+   "cannon/siege": "+",
+   "missile/swarm": "+",
+   "missile/cruise": "+",
+   "missile/seeker": "+",
+   "railgun/velocity": "~",
+   "railgun/mass": "-",
+   "railgun/multi": "~",
+   "arc/chain": "++",
+   "arc/voltage": "+",
+   "arc/network": "++",
+   "beam/sweep": "+",
+   "beam/pulse": "-",
+   "beam/focus": "-"
+  },
+  "carrier": {
+   "gunner/rapid": "+",
+   "gunner/heavy": "+",
+   "gunner/precision": "+",
+   "cannon/heavy": "++",
+   "cannon/cluster": "~",
+   "cannon/siege": "++",
+   "missile/swarm": "-",
+   "missile/cruise": "+",
+   "missile/seeker": "~",
+   "railgun/velocity": "+",
+   "railgun/mass": "-",
+   "railgun/multi": "+",
+   "arc/chain": "-",
+   "arc/voltage": "+",
+   "arc/network": "+",
+   "beam/sweep": "+",
+   "beam/pulse": "~",
+   "beam/focus": "+"
+  },
+  "broodmother": {
+   "gunner/rapid": "~",
+   "gunner/heavy": "+",
+   "gunner/precision": "+",
+   "cannon/heavy": "+",
+   "cannon/cluster": "~",
+   "cannon/siege": "+",
+   "missile/swarm": "~",
+   "missile/cruise": "+",
+   "missile/seeker": "~",
+   "railgun/velocity": "-",
+   "railgun/mass": "+",
+   "railgun/multi": "+",
+   "arc/chain": "-",
+   "arc/voltage": "~",
+   "arc/network": "-",
+   "beam/sweep": "-",
+   "beam/pulse": "++",
+   "beam/focus": "++"
+  },
+  "medic": {
+   "gunner/rapid": "+",
+   "gunner/heavy": "~",
+   "gunner/precision": "~",
+   "cannon/heavy": "+",
+   "cannon/cluster": "+",
+   "cannon/siege": "+",
+   "missile/swarm": "+",
+   "missile/cruise": "+",
+   "missile/seeker": "+",
+   "railgun/velocity": "+",
+   "railgun/mass": "+",
+   "railgun/multi": "+",
+   "arc/chain": "+",
+   "arc/voltage": "+",
+   "arc/network": "++",
+   "beam/sweep": "+",
+   "beam/pulse": "~",
+   "beam/focus": "+"
+  },
+  "guardian": {
+   "gunner/rapid": "+",
+   "gunner/heavy": "+",
+   "gunner/precision": "+",
+   "cannon/heavy": "-",
+   "cannon/cluster": "+",
+   "cannon/siege": "++",
+   "missile/swarm": "++",
+   "missile/cruise": "+",
+   "missile/seeker": "~",
+   "railgun/velocity": "~",
+   "railgun/mass": "++",
+   "railgun/multi": "~",
+   "arc/chain": "++",
+   "arc/voltage": "~",
+   "arc/network": "++",
+   "beam/sweep": "++",
+   "beam/pulse": "+",
+   "beam/focus": "~"
+  }
+ },
+ "matrixNow": {
+  "grunt": {
+   "gunner": "~",
+   "cannon": "+",
+   "missile": "+",
+   "railgun": "+",
+   "arc": "+",
+   "beam": "~"
+  },
+  "swarm": {
+   "gunner": "~",
+   "cannon": "++",
+   "missile": "++",
+   "railgun": "-",
+   "arc": "-",
+   "beam": "~"
+  },
+  "runner": {
+   "gunner": "++",
+   "cannon": "-",
+   "missile": "~",
+   "railgun": "++",
+   "arc": "++",
+   "beam": "+"
+  },
+  "juggernaut": {
+   "gunner": "+",
+   "cannon": "~",
+   "missile": "~",
+   "railgun": "++",
+   "arc": "+",
+   "beam": "+"
+  },
+  "bulwark": {
+   "gunner": "+",
+   "cannon": "+",
+   "missile": "-",
+   "railgun": "++",
+   "arc": "+",
+   "beam": "+"
+  },
+  "sentinel": {
+   "gunner": "+",
+   "cannon": "+",
+   "missile": "+",
+   "railgun": "+",
+   "arc": "+",
+   "beam": "+"
+  },
+  "revenant": {
+   "gunner": "+",
+   "cannon": "~",
+   "missile": "+",
+   "railgun": "+",
+   "arc": "+",
+   "beam": "+"
+  },
+  "phantom": {
+   "gunner": "+",
+   "cannon": "+",
+   "missile": "~",
+   "railgun": "+",
+   "arc": "+",
+   "beam": "~"
+  },
+  "splitter": {
+   "gunner": "~",
+   "cannon": "+",
+   "missile": "+",
+   "railgun": "+",
+   "arc": "+",
+   "beam": "~"
+  },
+  "carrier": {
+   "gunner": "+",
+   "cannon": "+",
+   "missile": "+",
+   "railgun": "+",
+   "arc": "+",
+   "beam": "+"
+  },
+  "broodmother": {
+   "gunner": "+",
+   "cannon": "+",
+   "missile": "+",
+   "railgun": "~",
+   "arc": "~",
+   "beam": "+"
+  },
+  "medic": {
+   "gunner": "~",
+   "cannon": "+",
+   "missile": "~",
+   "railgun": "+",
+   "arc": "+",
+   "beam": "~"
+  },
+  "guardian": {
+   "gunner": "~",
+   "cannon": "~",
+   "missile": "+",
+   "railgun": "+",
+   "arc": "+",
+   "beam": "~"
+  }
+ },
+ "differsFromOwner": [
+  {
+   "enemy": "grunt",
+   "weapon": "cannon",
+   "owner": "+",
+   "computed": "++",
+   "value": 1.35,
+   "why": "Grunts walk in dense packs: a shell that one-shots a Grunt also catches its neighbours. One step over; accept (the Cannon is the pack weapon)."
+  },
+  {
+   "enemy": "grunt",
+   "weapon": "beam",
+   "owner": "+",
+   "computed": "~",
+   "value": 0.77,
+   "why": "The Beam heats up and a Grunt dies before it is hot; keeping half the heat on the next target lifts it to ~. Accept: the Beam's weakness is many short-lived targets."
+  },
+  {
+   "enemy": "grunt",
+   "weapon": "railgun",
+   "owner": "+",
+   "computed": "~",
+   "value": 0.85,
+   "why": "Every Grunt dies to a fraction of one slug (overkill); pierce gives part of it back. Accept or ask the owner: a Railgun that is + on Grunts is a Railgun that is not slow."
+  },
+  {
+   "enemy": "swarm",
+   "weapon": "beam",
+   "owner": "+",
+   "computed": "-",
+   "value": 0.64,
+   "why": "Footnote cell (the owner rates the Arc profile). Computed: the Beam is weak against a swarm, as the specification's own text says."
+  },
+  {
+   "enemy": "runner",
+   "weapon": "missile",
+   "owner": "~",
+   "computed": "-",
+   "value": 0.63,
+   "why": "Missiles at 3.5 tiles/s chase runners at 2.1: they arrive late or after the runner left. The owner's ~ needs a faster missile; the Seeker Battery (++ here) is the answer form."
+  },
+  {
+   "enemy": "runner",
+   "weapon": "arc",
+   "owner": "+",
+   "computed": "++",
+   "value": 2.4,
+   "why": "Instant bolts and five jumps along a single file: nothing else answers a short window so well. Owner + is one step under; propose the owner moves the Arc to ++."
+  },
+  {
+   "enemy": "runner",
+   "weapon": "beam",
+   "owner": "+",
+   "computed": "++",
+   "value": 1.61,
+   "why": "Instant and never wastes damage; runners are small, so heat does not matter. Owner + is one step under."
+  },
+  {
+   "enemy": "juggernaut",
+   "weapon": "gunner",
+   "owner": "~",
+   "computed": "-",
+   "value": 0.69,
+   "why": "Its thin plating (1 reference hit) eats 36% of every Gunner bullet: that is how the owner's ~ comes out of the mechanics, and it lands one step lower. Keep the plating: the Sniper and the Autocannon are ++ here."
+  },
+  {
+   "enemy": "juggernaut",
+   "weapon": "cannon",
+   "owner": "+",
+   "computed": "~",
+   "value": 0.81,
+   "why": "One big enemy: the blast has nobody to hit. A plain Cannon is ~; its Heavy Artillery is ++ (impact x10, no armour). The owner's + belongs to the form."
+  },
+  {
+   "enemy": "juggernaut",
+   "weapon": "missile",
+   "owner": "+",
+   "computed": "~",
+   "value": 0.75,
+   "why": "Same reason as the Cannon: the blast is wasted. Cruise and Seeker are + and ++ here, as the specification's text says (\"high-damage Missile builds\")."
+  },
+  {
+   "enemy": "juggernaut",
+   "weapon": "arc",
+   "owner": "+",
+   "computed": "-",
+   "value": 0.68,
+   "why": "Footnote cell (the owner rates the Beam profile). Computed -: the specification's own text says the Arc loses efficiency against isolated heavy enemies."
+  },
+  {
+   "enemy": "juggernaut",
+   "weapon": "beam",
+   "owner": "++",
+   "computed": "+",
+   "value": 1.27,
+   "why": "Heat makes the Beam the second-best plain weapon here (1.27, just under ++); the Focused and Pulsed Lasers are ++."
+  },
+  {
+   "enemy": "bulwark",
+   "weapon": "cannon",
+   "owner": "++",
+   "computed": "+",
+   "value": 1.05,
+   "why": "Its shell loses only 17% to the plating, but the Railgun loses 5% and sets the row: the Cannon is the second-best plain weapon (1.05). Heavy Artillery and Siege are ++."
+  },
+  {
+   "enemy": "bulwark",
+   "weapon": "arc",
+   "owner": "~",
+   "computed": "-",
+   "value": 0.42,
+   "why": "Small jolts (8.9 and 4.5 reference hits) against 8 of plating fall to the floor. The Arc is -, not ~; High Voltage and Arc Network are its answer. Propose the owner's cell moves to -."
+  },
+  {
+   "enemy": "bulwark",
+   "weapon": "beam",
+   "owner": "~",
+   "computed": "-",
+   "value": 0.7,
+   "why": "A cold beam's quarter-second packets are smaller than the plating; hot ones pass it. 0.70 sits on the ~/- line; Pulsed and Focused are ++."
+  },
+  {
+   "enemy": "sentinel",
+   "weapon": "cannon",
+   "owner": "~",
+   "computed": "-",
+   "value": 0.67,
+   "why": "One shell in 1.25 s against a shield that recovers after 1 s: the shield comes back between shells. One step under the owner; intended weakness."
+  },
+  {
+   "enemy": "sentinel",
+   "weapon": "arc",
+   "owner": "++",
+   "computed": "+",
+   "value": 1.2,
+   "why": "Double damage to shields, but the Beam (also x2, never stops) is better. 1.20; the Arc Network is ++."
+  },
+  {
+   "enemy": "sentinel",
+   "weapon": "railgun",
+   "owner": "~",
+   "computed": "+",
+   "value": 1.13,
+   "why": "At waves 15 and 40 one slug still breaks a whole Sentinel (shield and health), even at half damage to the shield; at wave 80 it drops to ~ (0.67). The owner's ~ holds from wave 60 on."
+  },
+  {
+   "enemy": "revenant",
+   "weapon": "missile",
+   "owner": "+",
+   "computed": "~",
+   "value": 0.9,
+   "why": "Repair favours whoever kills one at a time quickly; two missiles every 2 s spread their blasts. 0.90 sits on the line."
+  },
+  {
+   "enemy": "revenant",
+   "weapon": "arc",
+   "owner": "+",
+   "computed": "~",
+   "value": 0.7,
+   "why": "Footnote cell (the owner rates the Beam profile). Computed ~: spreading damage over a group lets every Revenant repair."
+  },
+  {
+   "enemy": "revenant",
+   "weapon": "beam",
+   "owner": "++",
+   "computed": "+",
+   "value": 1.13,
+   "why": "The Beam is the second plain counter (1.13); the Railgun (1.71) sets the row. Pulsed Laser is ++."
+  },
+  {
+   "enemy": "phantom",
+   "weapon": "gunner",
+   "owner": "-",
+   "computed": "~",
+   "value": 0.88,
+   "why": "The Gunner finds the next visible target at once, so the cloak costs it less than slower aimed weapons. ~ instead of -; the owner's - would need a target-acquire delay, which would hurt the Gunner's identity."
+  },
+  {
+   "enemy": "phantom",
+   "weapon": "missile",
+   "owner": "++",
+   "computed": "+",
+   "value": 1.08,
+   "why": "Missiles may aim at a cloaked enemy and keep homing, but they are slower than a Phantom. Owner ++ for the Missile comes from the Swarm Launcher and the Cruise Missile (++)."
+  },
+  {
+   "enemy": "phantom",
+   "weapon": "arc",
+   "owner": "~",
+   "computed": "+",
+   "value": 1.22,
+   "why": "Jumps reach cloaked Phantoms: the Arc is better here than the owner thought. Owner ~, computed +."
+  },
+  {
+   "enemy": "phantom",
+   "weapon": "beam",
+   "owner": "~",
+   "computed": "-",
+   "value": 0.67,
+   "why": "The beam drops its target and heat every 2.5 s. - instead of ~: the Beam needs uninterrupted focus, which a Phantom denies."
+  },
+  {
+   "enemy": "splitter",
+   "weapon": "gunner",
+   "owner": "++",
+   "computed": "+",
+   "value": 1.01,
+   "why": "A row cannot hold five ++ on a relative scale: the Gunner, Cannon, Missile and Arc are all + (1.0 to 1.3) and the Railgun is - (0.62). The interaction is right, the size is smaller than the owner's."
+  },
+  {
+   "enemy": "splitter",
+   "weapon": "cannon",
+   "owner": "++",
+   "computed": "+",
+   "value": 1.19,
+   "why": "See splitter/gunner."
+  },
+  {
+   "enemy": "splitter",
+   "weapon": "missile",
+   "owner": "++",
+   "computed": "+",
+   "value": 1.3,
+   "why": "See splitter/gunner (1.30: on the ++ line)."
+  },
+  {
+   "enemy": "splitter",
+   "weapon": "arc",
+   "owner": "++",
+   "computed": "+",
+   "value": 1.22,
+   "why": "See splitter/gunner."
+  },
+  {
+   "enemy": "splitter",
+   "weapon": "beam",
+   "owner": "+",
+   "computed": "~",
+   "value": 0.84,
+   "why": "Footnote cell (the owner rates the Arc profile)."
+  },
+  {
+   "enemy": "carrier",
+   "weapon": "gunner",
+   "owner": "++",
+   "computed": "+",
+   "value": 1.14,
+   "why": "Offspring are a fifth of a Carrier's health; the parent (3 Grunts, thin plating) decides. All area weapons and the Gunner are +; the Railgun is - (0.59, owner ~)."
+  },
+  {
+   "enemy": "carrier",
+   "weapon": "cannon",
+   "owner": "++",
+   "computed": "+",
+   "value": 1.23,
+   "why": "See carrier/gunner."
+  },
+  {
+   "enemy": "carrier",
+   "weapon": "missile",
+   "owner": "++",
+   "computed": "+",
+   "value": 1.14,
+   "why": "See carrier/gunner."
+  },
+  {
+   "enemy": "carrier",
+   "weapon": "arc",
+   "owner": "++",
+   "computed": "+",
+   "value": 0.9,
+   "why": "The Arc clears the 8 offspring but kills the parent slowly. 0.90, on the +/~ line."
+  },
+  {
+   "enemy": "carrier",
+   "weapon": "railgun",
+   "owner": "~",
+   "computed": "-",
+   "value": 0.59,
+   "why": "Overkill on 8 offspring; the slug is wasted. - instead of ~."
+  },
+  {
+   "enemy": "broodmother",
+   "weapon": "cannon",
+   "owner": "++",
+   "computed": "+",
+   "value": 1.14,
+   "why": "Everyone does reasonably against a Broodmother (the row spans 0.71 to 1.24); the owner's five ++ cannot all be relative strengths."
+  },
+  {
+   "enemy": "broodmother",
+   "weapon": "missile",
+   "owner": "++",
+   "computed": "+",
+   "value": 1.07,
+   "why": "See broodmother/cannon."
+  },
+  {
+   "enemy": "broodmother",
+   "weapon": "arc",
+   "owner": "++",
+   "computed": "~",
+   "value": 0.71,
+   "why": "The parent walks behind its brood and the Arc reaches 2.75 tiles: the bolts are spent on Broodlings. The only two-step difference from the owner. A Chain Lightning is worse (-), High Voltage ~."
+  },
+  {
+   "enemy": "broodmother",
+   "weapon": "beam",
+   "owner": "++",
+   "computed": "+",
+   "value": 1.24,
+   "why": "See broodmother/cannon (1.24, near ++)."
+  },
+  {
+   "enemy": "broodmother",
+   "weapon": "railgun",
+   "owner": "++",
+   "computed": "+",
+   "value": 0.99,
+   "why": "See broodmother/cannon."
+  },
+  {
+   "enemy": "medic",
+   "weapon": "gunner",
+   "owner": "+",
+   "computed": "~",
+   "value": 0.79,
+   "why": "The Medic follows the convoy; the Gunner shoots the front and the Medic heals it (0.79)."
+  },
+  {
+   "enemy": "medic",
+   "weapon": "beam",
+   "owner": "+",
+   "computed": "~",
+   "value": 0.87,
+   "why": "Healing undoes the Beam's slow start on the convoy (0.87)."
+  },
+  {
+   "enemy": "medic",
+   "weapon": "railgun",
+   "owner": "++",
+   "computed": "+",
+   "value": 1.2,
+   "why": "Nothing a Medic heals survives a slug: the Railgun is the one weapon the Medic does not slow at all (cost 0 in the model) but its rating is 1.20, one step under ++, because area weapons also kill the Medic with the convoy. With Support targeting it is the clear counter."
+  },
+  {
+   "enemy": "guardian",
+   "weapon": "gunner",
+   "owner": "~",
+   "computed": "+",
+   "value": 0.91,
+   "why": "The aura cuts every weapon by the same share, so the Gunner loses no more than others here; owner ~, computed + (0.91, on the line)."
+  },
+  {
+   "enemy": "guardian",
+   "weapon": "cannon",
+   "owner": "+",
+   "computed": "~",
+   "value": 0.79,
+   "why": "The Guardian (plated, shielded) walks in the middle of the escort: the blast spreads over the aura. 0.79."
+  },
+  {
+   "enemy": "guardian",
+   "weapon": "missile",
+   "owner": "+",
+   "computed": "~",
+   "value": 0.89,
+   "why": "As the Cannon (0.89)."
+  },
+  {
+   "enemy": "guardian",
+   "weapon": "arc",
+   "owner": "+",
+   "computed": "++",
+   "value": 1.33,
+   "why": "Footnote cell (the owner rates the Beam profile). Computed ++: double damage to its shield, and jumps reach it in the middle of the group."
+  },
+  {
+   "enemy": "guardian",
+   "weapon": "beam",
+   "owner": "++",
+   "computed": "+",
+   "value": 1.03,
+   "why": "The Beam is + (1.03): its packets lose to the Guardian's plating. Its Sweeping Laser is ++."
+  },
+  {
+   "enemy": "guardian",
+   "weapon": "railgun",
+   "owner": "++",
+   "computed": "+",
+   "value": 1.14,
+   "why": "Half damage to the Guardian's shield: ++ at wave 15 (1.82), + at 40, ~ at 80. The owner's ++ needs the Railgun to pass shields, which would make it + against Sentinels too."
+  }
+ ]
+}

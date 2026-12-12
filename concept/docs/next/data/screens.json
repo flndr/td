@@ -1,0 +1,362 @@
+{
+ "folder": "/tmp/claude-0/s/158573741181/scratchpad/next/ui/",
+ "marks": "marks.svg.json",
+ "shots": [
+  {
+   "file": "ui-1a-wave-bar-390.png",
+   "shows": "The bar above the tray before a wave: formation, the one defence that matters (word + mark), marks with counts; Call now unchanged"
+  },
+  {
+   "file": "ui-1a-wave-bar-360.png",
+   "shows": "The bar above the tray before a wave: formation, the one defence that matters (word + mark), marks with counts; Call now unchanged (360 x 520)"
+  },
+  {
+   "file": "ui-1b-wave-kinds-390.png",
+   "shows": "The bar for six waves: Column (Swarm + Grunts), Siege, Convoy, an Elite wave with two modifiers, the Aegis boss wave, a new enemy (its rule takes the line)"
+  },
+  {
+   "file": "ui-1b-wave-kinds-360.png",
+   "shows": "The bar for six waves: Column (Swarm + Grunts), Siege, Convoy, an Elite wave with two modifiers, the Aegis boss wave, a new enemy (its rule takes the line) (360 x 520)"
+  },
+  {
+   "file": "ui-1c-wave-panel-elite-390.png",
+   "shows": "One tap on the bar: the wave panel in the dock (same height as the tray): the defence and what to do, one tile per group, elites with their modifier marks, the gold"
+  },
+  {
+   "file": "ui-1c-wave-panel-elite-360.png",
+   "shows": "One tap on the bar: the wave panel in the dock (same height as the tray): the defence and what to do, one tile per group, elites with their modifier marks, the gold (360 x 520)"
+  },
+  {
+   "file": "ui-1d-wave-panel-boss-390.png",
+   "shows": "The wave panel of a boss wave: the boss tile first, its rule in one line"
+  },
+  {
+   "file": "ui-1d-wave-panel-boss-360.png",
+   "shows": "The wave panel of a boss wave: the boss tile first, its rule in one line (360 x 520)"
+  },
+  {
+   "file": "ui-2a-enemy-card-390.png",
+   "shows": "A tapped enemy: a bracket on it on the board, its card in the dock (name, tier, family, shield and health bars with numbers, armour, speed, modifiers, effects with time left, its rule in one line)"
+  },
+  {
+   "file": "ui-2a-enemy-card-360.png",
+   "shows": "A tapped enemy: a bracket on it on the board, its card in the dock (name, tier, family, shield and health bars with numbers, armour, speed, modifiers, effects with time left, its rule in one line) (360 x 520)"
+  },
+  {
+   "file": "ui-2b-enemy-cards-390.png",
+   "shows": "Cards of a Medic (heals), a hidden Phantom (cloak time left), a Carrier (what it releases), a Sentinel (shield nearly down)"
+  },
+  {
+   "file": "ui-2b-enemy-cards-360.png",
+   "shows": "Cards of a Medic (heals), a hidden Phantom (cloak time left), a Carrier (what it releases), a Sentinel (shield nearly down) (360 x 520)"
+  },
+  {
+   "file": "ui-2c-enemy-cards-boss-390.png",
+   "shows": "Cards of a boss (phase ticks on its bar, open/shielded timer), an Enhanced Regenerative Broodmother (young left), and the card after its enemy died"
+  },
+  {
+   "file": "ui-2c-enemy-cards-boss-360.png",
+   "shows": "Cards of a boss (phase ticks on its bar, open/shielded timer), an Enhanced Regenerative Broodmother (young left), and the card after its enemy died (360 x 520)"
+  },
+  {
+   "file": "ui-2d-enemy-details-390.png",
+   "shows": "A tap on the card: every number with its words in a sheet under the HUD; the top of the board stays in view"
+  },
+  {
+   "file": "ui-2d-enemy-details-360.png",
+   "shows": "A tap on the card: every number with its words in a sheet under the HUD; the top of the board stays in view (360 x 520)"
+  },
+  {
+   "file": "ui-3a-target-button-390.png",
+   "shows": "The tower panel: the Target button shows the mode's own mark and word"
+  },
+  {
+   "file": "ui-3a-target-button-360.png",
+   "shows": "The tower panel: the Target button shows the mode's own mark and word (360 x 520)"
+  },
+  {
+   "file": "ui-3b-target-picker-390.png",
+   "shows": "A tap on Target: the panel becomes two rows, Order (First, Last, Near, Strong, Weak) and Hunt (Support, Shield, Armour, Fast); the current one ticked, the weapon's own pick starred; a tap sets and closes"
+  },
+  {
+   "file": "ui-3b-target-picker-360.png",
+   "shows": "A tap on Target: the panel becomes two rows, Order (First, Last, Near, Strong, Weak) and Hunt (Support, Shield, Armour, Fast); the current one ticked, the weapon's own pick starred; a tap sets and closes (360 x 520)"
+  },
+  {
+   "file": "ui-3c-target-kinds-390.png",
+   "shows": "The picker of an area weapon (Crowd offered, its own pick) and the Target button while hunting with and without a match in range"
+  },
+  {
+   "file": "ui-3c-target-kinds-360.png",
+   "shows": "The picker of an area weapon (Crowd offered, its own pick) and the Target button while hunting with and without a match in range (360 x 520)"
+  },
+  {
+   "file": "ui-4a-build-element-row-390.png",
+   "shows": "The Build screen: the Element row after the form and its upgrades, five elements with mark, name, best word, price"
+  },
+  {
+   "file": "ui-4a-build-element-row-360.png",
+   "shows": "The Build screen: the Element row after the form and its upgrades, five elements with mark, name, best word, price (360 x 520)"
+  },
+  {
+   "file": "ui-4b-element-sheet-390.png",
+   "shows": "The element sheet: a switch between the five on top, the tower with the element's badge, its sentence, best and useless chips, numbers before and after, Add Corrosion"
+  },
+  {
+   "file": "ui-4b-element-sheet-360.png",
+   "shows": "The element sheet: a switch between the five on top, the tower with the element's badge, its sentence, best and useless chips, numbers before and after, Add Corrosion (360 x 520)"
+  },
+  {
+   "file": "ui-4c-element-chosen-390.png",
+   "shows": "The element row after the pick: without a bar (one row like the form) and with a bar of five steps (the ELEMENTS report's choice)"
+  },
+  {
+   "file": "ui-4c-element-chosen-360.png",
+   "shows": "The element row after the pick: without a bar (one row like the form) and with a bar of five steps (the ELEMENTS report's choice) (360 x 520)"
+  },
+  {
+   "file": "ui-4d-element-on-tower-390.png",
+   "shows": "The element on the board (a badge at each tower's lower left, the level stays lower right) and on the tower panel's head"
+  },
+  {
+   "file": "ui-4d-element-on-tower-360.png",
+   "shows": "The element on the board (a badge at each tower's lower left, the level stays lower right) and on the tower panel's head (360 x 520)"
+  },
+  {
+   "file": "ui-4e-element-change-390.png",
+   "shows": "Changing the element (free, by the ELEMENTS report): the sheet of another element says Change to Static · free; the current one is marked yours"
+  },
+  {
+   "file": "ui-4e-element-change-360.png",
+   "shows": "Changing the element (free, by the ELEMENTS report): the sheet of another element says Change to Static · free; the current one is marked yours (360 x 520)"
+  },
+  {
+   "file": "ui-5a-marks-390.png",
+   "shows": "Marks: 13 archetypes, tiers (Enhanced, Elite, Champion, boss), targeting, speed; all 48 at 14 px in one colour"
+  },
+  {
+   "file": "ui-5a-marks-360.png",
+   "shows": "Marks: 13 archetypes, tiers (Enhanced, Elite, Champion, boss), targeting, speed; all 48 at 14 px in one colour (360 x 520)"
+  },
+  {
+   "file": "ui-5b-marks-390.png",
+   "shows": "Marks: 8 modifiers, defences, elements (with the shock and poison spares), other effects"
+  },
+  {
+   "file": "ui-5b-marks-360.png",
+   "shows": "Marks: 8 modifiers, defences, elements (with the shock and poison spares), other effects (360 x 520)"
+  },
+  {
+   "file": "ui-6a-boss-line-390.png",
+   "shows": "The HUD's boss line with the phase's defence mark, phase count and ticks on its bar"
+  },
+  {
+   "file": "ui-6a-boss-line-360.png",
+   "shows": "The HUD's boss line with the phase's defence mark, phase count and ticks on its bar (360 x 520)"
+  },
+  {
+   "file": "ui-6b-lines-390.png",
+   "shows": "Lines that say why: where a tower's damage went after a wave, shields refilling, a leak that names who got through, a boss opening, the panel's lost-damage line"
+  },
+  {
+   "file": "ui-6b-lines-360.png",
+   "shows": "Lines that say why: where a tower's damage went after a wave, shields refilling, a leak that names who got through, a boss opening, the panel's lost-damage line (360 x 520)"
+  },
+  {
+   "file": "ui-6c-board-look-390.png",
+   "shows": "The enemy on the board at twice the size: the over-head tag (tier mark, shield over health, armour as a plated bar), hidden, healing"
+  },
+  {
+   "file": "ui-6c-board-look-360.png",
+   "shows": "The enemy on the board at twice the size: the over-head tag (tier mark, shield over health, armour as a plated bar), hidden, healing (360 x 520)"
+  }
+ ],
+ "preview": {
+  "line": "Next: Siege  [armour] ARMOUR  /  [bulwark] 6  [juggernaut] 3",
+  "examples": [
+   "Next: Column [swarm] MANY SMALL / [swarm] ~40 [grunt] 12",
+   "Next: Convoy [medic] HEALERS / [juggernaut] 5 [medic] 4",
+   "Next: Energy Assault [shield] SHIELDS / [sentinel] ~25 [revenant] 14 | [elite][revenant] 4 [hardened][energized]",
+   "Next: Boss wave [shield] SHIELDS / [boss] Aegis [sentinel] ~25 [revenant] 18 | [enhanced][sentinel] 2 [reinforced]",
+   "Next: Ghost Wave [cloak] CLOAKED / [phantom] 12 NEW  hides 2 s in 6 · blasts still hit"
+  ],
+  "rules": "The bar keeps its place and height (44 px above the tray); its text column becomes one button. Line 1: \"Next: <formation>\" (boss waves \"Next: Boss wave\"), then ONE key-defence chip (mark + word). The wave number and the timer are in the HUD and in the panel, not repeated here. Line 2: one mark + count per group, the largest share of threat first; counts exact under 20, then ~5s and ~10s (the WAVES rule); Enhanced/Elite/Champion groups last in a gold frame (tier mark, archetype mark, count, modifier marks); the boss first in a red frame with its name. A group seen for the first time says NEW; when a wave holds a new archetype, its one-line rule replaces the rest of line 2. Too long: drop groups from the end (the panel has them all), never the key chip. One tap: the wave panel in the dock (formation, key defence and its one-line advice, every group as a tile, the gold); a tap on a tile: that enemy's card (type, no live bars). Close: X, a tap on the board, or the wave starting.",
+  "keyDefence": {
+   "words": {
+    "armour": "Armour",
+    "shield": "Shields",
+    "regen": "Repairs",
+    "cloak": "Cloaked",
+    "heal": "Healers",
+    "aura": "Protected",
+    "spawn": "Spawners",
+    "crowd": "Many small",
+    "fast": "Fast",
+    "bulk": "Big health",
+    "phases": "Phases"
+   },
+   "marks": {
+    "armour": "defences.armour",
+    "shield": "defences.shield",
+    "regen": "defences.regeneration",
+    "cloak": "defences.cloak",
+    "heal": "archetypes.medic",
+    "aura": "archetypes.guardian",
+    "spawn": "archetypes.carrier",
+    "crowd": "archetypes.swarm",
+    "fast": "archetypes.runner",
+    "bulk": "archetypes.juggernaut",
+    "phases": "tiers.boss"
+   },
+   "rule": "The defence that carries the largest share of the wave's threat (WavePreview.defences weighted by group threat); a boss wave takes its boss's current defence. Crowd when Swarm and offspring are over half the bodies and at least 40; Fast when Runners carry 40% of the threat; Big health when nothing else applies and Juggernauts carry 40%. Ties: cloak, shield, armour, heal, aura, regen, spawn, fast, crowd, bulk."
+  }
+ },
+ "targeting": {
+  "groups": [
+   {
+    "id": "order",
+    "label": "Order",
+    "note": "where",
+    "modes": [
+     "first",
+     "last",
+     "near",
+     "strong",
+     "weak"
+    ],
+    "words": [
+     "First",
+     "Last",
+     "Near",
+     "Strong",
+     "Weak"
+    ]
+   },
+   {
+    "id": "hunt",
+    "label": "Hunt",
+    "note": "else First",
+    "modes": [
+     "support",
+     "shielded",
+     "armoured",
+     "fast",
+     "thickest"
+    ],
+    "words": [
+     "Support",
+     "Shield",
+     "Armour",
+     "Fast",
+     "Crowd"
+    ],
+    "areaOnly": [
+     "thickest"
+    ]
+   }
+  ],
+  "marks": {
+   "first": "targeting.first",
+   "last": "targeting.last",
+   "near": "targeting.near",
+   "strong": "targeting.strongest",
+   "weak": "targeting.weakest",
+   "support": "archetypes.medic",
+   "shielded": "defences.shield",
+   "armoured": "defences.armour",
+   "fast": "archetypes.runner",
+   "thickest": "archetypes.swarm"
+  },
+  "defaultByWeapon": {
+   "gunner": "first",
+   "cannon": "thickest",
+   "missile": "thickest",
+   "railgun": "strong",
+   "arc": "first",
+   "beam": "strong"
+  },
+  "fallback": "Every Hunt mode aims First when nothing it hunts is in range (ENGINE C5: one scan, scored by distance walked). Crowd is a Hunt for area weapons only (today's rule).",
+  "taps": "Target (1) -> a mode (2): the panel turns into the picker and back. Tapping the current mode, the tower, the board or X closes it unchanged.",
+  "panel": "The Target button: the mode's mark (16 px) and word; a Hunt mode with no match in range says \"none · First\" above its word and dims its mark."
+ },
+ "enemyCard": {
+  "where": "the dock, in place of the tray (like a tower panel); the board keeps its size",
+  "opens": "a tap on an enemy (the nearest within 24 px of the finger, on the lane; pads stay tower taps); a tap on a tile of the wave panel opens the type card (no live bars)",
+  "closes": "X; a tap on the board away from enemies; selecting a tower; the enemy dying or leaking (\"<Name> destroyed\" / \"reached the gate\" for 1.2 s, then the tray)",
+  "rows": [
+   "name, tier mark and word, family",
+   "shield bar over health bar, numbers now/max",
+   "armour number, speed %, modifier marks, effect marks with a bar of time left",
+   "its rule in one line (ability, or what it releases, or what is left to release)"
+  ],
+  "details": "a tap on the card body: a sheet under the HUD with every line in words (82% of the space under the HUD at most, the top of the board stays in view); recommendation: the fight waits while it is open, like the Build screen",
+  "refresh": "10 Hz while open (the bars), events for its death or leak"
+ },
+ "element": {
+  "after": "the form and its upgrades, before the second weapon (ELEMENTS report: level 16, pick 2 points, bar of 5 at 1 point, change free)",
+  "row": "before the pick: five buttons (mark, name, best word, price) like the second weapon's row; after: a bar row like the second weapon's (or, without a bar, one row like the chosen form)",
+  "sheet": "a switch between all five on top (no closing to compare), the tower with the element badge, tag, name, sentence, chips (best against, useless against, then a bar of 5), numbers before and after, Back + Add <name> · 2 points / Change to <name> · free",
+  "onTower": "a 17 px badge (mark in a dark disc with the element colour) at the tower's lower left on the board; the panel head: a badge on the picture and the mark after the form's name; shots tinted (ELEMENTS)"
+ },
+ "dataNeeded": [
+  {
+   "what": "WavePreview of ENGINE (formation, groups with tiers and mods, offspring, defences, boss, gold) + key defence + firstSeen per group + newRule line",
+   "when": "once per wave (cached), read by the bar each render"
+  },
+  {
+   "what": "enemyAt(x, y, radius) -> enemy id",
+   "when": "on a tap"
+  },
+  {
+   "what": "EnemyView: arch, tier, mods, hp/maxHp, shield/maxShield, armour now (after shred and corrosion) and base, speed now and base, status bits, time left per status, cloak and time to next change, phase index/count/thresholds and time to next change, offspring left, abilities",
+   "when": "10 Hz while a card is open"
+  },
+  {
+   "what": "events: death and leak of the selected enemy, cloak, phase",
+   "when": "as they happen"
+  },
+  {
+   "what": "modes(tower), defaultMode(weapon), TowerView.huntMatch (a Hunt mode found its kind in range)",
+   "when": "panel render; huntMatch at 4 Hz"
+  },
+  {
+   "what": "TowerBuild.element, its bar rank; offer lines before/after for the element sheet",
+   "when": "Build screen render"
+  },
+  {
+   "what": "per tower per wave: damage lost to armour, absorbed by shields that refilled, overkill, protection; shield refills; leaks by archetype",
+   "when": "at waveClear"
+  },
+  {
+   "what": "boss: current defence, phase n of m, thresholds, time to the next change",
+   "when": "10 Hz while a boss lives"
+  }
+ ],
+ "words": {
+  "statuses": {
+   "burn": "Burning",
+   "corrosion": "Corroded",
+   "frost": "Chilled",
+   "static": "Static",
+   "plasma": "In plasma",
+   "stunned": "Stunned",
+   "slowed": "Slowed",
+   "marked": "Marked",
+   "exposed": "Exposed",
+   "shredded": "Armour cut"
+  },
+  "tiers": {
+   "enhanced": "Enhanced",
+   "elite": "Elite",
+   "champion": "Champion",
+   "boss": "Boss"
+  },
+  "families": {
+   "standard": "Standard",
+   "heavy": "Heavy",
+   "energy": "Energy",
+   "spawner": "Spawner",
+   "support": "Support"
+  }
+ }
+}

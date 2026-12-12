@@ -1,0 +1,84 @@
+{
+  "agent": "ART-B",
+  "model": "art/rpg/world/next/spawner-support.js",
+  "stillsDir": "/tmp/claude-0/s/158573741181/scratchpad/next/art/",
+  "lineup": "lineup-b.png",
+  "scene": "scene-b.png",
+  "note": "Stills 768 x 768, see-through, facing 1 of 8 (walking to the lower right). Line-up at 78 px per tile (a Grunt is about 30 px high), with the same row at 4 x under it. Size = longest extent on the ground in tiles, legs included.",
+  "units": [
+    {
+      "id": "splitter", "name": "Splitter", "still": "splitter.png", "states": [],
+      "idea": "Three identical crawler modules locked nose to tail; when destroyed the locks break and the three walk on as Splitter parts.",
+      "silhouette": "A short, low train of three hexagonal red domes on twelve crab legs with a spine rail over the top.",
+      "shows": "In the model: the three domes are the three parts it breaks into; two hot red lock rings mark where it breaks.",
+      "runtime": ["Death: lock rings flash and the sprite is replaced by 3 Splitter parts at the parent's path position, 0.17 and 0.34 tile behind it (never ahead), with a 0.2 s spark at each joint"],
+      "size": 0.5, "frames": 4, "facings": 16, "sprites": 64, "cost": "low", "new": true, "replaces": null
+    },
+    {
+      "id": "splitter-part", "name": "Splitter part", "still": "splitter-part.png", "states": [], "offspringOf": "splitter",
+      "idea": "One module of the Splitter walking alone, its torn couplers glowing at both ends.",
+      "silhouette": "One hexagonal dome on four crab legs, a third of the Splitter, glowing torn ends.",
+      "shows": "It is the Splitter's own piece: same dome, seam and legs.",
+      "runtime": [],
+      "size": 0.26, "frames": 4, "facings": 16, "sprites": 64, "cost": "low", "new": true
+    },
+    {
+      "id": "carrier", "name": "Carrier", "still": "carrier.png", "states": ["loaded (10)"],
+      "idea": "An armoured open hover transport whose hold is a rack of folded Ticks, each with a lit eye, so the load can be seen and counted roughly.",
+      "silhouette": "A large flat oval on four hover pads with an open hold showing two rows of red lights under a dark spine and two hoops (today's splitter outline).",
+      "shows": "In the model: 10 folded Ticks in two rows of five, each eye a lit dot; a lit hatch band round the rim is the seam that bursts.",
+      "runtime": ["Death burst: hatch band flashes, four armour panels fly out (0.25 s)", "Ticks placed in a cluster within 0.3 tile at or behind its path position, released over 0.3 s; the killing area hit does not hit them", "Optional 1 to 2 px hover bob"],
+      "size": 0.64, "frames": 1, "facings": 16, "sprites": 16, "cost": "low", "new": false, "replaces": "today's `carrier` model (kind splitter, 'Hover Carrier')"
+    },
+    {
+      "id": "carrier-offspring", "name": "Tick", "still": "carrier-offspring.png", "states": [], "offspringOf": "carrier",
+      "idea": "The Carrier's folded pods unfolded: a small glossy round pod with one big lit eye on four thin legs; it walks, never flies.",
+      "silhouette": "A dot on legs, low to the ground, no rotor discs, no bob (the Swarm drone flies with three rotor discs).",
+      "shows": "The same pods as in the Carrier's hold.",
+      "runtime": [],
+      "size": 0.21, "frames": 4, "facings": 16, "sprites": 64, "cost": "low", "new": true
+    },
+    {
+      "id": "broodmother", "name": "Broodmother", "still": "broodmother.png", "states": ["full (6 of 6): broodmother.png", "nearly empty (1 left): broodmother-empty.png", "laying (3 left, egg on the chute): broodmother-laying.png"],
+      "idea": "A big slow four-legged work machine carrying its brood as eggs in six cradles on its back, laying them one by one down a chute at its stern.",
+      "silhouette": "A broad rounded red hull on four thick armoured legs, a rounded abdomen and a flat chute behind, a 2 x 3 grid of glowing egg rings on the deck; no spikes, horns or jaws (not a boss).",
+      "shows": "In the model: full cradles hold a lit egg, empty ones are dark cups with a pilot light (back row laid first); six flank lamps per side repeat the count; the hatch opens and an egg slides down the chute when laying.",
+      "runtime": ["Laying clip, 4 frames per interval: hatch opens, egg on the chute at 0.3 and 0.8, hatch closes", "A Hatchling appears at the chute's end about 0.45 tile behind the parent's path position, with a shell-crack puff (0.2 s)", "Switch to the next lower fill state after each egg", "Death: spawning stops at once; the remaining eggs go dark and do not hatch"],
+      "size": 0.85, "frames": 4, "facings": 16, "sprites": 320, "spritesNote": "4 fill states (6/4/2/0, rounded up) x 64 + laying clip 64; exact alternative 7 states (512) or a body + per-cradle egg overlay", "cost": "medium", "new": true
+    },
+    {
+      "id": "brood-offspring", "name": "Hatchling", "still": "brood-offspring.png", "states": [], "offspringOf": "broodmother",
+      "idea": "What comes out of the egg: the egg's shell with its lit band is its back; six short legs, a low dark head with two lit eyes and short mandibles.",
+      "silhouette": "A small oval shell with a glowing ring on six legs, walking low.",
+      "shows": "The same eggs as on the Broodmother's deck.",
+      "runtime": [],
+      "size": 0.23, "frames": 4, "facings": 16, "sprites": 64, "cost": "low", "new": true
+    },
+    {
+      "id": "guardian", "name": "Guardian", "still": "guardian.png", "states": [],
+      "idea": "An armoured tripod carrying the aura projector above it: a wide horizontal halo ring with three emitter vanes.",
+      "silhouette": "A raised ring over a short faceted armoured drum on three legs: a crown that reads at every facing.",
+      "shows": "Aura source on the model (halo, bright core, three hot nodes; the halo turns a third of a turn per walk cycle); medium armour as bolted plates on the drum.",
+      "runtime": ["Aura ring on the ground: thin dashed red ellipse at the aura radius (working value 1.5 tiles) with a very faint fill", "Each protected unit gets a small shape mark (a chevron or hex glint), not only a tint", "The ring brightens for 0.1 s when a protected unit takes a reduced hit", "Its own shield: the Sentinel's shield effect (ART-A)"],
+      "size": 0.36, "frames": 4, "facings": 16, "sprites": 64, "cost": "low (sprite); the renderer needs the ring and the mark", "new": true
+    }
+  ],
+  "decisions": [
+    "Today's `carrier` model becomes the Carrier (a transport with a visible load); the Splitter gets a new model made of its own three parts.",
+    "Offspring do not reuse the Swarm drone: every offspring walks on legs, low to the ground (Swarm drones fly with rotor discs); each spawner's offspring matches what it visibly carries.",
+    "Every mechanic is shown by shape, not colour: three domes, a rack of pods, egg cradles that empty, a raised ring."
+  ],
+  "unsure": [
+    "Tick, Hatchling and Splitter part look alike at 1 x; accepted, because all are weak offspring.",
+    "The Broodmother's chute slope reads poorly in some facings; laying is read mainly through the animation and the Hatchling appearing behind it.",
+    "The Guardian's ring is a mock-up; keep it the only dashed ring among the effects.",
+    "The Broodmother (0.85 tile) must stay clearly smaller than ART-C's Hive."
+  ],
+  "questions": [
+    {"q": "The Carrier's load: a fixed number or a range of 6 to 12?", "recommendation": "Fixed per tier (10 for a normal Carrier) so the picture is exact; a range costs three load bakes (6, 9, 12)."},
+    {"q": "Splitters: always 3 parts, or sometimes 2?", "recommendation": "Always 3; a 2-part Splitter would be a separate two-dome variant."},
+    {"q": "The Broodmother's maximum offspring?", "recommendation": "6 (the six cradles), configurable; a larger maximum shows in sixths, rounded up."},
+    {"q": "Do carried eggs hatch when the Broodmother dies?", "recommendation": "No: spawning stops at once and the eggs go dark."},
+    {"q": "The Guardian's aura radius?", "recommendation": "1.5 tiles, a dashed ring, with a shape mark on each protected unit."}
+  ]
+}

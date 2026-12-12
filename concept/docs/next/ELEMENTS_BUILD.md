@@ -386,3 +386,64 @@ For VIEW (the fight's public views, `src/rpg/sim/contract.ts`, read each frame, 
   `elementChain` (one jump), `elementPull` (anchor x, y, r, amount = enemies moved), `elementFreeze` (enemy, seconds),
   `elementZone` (a zone born or grown: x, y, r, seconds), `elementTrigger` (a mechanic fired on an enemy). Elemental
   damage is `hit` with `cause: 'element'`, `source: 'element'`, `element` set. Colours: `ElementDef.colour`.
+
+## The lead's decisions after the owner's answers (12 December; these override the tables above)
+
+The owner's answers are in `../BFG_OWNER_DECISIONS.md`. For element owners they mean:
+
+**Names.** The owner allows old upgrades to change so that one word means one thing, and prefers the names of the
+element specification. So:
+
+- Branch names and keystone names stay exactly as the specification writes them (British spelling): no owner renames
+  a branch or a keystone.
+- Old upgrades that collide with them are renamed by a separate NAMES agent, at the same time as you work (the
+  Cannon's Chain Reaction and Volatile, the Arc's Overload, Overload Rounds and Overload Discharge, Static Link and
+  Static Charge, the Arc's form High Voltage, the four "Pressure" names of the Beam and Cannon synergy, the Beam's
+  "Heat" which becomes "Focus", the Beam's left-over Singularity Lens). If the lint warns that one of YOUR names is
+  also used by one of these old things, that warning is expected until NAMES is done: note it, do not rename.
+- Meters stay as decision 4 names them: Heat, Chill, Toxicity, Corrosion, Voltage, Pressure, Contamination, Decay.
+- Steps that DO change (a word that is a weapon's core mechanic, or two elements with one name):
+
+| Element | Specification | Name in the game |
+|---|---|---|
+| Electricity | Charge Capacity | Voltage Capacity |
+| Electricity | Residual Charge | Residual Voltage |
+| Electricity | Death Discharge | Death Jolt |
+| Electricity | Ground Discharge | Ground Jolt |
+| Electricity | Discharge Expansion | Wider Jolts |
+| Gravity | Critical Mass (Compression, step 3) | Critical Density (Radiation keeps Critical Mass) |
+| Gravity | Compression (the step, not the branch) | Compaction |
+| Gravity | Attraction Pulse | Attraction Wave |
+| Fire | Volatile Heat | Searing Blasts ("Volatile" will be an enemy modifier) |
+| Radiation | Radioactive Burst | Radioactive Blast |
+| Poison | Pool Expansion | Wider Pools (done) |
+
+  Everything else keeps the specification's name (Corrosion keeps Pool Expansion). In texts: the Arc keeps "charge"
+  and "discharge", so Electricity's texts say voltage and jolt; a "burst" is a burst of fire, so explosions of an
+  element are a blast, a rupture, an implosion or a collapse; an element's lasting damage by fire is "burning", the
+  word the game already uses for fire damage over time.
+- Node ids follow the names in the game (slugs), as the stubs do; where you rename, change the id in your data file
+  and nowhere else needs it.
+
+**How strong.** Poison's first numbers are too generous in places (a Beam with Toxic Wasteland about x2.9 in
+crowds). Aim, for a tower at level 40 with one full branch, measured as the guide's step 4 does against the same
+build without the element:
+
+- a damage element (Fire, Poison, Void; Electricity against shields) adds about +20% to +40% where it is at home,
+  at most about +60% in its single best cell, and +5% to +15% where it is not;
+- an area effect (zones, explosions, spreads) on a single-target tower stays under about +80% in a crowd: bound the
+  targets, split what is passed on, keep damage per enemy modest;
+- a support or control element (Frost, Gravity, Corrosion, Radiation) is measured by what it does for the board:
+  run a second tower of another weapon beside it (`addTower` in the testkit, or a two-tower `profile`) and report
+  that tower's gain and the pair's; its own damage gain may be small or zero. A support element should lift a
+  partner by about +15% to +35% against what it is meant for (Corrosion: armoured; Radiation: healed or tough;
+  Frost and Gravity: time in range and crowd density for area weapons);
+- nothing may stop an enemy for good: freezes, pulls and slows obey the core's limits, bosses resist.
+
+The lead runs one balance pass over all eight afterwards; give honest numbers, weak cells included.
+
+**While you work, six other owners edit their own three files and a NAMES agent edits the weapons' names.** Run
+`bun test tests/rpg_element_<yours>.test.ts tests/rpg_data.test.ts tests/rpg_elements_core.test.ts` often and the
+whole `bun test tests/rpg_` before you report. If a test of another element or of a weapon fails, it is probably
+mid-edit by its owner: wait a minute and run again; do not touch it; say so in your report if it stays red.
+`bunx tsc --noEmit` likewise: fix only errors in your own files.

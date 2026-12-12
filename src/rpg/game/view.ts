@@ -27,6 +27,12 @@ export interface BoardView {
   tapEnemy?(enemyId: number | null): void;
   /** The living enemy under a point (generous touch area), or null: for opening the enemy card. */
   enemyAt?(clientX: number, clientY: number): number | null;
+  /** The board's camera (the real renderer): zoom 1 (whole board) to 2, about a client point; pan in client px. */
+  zoom?(): number;
+  zoomAt?(clientX: number, clientY: number, z: number, animate?: boolean): void;
+  zoomBy?(factor: number, clientX: number, clientY: number): void;
+  panBy?(dx: number, dy: number): void;
+  resetZoom?(animate?: boolean): void;
 }
 
 type Create = (canvas: HTMLCanvasElement, fight: FightApi, opts?: unknown) => BoardView;

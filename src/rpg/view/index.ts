@@ -31,6 +31,16 @@ export interface BoardView {
   /** The living enemy under the point (a generous touch area, the nearest wins), or null: for the enemy card. */
   enemyAt(clientX: number, clientY: number): number | null;
   destroy(): void;
+  /** The camera's zoom: 1 the whole board (as always), up to 2. */
+  zoom(): number;
+  /** Zoom to z (clamped to 1..2) about a client point, at once or animated (double-tap). */
+  zoomAt(clientX: number, clientY: number, z: number, animate?: boolean): void;
+  /** Multiply the zoom about a client point (pinch, mouse wheel). */
+  zoomBy(factor: number, clientX: number, clientY: number): void;
+  /** Move the board's picture by client pixels (a one-finger or mouse drag while zoomed, edge scrolling). */
+  panBy(dx: number, dy: number): void;
+  /** Back to the whole board. */
+  resetZoom(animate?: boolean): void;
   /** The boss on the board, or else the strongest champion, for the shell's bar at the top; null when none. */
   boss(): { id: number; kind: string; rank: 'boss' | 'champion'; name: string; health: number; max: number; shield: number; maxShield: number } | null;
   /** Counts for diagnostics (dev page). */
@@ -58,6 +68,11 @@ export function createBoardView(canvas: HTMLCanvasElement, fight: Fight, opts?: 
     tapEnemy: (id) => { v.el.tapped = id ?? -1; },
     enemyAt: (x, y) => v.enemyAt(x, y),
     destroy: () => v.destroy(),
+    zoom: () => v.zoom,
+    zoomAt: (x, y, z, a) => v.zoomAt(x, y, z, a),
+    zoomBy: (f, x, y) => v.zoomBy(f, x, y),
+    panBy: (dx, dy) => v.panBy(dx, dy),
+    resetZoom: (a) => v.resetZoom(a),
     info: () => v.info(),
     boss: () => v.boss(),
     raw: () => v,

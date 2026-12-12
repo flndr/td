@@ -65,6 +65,7 @@ function Stage(): JSX.Element {
             <h2>Paused</h2>
             <p class="rg-fine">Wave {r.fight.wave} · {clock(r.played)} played</p>
             <button type="button" class="rg-btn rg-gold rg-wide" onClick={() => setUserPause(false)}>Resume</button>
+            <EffectsSwitch />
             <div class="rg-row">
               <SoundSwitch />
               <button type="button" class="rg-btn rg-grow" onClick={() => { settingsOpen.value = true; }}>Settings</button>
@@ -193,6 +194,23 @@ function Top(): JSX.Element {
       <SettingsSheet />
       <ResultCard />
     </>
+  );
+}
+
+/** The element effects' quality on the board (remembered with the settings): Full, or Reduced when a phone
+ *  struggles in big waves (fewer particles, plain zones, no travelling effects; meters and colours stay). */
+function EffectsSwitch(): JSX.Element {
+  const fx = settings.value.effects;
+  return (
+    <div class="rg-fx">
+      <span class="rg-lbl">Effects</span>
+      <div class="rg-seg" role="radiogroup" aria-label="Effects">
+        {(['full', 'reduced'] as const).map((q) => (
+          <button key={q} type="button" role="radio" aria-checked={fx === q} class={fx === q ? 'is-on' : ''}
+            onClick={() => setSettings({ effects: q })}>{q === 'full' ? 'Full' : 'Reduced'}</button>
+        ))}
+      </div>
+    </div>
   );
 }
 

@@ -162,6 +162,79 @@ export class View implements Cam {
     this.glowCell = Math.max(8, Math.round(S * 0.6));
     this.glowCols = Math.ceil(W / this.glowCell) + 1;
     this.glowGrid = new Float32Array(this.glowCols * (Math.ceil(H / this.glowCell) + 1));
+    this.clampCam();
+  }
+
+  /* ------------------------------------------------------------------ the camera
+   * The board is drawn in its own "base" device pixels (S, ox, oy: the whole board fitted, as at 1x) through one
+   * transform: screen = base * zoom + (camX, camY), in the canvas's device pixels (never a CSS stretch). Everything
+   * that maps the screen back to the board (toBoard: tileAt, pointAt, towerAt, enemyAt) inverts that same transform.
+   * At zoom 1 the camera is the identity, so the frame costs what it did. Zoom 1 to 2; the view is clamped so the
+   * board always fills the canvas (centred on an axis where the zoomed board is still smaller than the canvas). */
+  zoom = 1;
+  camX = 0;
+  camY = 0;
+  static readonly MAX_ZOOM = 2;
+  private anim: { z0: number; z1: number; ax: number; ay: number; t: number; dur: number } | null = null;
+
+  private clampCam(): void {
+    const z = Math.max(1, Math.min(View.MAX_ZOOM, this.zoom));
+    this.zoom = z;
+    if (z <= 1.0005) { this.zoom = 1; this.camX = 0; this.camY = 0; return; }
+    const S = this.S, F = this.fight;
+    const bx = this.ox, bw = F.cols * S, by = this.oy - 0.5 * S, bh = (F.rows + 1) * S;
+    const fit = (t: number, b: number, len: number, view: number): number => {
+      if (z * len <= view) return (view - z * len) / 2 - z * b;
+      return Math.min(-z * b, Math.max(view - z * (b + len), t));
+    };
+    this.camX = fit(this.camX, bx, bw, this.W);
+    this.camY = fit(this.camY, by, bh, this.H);
+  }
+
+  /** Client (CSS) pixels to the canvas's device pixels. */
+  private devOf(clientX: number, clientY: number, out: number[]): void {
+    const r = this.canvas.getBoundingClientRect();
+    out[0] = (clientX - r.left) * (this.W / Math.max(1, r.width));
+    out[1] = (clientY - r.top) * (this.H / Math.max(1, r.height));
+  }
+  private dv = [0, 0];
+
+  /** Zoom to z keeping the board point under device pixel (ax, ay) where it is. */
+  private zoomDev(ax: number, ay: number, z: number): void {
+    const bx = (ax - this.camX) / this.zoom, by = (ay - this.camY) / this.zoom;
+    this.zoom = Math.max(1, Math.min(View.MAX_ZOOM, z));
+    this.camX = ax - bx * this.zoom; this.camY = ay - by * this.zoom;
+    this.clampCam();
+  }
+
+  /** Zoom to z about a client point; animated (about 0.22 s) or at once. */
+  zoomAt(clientX: number, clientY: number, z: number, animate = false): void {
+    this.devOf(clientX, clientY, this.dv);
+    if (animate) { this.anim = { z0: this.zoom, z1: Math.max(1, Math.min(View.MAX_ZOOM, z)), ax: this.dv[0], ay: this.dv[1], t: 0, dur: 0.22 }; return; }
+    this.anim = null;
+    this.zoomDev(this.dv[0], this.dv[1], z);
+  }
+  /** Multiply the zoom by f about a client point (pinch, wheel). */
+  zoomBy(f: number, clientX: number, clientY: number): void { this.zoomAt(clientX, clientY, this.zoom * f); }
+  /** Move the picture by (dx, dy) client pixels (a drag pans the picture with the finger). */
+  panBy(dx: number, dy: number): void {
+    if (this.zoom <= 1) return;
+    const r = this.canvas.getBoundingClientRect();
+    this.camX += dx * (this.W / Math.max(1, r.width)); this.camY += dy * (this.H / Math.max(1, r.height));
+    this.clampCam();
+  }
+  /** Back to the whole board. */
+  resetZoom(animate = false): void {
+    if (animate && this.zoom > 1) { this.anim = { z0: this.zoom, z1: 1, ax: this.W / 2, ay: this.H / 2, t: 0, dur: 0.22 }; return; }
+    this.anim = null; this.zoom = 1; this.clampCam();
+  }
+  private stepAnim(dt: number): void {
+    const a = this.anim;
+    if (!a) return;
+    a.t = Math.min(a.dur, a.t + dt);
+    const q = a.t / a.dur, e = 1 - (1 - q) * (1 - q);
+    this.zoomDev(a.ax, a.ay, a.z0 + (a.z1 - a.z0) * e);
+    if (a.t >= a.dur) this.anim = null;
   }
 
   quality(level: 'high' | 'low'): void { this.low = level === 'low'; this.parts.cap = this.low ? 0.25 : 1; this.nums.max = this.low ? 10 : 18; }
@@ -172,7 +245,9 @@ export class View implements Cam {
     const r = this.canvas.getBoundingClientRect();
     const px = (clientX - r.left) * (this.W / Math.max(1, r.width));
     const py = (clientY - r.top) * (this.H / Math.max(1, r.height));
-    return [(px - this.ox) / this.S, (py - this.oy) / this.S];
+    // the camera's inverse: device pixels to base pixels to tiles
+    const bx = (px - this.camX) / this.zoom, by = (py - this.camY) / this.zoom;
+    return [(bx - this.ox) / this.S, (by - this.oy) / this.S];
   }
 
   /** A point on the screen in board coordinates (tiles; may lie outside the board). */
@@ -427,7 +502,9 @@ export class View implements Cam {
       shx = Math.round(Math.sin(this.now * 91) * a); shy = Math.round(Math.cos(this.now * 77) * a);
     }
     if (shx || shy) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#060B16'; g.fillRect(0, 0, this.W, this.H); }
-    g.setTransform(1, 0, 0, 1, shx, shy);
+    if (this.anim) this.stepAnim(dt);
+    const z = this.zoom;
+    g.setTransform(z, 0, 0, z, this.camX + shx, this.camY + shy);
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
     // every sprite is a 1:1 blit at whole pixels from a pre-reduced sheet, and glows are smooth gradients:
     // the cheap filter is exact here ('high' would rebuild mipmaps of canvas sources on every draw)

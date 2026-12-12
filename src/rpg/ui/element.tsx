@@ -137,7 +137,7 @@ function Picker(): JSX.Element {
               <EMark el={o.element} size={24} />
               <b>{d.name}{o.chosen && <em>yours</em>}</b>
               <span class="re-role">{d.stub ? 'not built yet' : d.role}</span>
-              <small>vs {d.counters.slice(0, 2).join(', ')}</small>
+              <small>vs {d.counters.join(', ')}</small>
             </button>
           );
         })}
@@ -199,11 +199,12 @@ function Tree(): JSX.Element {
   const ask = (kind: 'elchange' | 'elremove') => { if (locked) { ui.say(locked, true); return; } ui.msg.value = null; ui.choice.value = { kind }; };
   return (
     <div class="re-tree" style={elStyle(def.id)}>
-      <section class="re-root">
+      <button type="button" class="re-root" aria-label={`${def.name}: its base effect and numbers`} onClick={() => { ui.msg.value = null; ui.choice.value = { kind: 'eroot' }; }}>
         <span class="rb-elring"><EMark el={def.id} size={24} /></span>
         <b>{def.name}<em>the root · owned</em></b>
         <span><EMark el={def.id} kind="meter" size={12} />{meterLine(def, el.lines)}</span>
-      </section>
+        <i class="re-more" aria-hidden="true">›</i>
+      </button>
       <p class="re-pts"><span><b>{el.pointsFree}</b> to spend · {el.pointsSpent} of {el.pointsTotal} spent</span><span>one branch or two keystones</span></p>
       {brs.map((br) => <Track key={br.id} br={br} far={far?.id === br.id && far.points > 0} />)}
       <div class="re-foot">
@@ -267,7 +268,7 @@ function ElementSheet(): JSX.Element | null {
   const ui = useUi();
   const c = ui.choice.value;
   const ref = useRef<HTMLDivElement>(null);
-  const k = c && (c.kind === 'element' || c.kind === 'step' || c.kind === 'elchange' || c.kind === 'elremove') ? c : null;
+  const k = c && (c.kind === 'element' || c.kind === 'step' || c.kind === 'elchange' || c.kind === 'elremove' || c.kind === 'eroot') ? c : null;
   useEffect(() => { if (k) ref.current?.querySelector<HTMLElement>('.rb-sheet-in')?.focus(); }, [k?.kind, k && 'id' in k ? k.id : '']);
   if (!k) return null;
   const close = () => { ui.choice.value = null; };
@@ -275,9 +276,42 @@ function ElementSheet(): JSX.Element | null {
     <div class="rb-sheet" role="dialog" aria-modal="true" aria-label="Element" ref={ref} onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
       {k.kind === 'element' ? <ElementPage id={k.id} close={close} />
         : k.kind === 'step' ? <StepSheet id={k.id} close={close} />
+        : k.kind === 'eroot' ? <RootSheet close={close} />
         : <Confirm remove={k.kind === 'elremove'} close={close} />}
     </div>
   );
+}
+
+/** The root in full: the base effect with its numbers, the meter's numbers, what the element is good against, and
+ *  every other mechanic the tree has unlocked (the model's sheet: Sheet.element). */
+function RootSheet({ close }: { close: () => void }): JSX.Element | null {
+  const ui = useUi();
+  const el = ui.sheet.value.element;
+  if (!el) return null;
+  const def = el.def;
+  const [base, ...rest] = el.mechanics;
+  return (
+    <div class="rb-sheet-in re-sheet" style={elStyle(def.id)} tabIndex={-1}>
+      <div class="re-hero"><EMark el={def.id} size={34} /></div>
+      <span class="rb-tag re-tag">The root · {def.role}</span>
+      <h3>{def.name}</h3>
+      <p class="rb-say">{base?.text ?? def.line}</p>
+      <h4 class="re-h4"><EMark el={def.id} kind="meter" size={14} />{def.meter}</h4>
+      <ElementLines lines={el.lines.filter((l) => !rest.some((m) => m.lines.some((x) => x.id === l.id)))} />
+      <p class="re-vs">Good against <b>{def.counters.join(', ')}</b></p>
+      {rest.length > 0 && <h4 class="re-h4">Unlocked in the tree</h4>}
+      {rest.map((m) => (
+        <div key={m.def.id} class="re-mech"><b>{m.def.name}</b><p>{m.text}</p><ElementLines lines={m.lines} /></div>
+      ))}
+      <div class="rb-sheet-btns is-one"><button type="button" class="rp-btn" onClick={close}>Back to the tree</button></div>
+    </div>
+  );
+}
+
+/** Numbers of the element as label / value rows. */
+export function ElementLines({ lines }: { lines: { id: string; label: string; text: string }[] }): JSX.Element | null {
+  if (!lines.length) return null;
+  return <dl class="re-dl">{lines.map((l) => <div key={l.id}><dt>{l.label}</dt><dd class="rp-num">{l.text}</dd></div>)}</dl>;
 }
 
 function StepSheet({ id, close }: { id: NodeId; close: () => void }): JSX.Element | null {

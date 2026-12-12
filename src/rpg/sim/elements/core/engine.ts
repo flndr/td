@@ -67,7 +67,7 @@ const T = Object.fromEntries(TRIGGERS.map((t, i) => [t, i])) as Record<ElementTr
  *  x (1 + Focus bonus). Only that enemy: spreads, explosions and zones stay sized from the sheet (a Beam's area
  *  effects in a crowd do not grow). 1 for every other weapon (their towers have no Focus). */
 export function heldFocus(t: CoreTower, e: Foe): number {
-  const f = 0 * t.focus; // BEFORE-RUN TEMP
+  const f = t.focus;
   if (!(f > 0) || t.target !== e.id) return 1;
   return 1 + f * Math.max(0, t.sheet.stats['beam.focusMax'] ?? 0) / 100;
 }

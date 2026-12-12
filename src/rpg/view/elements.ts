@@ -197,6 +197,7 @@ export class ElementLayer {
         if (!this.take(E_EXPL)) return;
         const r = Math.max(0.35, ev.r || 0.8);
         if ((k === EL_FIRE && v.fx.counts[FX_BLAST] > 10) || (k === EL_ELECTRICITY && v.fx.counts[FX_DISCHARGE] > 6)) return;
+        if (lvl === 0) { const rg = v.fx.add(FX_RING, now, 0.4, ev.x, ev.y, 0, tint); rg.r = r; return; } // reduced: a ring
         if (k === EL_FIRE) {
           // a fire blast: the fireball, a scorch, embers thrown up
           const it = v.fx.add(FX_BLAST, now, 0.6, ev.x, ev.y, 0, tint); it.r = r;
@@ -277,6 +278,9 @@ export class ElementLayer {
   }
 
   private take(type: number): boolean {
+    // reduced: no travelling or passing effects (spreads, jumps, pulls, zone births, flares): the statuses, zones and
+    // blasts carry the picture
+    if (this.lvl === 0 && type !== E_EXPL && type !== E_FREEZE) return false;
     const cap = this.elvl === 2 ? INTAKE[type] : Math.max(1, INTAKE[type] >> 1);
     if (this.intake[type] >= cap) return false;
     this.intake[type]++;
@@ -477,6 +481,7 @@ export class ElementLayer {
   frozen(g: CanvasRenderingContext2D, e: EnemyView, X: number, Y: number, white: PF | null): void {
     const v = this.v, S = v.S;
     if (white) { g.globalAlpha = 0.55; blit(g, white, X, Y); g.globalAlpha = 1; }
+    if (this.lvl === 0) return; // reduced: whitened only
     if (this.frozenN++ >= (this.elvl === 2 ? 90 : this.elvl === 1 ? 40 : 16)) return;
     const rich = this.elvl === 2;
     const H = v.hitH(e) * 2 * S;
@@ -523,6 +528,7 @@ export class ElementLayer {
 
   /** Streaks from pulled enemies toward the anchor of their pull (over the units). */
   drawPulled(g: CanvasRenderingContext2D): void {
+    if (this.lvl === 0) return; // reduced: the lean alone
     const v = this.v, S = v.S, es = v.fight.enemies;
     const cap = this.lvl === 2 ? (v.crowd > 120 ? 40 : 90) : this.lvl === 1 ? 30 : 16;
     let col = -1;
@@ -630,6 +636,14 @@ export class ElementLayer {
   private zoneSet(g: CanvasRenderingContext2D, zs: readonly ElementZoneView[], k: number, idx: Int32Array, off: number, n: number, a: number): void {
     const v = this.v, S = v.S, now = v.now, t = ELEMENT_TINT[k], sp = v.sp!, lvl = this.lvl, rich = this.zrich;
     const rimW = Math.max(1.5, S * 0.036);
+    if (lvl === 0) {
+      // reduced: flat discs, one fill and one rim for all zones of an element (colour and rim only: no motif)
+      g.beginPath();
+      for (let j = 0; j < n; j++) { this.at(zs, idx, off + j); g.moveTo(this.zX + this.zR, this.zY); g.arc(this.zX, this.zY, this.zR, 0, TAU); }
+      g.globalAlpha = 0.5 * a; g.fillStyle = k === EL_FROST ? ICE_FILL : MID[k]; g.fill();
+      g.globalAlpha = 0.9 * a; g.strokeStyle = k === EL_FROST ? ICE : t.main; g.lineWidth = rimW; g.stroke();
+      return;
+    }
     // additive light only when few zones: over many, normal blending (it costs far less, and looks nearly the same)
     const add: GlobalCompositeOperation = rich ? 'lighter' : 'source-over';
     g.globalCompositeOperation = 'source-over';
@@ -987,7 +1001,7 @@ export class ElementLayer {
   /** The zones' air: an electrical field's periodic lightning, flames licking up (over the units). */
   drawZonesAir(g: CanvasRenderingContext2D): void {
     const zs = this.v.fight.elementZones;
-    if (!zs || !zs.length) return;
+    if (!zs || !zs.length || this.lvl === 0) return;
     const v = this.v, S = v.S, T = v.fight.time, now = v.now;
     g.globalCompositeOperation = 'lighter';
     g.lineCap = 'round'; g.lineJoin = 'round';
@@ -1122,7 +1136,7 @@ export class ElementLayer {
     const v = this.v, S = v.S, t = ELEMENT_TINT[it.k], sp = v.sp!, lvl = this.elvl, rich = lvl === 2;
     const X = v.ox + it.x * S, Y = v.oy + it.y * S, R = it.r * S;
     const f = 1 - q;
-    switch (it.k) {
+    switch (this.lvl === 0 ? -1 : it.k) {
       case EL_FROST: {
         // a shatter: ice shards flung out, a white ring
         g.globalCompositeOperation = 'lighter';

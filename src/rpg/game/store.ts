@@ -11,7 +11,8 @@ import { attachSound, ui } from './sound';
 
 /* ---------------------------------------------------------------- settings */
 
-export interface Settings { graphics: 'high' | 'low'; liveScreens: boolean }
+/** effects: the element effects' quality on the board ('reduced' is cheaper to draw), apart from the fight. */
+export interface Settings { graphics: 'high' | 'low'; liveScreens: boolean; effects: 'full' | 'reduced' }
 const SETTINGS_KEY = 'td-rpggame-settings-v1';
 // v2 since the lanes rebuild (concept/docs/TOWER_RPG_LANES.md): a run saved with the old trees is discarded
 // (its key is removed on start, never read)
@@ -20,13 +21,14 @@ const OLD_RUN_KEYS = ['td-rpggame-run-v1'];
 try { for (const k of OLD_RUN_KEYS) localStorage.removeItem(k); } catch { /* no storage */ }
 
 function loadSettings(): Settings {
-  const d: Settings = { graphics: 'high', liveScreens: false };
+  const d: Settings = { graphics: 'high', liveScreens: false, effects: 'full' };
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (raw) {
       const s = JSON.parse(raw) as Partial<Settings>;
       if (s.graphics === 'low' || s.graphics === 'high') d.graphics = s.graphics;
       if (typeof s.liveScreens === 'boolean') d.liveScreens = s.liveScreens;
+      if (s.effects === 'full' || s.effects === 'reduced') d.effects = s.effects;
     }
   } catch { /* defaults */ }
   return d;

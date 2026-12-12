@@ -17,7 +17,7 @@ export interface Msg { key: number; text: string; bad: boolean }
  *  element tab: one element's page, one step of its tree, or the question before changing or removing it. */
 export type Choice =
   | { kind: 'form' | 'synergy'; id: NodeId } | { kind: 'second'; id: WeaponId }
-  | { kind: 'element'; id: ElementId } | { kind: 'step'; id: NodeId } | { kind: 'elchange' | 'elremove' };
+  | { kind: 'element'; id: ElementId } | { kind: 'step'; id: NodeId } | { kind: 'elchange' | 'elremove' | 'eroot' };
 
 export interface Ui {
   host: TowerHost;

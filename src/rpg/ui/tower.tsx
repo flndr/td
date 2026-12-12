@@ -6,7 +6,8 @@ import { useState } from 'preact/hooks';
 import { RANGE_UNITS_PER_TILE, type Sheet, type StatLine } from '../contract';
 import { RULES } from '../data';
 import { Glyph } from './glyph';
-import { HoldButton, Points, TowerFrame, wname } from './common';
+import { HoldButton, Points, TowerFrame, elementReady, wname } from './common';
+import { EMark, Gem, elStyle } from './emark';
 import { useUi } from './ctx';
 import { IcBolt, IcCoin, IcLock, IcMinus, IcNext, IcPlus, IcReset, IcStar, IcTree } from './icons';
 import { formOf, isNewShape, pairTitle, synergyOf } from './shape';
@@ -83,6 +84,7 @@ export function Tower(): JSX.Element {
       </div>
 
       <BuildCard s={s} />
+      <ElementCard s={s} />
       <Meter />
       <CopyBuild />
 
@@ -144,10 +146,59 @@ function BuildCard({ s }: { s: Sheet }): JSX.Element {
   );
 }
 
-function Row({ l }: { l: StatLine }): JSX.Element {
+/** The element on the tower page: its mark and name, the branch it is furthest in or its free points; a tap opens
+ *  the element tab (the eight to choose from, or the tree). Nothing before the tower can have one. */
+function ElementCard({ s }: { s: Sheet }): JSX.Element | null {
+  const ui = useUi();
+  const el = s.element;
+  if (!ui.host.element) return null;
+  if (!el) {
+    if (!elementReady(s.build)) return null;
+    return (
+      <button type="button" class="rp-syn rp-elcard is-ready" onClick={() => ui.go('element')}>
+        <span class="rp-mcard-g"><Gem size={24} /></span>
+        <span class="rp-mcard-t"><span class="rp-lbl">Element</span><b>Choose an element</b><span>Free · one of eight</span></span>
+        <IcNext />
+      </button>
+    );
+  }
+  const far = el.branches.reduce((m, x) => (x.points > m.points ? x : m), el.branches[0]);
+  const line = [far && far.points > 0 ? far.name : null, el.pointsFree > 0 ? `${el.pointsFree} element ${el.pointsFree === 1 ? 'point' : 'points'} to spend` : null].filter(Boolean).join(' · ') || `${el.def.meter} · ${el.def.role}`;
   return (
-    <div class={l.conditional ? 'is-cond' : ''}>
-      <dt>{l.label}{l.conditional && <em class="rp-notg">not guaranteed</em>}</dt>
+    <button type="button" class="rp-syn rp-elcard" style={elStyle(el.def.id)} onClick={() => ui.go('element')}>
+      <span class="rp-mcard-g rp-elmark"><EMark el={el.def.id} size={26} /></span>
+      <span class="rp-mcard-t"><span class="rp-lbl">Element</span><b>{el.def.name}</b><span>{line}</span></span>
+      <IcNext />
+    </button>
+  );
+}
+
+/** The element in the full sheet: its meter's numbers, then every mechanic its tree has unlocked (base effect first),
+ *  in the style of the weapon's mechanics. */
+function ElementBlock({ el }: { el: NonNullable<Sheet['element']> }): JSX.Element {
+  const own = new Set(el.mechanics.flatMap((m) => m.lines.map((l) => l.id)));
+  const meter = el.lines.filter((l) => !own.has(l.id));
+  return (
+    <div class="rp-elblock" style={elStyle(el.def.id)}>
+      <h3 class="rp-h3"><EMark el={el.def.id} size={15} /> Element · {el.def.name} <span>its own numbers</span></h3>
+      <p class="rp-fine">An element's numbers act on the enemies it reaches; none of them is counted in DPS.</p>
+      {meter.length > 0 && <dl class="rp-dl">{meter.map((l) => <Row key={l.id} l={l} plain />)}</dl>}
+      {el.mechanics.map((m) => (
+        <div key={m.def.id} class="rp-mech">
+          <b><EMark el={el.def.id} size={13} /> {m.def.name}</b>
+          <p>{m.text}</p>
+          {m.lines.length > 0 && <dl class="rp-dl">{m.lines.map((l) => <Row key={l.id} l={l} plain />)}</dl>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Row({ l, plain = false }: { l: StatLine; plain?: boolean }): JSX.Element {
+  const cond = l.conditional && !plain;
+  return (
+    <div class={cond ? 'is-cond' : ''}>
+      <dt>{l.label}{cond && <em class="rp-notg">not guaranteed</em>}</dt>
       <dd class="rp-num">{l.text}</dd>
     </div>
   );
@@ -171,6 +222,7 @@ function FullSheet({ s }: { s: Sheet }): JSX.Element {
         </div>
       ))}
       {s.mechanics.length === 0 && rest.length === 0 && <p class="rp-fine">Nothing beyond the four numbers yet.</p>}
+      {s.element && <ElementBlock el={s.element} />}
     </section>
   );
 }

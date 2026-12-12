@@ -152,3 +152,47 @@
 .rb-mini-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .rp-tab.is-el span { display: inline-flex; align-items: center; gap: 2px; }
 .rp-tab.is-el span .rp-mk { width: 11px; height: 11px; }
+/* the root card opens the base effect in full */
+.re-root { position: relative; width: 100%; color: var(--text); font: inherit; text-align: left; cursor: pointer; min-height: 56px; padding-right: 26px; }
+.re-root .re-more { position: absolute; right: 9px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 22px; color: var(--c); }
+.re-h4 { display: flex; align-items: center; gap: 5px; margin: 10px 2px 3px; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--c); }
+.re-h4 .rp-mk { color: var(--c); }
+.re-dl { display: grid; gap: 1px; margin: 2px 0 0; }
+.re-dl > div { display: flex; justify-content: space-between; gap: 10px; padding: 3px 2px; border-bottom: 1px solid rgba(255, 255, 255, 0.05); font-size: 12.5px; line-height: 16px; }
+.re-dl dt { color: var(--muted); min-width: 0; }
+.re-dl dd { margin: 0; font-weight: 700; white-space: nowrap; }
+.re-mech { margin-top: 6px; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--edge2); }
+.re-mech > b { font-size: 13.5px; color: var(--c); }
+.re-mech > p { margin: 2px 0 0; font-size: 12.5px; line-height: 16px; color: var(--text); }
+.rb-sheet-btns.is-one { grid-template-columns: 1fr; }
+/* nothing in the tree is cut with an ellipsis: the next step's name and text wrap */
+.re-next { display: block; white-space: normal; line-height: 15px; }
+.re-next b { max-width: none; overflow: visible; margin-right: 6px; }
+.re-next small { overflow: visible; }
+.re-brh { align-items: flex-start; }
+.re-brh b { white-space: normal; }
+.re-brh em { white-space: normal; text-align: right; flex: 0 1 auto; }
+.re-card > small { display: block; -webkit-line-clamp: unset; overflow: visible; }
+.re-card .re-role { display: block; -webkit-line-clamp: unset; overflow: visible; }
+.rb-mini-n { overflow: visible; }
+.rb-mini { display: grid; grid-template-columns: none; grid-auto-flow: row; gap: 3px; white-space: normal; align-content: start; }
+.rb-mini-n { line-height: 13px; }
+/* the tower page: the element's card and its block in the full sheet */
+.rp-elcard .rp-mcard-g { color: var(--c, #d6dde8); }
+.rp-elcard { border-color: color-mix(in srgb, var(--c, #d6dde8) 55%, transparent); }
+.rp-elcard.is-ready { border-color: #d6dde8; }
+.rp-elblock { margin-top: 10px; padding-top: 6px; border-top: 1px dashed color-mix(in srgb, var(--c) 50%, transparent); }
+.rp-elblock .rp-h3 { color: var(--c); display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.rp-elblock .rp-h3 .rp-mk, .rp-elblock .rp-mech b .rp-mk { color: var(--c); }
+/* the element tab: its name over its points (long names like "Electricity" keep their room at 360 px) */
+.rp-tabs.is-three .rp-tab.is-el { grid-auto-flow: row; gap: 0; align-content: center; }
+.rp-tabs.is-three .rp-tab.is-el b { justify-content: center; }
+.rp-root .rp-elcard .rp-elmark, .rp-root .rp-elcard .rp-elmark .rp-mk { color: var(--c); border-color: color-mix(in srgb, var(--c) 60%, transparent); }
+.rp-root .rp-elblock .rp-mech b { color: var(--c); }
+/* the eight fit one 360 x 520 screen: tighter cards */
+.re-card { min-height: 0; padding: 5px 7px 5px 5px; row-gap: 1px; }
+.re-card > b { font-size: 13.5px; line-height: 16px; }
+.re-card .re-role { line-height: 13px; }
+.re-card > small { line-height: 13px; }
+.re-grid { gap: 5px; }
+.re-h { margin-bottom: 5px; min-height: 26px; }

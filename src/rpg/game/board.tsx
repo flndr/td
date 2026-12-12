@@ -2,6 +2,7 @@
 // and the fight's events turned into what a player feels (level-ups, leaks, champions, the fallen gate).
 import type { JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
+import { signal } from '@preact/signals';
 import type { FightEvent } from '../sim';
 import type { WeaponId } from '../contract';
 import { ELEMENT_RULES, RANGE_UNITS_PER_TILE, elementPointsAt } from '../contract';
@@ -15,7 +16,7 @@ import { atLeast1, wline, wname, wshort } from './common';
 import { soundFrame, ui } from './sound';
 import {
   banner, boardFull, bump, cancelPlacing, done, drag, finishRun, hintOnce, gateHit, ghostTile, mode, moveCommand, moveQuote, pruneToasts, result, run,
-  saveRun, say, screensOpen, selectTower, selected, settings, userPaused, enemyDetails, selectedEnemy,
+  saveRun, say, screensOpen, selectTower, selected, settings, settingsOpen, userPaused, enemyDetails, selectedEnemy,
 } from './store';
 import { Portrait } from '../ui/portrait';
 import { createView, towerIdOf, type BoardView } from './view';
@@ -29,6 +30,48 @@ function rangeOf(w: WeaponId): number {
 
 /** The renderer while the board is on screen (for the dock's ghost and the QA hooks). */
 export let boardView: BoardView | null = null;
+
+/* ---------------------------------------------------------------- zoom
+ * The board's picture zooms from the whole board (1x) to 2x through the renderer's camera (src/rpg/view): a pinch
+ * zooms about the point between the fingers and pans with them; while zoomed a one-finger (or mouse) drag that
+ * starts on the board pans when no tower is being placed or moved; a double-tap on empty ground jumps to 1.6x there,
+ * or back to the whole board; the mouse wheel zooms at the pointer; a 1x button in the stage's bottom-left corner
+ * resets. While a tower is dragged from the tray or slid on the board near the stage's edge, the view scrolls that
+ * way. Only the picture zooms: the HUD, the dock and the overlays stay. The zoom lasts the run; it is not saved. */
+
+/** True while the board is zoomed in (the reset button shows). */
+export const zoomedIn = signal(false);
+/** Zoom of a double-tap in. */
+const TAP_ZOOM = 1.6;
+
+/** No gestures on the board while a sheet, the settings, the pause card or the result is up. */
+function zoomBlocked(): boolean {
+  return !!screensOpen.value || settingsOpen.value || userPaused.value || !!result.value;
+}
+
+/** The point a dragged or slid tower stands at (client px), for edge scrolling; null when nothing is carried. */
+let carried: { x: number; y: number } | null = null;
+let edgeArmed = 0;
+
+/** While a tower is carried near the stage's edge with more board beyond, the view scrolls that way (gently: up to
+ *  about 9 px a frame, faster the nearer the edge). Returns true when it moved. */
+function edgeScroll(v: BoardView, stage: HTMLElement, dt: number): boolean {
+  const d = drag.value;
+  let x: number, y: number;
+  if (d) { if (d.y >= d.home) return false; x = d.x; y = d.y - d.lift; }
+  else if (carried) { x = carried.x; y = carried.y; }
+  else { edgeArmed = 0; return false; }
+  if (!v.panBy || !v.zoom || v.zoom() <= 1.001) return false;
+  const r = stage.getBoundingClientRect(), M = 44, k = 9 * Math.min(2, dt * 60);
+  // armed once the tower has been over the board for 0.3 s (lifting it out of the tray crosses the bottom edge
+  // quickly: that must not scroll; holding it at an edge does)
+  if (edgeArmed < 0.3) { if (x > r.left && x < r.right && y > r.top && y < r.bottom) edgeArmed += dt; return false; }
+  const sp = (inside: number) => inside >= M ? 0 : k * Math.min(1, (M - inside) / M + 0.15);
+  const dx = sp(x - r.left) - sp(r.right - x), dy = sp(y - r.top) - sp(r.bottom - y);
+  if (!dx && !dy) return false;
+  v.panBy(dx, dy);
+  return true;
+}
 
 /** The free pad where a weapon covers the most lane: where the ghost first stands when a weapon is chosen, so that
  *  the free pads light up at once (the renderer draws them while a ghost is shown) with a sensible spot to start. */
@@ -185,7 +228,9 @@ export function Board(): JSX.Element {
     const view = createView(canvas, r0.fight);
     boardView = view;
     view.quality(settings.value.graphics);
-    let raf = 0, last = performance.now(), lastHud = 0, quality = settings.value.graphics;
+    view.effects?.(settings.value.effects);
+    zoomedIn.value = false;
+    let raf = 0, last = performance.now(), lastHud = 0, quality = settings.value.graphics, effects = settings.value.effects;
     const ro = new ResizeObserver(() => { fitBleed(wrap); view.resize(); });
     fitBleed(wrap); view.resize();
     ro.observe(wrap);
@@ -206,7 +251,18 @@ export function Board(): JSX.Element {
       // a tower dragged from the tray that is not over the board yet: the free pads are lit all the same
       view.buildMarks?.(drag.value !== null);
       if (settings.value.graphics !== quality) { quality = settings.value.graphics; view.quality(quality); }
+      if (settings.value.effects !== effects) { effects = settings.value.effects; view.effects?.(effects); }
+      // the tapped enemy shows its element marks while its card is up
+      view.tapEnemy?.(selectedEnemy.value);
+      // a carried tower near the edge scrolls the zoomed view; the pad under it follows
+      if (edgeScroll(view, wrap, dt)) {
+        const d = drag.value;
+        if (d) moveDrag(d.x, d.y);
+        else if (carried) { const t = dragTile(carried.x, carried.y, 0); if (t && !sameTile(t, ghostTile.value)) { ghostTile.value = t; bump(); } }
+      }
       view.draw(dt);
+      const zi = (view.zoom?.() ?? 1) > 1.01;
+      if (zi !== zoomedIn.value) zoomedIn.value = zi;
       soundFrame();
       if (now - lastHud > 100) { lastHud = now; pruneToasts(); if (banner.value && banner.value.until < now) banner.value = null; bump(); }
     };
@@ -222,42 +278,103 @@ export function Board(): JSX.Element {
       } else if (e.key === ' ' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); setUserPause(!userPaused.value); }
     };
     window.addEventListener('keydown', onKey);
+    // the page itself never zooms or scrolls from the board's gestures (iOS WebKit: its own pinch gesture events,
+    // and two-finger moves; the canvas also has touch-action: none and the viewport tag says user-scalable=no)
+    const noPage = (e: Event) => e.preventDefault();
+    const noPinch = (e: TouchEvent) => { if (e.touches.length > 1) e.preventDefault(); };
+    for (const t of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(t, noPage, { passive: false });
+    canvas.addEventListener('touchmove', noPinch, { passive: false });
     document.addEventListener('visibilitychange', onHide);
     window.addEventListener('pagehide', saveRun);
     return () => {
       cancelAnimationFrame(raf); ro.disconnect(); view.destroy(); boardView = null;
       document.removeEventListener('visibilitychange', onHide);
       window.removeEventListener('keydown', onKey);
+      for (const t of ['gesturestart', 'gesturechange', 'gestureend']) document.removeEventListener(t, noPage);
+      canvas.removeEventListener('touchmove', noPinch);
       window.removeEventListener('pagehide', saveRun);
     };
   }, []);
 
   // ---- touch: a tap is a short press that hardly moved; a mouse hover moves the ghost while placing; a finger
   // that slides over the board while placing or moving carries the ghost with it (a look at ranges: letting go
-  // leaves the ghost there, and a tap on it or the bar's button confirms as before)
-  const down = useRef<{ x: number; y: number; t: number; id: number; slid: boolean } | null>(null);
-  const onDown = (e: PointerEvent) => { down.current = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId, slid: false }; };
+  // leaves the ghost there, and a tap on it or the bar's button confirms as before). Two fingers pinch-zoom and pan;
+  // while zoomed, a drag with nothing to place pans (see "zoom" above).
+  const down = useRef<{ x: number; y: number; lx: number; ly: number; t: number; id: number; slid: boolean; pan: boolean } | null>(null);
+  const fingers = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ d: number; cx: number; cy: number } | null>(null);
+  const pinchInfo = () => {
+    const ps = [...fingers.current.values()];
+    const a = ps[0], b = ps[1];
+    return { d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 };
+  };
+  const onDown = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse') fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (fingers.current.size >= 2) {
+      // a second finger: a pinch, never a tap or a pan
+      down.current = null; carried = null;
+      if (!zoomBlocked() && !drag.value) pinch.current = pinchInfo();
+      return;
+    }
+    if (pinch.current) return;
+    down.current = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), id: e.pointerId, slid: false, pan: false };
+  };
   const onMove = (e: PointerEvent) => {
-    if (mode.value.kind === 'none' || !boardView) return;
-    if (e.pointerType === 'mouse') {
-      const t = boardView.tileAt(e.clientX, e.clientY);
-      if (t && !sameTile(t, ghostTile.value)) ghostTile.value = t;
+    const v = boardView;
+    if (!v) return;
+    if (fingers.current.has(e.pointerId)) fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const pc = pinch.current;
+    if (pc) {
+      if (fingers.current.size < 2) return;
+      const n = pinchInfo();
+      v.zoomBy?.(n.d / pc.d, n.cx, n.cy);
+      v.panBy?.(n.cx - pc.cx, n.cy - pc.cy);
+      pinch.current = n;
       return;
     }
     const d = down.current;
+    if (mode.value.kind === 'none') {
+      // zoomed: a drag that began on the board pans it (a mouse only with its button held)
+      if (!d || d.id !== e.pointerId || (e.pointerType === 'mouse' && !(e.buttons & 1))) return;
+      if (!d.pan) {
+        if (Math.hypot(e.clientX - d.x, e.clientY - d.y) <= 14 || (v.zoom?.() ?? 1) <= 1.001 || zoomBlocked()) return;
+        d.pan = true;
+      }
+      v.panBy?.(e.clientX - d.lx, e.clientY - d.ly);
+      d.lx = e.clientX; d.ly = e.clientY;
+      return;
+    }
+    if (e.pointerType === 'mouse') {
+      const t = v.tileAt(e.clientX, e.clientY);
+      if (t && !sameTile(t, ghostTile.value)) ghostTile.value = t;
+      return;
+    }
     if (!d || d.id !== e.pointerId) return;
     if (!d.slid && Math.hypot(e.clientX - d.x, e.clientY - d.y) <= 14) return;
     d.slid = true;
+    carried = { x: e.clientX, y: e.clientY - DRAG_LIFT };
     const t = dragTile(e.clientX, e.clientY, DRAG_LIFT);
     if (t && !sameTile(t, ghostTile.value)) { ghostTile.value = t; bump(); }
   };
+  const lift = (e: PointerEvent) => {
+    fingers.current.delete(e.pointerId);
+    if (pinch.current && fingers.current.size < 2) { pinch.current = null; down.current = null; }
+  };
   const onUp = (e: PointerEvent) => {
+    const wasPinch = !!pinch.current || fingers.current.size >= 2;
+    lift(e);
+    carried = null;
     const d = down.current;
     down.current = null;
-    if (!d || d.id !== e.pointerId) return;
+    if (wasPinch || !d || d.id !== e.pointerId || d.pan) return;
     // only a press that began on the board counts (a tap that closed a sheet began on the sheet)
     if (d.slid || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 14 || performance.now() - d.t > 700) return;
     tap(e.clientX, e.clientY, e.pointerType === 'mouse');
+  };
+  const onWheel = (e: WheelEvent) => {
+    e.preventDefault();
+    if (zoomBlocked() || !boardView?.zoomBy) return;
+    boardView.zoomBy(Math.exp(-Math.max(-120, Math.min(120, e.deltaY)) * 0.0025), e.clientX, e.clientY);
   };
 
   return (
@@ -265,7 +382,11 @@ export function Board(): JSX.Element {
       <Hud />
       <div class="rg-stage" ref={wrapRef}>
         <canvas ref={canvasRef} class="rg-canvas" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp}
-          onPointerCancel={() => { down.current = null; }} onContextMenu={(e) => e.preventDefault()} />
+          onPointerCancel={(e) => { lift(e); down.current = null; carried = null; }} onWheel={onWheel}
+          onDblClick={(e) => e.preventDefault()} onContextMenu={(e) => e.preventDefault()} />
+        {zoomedIn.value && (
+          <button type="button" class="rg-zoom-reset" aria-label="Show the whole board" onClick={() => boardView?.resetZoom?.(true)}>1x</button>
+        )}
         <Overlays.Stage />
       </div>
       <Dock />
@@ -341,20 +462,31 @@ function tap(x: number, y: number, mouse: boolean): void {
     return;
   }
   const id = towerIdOf(v.towerAt(x, y));
-  // no tower there: the nearest enemy close to the finger gets its card in the dock (pads are never on the lane)
+  // no tower there: the nearest enemy close to the finger gets its card in the dock (pads are never on the lane);
+  // the renderer shows that enemy's element marks (board loop: tapEnemy)
   if (id === null) {
-    const en = enemyNear(x, y);
+    const en = v.enemyAt?.(x, y) ?? enemyNear(x, y);
     if (en !== null) {
+      lastTap = null;
       selected.value = null;
       selectedEnemy.value = en; enemyDetails.value = false;
-      (v as BoardView & { selectEnemy?(id: number | null): void }).selectEnemy?.(en);
       bump();
       return;
     }
-    if (selectedEnemy.value !== null) { dropEnemy(); (v as BoardView & { selectEnemy?(id: number | null): void }).selectEnemy?.(null); }
-  }
+    if (selectedEnemy.value !== null) dropEnemy();
+    // empty ground: a second tap within a moment, near the first, zooms in there (or back out to the whole board)
+    const now = performance.now(), lt = lastTap;
+    if (lt && now - lt.t < 350 && Math.hypot(x - lt.x, y - lt.y) < 36 && v.zoomAt && !zoomBlocked()) {
+      lastTap = null;
+      if ((v.zoom?.() ?? 1) > 1.01) v.resetZoom?.(true); else v.zoomAt(x, y, TAP_ZOOM, true);
+      selectTower(null);
+      return;
+    }
+    lastTap = { x, y, t: now };
+  } else lastTap = null;
   selectTower(id !== null && id === selected.value ? null : id);
 }
+let lastTap: { x: number; y: number; t: number } | null = null;
 
 /** The living enemy nearest to a screen point, within its body and about 24 px of slack; null for none. */
 function enemyNear(x: number, y: number): number | null {

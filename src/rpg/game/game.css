@@ -414,3 +414,12 @@ button.rg-msg { min-height: 44px; border-radius: 0 10px 10px 0; border: 1.5px so
 .rg-ed-list li.is-el b { color: var(--c); }
 .rg-ed-fill { display: block; height: 4px; margin-top: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
 .rg-ed-fill i { display: block; height: 100%; background: var(--c); }
+
+/* zoom: the reset button in the stage's bottom-left corner (over the board's decoration, not the lane), and the
+   pause card's effects switch */
+.rg-zoom-reset { position: absolute; left: 6px; bottom: 6px; z-index: 6; min-width: 44px; height: 44px; padding: 0 10px; border-radius: 22px;
+  background: rgba(8, 16, 30, 0.82); border: 1px solid #2f5478; color: #dff3ff; font-weight: 700; font-size: 15px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45); }
+.rg-fx { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.rg-fx .rg-lbl { margin: 0; }
+.rg-fx .rg-seg { flex: 1; margin: 0; }
+.rg-en-frozen.is-pulled { color: #b9a4ff; }

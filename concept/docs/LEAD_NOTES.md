@@ -441,3 +441,49 @@ On the owner's word the site was published from commit `833cfc0`: the game is ca
 logo on the landing page and the title screen, and the earlier games are off the landing page, the menu and the
 not-found page (their pages are still served at their old addresses, unlinked). Checked from a clean clone before
 and on the live addresses after. Every later deployment needs the owner's word again.
+
+## 2026-12-12: elements, zoom, the enemy system, the campaign, bosses, guns on their rhythm
+
+The owner gave two specifications (kept word for word: `BFG_ELEMENTS_OWNER_SPEC.md`,
+`BFG_ENEMY_SYSTEM_OWNER_SPEC.md`), answered every open design question (`BFG_OWNER_DECISIONS.md`) and then said
+"build all that". Everything below is built and committed; **nothing of it is on the live site** (it still serves
+`d2b2222`; going live needs the owner's "Publish" every time).
+
+**Standing rules from the owner (new):**
+- **No balance passes unless the owner asks.** "Don't do balance passes all the time. I didn't tell you to do
+  that." Agents build to written numbers; tests prove rules, not strength; nobody tunes in loops. The element
+  numbers are as the stopped balance pass left them; the enemies', waves' and guns' numbers are the design's.
+- Ask the owner real design questions in one go (the question dialog), with a recommendation; otherwise decide.
+
+**What exists now, and where to read about it:**
+- **Elements** (`next/ELEMENTS_BUILD.md`, review in `next/ELEMENTS_REVIEW.md`): eight elements, each a tree of a
+  root and three branches of five steps; from level 14 after the form; 14 element points of their own; change
+  between waves only. Core in `src/rpg/sim/elements/core/`, data in `src/rpg/data/elements/`, screens in
+  `src/rpg/ui/element.tsx`, board effects in `src/rpg/view/elements.ts`. Renamed old upgrades: `next/RENAMES.md`.
+- **Enemies, modifiers, tiers, bosses, the campaign** (`next/ENEMIES_BUILD.md`: the brief, the settled numbers
+  and the guides): 13 archetypes, 4 kinds of offspring, 8 modifiers, 3 tiers, 6 bosses; the framework in
+  `src/rpg/sim/enemies/core/`, data in `src/rpg/data/enemies/`; the wave generator in `src/rpg/sim/waves/` (100
+  designed waves, then endless); nine targeting modes; armour in reference hits (0 / 1 / 4 / 8, a hit keeps a
+  quarter), shields back after 1 s, one repair cap, cloak, protection that never covers a boss, the spawning rules.
+- **Guns** (`next/ENEMIES_BUILD.md`, "The six guns" and "How to convert a gun"): a rhythm band per gun that nothing
+  breaks (`src/rpg/model/band.ts`); fire rate beyond the band becomes damage per shot; the Speed lane on the slow
+  guns is half rate, half damage; the Gunner as second weapon gives salvos on a slow gun; armour ignored, shield
+  multiplier, wind-up as stats.
+- **Screens and board**: wave bar and panel, enemy card and details, targeting picker, boss line, the wave-100 win
+  card and endless (`src/rpg/game/waves.tsx`, `enemy.tsx`, `target.tsx`, `hud.tsx`, `overlays.tsx`); enemy looks
+  in `src/rpg/view/enemies.ts`; **zoom** on the board (pinch, pan, double-tap; camera in `src/rpg/view/view.ts`).
+- **Art**: every enemy and boss is baked (`art/rpg/world/`, README "Round 4"; bosses as a body with state
+  overlays, 5 to 22 MB each when loaded; one boss in memory at a time).
+- **Book and site**: the book has real chapters for all of it and a closing chapter "Still open"; the site holds
+  only the landing page, the game, the book and the 404 page; the app icons are the logo's letters.
+- **Plan page for the owner** (artifact "BFG next update plan"): the design as it was decided, with the answers.
+
+**Open, known:**
+- Nothing is tuned. One test bot wins the campaign and loses around wave 160 to 175 in endless; first leak on
+  wave 7. The owner's table of guns against enemies is a target that has not been measured. The Seeker Battery's
+  direct damage is about eight times the plain launcher's by the design's numbers.
+- Not tried on a real iPhone: zoom gestures (simulated touches only), effects speed (a "Reduced effects" switch is
+  on the pause card), boss fights, the win card.
+- `fight.ts` was edited in place, not split as the engine design wanted. The old champion walker atlas is still
+  baked though nothing draws it. About two dozen old weapon mechanics that nothing grants are still in the data.
+- No reveal for cloaked enemies exists (the specification has none); the owner asked how to uncloak them.

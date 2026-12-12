@@ -11,7 +11,6 @@ import {
 import type { WeaponId } from '../src/rpg/contract';
 import { PAIRS, WEAPONS } from '../src/rpg/data';
 import { MECHANICS as ARC } from '../src/rpg/sim/mechanics/arc';
-import { MECHANICS as GUNNER } from '../src/rpg/sim/mechanics/gunner';
 import { chargeOf } from '../src/rpg/sim/mechanics/arc/shared';
 
 /* ---------------------------------------------------------------- helpers */
@@ -95,10 +94,14 @@ describe('s:arc: charge and discharge', () => {
 
   test('a discharge that kills its enemy still jumps', () => {
     const { f, t } = build('gunner', { secondary: 'arc' });
+    const s = t.sheet.stats;
     const target = f.spawn('brute', { d: 12.6, hp: 1e12, speed: 0, armor: 0 });
     f.spawn('mite', { d: 12.2, hp: 1e12, speed: 0, armor: 0 });
-    collect(f, 50);                                             // 9 hits: charge 90
-    (target as { hp: number }).hp = t.sheet.stats.damage * 1.2; // the 10th hit leaves less than the discharge
+    // fire until one more hit fills the charge (whatever the Gunner's rate and charge per hit are)
+    const pre = collect(f, 1);
+    for (let k = 0; k < 600 && chargeOfView(f, t, target.id) < s['arc.chargeMax'] - s['arc.chargePerHit'] - 1e-6; k++) collect(f, 1, pre);
+    expect(pre.some((e) => e.type === 'discharge')).toBe(false);
+    (target as { hp: number }).hp = s.damage * 1.2;             // the next hit leaves less than the discharge
     const evs = collect(f, 30);
     expect(evs.some((e) => e.type === 'kill' && e.enemy === target.id)).toBe(true);
     expect(hits(evs).some((e) => e.cause === 'chain' && e.name === 'arc.charge')).toBe(true);
@@ -112,7 +115,9 @@ describe('s:arc: charge and discharge', () => {
       const s = t.sheet.stats;
       expect(t.sheet.has['arc.charge']).toBe(true);
       const { target } = crowd(f, 12, 2);
-      const evs = collect(f, 60 * 8);
+      // long enough to fill one charge at this gun's rate (the slow guns fire under one shot a second), and more
+      const fill = s['arc.chargeMax'] / Math.max(1e-9, s['arc.chargePerHit']) / s.rate;
+      const evs = collect(f, Math.round(60 * Math.max(8, fill + 4)));
       const dis = hits(evs).filter((e) => e.cause === 'discharge' && e.enemy === target.id);
       expect(dis.length).toBeGreaterThanOrEqual(1);
       for (const d of dis) expect(near(d.amount, s.damage * s['arc.discharge'] / 100)).toBe(true);
@@ -173,7 +178,7 @@ describe('p:arc', () => {
   test('arc.chain: the bolt jumps arc.chainJumps times to the nearest new enemies, each with arc.chainShare of the hit', () => {
     const { f, t } = build('arc', { level: 1 });
     const s = t.sheet.stats;
-    const { target, others } = crowd(f, 12, 3);
+    const { target, others } = crowd(f, 12, s['arc.chainJumps']);
     const evs = collect(f, 60 * 2);
     const atts = attackHits(evs).filter((e) => e.enemy === target.id);
     expect(atts.length).toBeGreaterThan(3);
@@ -431,12 +436,12 @@ describe('arc+cannon: Explosive Bolts', () => {
     const { f, t } = build('arc', { secondary: 'cannon' });
     const s = t.sheet.stats;
     expect(s['cannon.payload']).toBe(40);
-    const { target, others } = crowd(f, 12, 3);
+    const { target, others } = crowd(f, 12, s['arc.chainJumps']);
     const evs = collect(f, 60);
     const a = attackHits(evs).find((e) => e.enemy === target.id)!;
     const ex = at(evs, a.time).filter((e) => e.type === 'explosion' && e.name === 'arc+cannon.cascade');
     expect(ex.length).toBe(1);
-    const last = f.enemy(others[1].id)!;
+    const last = f.enemy(others[s['arc.chainJumps'] - 1].id)!;
     expect(near(ex[0].x, last.x) && near(ex[0].y, last.y)).toBe(true);
     expect(near(ex[0].r, units(s['cannon.radius']))).toBe(true);
     expect(near(ex[0].amount, a.amount * (s['cannon.payload'] + s['arc+cannon.perJump'] * s['arc.chainJumps']) / 100)).toBe(true);
@@ -451,7 +456,7 @@ describe('arc+cannon: Explosive Bolts', () => {
     const s0 = synergy('cannon', 'chain-demolition').t.sheet.stats;
     expect(near(s['cannon.payload'] - s0['cannon.payload'], modOf('x:arc+cannon/bigger-blasts', 2, 'cannon.payload') * modOf('x:arc+cannon/chain-demolition', 1, 'cannon.payload'))
       || near(s['cannon.payload'] - s0['cannon.payload'], modOf('x:arc+cannon/bigger-blasts', 2, 'cannon.payload'))).toBe(true);
-    const { target } = crowd(f, 12, 3);
+    const { target } = crowd(f, 12, s['arc.chainJumps']);
     const evs = collect(f, 30);
     const a = attackHits(evs).find((e) => e.enemy === target.id)!;
     const ex = at(evs, a.time).filter((e) => e.type === 'explosion');
@@ -465,7 +470,7 @@ describe('arc+cannon: Explosive Bolts', () => {
     const s = t.sheet.stats;
     expect(t.sheet.has['arc+cannon.finalCharge']).toBe(true);
     expect(s['arc+cannon.perJump']).toBeGreaterThan(synergy('cannon', 'final-charge').t.sheet.stats['arc+cannon.perJump']);
-    const { target } = crowd(f, 12, 3);
+    const { target } = crowd(f, 12, s['arc.chainJumps']);
     const evs = collect(f, 30);
     const a = attackHits(evs).find((e) => e.enemy === target.id)!;
     const ex = at(evs, a.time).find((e) => e.type === 'explosion')!;
@@ -517,20 +522,38 @@ describe('arc+beam: Lock-on Bolts', () => {
 });
 
 describe('arc+gunner: Rapid Bolts', () => {
-  test('gateway: the Gunner mastery\'s wind-up (gunner.windUp); the lane raises it', () => {
+  // The Gunner on a slow gun adds salvos, not a faster stream (ENEMIES_BUILD.md "The six guns").
+  test('gateway: salvos of arc+gunner.salvo bolts at arc+gunner.salvoDamage each, grown by the wind-up (gunner.windUp), never fire rate; the lane raises the growth', () => {
     const { t } = build('arc', { secondary: 'gunner' });
-    expect(t.sheet.has['gunner.windUp']).toBe(true);
+    const s = t.sheet.stats;
+    expect(t.sheet.has['arc+gunner.salvo']).toBe(true);
+    expect(t.sheet.has['gunner.windUp']).toBeFalsy();                       // the Gunner's own wind-up raises fire rate
+    expect(s['arc+gunner.salvo']).toBe(2);
+    expect(s['arc+gunner.salvoDamage']).toBe(50);
+    expect(s.rate).toBeCloseTo(build('arc').t.sheet.stats.rate, 9);
     laneTest('gunner', 'gunner.windUp');
   });
 
-  test('gateway: fire rate climbs while the tower keeps firing', () => {
-    const { f, t } = build('arc', { secondary: 'gunner', nodes: times(5, 'x:arc+gunner/lane'), extra: GUNNER.filter((m) => m.id === 'gunner.windUp') });
+  test('gateway in the fight: the attacks keep the Arc\'s rate, each brings the salvo\'s other bolts, and the bolts grow to +gunner.windUp at full wind-up', () => {
+    const { f, t } = build('arc', { level: L, secondary: 'gunner', nodes: times(5, 'x:arc+gunner/lane') });
     const s = t.sheet.stats;
-    crowd(f, 12, 2);
-    const early = collect(f, 60 * 2).filter((e) => e.type === 'fire').length;
+    const { target } = crowd(f, 12, 2);
+    const early = collect(f, 60 * 2);
     collect(f, Math.round(60 * s['gunner.windTime']));
-    const late = collect(f, 60 * 2).filter((e) => e.type === 'fire').length;
-    expect(late).toBeGreaterThan(early);
+    const late = collect(f, 60 * 2);
+    const mine = (evs: FightEvent[], cause: string) => evs.filter((e) => e.type === 'fire' && e.tower === t.id && e.cause === cause).length;
+    for (const evs of [early, late]) {
+      expect(Math.abs(mine(evs, 'attack') / 2 - s.rate)).toBeLessThanOrEqual(0.5 + 1e-9);
+      expect(Math.abs(mine(evs, 'repeat') - mine(evs, 'attack') * (s['arc+gunner.salvo'] - 1))).toBeLessThanOrEqual(s['arc+gunner.salvo']);
+    }
+    expect(mine(late, 'attack')).toBeLessThanOrEqual(mine(early, 'attack') + 1);  // no faster stream
+    const bolt = s.damage * s['arc+gunner.salvoDamage'] / 100 * (1 + s['gunner.windUp'] / 100);
+    const on = hits(late).filter((e) => e.enemy === target.id && (e.cause === 'attack' || e.cause === 'repeat'));
+    expect(on.length).toBeGreaterThan(4);
+    for (const h of on) expect(near(h.type === 'crit' ? h.amount / s.critMult : h.amount, bolt)).toBe(true);
+    // every bolt of the salvo jumps
+    const salvoBolt = late.find((e) => e.type === 'fire' && e.tower === t.id && e.cause === 'repeat')!;
+    expect(boltJumps(late, salvoBolt.time).length).toBeGreaterThan(0);
   });
 
   test('synergy Hammer Bolt: every gunner.nth bolt deals x arc+gunner.hammerMult x gunner.countPower and jumps arc+gunner.hammerJumps more times', () => {
@@ -539,14 +562,17 @@ describe('arc+gunner: Rapid Bolts', () => {
     expect(near(s['arc+gunner.hammerMult'], synergy('gunner', 'hammer-bolt').t.sheet.stats['arc+gunner.hammerMult'] + modOf('x:arc+gunner/heavy-hammer', 2, 'arc+gunner.hammerMult'))).toBe(true);
     expect(s['gunner.nth']).toBeGreaterThanOrEqual(2);
     const { target } = crowd(f, 12, 8, 0.25);
+    collect(f, Math.round(60 * (s['gunner.windTime'] + 0.5)));            // full wind-up: every bolt has the same size
     const evs = collect(f, 60 * 4);
     const fires = evs.filter((e) => e.type === 'fire');
     const hammers = fires.filter((e) => e.name === 'arc+gunner.hammer');
-    expect(hammers.length).toBe(Math.floor(fires.length / s['gunner.nth']));
+    expect(hammers.length).toBeGreaterThan(0);
+    expect(Math.abs(hammers.length - fires.length / s['gunner.nth'])).toBeLessThanOrEqual(1);
+    const bolt = s.damage * s['arc+gunner.salvoDamage'] / 100 * (1 + s['gunner.windUp'] / 100);
     for (const h of hammers) {
-      const a = attackHits(evs).find((e) => e.time === h.time && e.enemy === target.id)!;
+      const a = hits(evs).find((e) => e.time === h.time && e.enemy === target.id && (e.cause === 'attack' || e.cause === 'repeat'))!;
       const plain = a.type === 'crit' ? a.amount / s.critMult : a.amount;
-      expect(near(plain, s.damage * s['arc+gunner.hammerMult'] * s['gunner.countPower'] / 100)).toBe(true);
+      expect(near(plain, bolt * s['arc+gunner.hammerMult'] * s['gunner.countPower'] / 100)).toBe(true);
       expect(at(evs, h.time).filter((e) => e.type === 'chain' && e.name === 'arc.chain').length).toBe(s['arc.chainJumps'] + s['arc+gunner.hammerJumps']);
     }
   });
@@ -562,21 +588,25 @@ describe('arc+gunner: Rapid Bolts', () => {
     expect(atts.length).toBeGreaterThan(2);
     const plain = (e: FightEvent) => e.type === 'crit' ? e.amount / s.critMult : e.amount;
     for (const a of atts) {
+      // the volley leaves with the attack; the salvo's other bolt follows a moment later (not in this tick)
       const reps = at(evs, a.time).filter((e) => (e.type === 'hit' || e.type === 'crit') && e.cause === 'repeat');
       expect(reps.length).toBe(s['arc+gunner.scatter']);
       expect(new Set([a.enemy, ...reps.map((r) => r.enemy)]).size).toBe(1 + s['arc+gunner.scatter']);
-      for (const r of reps) expect(near(plain(r), plain(a) * s['arc+gunner.scatterShare'] / 100)).toBe(true);
+      // the attack's bolt is a salvo bolt (arc+gunner.salvoDamage); the volley's are shares of the whole damage
+      for (const r of reps) expect(near(plain(r), plain(a) / (s['arc+gunner.salvoDamage'] / 100) * s['arc+gunner.scatterShare'] / 100)).toBe(true);
       const jumps = at(evs, a.time).filter((e) => e.type === 'chain' && e.name === 'arc.chain').length;
       expect(jumps).toBeGreaterThanOrEqual(1 + s['arc+gunner.scatter']);
     }
   });
 
-  test('synergy Scatter Volley: an enemy alone in range takes only the bolt (no volley)', () => {
+  test('synergy Scatter Volley: an enemy alone in range takes only the salvo (no volley)', () => {
     const { f } = synergy('gunner', 'scatter-volley');
-    f.spawn('brute', { d: 12.6, hp: 1e12, speed: 0, armor: 0 });
+    const tgt = f.spawn('brute', { d: 12.6, hp: 1e12, speed: 0, armor: 0 });
     const evs = collect(f, 60);
-    expect(attackHits(evs).length).toBeGreaterThan(0);
-    expect(hits(evs).some((e) => e.cause === 'repeat')).toBe(false);
+    const atts = attackHits(evs);
+    expect(atts.length).toBeGreaterThan(0);
+    expect(hits(evs).some((e) => e.cause === 'repeat' && atts.some((a) => a.time === e.time))).toBe(false);
+    expect(hits(evs).every((e) => e.cause !== 'repeat' || e.enemy === tgt.id)).toBe(true);
   });
 });
 

@@ -92,7 +92,13 @@ export const focus = defineMechanic<FocusSt>({
  *  focus." The root grants it (half, since 12 December 2026). Not on a plain switch (the targeting mode choosing
  *  another enemy). A target that hides (a Phantom's cloak) is lost like one that leaves: the core reports that switch
  *  as 'switched' from a living target that now carries ST_HIDDEN. */
-export function hid(from: Foe | null): boolean { return !!from && from.alive && (from.status & ST_HIDDEN) !== 0; }
+export function hid(from: Foe | null): boolean {
+  if (!from || !from.alive) return false;
+  // EnemyView.status is refreshed while enemies move, before their abilities run: on the very tick a cloak starts the
+  // bit is not set yet, so the fight's own flag is read too (the core's enemy objects carry `hidden`; asked of ENGINE:
+  // set ST_HIDDEN when the cloak changes, then this second read can go).
+  return (from.status & ST_HIDDEN) !== 0 || !!(from as { readonly hidden?: number }).hidden;
+}
 export const afterglow = defineMechanic({
   id: 'beam.afterglow',
   order: -9,

@@ -48,7 +48,7 @@ export const hiveLay = defineAbility({
     s[0] = n.laid;
     if (laid > 0) x.show(e, e.x, e.y, e.r);   // one 'effect' named 'hive' per laying: the bay's flash ('offspring' events follow)
   },
-  left: (e, p) => Math.max(0, Math.floor(num(p, 'max', 0)) - hiveLaid(e)),
+  left: (e, p) => (e.child ? 0 : Math.max(0, Math.floor(num(p, 'max', 0)) - hiveLaid(e))),
 });
 
 export const ABILITIES: readonly EnemyAbilityImpl<any>[] = [hiveLay];

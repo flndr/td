@@ -165,8 +165,9 @@ export const stagger = defineMechanic<{ time: number; index: number }>({
  * target is hit by every rail, the enemies before it by a band that narrows towards it, and the enemies behind it by
  * a band that widens (Wide Gauge widens the gap, so the rails cross at a wider angle). A target closer than
  * MIN_CROSS tiles is crossed as if it stood MIN_CROSS away (a crossing right at the muzzle would splay the lines
- * across the board). A side line is a launched instant line from its own start beside the tower, as the same cause
- * as the shot (it is the attack: on-hit mechanics see it), with railgun.sideDamage % of the shot's damage, the
+ * across the board). A side line is a launched instant line from its own start beside the tower, cause 'repeat' (the
+ * attack's other slugs, like the slugs of a salvo: on-hit mechanics see it, as they see the attack; it is not an
+ * attack of its own, so the gun's rhythm counts one attack per shot, whatever the rails), with railgun.sideDamage % of the shot's damage, the
  * shot's pierce, loss, gain, armour ignored and flags (flagsFrom: the core copies them at the call), flagged SIDE +
  * its rail number; its 'fire' event (the core's) carries its real start and end. With Seeking Slug every line
  * seeks on its own (the data: "Multi-Rail: every line seeks on its own"): the side line is a seeking slug flying
@@ -204,7 +205,7 @@ export function rails(ctx: Ctx<any>, shot: Shot): void {
     s.x0 = ox; s.y0 = oy; s.x1 = ox + Math.cos(ka) * R; s.y1 = oy + Math.sin(ka) * R;
     v.lines[k] = s;
     const spec: LaunchSpec = {
-      kind: 'slug', delivery: 'line', cause: shot.cause, look: 'railgun.side', x: ox, y: oy,
+      kind: 'slug', delivery: 'line', cause: 'repeat', look: 'railgun.side', x: ox, y: oy,
       tx: cx, ty: cy, reach: R,
       damage: shot.damage * multiShare, pierce: shot.pierce + count(ctx.stat('railgun.sidePierce')), pierceLoss: shot.pierceLoss, pierceGain: shot.pierceGain, armorIgnore: shot.armorIgnore,
       crit: shot.crit > 0 ? 'roll' : 'never', size: shot.size, flags: sideFlags(k), flagsFrom: shot,

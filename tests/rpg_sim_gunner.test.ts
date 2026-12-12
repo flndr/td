@@ -15,6 +15,8 @@ import { PAIRS, WEAPONS } from '../src/rpg/data';
 import { coverage, createTestFight, units, type EnemyView, type FightEvent, type FightTest, type MechanicImpl, type TowerView } from '../src/rpg/sim';
 import { ALL_MECHANICS } from '../src/rpg/sim/mechanics';
 import { MECHANICS as GUNNER } from '../src/rpg/sim/mechanics/gunner';
+import { gruntHpOf } from '../src/rpg/sim/mechanics/gunner/primary';
+import { liveRhythm } from '../src/rpg/model/band';
 
 /* ------------------------------------------------------------------ the data (tests read balance numbers here) */
 
@@ -184,7 +186,9 @@ describe('p:gunner forms and upgrades', () => {
     skip(f, Math.ceil(60 * (s['gunner.spinTime'] + 0.3)));
     expect(t.spin).toBeCloseTo(1, 6);
     const evs = collect(f, 60 * 3);
-    const want = s.rate * (1 + s['gunner.spinMax'] / 100) * 3;
+    // the band (12 to 30 a second) holds the spun-up rate: what passes 30 is damage per bullet
+    const want = liveRhythm(s, 1 + s['gunner.spinMax'] / 100).rate * 3;
+    expect(want).toBeLessThanOrEqual(30 * 3 + 1e-9);
     expect(Math.abs(fires(evs, 'attack').length - want)).toBeLessThanOrEqual(1);
     kill(e);
     skip(f, 50);                                             // ~0.8 s without a target: still at full spin
@@ -195,11 +199,21 @@ describe('p:gunner forms and upgrades', () => {
     expect(t.spin).toBeCloseTo(1 - (110 / 60 - 1) / s['gunner.spinTime'], 1);
   });
 
-  test('Coolant: a faster spin, and fire rate over the cap turns into damage', () => {
-    const { t, s } = bench({ nodes: [GATLING, ['p:gunner/coolant', 3]] });
+  test('Coolant: a faster spin, and damage per bullet growing to +overflow at full spin', () => {
+    const { f, t, s } = bench({ nodes: [GATLING, ['p:gunner/coolant', 3]] });
     expect(t.sheet.has['gunner.overflow']).toBe(true);
     expect(s['gunner.overflow']).toBe(modOf('p:gunner/coolant', 'gunner.overflow', 'add', 3));
     expect(s['gunner.spinTime']).toBeCloseTo(baseOf('gunner.spinTime') * (1 + modOf('p:gunner/coolant', 'gunner.spinTime', 'pct', 3) / 100), 9);
+    const e = foe(f, 7);
+    const first = hitsOn(collect(f, 3), e.id).filter((x) => x.type === 'hit');
+    skip(f, Math.ceil(60 * (s['gunner.spinTime'] + 0.3)));
+    expect(t.spin).toBeCloseTo(1, 6);
+    const late = hitsOn(collect(f, 60), e.id).filter((x) => x.type === 'hit');
+    expect(late.length).toBeGreaterThan(10);
+    // at full spin: the Coolant's share, times what the band moved from fire rate into damage
+    const band = liveRhythm(s, 1 + s['gunner.spinMax'] / 100).damage;
+    for (const h of late) expect(h.amount).toBeCloseTo(s.damage * (1 + s['gunner.overflow'] / 100) * band, 6);
+    for (const h of first) expect(h.amount).toBeLessThan(s.damage * (1 + s['gunner.overflow'] / 100) * band);
   });
 
   test('Gatling: glancing fire ricochets after every hit with glanceShare of the damage, never off armour', () => {
@@ -215,15 +229,17 @@ describe('p:gunner forms and upgrades', () => {
     const glanced = hitsOn(evs, side.id).filter((x) => x.type === 'hit');
     expect(glanced.length).toBeGreaterThan(10);
     expect(glanced.some((x) => close(x.amount, s.damage * share))).toBe(true);
-    // an armoured target: no bullet flies on from it, and its hits are lowered by the Gatling's armour malus
+    // an armoured target: no bullet flies on from it; armour alone lowers its hits (the Gatling's own -30% against
+    // armour went on 12 December 2026)
     const g = bench({ nodes });
     const plate = foe(g.f, 7, { armor: 1 });
     const beside = foe(g.f, 7 - units(s['gunner.ricochetReach']) * 0.5);
     const evs2 = collect(g.f, 60 * 2);
     expect(hitsOn(evs2, beside.id).length).toBe(0);
     const h = hitsOn(evs2, plate.id).find((x) => x.type === 'hit')!;
-    expect(h.amount).toBeCloseTo(s.damage * (1 + s['gunner.apDamage'] / 100) - 1, 6);
-    expect(s['gunner.apDamage']).toBe(modOf(GATLING, 'gunner.apDamage'));
+    expect(h.amount).toBeCloseTo(s.damage - 1, 6);
+    expect(s['gunner.apDamage'] ?? 0).toBe(0);
+    expect(g.t.sheet.has['gunner.apCore']).toBeFalsy();
   });
 
   test('Gatling: a bullet that kills its target flies on to the nearest enemy within reach; not without the form', () => {
@@ -269,11 +285,11 @@ describe('p:gunner forms and upgrades', () => {
   test('Autocannon: stuns every few hits, longer, stunned enemies take more, shots ignore armour', () => {
     const { f, t, s } = bench({ nodes: [AUTOCANNON] });
     const A = AUTOCANNON;
-    expect(t.sheet.has['gunner.stagger'] && t.sheet.has['gunner.armorPen']).toBe(true);
+    expect(t.sheet.has['gunner.stagger']).toBe(true);
+    expect(s.armourPen).toBeCloseTo(modOf(A, 'armourPen'), 9);   // the pipeline's armour piercing, every hit
     expect(s['gunner.staggerEvery']).toBe(baseOf('gunner.staggerEvery') + modOf(A, 'gunner.staggerEvery'));
     expect(s['gunner.staggerTime']).toBeCloseTo(baseOf('gunner.staggerTime') + modOf(A, 'gunner.staggerTime'), 9);
     expect(s['gunner.staggerAmp']).toBe(baseOf('gunner.staggerAmp') + modOf(A, 'gunner.staggerAmp'));
-    expect(s['gunner.armorPen']).toBe(modOf(A, 'gunner.armorPen'));
     const e = foe(f, 7, { armor: 30 });
     const evs = collect(f, 60 * 4);
     const hits = hitsOn(evs, e.id);
@@ -281,17 +297,18 @@ describe('p:gunner forms and upgrades', () => {
     expect(stun.time).toBe(hits[s['gunner.staggerEvery'] - 1].time);
     expect(stun.amount).toBeCloseTo(s['gunner.staggerTime'], 6);
     const plain = hits.find((x) => x.type === 'hit')!;
-    expect(plain.amount).toBeCloseTo(s.damage - 30 * (1 - s['gunner.armorPen'] / 100), 6);
+    expect(plain.amount).toBeCloseTo(s.damage - 30 * (1 - s.armourPen), 6);
   });
 
   test('Armour-Piercing: more armour ignored and +apDamage to armoured enemies', () => {
     const { f, s } = bench({ nodes: [AUTOCANNON, ['p:gunner/ap-rounds', 2]] });
-    expect(s['gunner.armorPen']).toBe(modOf('p:gunner/ap-rounds', 'gunner.armorPen', 'add', 2) + modOf(AUTOCANNON, 'gunner.armorPen'));
+    expect(s['gunner.armorPen']).toBe(modOf('p:gunner/ap-rounds', 'gunner.armorPen', 'add', 2));
+    const pen = s['gunner.armorPen'] / 100 + s.armourPen;            // the upgrade's shots and the form's every hit
     expect(s['gunner.apDamage']).toBe(modOf('p:gunner/ap-rounds', 'gunner.apDamage', 'add', 2));
     const e = foe(f, 7, { armor: 20 });
     const plain = beforeStun(collect(f, 60 * 2), e.id);
     expect(plain.length).toBeGreaterThan(1);
-    for (const h of plain) expect(h.amount).toBeCloseTo(s.damage * (1 + s['gunner.apDamage'] / 100) - 20 * (1 - s['gunner.armorPen'] / 100), 6);
+    for (const h of plain) expect(h.amount).toBeCloseTo(s.damage * (1 + s['gunner.apDamage'] / 100) - 20 * (1 - pen), 6);
     const { f: g, s: s2 } = bench({ nodes: [AUTOCANNON, ['p:gunner/ap-rounds', 2]] });
     const bare = foe(g, 7);                                // no armour: no bonus
     for (const h of beforeStun(collect(g, 60), bare.id)) expect(h.amount).toBeCloseTo(s2.damage, 6);
@@ -325,7 +342,7 @@ describe('p:gunner forms and upgrades', () => {
     const e = foe(f, 7, { armor: 30 });
     const evs = collect(f, 60 * 4);
     const marks = evs.filter((x) => x.type === 'mark' && x.name === 'gunner.shred' && x.enemy === e.id).map((x) => x.amount);
-    const step = s['gunner.shred'] / 100, max = s['gunner.shredMax'] / 100, pen = s['gunner.armorPen'] / 100;
+    const step = s['gunner.shred'] / 100, max = s['gunner.shredMax'] / 100, pen = s.armourPen + (s['gunner.armorPen'] ?? 0) / 100;
     expect(marks[0]).toBeCloseTo(step, 9);
     expect(marks[1]).toBeCloseTo(2 * step, 9);
     expect(Math.max(...marks)).toBeCloseTo(max, 9);
@@ -362,16 +379,28 @@ describe('p:gunner forms and upgrades', () => {
     expect(hitsOn(second, b.id)[0].type).toBe('crit');
   });
 
-  test('Big Game (Sniper): hits on champions and bosses deal +bossDamage', () => {
-    const { f, s } = bench({ nodes: [SNIPER] });
+  test('Big Game (Sniper): hits on enemies with at least bigHp Grunts of health deal +bossDamage, whatever their rank', () => {
+    /** Hits on one still enemy whose maximum health is `grunts` Grunts of its wave (its health stays huge: it never dies). */
+    const hits = (grunts: number, o: { kind?: string; wave?: number; tier?: 'champion' } = {}) => {
+      const { f, s } = bench({ nodes: [SNIPER] });
+      const e = f.spawn((o.kind ?? 'mite') as 'mite', { d: 7, hp: 1e12, speed: 0, armor: 0, wave: o.wave, tier: o.tier });
+      (e as { maxHp: number }).maxHp = grunts * gruntHpOf(e.wave);
+      return { s, h: hitsOn(collect(f, 60 * 4), e.id).filter((x) => x.type === 'hit') };
+    };
+    const big = hits(5);
+    const s = big.s;
     expect(s['gunner.bossDamage']).toBe(modOf(SNIPER, 'gunner.bossDamage'));
-    const boss = f.spawn('boss', { d: 7, hp: 1e12, speed: 0, armor: 0 });
-    const plain = hitsOn(collect(f, 60 * 4), boss.id).filter((x) => x.type === 'hit');
-    expect(plain.length).toBeGreaterThan(0);
-    for (const h of plain) expect(h.amount).toBeCloseTo(s.damage * (1 + s['gunner.bossDamage'] / 100), 6);
-    const { f: g, s: s2 } = bench({ nodes: [SNIPER] });
-    const mite = foe(g, 7);
-    for (const h of hitsOn(collect(g, 60 * 3), mite.id).filter((x) => x.type === 'hit')) expect(h.amount).toBeCloseTo(s2.damage, 6);
+    expect(s['gunner.bigHp']).toBe(baseOf('gunner.bigHp'));
+    expect(big.h.length).toBeGreaterThan(0);
+    for (const h of big.h) expect(h.amount).toBeCloseTo(s.damage * (1 + s['gunner.bossDamage'] / 100), 6);
+    // the threshold is the Grunt of the enemy's own wave
+    for (const h of hits(s['gunner.bigHp'] * 1.01, { wave: 60 }).h) expect(h.amount).toBeCloseTo(s.damage * (1 + s['gunner.bossDamage'] / 100), 6);
+    // below it: plain damage, a boss and a champion included (rank and tier do not count, health does)
+    for (const o of [{}, { kind: 'boss' }, { tier: 'champion' as const }, { wave: 60 }]) {
+      const small = hits(s['gunner.bigHp'] * 0.98, o);
+      expect(small.h.length).toBeGreaterThan(0);
+      for (const h of small.h) expect(h.amount).toBeCloseTo(s.damage, 6);
+    }
   });
 
   test('Weak Point: every weakEvery-th hit on the same enemy is a critical hit (fewer hits a rank)', () => {
@@ -394,8 +423,10 @@ describe('p:gunner forms and upgrades', () => {
   test('Kill Order: aims at the enemy with the most health among the front ones and deals it +priority damage', () => {
     const { f, t, s } = bench({ nodes: [SNIPER, ['p:gunner/kill-order', 2]] });
     expect(s['gunner.priority']).toBe(baseOf('gunner.priority') + modOf('p:gunner/kill-order', 'gunner.priority', 'add', 2));
-    foe(f, 7.3, { hp: 1e6 });                              // 'first' would take this one
+    const small = foe(f, 7.3, { hp: 1e6 });                // 'first' would take this one
     const big = foe(f, 6.7, { hp: 1e9 });
+    // both below Big Game's health (the Sniper's own bonus): only Kill Order's is in these numbers
+    for (const e of [small, big]) (e as { maxHp: number }).maxHp = s['gunner.bigHp'] * gruntHpOf(e.wave) * 0.9;
     const evs = collect(f, 60 * 4);
     expect(t.target).toBe(big.id);
     const plain = hitsOn(evs, big.id).filter((x) => x.type === 'hit');
@@ -409,9 +440,8 @@ describe('p:gunner forms and upgrades', () => {
 describe('s:gunner on other primaries', () => {
   // "Rapid": the wind-up, switched on by a pairing's gateway (x:<other>+gunner, the other weapons' files).
   const winders = (['missile', 'cannon', 'railgun', 'arc', 'beam'] as const).filter((w) => PAIRS[`${w}+gunner`]?.gateway.grants?.includes('gunner.windUp'));
-  test('some pairing x:<other>+gunner switches the wind-up on in its gateway', () => {
-    expect(winders.length).toBeGreaterThan(0);
-  });
+  // The slow guns' owners replace the wind-up's faster stream by their own salvo mechanic (ENEMIES_BUILD.md step 5),
+  // so this list shrinks as they convert; the mechanic stays for whoever still grants it.
   for (const weapon of winders) {
     test(`Wind-Up on ${weapon}: rate climbs over windTime to +windUp; a pause longer than windHold resets it`, () => {
       const { f, t, s } = bench({ weapon, secondary: 'gunner' });
@@ -420,7 +450,8 @@ describe('s:gunner on other primaries', () => {
       skip(f, Math.ceil(60 * (s['gunner.windTime'] + 0.2)));
       expect(t.spin).toBeCloseTo(1, 6);
       const evs = collect(f, 60 * 4);
-      const want = s.rate * (1 + s['gunner.windUp'] / 100) * 4;
+      // on a gun with a band the climb stops at the band's top (the rest is damage)
+      const want = liveRhythm(s, 1 + s['gunner.windUp'] / 100).rate * 4;
       expect(Math.abs(fires(evs, 'attack').length - want)).toBeLessThanOrEqual(1.5);
       kill(e);
       skip(f, Math.ceil(60 * (s['gunner.windHold'] + 0.6)));
@@ -428,16 +459,18 @@ describe('s:gunner on other primaries', () => {
     });
   }
 
-  test('Hit Counter (nothing grants it now: run under the wind-up\'s id): every nth hit repeats with countPower', () => {
+  test('Hit Counter (nothing grants it now: run under a <other>+gunner gateway\'s id): every nth hit repeats with countPower', () => {
     const counter = GUNNER.find((m) => m.id === 'gunner.count')!;
-    const f = createTestFight({ seed: 7, mechanics: [{ ...counter, id: 'gunner.windUp' }], waypoints: LANE });
-    const p = f.place(winders[0], ...SIDE);
+    const host = (winders.length ? PAIRS[`${winders[0]}+gunner`] : undefined)
+      ?? Object.values(PAIRS).find((p) => p?.secondary === 'gunner' && p.primary !== 'beam' && (p.gateway.grants?.length ?? 0) > 0)!;
+    const f = createTestFight({ seed: 7, mechanics: [{ ...counter, id: host.gateway.grants![0] }], waypoints: LANE });
+    const p = f.place(host.primary, ...SIDE);
     if (!p.ok) throw new Error(p.reason);
     f.setLevel(p.tower.id, 40);
     expect(f.pickSecondary(p.tower.id, 'gunner').ok).toBe(true);
     const s = p.tower.sheet.stats;
     const e = foe(f, 7);
-    const evs = collect(f, 60 * 30);
+    const evs = collect(f, 60 * 60);
     const attackHits = hitsOn(evs, e.id, 'attack').length;
     const repeats = fires(evs, 'repeat').length;
     expect(attackHits).toBeGreaterThan(s['gunner.nth'] * 3);
@@ -519,7 +552,7 @@ describe('gunner+beam (with the Beam mastery owner\'s beam.* mechanics)', () => 
     skip(f, Math.ceil(60 * (s['beam.lockTime'] + 0.2)));
     expect(t.lock).toBeCloseTo(1, 6);
     const evs = collect(f, 60 * 4);
-    const want = s.rate * (1 + s['gunner+beam.lockRate'] / 100 * s['beam.lockPower'] / 100) * 4;
+    const want = liveRhythm(s, 1 + s['gunner+beam.lockRate'] / 100 * s['beam.lockPower'] / 100).rate * 4;
     expect(Math.abs(fires(evs, 'attack').length - want)).toBeLessThanOrEqual(1);
   });
 
@@ -778,6 +811,112 @@ describe('gunner+railgun', () => {
   });
 });
 
+/* ------------------------------------------------------------------ the rhythm band (ENEMIES_BUILD.md "The six guns") */
+
+describe('p:gunner: the rhythm band', () => {
+  const W = WEAPONS.gunner;
+  const band = W.band!;
+  const formBand = (id: string) => W.primary.find((n) => n.id === id)!.band;
+  const rateLine = (t: TowerView) => t.sheet.lines.find((l) => l.id === 'rate')!.text;
+  /** Attacks a second of the tower over `sec` seconds after `warm` seconds against a still enemy, and its hits. */
+  const pace = (b: Bench, warm: number, sec: number) => {
+    const e = foe(b.f, 7);
+    skip(b.f, Math.ceil(60 * warm));
+    const evs = collect(b.f, Math.round(60 * sec));
+    return { per: fires(evs, 'attack').length / sec, hits: hitsOn(evs, e.id, 'attack').filter((x) => x.type === 'hit') };
+  };
+
+  test('level 1: 12 bullets a second of 40, range 3 tiles; the band is 12 to 30', () => {
+    const { s } = bench({ level: 1 });
+    expect(s.rate).toBeCloseTo(12, 9);
+    expect(s.damage).toBeCloseTo(40, 9);
+    expect(units(s.range)).toBeCloseTo(3, 9);
+    expect(band).toEqual({ min: 12, max: 30 });
+  });
+
+  test('the Speed lane stays fire rate alone: full, 24 a second, inside the band, the damage untouched', () => {
+    const plain = bench({});
+    const { t, s } = bench({ nodes: [['p:gunner/speed', 10]] });
+    expect(s.rate).toBeCloseTo(24, 9);
+    expect(s.damage).toBeCloseTo(plain.s.damage, 9);
+    expect(rateLine(t)).not.toMatch(/fastest|slowest/);
+    for (const r of W.primary.find((n) => n.id === 'p:gunner/speed')!.ranks) expect(r.mods!.map((m) => m.stat)).toEqual(['rate']);
+  });
+
+  test('the forms at level 12: Gatling 18 (x2.6), Autocannon 6 (x15.5), Sniper 2.4 (x19.5, 4.5 tiles), each in its band', () => {
+    const plain = bench({ level: 12 }).s;
+    const g = bench({ level: 12, nodes: [GATLING] }).s;
+    expect(g.rate).toBeCloseTo(18, 9);
+    expect(g.damage / plain.damage).toBeCloseTo(2.6, 9);
+    expect(formBand(GATLING)).toBeUndefined();               // the gun's band
+    const a = bench({ level: 12, nodes: [AUTOCANNON] }).s;
+    expect(a.rate).toBeCloseTo(6, 9);
+    expect(a.damage / plain.damage).toBeCloseTo(15.5, 9);
+    expect(a.armourPen).toBeCloseTo(0.4, 9);
+    expect(formBand(AUTOCANNON)).toEqual({ min: 6, max: 9 });
+    const n = bench({ level: 12, nodes: [SNIPER] }).s;
+    expect(n.rate).toBeCloseTo(2.4, 9);
+    expect(n.damage / plain.damage).toBeCloseTo(19.5, 9);
+    expect(units(n.range)).toBeCloseTo(4.5, 9);
+    expect(n.crit).toBeCloseTo(15, 9);
+    expect(n.critMult).toBeCloseTo(3, 9);
+    expect(formBand(SNIPER)).toEqual({ min: 2.4, max: 3.6 });
+  });
+
+  test('Autocannon and Sniper with Speed full: their band\'s top, the rest is damage per shot, and the sheet says so', () => {
+    for (const [form, top] of [[AUTOCANNON, 9], [SNIPER, 3.6]] as const) {
+      const { t, s } = bench({ nodes: [form, ['p:gunner/speed', 10]] });
+      const bought = s['rate.bought'];
+      expect(bought).toBeCloseTo(top / 1.5 * 2, 9);           // level-1 rate x 2: above the top
+      expect(s.rate).toBeCloseTo(top, 9);
+      expect(rateLine(t)).toContain(`${Math.round((bought / top - 1) * 100)}% damage per shot`);
+    }
+  });
+
+  test('Gatling in the fight: 18 a second at once, 30 at full spin after 1.5 s, never more (Speed full: the rest is damage)', () => {
+    const cold = pace(bench({ nodes: [GATLING] }), 0, 0.5);
+    expect(cold.per).toBeGreaterThanOrEqual(18 - 2);
+    expect(cold.per).toBeLessThanOrEqual(18 * (1 + 0.67 * 0.5 / 1.5) + 2);
+    const b = bench({ nodes: [GATLING] });
+    expect(b.s['gunner.spinTime']).toBeCloseTo(1.5, 9);
+    const hot = pace(b, 1.8, 4);
+    expect(Math.abs(hot.per - 30)).toBeLessThanOrEqual(0.5);
+    const fast = bench({ nodes: [GATLING, ['p:gunner/speed', 10], ['p:gunner/spin-up', 3]] });
+    expect(fast.s.rate).toBeCloseTo(band.max, 9);            // 36 bought, 30 on the sheet
+    const full = pace(fast, 1.8, 4);
+    expect(Math.abs(full.per - 30)).toBeLessThanOrEqual(0.5);
+    const lv = liveRhythm(fast.s, 1 + fast.s['gunner.spinMax'] / 100);
+    expect(lv.rate).toBe(30);
+    for (const h of full.hits) expect(h.amount).toBeCloseTo(fast.s.damage * lv.damage, 6);
+  });
+
+  test('the first bullet leaves the moment an enemy steps into range', () => {
+    const { f, t } = bench({});
+    skip(f, 30);
+    const e = foe(f, 7);
+    const evs = collect(f, 2);
+    expect(fires(evs, 'attack').length).toBeGreaterThan(0);
+    expect(t.target).toBe(e.id);
+  });
+
+  test('in the fight a live x5 fire-rate stand-in still fires at 30 a second, the rest in damage per bullet', () => {
+    const bounce = GUNNER.find((m) => m.id === 'gunner.bounce')!;
+    const fast = { ...bounce, hooks: { ...bounce.hooks, modify(_ctx: unknown, lv: { rate: number }) { lv.rate *= 5; } } } as MechanicImpl<any>;
+    const f = createTestFight({ seed: 7, mechanics: [fast, ...GUNNER.filter((m) => m.id !== 'gunner.bounce')], waypoints: LANE });
+    const p = f.place('gunner', ...SIDE);
+    if (!p.ok) throw new Error(p.reason);
+    f.setLevel(p.tower.id, 40);
+    expect(f.buy(p.tower.id, 'p:gunner/spread').ok).toBe(true);
+    const s = p.tower.sheet.stats;
+    const e = foe(f, 7);
+    const T = 4;
+    const evs = collect(f, 60 * T);
+    expect(Math.abs(fires(evs, 'attack').length / T - band.max)).toBeLessThanOrEqual(0.5);
+    const want = s.damage * (s.rate * 5) / band.max;
+    for (const h of hitsOn(evs, e.id, 'attack')) expect([want, want * s.critMult].some((v) => close(h.amount, v))).toBe(true);
+  });
+});
+
 /* ------------------------------------------------------------------ with every weapon's mechanics (the real registry) */
 
 describe('integration: the default registry', () => {
@@ -799,7 +938,7 @@ describe('integration: the default registry', () => {
       for (let k = 0; k < 12; k++) f.spawn('mite', { d: 5 + k * 0.25, hp: 2e4, speed: 0.2, off: ((k % 3) - 1) * 0.15 });
       const evs = collect(f, 60 * 10);
       // a build that kills faster lands fewer hits (a Sniper with Power steps): the count only shows that it fights
-      expect(evs.filter(isHit).length).toBeGreaterThan(30);
+      expect(evs.filter(isHit).length).toBeGreaterThan(20);    // a Sniper fires 2.4 a second
       expect(f.stats.kills).toBeGreaterThan(0);
     });
   }

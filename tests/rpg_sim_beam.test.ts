@@ -242,6 +242,141 @@ describe('Beam primary: focus and the lanes', () => {
   });
 });
 
+/* ---------------------------------------------------------------- the gun ladders of 12 December 2026 */
+
+// ENEMIES_BUILD.md "How to convert a gun", the numbers table (COMBAT.md 2.1 and 2.3): the Beam is continuous and has
+// no rhythm band; 250 a second cold, +50% a second to +150% (625 after 3 s), keeps half on a new target, 3.5 tiles,
+// double damage to shields; armour meets it once per quarter second (the fight's core).
+describe('p:beam: the gun ladders (continuous, no band)', () => {
+  const ratio = (t: TowerView, z: TowerView, stat: string) => S(t, stat) / S(z, stat);
+
+  test('level 1: 250 a second cold, 625 at full focus after 3 s, keeps half, range 3.5 tiles, shields x2, no band', () => {
+    const { f, t } = tower('beam', 1, null, []);
+    expect(S(t, 'damage')).toBeCloseTo(250, 9);
+    expect(S(t, 'rate')).toBe(BASE_TICKS);                   // the tick rate, not a fire rate
+    expect(units(S(t, 'range'))).toBeCloseTo(3.5, 9);
+    expect(S(t, 'beam.focusRate')).toBeCloseTo(50, 9);
+    expect(S(t, 'beam.focusMax')).toBeCloseTo(150, 9);
+    expect(S(t, 'beam.focusKeep')).toBeCloseTo(50, 9);
+    expect(S(t, 'shieldMult')).toBe(2);
+    expect(t.sheet.has['beam.afterglow']).toBe(true);
+    expect(WEAPONS.beam.band).toBeUndefined();
+    for (const id of [SWEEPING, PULSED, FOCUSED]) expect(nodeOf(id).band).toBeUndefined();
+    const a = still(f, 12);
+    const cold = plain(collect(f, 60), a.id);
+    expect(sum(cold.slice(0, 1)) * S(t, 'rate')).toBeLessThan(250 * 1.06);
+    collect(f, 60 * 2 + 5);                                   // three seconds on one target in all
+    expect(t.focus).toBe(1);
+    const hot = plain(collect(f, 60), a.id);
+    close(sum(hot), 625, 0.01);                               // one second at full focus (crits are their own events)
+  });
+
+  test('the forms (level-1 equivalents): Sweeping 540 a second, focus to +75%; Pulsed 2 pulses of 1440, crit x3.5; Focused 760, +125% a second to +460%', () => {
+    const z = tower('beam', 12, null, []).t;
+    const sw = tower('beam', 12, null, [SWEEPING]).t;
+    close(250 * ratio(sw, z, 'damage'), 540, 1e-6);
+    close(S(sw, 'beam.focusMax'), 75, 1e-6);
+    close(S(sw, 'beam.focusKeep'), 50, 1e-6);
+    expect(S(sw, 'beam.sweepTargets')).toBe(3);
+    expect(units(S(sw, 'beam.sweepRadius'))).toBeCloseTo(2, 9);
+    const pu = tower('beam', 12, null, [PULSED]).t;
+    close(S(pu, 'rate'), 2, 1e-9);
+    close(250 * ratio(pu, z, 'damage') / S(pu, 'rate'), 1440, 1e-6);
+    close(S(pu, 'critMult'), 3.5, 1e-9);
+    const fo = tower('beam', 12, null, [FOCUSED]).t;
+    close(250 * ratio(fo, z, 'damage'), 760, 1e-6);
+    close(S(fo, 'beam.focusRate'), 125, 1e-6);
+    close(S(fo, 'beam.focusMax'), 460, 1e-6);
+    expect(fo.sheet.has['beam.afterglow']).toBeUndefined();   // a new target starts from zero
+    for (const t of [sw, pu, fo]) { expect(S(t, 'shieldMult')).toBe(2); expect(units(S(t, 'range'))).toBeCloseTo(units(S(z, 'range')), 9); }
+  });
+
+  test('the Pulsed Laser stutters: 2 pulses a second, each carrying half a second of the beam', () => {
+    const { f, t } = tower('beam', 12, null, [PULSED], { seed: 4 });
+    const a = still(f, 12);
+    const evs = collect(f, 60 * 4);
+    const pulses = hitsOn(evs, a.id, (x) => x.cause === 'attack');
+    expect(pulses.length).toBeGreaterThanOrEqual(7);
+    expect(pulses.length).toBeLessThanOrEqual(9);
+    const gaps = pulses.slice(1).map((x, k) => x.time - pulses[k].time);
+    for (const g of gaps) expect(g).toBeCloseTo(0.5, 1);
+  });
+
+  test('the Speed lane stays as it was: damage, focus build and focus kept, never the tick rate', () => {
+    const z = tower('beam', 20, null, []).t;
+    const t = tower('beam', 20, null, [full(SPEED)]).t;
+    expect(S(t, 'rate')).toBe(S(z, 'rate'));
+    expect(nodeOf(SPEED).ranks.every((r) => !(r.mods ?? []).some((m) => m.stat === 'rate'))).toBe(true);
+    close(S(t, 'beam.focusKeep'), Math.min(100, S(z, 'beam.focusKeep') + modOf(SPEED, 'beam.focusKeep')), 1e-9);
+  });
+
+  test('shields take double: a shielded enemy loses twice the tick to its shield', () => {
+    const { f, t } = tower('beam', 1, null, []);
+    const a = f.spawn('brute', { d: 12, hp: 1e12, speed: 0, armor: 0, shield: 1e9 });
+    const first = plain(collect(f, 12), a.id)[0];
+    close(first.amount, tick(t) * 2, 0.02);
+  });
+
+  test('armour meets the beam once per quarter second, on that quarter second\'s damage (not on each tick)', () => {
+    const armour = 10;
+    const twin = (armor: number) => {
+      const { f, t } = tower('beam', 1, null, [], { seed: 9 });
+      const a = f.spawn('brute', { d: 12, hp: 1e12, speed: 0, armor });
+      return { t, evs: plain(collect(f, 60 * 2), a.id) };
+    };
+    const bare = twin(0), plated = twin(armour);
+    expect(plated.evs.length).toBe(bare.evs.length);
+    const packet = 0.25 * S(bare.t, 'rate');                 // ticks in a quarter second
+    plated.evs.forEach((x, k) => {
+      const raw = bare.evs[k].amount;
+      close(x.amount, raw * Math.max(0.25, 1 - armour / (raw * packet)), 1e-6);
+    });
+    // per tick it would have lost the whole armour each time: the packet rule keeps more
+    expect(plated.evs[0].amount).toBeGreaterThan(bare.evs[0].amount - armour + 1);
+  });
+
+  test('a beam cannot hold an enemy that hides: it loses it, keeps half its focus and takes another', () => {
+    const { f, t } = tower('beam', 1, null, []);
+    const a = f.spawn('brute', { d: 12, hp: 2e12, speed: 0, armor: 0 });   // ahead and stronger: First and Strongest pick it
+    f.giveAbilities!(a, [{ id: 'cloak', visible: 5, hidden: 2, warn: 0.3 }]);
+    const b = still(f, 11.5);
+    f.drainEvents();
+    let hidAt = -1;
+    const before: number[] = [];
+    let held = -1;
+    for (let i = 0; i < 60 * 8 && hidAt < 0; i++) {
+      before.push(t.focus);
+      held = t.target;
+      f.step();
+      if (f.drainEvents().some((x) => x.type === 'cloakIn' && x.enemy === a.id)) hidAt = i;
+    }
+    expect(hidAt).toBeGreaterThan(60 * 3.2);                  // it hid after focus had filled on it
+    expect(before[before.length - 1]).toBe(1);
+    expect(held).toBe(a.id);
+    const evs = collect(f, 3);
+    expect(t.target).toBe(b.id);
+    expect(t.focus).toBeGreaterThan(S(t, 'beam.focusKeep') / 100 - 0.01);
+    expect(t.focus).toBeLessThan(S(t, 'beam.focusKeep') / 100 + 0.03);
+    const hidden = collect(f, 60);
+    expect(plain([...evs, ...hidden], a.id).length).toBe(0);  // nothing aims at it while it hides
+    expect(plain(hidden, b.id).length).toBeGreaterThan(5);
+  });
+
+  test('the Focused Laser loses everything to a hiding enemy (a new target starts from zero)', () => {
+    const { f, t } = tower('beam', 12, null, [FOCUSED]);
+    const a = f.spawn('brute', { d: 12, hp: 2e12, speed: 0, armor: 0 });
+    f.giveAbilities!(a, [{ id: 'cloak', visible: 5, hidden: 2, warn: 0.3 }]);
+    const b = still(f, 11.5);
+    f.drainEvents();
+    let hid = false;
+    for (let i = 0; i < 60 * 8 && !hid; i++) { f.step(); hid = f.drainEvents().some((x) => x.type === 'cloakIn' && x.enemy === a.id); }
+    expect(hid).toBe(true);
+    f.run(2);
+    expect(t.target).toBe(b.id);
+    expect(t.focus).toBeLessThan(0.02);
+  });
+});
+
 /* ---------------------------------------------------------------- Sweeping Laser */
 
 describe('Beam primary: Sweeping Laser', () => {

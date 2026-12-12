@@ -180,20 +180,25 @@ describe('Phantom: the cloak rule with real weapons', () => {
     expect(hitsOn(ts, e, t.id, true).length).toBe(0);
   });
   test('a Missile already flying still lands on it after it hides; no new missile is aimed at it', () => {
-    const { f } = enemyBench({ mechanics: ALL_MECHANICS });
-    const t = tower(f, 'missile', { tile: [2, 4] });
-    const e = enemy(f, 'phantom', 7, { hp: 1e12 });
-    const ts = ticks(f, e, CYCLE * 2);
-    const hid = hitsOn(ts, e, t.id, true);
-    expect(hid.length).toBeGreaterThan(0);
-    // every hit while hidden comes early in the hidden time (missiles launched before it hid), none late
-    const starts = ts.filter((k, i) => k.hidden && (i === 0 || !ts[i - 1].hidden)).map((k) => k.t);
-    for (const h of hid) {
-      const since = h.time - Math.max(...starts.filter((s) => s <= h.time + 1e-9));
-      expect(since).toBeLessThan(1.5);
+    // The tower is placed at different moments before the Phantom hides (its first missile leaves at once), so that
+    // whatever the Missile's speed and rhythm, some launches are still in the air when it hides.
+    let landedHidden = 0, firedHidden = 0, tries = 0;
+    for (let lead = 0.1; lead <= 1.6 + 1e-9; lead += 0.1) {
+      const { f } = enemyBench({ mechanics: ALL_MECHANICS });
+      const e = enemy(f, 'phantom', 7, { hp: 1e12 });
+      run(f, VIS - lead);
+      expect(e.hidden).toBe(0);
+      const t = tower(f, 'missile', { tile: [2, 4] });
+      const ts = ticks(f, e, lead + HID - 0.1, t);
+      tries++;
+      landedHidden += hitsOn(ts, e, t.id, true).length;
+      // it is the only enemy on the board: nothing is launched while it is hidden, and the tower holds no target
+      firedHidden += ts.filter((k) => k.hidden).flatMap((k) => k.evs.filter((v) => v.type === 'fire' && v.tower === t.id)).length;
+      for (const k of ts) if (k.hidden) expect(k.target).toBe(-1);
     }
-    // no missile fired while it was hidden (it is the only enemy on the board)
-    expect(ts.filter((k) => k.hidden).flatMap((k) => k.evs.filter((v) => v.type === 'fire' && v.tower === t.id)).length).toBe(0);
+    expect(tries).toBe(16);
+    expect(landedHidden).toBeGreaterThan(0);
+    expect(firedHidden).toBe(0);
   });
   test('an element still works on it hidden: a ground zone burns it, and a burn on it keeps burning', () => {
     const { f, t } = elementBench({ element: 'fire', weapon: 'gunner' });

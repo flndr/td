@@ -1,8 +1,8 @@
-// The Missile Launcher's own tree (p:missile): 14 mechanics. Every number comes from the sheet.
+// The Missile Launcher's own tree (p:missile): 15 mechanics. Every number comes from the sheet.
 import type { Foe } from '../../contract';
 import { defineMechanic, units } from '../../registry';
 import {
-  MARK, MARK_ONLY, POD, RIPPLE, capTurns, impactDamage, flightFactor, isMissileHit, isMissileShot, launchMissile, rangeTiles, ranked,
+  MARK, MARK_ONLY, POD, RIPPLE, capTurns, impactDamage, flightFactor, isMissileHit, isMissileShot, launchMissile, rangeTiles, ranked, seen,
 } from './shared';
 
 const MISSILE_HITS = ['attack', 'repeat', 'projectile'] as const;
@@ -17,6 +17,72 @@ export const homing = defineMechanic({
   id: 'missile.homing',
   hooks: {
     fire(_ctx, shot) { if (shot.delivery === 'homing') shot.homing = true; },
+  },
+});
+
+/** The missiles of one salvo leave this far apart at most, so a salvo reads as two (or more) trails, not one
+ *  (looks: the text says "one after another", not how tight). A long salvo on a fast launcher is packed tighter, so
+ *  that it has always left before the next salvo (SALVO_SHARE of the shortest pause the band allows). */
+const SALVO_GAP = 0.15;
+const SALVO_SHARE = 0.8;
+/** At most this many missiles wait to leave (a guard; the gap above keeps the queue to one salvo). */
+const SALVO_QUEUE = 64;
+
+interface Waiting { e: Foe | null; id: number; at: number }
+
+/**
+ * Salvos: "Every attack is a salvo of {missile.salvo} missiles that leave one after another, then the launcher
+ * pauses. A missile whose target died or hid before it left goes to the tower's new target."
+ * The attack (cause 'attack') is the salvo's first missile and leaves at the launcher's rate, inside its band; the
+ * other missiles are repeats of it (cause 'repeat', the core's attack again: pods, ripples, fly-ons, looks and every
+ * pairing take them as missiles) a short gap apart. They wait here, not in the core's queue, so that each is aimed
+ * when it leaves: at the salvo's target if it lives and can be seen, else at the tower's current target (the core's
+ * pick, never a hidden enemy); with Spread Fire (missile.spread) each goes to the tower's current target, which
+ * Spread Fire moves on after every missile. With no target at all the missile is not fired.
+ * Barrage (missile.barrage) is read here: while at least missile.spreadTargets enemies are in range when the salvo
+ * leaves, it carries missile.barrageMissiles % more missiles; the part of a missile left over carries over to the
+ * next crowded salvo, so the average is exact.
+ * Runs before the other fire hooks (order), so Reload Surge's missiles leave with the first one.
+ */
+export const salvo = defineMechanic<{ q: Waiting[]; acc: number }>({
+  id: 'missile.salvo',
+  order: -20,
+  makes: 'repeat',
+  state: () => ({ q: [], acc: 0 }),
+  hooks: {
+    fire(ctx, shot) {
+      if (shot.cause !== 'attack' || !isMissileShot(shot)) return;
+      const st = ctx.state;
+      const n = Math.max(1, Math.floor(ctx.stat('missile.salvo')));
+      let more = n - 1;
+      if (ctx.has('missile.barrage') && ctx.inRange().length >= Math.max(1, Math.floor(ctx.stat('missile.spreadTargets')))) {
+        st.acc += n * Math.max(0, ctx.stat('missile.barrageMissiles')) / 100;
+        const k = Math.floor(st.acc + 1e-9);
+        st.acc -= k;
+        more += k;
+      }
+      if (more <= 0) return;
+      const fastest = Math.max(ctx.stat('rate'), ctx.stat('rate.max'), 1e-3);
+      const gap = Math.min(SALVO_GAP, SALVO_SHARE / (fastest * (more + 1)));
+      const spread = ctx.has('missile.spread');
+      const tg = shot.target;
+      for (let j = 1; j <= more && st.q.length < SALVO_QUEUE; j++) {
+        st.q.push({ e: spread ? null : tg, id: tg && !spread ? tg.id : -1, at: ctx.time + j * gap });
+      }
+    },
+    tick(ctx) {
+      const q = ctx.state.q;
+      if (q.length === 0) return;
+      let keep = 0;
+      for (const w of q) {
+        if (w.at > ctx.time + 1e-9) { q[keep++] = w; continue; }
+        const own = w.e && w.e.id === w.id && seen(w.e) ? w.e : null;
+        const to = own ?? (seen(ctx.target) ? ctx.target : null);
+        if (to) ctx.repeat({ target: to });
+      }
+      q.length = keep;
+    },
+    off(ctx) { ctx.state.q.length = 0; ctx.state.acc = 0; },
   },
 });
 
@@ -80,7 +146,7 @@ export const spread = defineMechanic<{ i: number; shots: number; cur: Foe | null
       const st = ctx.state;
       // between launches the choice stands while its enemy lives and stays in range (no sort every tick)
       const c = st.cur;
-      if (st.shots === ctx.tower.shots && c && c.alive && c.id === st.curId
+      if (st.shots === ctx.tower.shots && seen(c) && c.id === st.curId
         && Math.hypot(c.x - ctx.tower.x, c.y - ctx.tower.y) <= rangeTiles(ctx) + c.r) return c;
       const n = Math.max(1, Math.floor(ctx.stat('missile.spreadTargets')));
       const cand = ranked(ctx, false);
@@ -94,25 +160,13 @@ export const spread = defineMechanic<{ i: number; shots: number; cur: Foe | null
   },
 });
 
-/** How often Barrage counts the enemies in range (an implementation step, not a design number). */
-const BARRAGE_LOOK = 0.25;
-
 /** Barrage (Spread Fire's second effect): "While at least {missile.spreadTargets} enemies are in range (enough to
- *  spread over), fire rate +{missile.barrageRate}." The count is taken every BARRAGE_LOOK seconds. The Swarm
- *  Launcher grants Spread Fire's aim but not this: the bonus is the Barrage upgrade's (missile.barrageRate is 0
- *  without it). */
-export const barrage = defineMechanic<{ on: boolean; next: number }>({
+ *  spread over), every salvo carries {missile.barrageMissiles} more missiles; a part of a missile carries over to the
+ *  next salvo." Until the guns of 12 December it was fire rate; the salvo (missile.salvo, above) adds the missiles
+ *  when it leaves, so they share its gap and its aim. The Swarm Launcher grants Spread Fire's aim but not this. */
+export const barrage = defineMechanic({
   id: 'missile.barrage',
-  state: () => ({ on: false, next: 0 }),
-  hooks: {
-    tick(ctx) {
-      const st = ctx.state;
-      if (ctx.time < st.next) return;
-      st.next = ctx.time + BARRAGE_LOOK;
-      st.on = ctx.inRange().length >= Math.max(1, Math.floor(ctx.stat('missile.spreadTargets')));
-    },
-    modify(ctx, live) { if (ctx.state.on) live.rate *= 1 + ctx.stat('missile.barrageRate') / 100; },
-  },
+  hooks: {},
 });
 
 /** Ripple Fire: "Every {missile.rippleEvery}th launch fires {missile.rippleCount} extra missiles at once, each
@@ -141,9 +195,10 @@ export const ripple = defineMechanic<{ n: number }>({
   },
 });
 
-/** Swarm Launcher: "Fires swarms of small missiles: many launches with little damage each, spread over up to
- *  {missile.spreadTargets} enemies." The numbers are the keystone's (rate, damage, blast, 'missile.spreadTargets')
- *  and the spreading is Spread Fire, which the keystone grants; here only the look of the small missiles. */
+/** Swarm Launcher: "Fires quick salvos of {missile.salvo} small missiles with little damage each, spread over up to
+ *  {missile.spreadTargets} enemies." The numbers are the keystone's (rate, damage, salvo, blast,
+ *  'missile.spreadTargets'), the salvo is missile.salvo and the spreading is Spread Fire, which the keystone grants;
+ *  here only the look of the small missiles. */
 export const swarm = defineMechanic({
   id: 'missile.swarm',
   hooks: {
@@ -198,7 +253,7 @@ export const shockBlast = defineMechanic({
 });
 
 /** Cruise Missile: "Fires one heavy cruise missile at a time, always at the enemy with the most health in range."
- *  Reading: "one at a time" describes the keystone's slow fire (rate x0.3), not a limit of one missile in the air
+ *  Reading: "one at a time" describes the keystone's salvo of one missile and its slow fire, not a limit of one in the air
  *  (the form's direct DPS counts every launch). The aim runs before every other aim of the tower (order), so no
  *  other aim splits it. */
 export const cruise = defineMechanic({
@@ -255,4 +310,4 @@ export const hunt = defineMechanic({
   },
 });
 
-export const PRIMARY = [homing, warhead, pods, spread, barrage, ripple, swarm, longFlight, penetrator, shockBlast, cruise, mark, terminal, hunt];
+export const PRIMARY = [homing, salvo, warhead, pods, spread, barrage, ripple, swarm, longFlight, penetrator, shockBlast, cruise, mark, terminal, hunt];

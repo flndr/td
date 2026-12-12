@@ -21,7 +21,7 @@ import { offspringThreat, unitThreat } from '../src/rpg/sim/waves/generate';
 const CARRIER = ENEMIES.carrier, DRONE = ENEMIES.drone;
 const ON_DEATH = CARRIER.abilities.find((a) => a.id === 'onDeath')!;
 const TICK = 1 / 60;
-const close = (a: number, b: number, rel = 1e-6) => expect(Math.abs(a - b)).toBeLessThanOrEqual(rel * Math.max(1, Math.abs(b)));
+const close = (a: number | undefined, b: number | undefined, rel = 1e-6) => expect(Math.abs((a ?? NaN) - (b ?? NaN))).toBeLessThanOrEqual(rel * Math.max(1, Math.abs(b ?? NaN)));
 /** Fight fields the views do not carry (experience worth, live speed). */
 const raw = (e: EnemyView) => e as unknown as { xpWorth: number; vNow: number; gold: number; immuneUntil: number };
 /** A Grunt's health in this fight (wave 1): the yardstick of every share. */
@@ -121,7 +121,7 @@ describe('Carrier: the ten spawning rules (specification section 8)', () => {
     strike(f, c, 1e12);
     run(f, TICK);
     const k = alive(f, 'drone')[0];
-    const own = k.speed;
+    const own = k.speed!;
     expect(own).toBeGreaterThan(parentV);                    // the Drone is a little faster than its Carrier ...
     close(raw(k).vNow, parentV, 0.02);                       // ... but starts at the Carrier's speed
     let last = raw(k).vNow;

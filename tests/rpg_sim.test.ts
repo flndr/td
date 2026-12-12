@@ -292,14 +292,15 @@ describe('the three worked examples', () => {
   test('(1) hit counter: every Nth hit repeats the attack once; repeats do not count', () => {
     // Since the lanes redesign no node of the data grants gunner.count any more (the Gunner as a second weapon adds
     // its wind-up, gunner.windUp, through the pairing's gateway): the worked example runs under that id on a
-    // Missile Launcher with the Gunner as its second weapon (the sheet carries gunner.nth and gunner.countPower).
-    const f = createTestFight({ seed: 6, mechanics: [{ ...exampleCount, id: 'gunner.windUp' }] });
+    // Beam with the Gunner as its second weapon (the sheet carries gunner.nth and gunner.countPower). (Was a Missile
+    // Launcher: since GUNS' bands the Gunner adds salvos on the slow guns, not its wind-up.)
+    const f = createTestFight({ seed: 6, mechanics: [{ ...exampleCount, id: 'beam+gunner.spin' }] });
     const [c, r] = tileNear(f, 12);
-    const p = f.place('missile', c, r);
+    const p = f.place('beam', c, r);
     if (!p.ok) throw new Error(p.reason);
     f.setLevel(p.tower.id, 9);
     expect(f.pickSecondary(p.tower.id, 'gunner').ok).toBe(true);
-    expect(p.tower.sheet.has['gunner.windUp']).toBe(true);
+    expect(p.tower.sheet.has['beam+gunner.spin']).toBe(true);
     f.spawn('brute', { d: 12, hp: 1e12, speed: 0, armor: 0 });
     const evs = collect(f, 60 * 20).filter((x) => x.type === 'fire');
     const attacks = evs.filter((x) => x.cause === 'attack').length;
@@ -459,7 +460,7 @@ describe('deliveries', () => {
   test('missiles steer onto a moving target and hit it; a lobbed shell leads its target along the lane', () => {
     const m = shooter('missile', 14);
     const e = m.f.spawn('runner', { d: 13, hp: 1e9, speed: 2.4, armor: 0 });
-    const hits = collect(m.f, 120).filter((x) => (x.type === 'hit' || x.type === 'crit') && x.enemy === e.id);
+    const hits = collect(m.f, 60 * 5)   // (GUNS' ladder: about one salvo a second).filter((x) => (x.type === 'hit' || x.type === 'crit') && x.enemy === e.id);
     expect(hits.length).toBeGreaterThan(2);
     const c = shooter('cannon', 14);
     const g = c.f.spawn('mite', { d: 13, hp: 1e9, speed: 1.2, armor: 0 });

@@ -60,8 +60,8 @@ describe('the Leviathan: plates', () => {
     let last = 0;
     watch(f, 40, (evs) => {
       for (const v of ofType(evs, 'phase')) if (v.enemy === b.id) seen.push({ k: v.amount, name: v.name ?? '', share: b.hp / b.maxHp });
-      expect(b.phase).toBeGreaterThanOrEqual(last);   // never back
-      last = b.phase;
+      expect(b.phase!).toBeGreaterThanOrEqual(last);   // never back
+      last = b.phase!;
     });
     expect(seen.map((s) => s.k)).toEqual([1, 2, 3]);
     expect(seen.map((s) => s.name)).toEqual(['Two plates', 'One plate', 'Bare hull']);
@@ -77,7 +77,7 @@ describe('the Leviathan: plates', () => {
     const R = refHit(1);
     for (let k = 0; k < 4; k++) {
       if (k > 0) downTo(f, b, DEF.phases[k].at);
-      expect(b.phase).toBe(k);
+      expect(b.phase!).toBe(k);
       expect(b.armourHits).toBe(LEVIATHAN.armour[k]);
       close(b.armor, LEVIATHAN.armour[k] * R);
       const hits = hitsOn(run(f, 4), b, t.id);
@@ -94,7 +94,7 @@ describe('the Leviathan: plates', () => {
     expect(D).toBeLessThan(8 * refHit(20));
     for (const h of hitsOn(run(f, 1), b, t.id)) close(h.amount, D * ARMOR_FLOOR);
     downTo(f, b, 0.64);
-    expect(b.phase).toBe(3);
+    expect(b.phase!).toBe(3);
     for (const h of hitsOn(run(f, 1.5), b, t.id)) close(h.amount, D);
   });
   test('one hit across two lines runs both changes in order, one event each', () => {
@@ -104,7 +104,7 @@ describe('the Leviathan: plates', () => {
     strike(f, b, 300, { cause: 'dot' });   // 1000 -> 700: past 0.88 and 0.76
     const ph = ofType(f.drainEvents().map((v) => ({ ...v })), 'phase');
     expect(ph.map((v) => [v.amount, v.name])).toEqual([[1, 'Two plates'], [2, 'One plate']]);
-    expect(b.phase).toBe(2);
+    expect(b.phase!).toBe(2);
     expect(b.armourHits).toBe(1);
   });
 });
@@ -117,7 +117,7 @@ describe('the Leviathan: the stagger', () => {
     run(f, 0.5);
     expect(b.d).toBeGreaterThan(4);                       // it walks before
     downTo(f, b, 0.88);
-    expect(b.phase).toBe(1);
+    expect(b.phase!).toBe(1);
     const d0 = b.d, h0 = b.hp;
     let ticks = 0;
     const evs = watch(f, 0.95, () => {
@@ -159,11 +159,11 @@ describe('the Leviathan: one-way, Medics, status, towers', () => {
     const b = enemy(f, 'leviathan', 7, { hp: 1000 });
     for (let k = 0; k < 4; k++) enemy(f, 'medic', 7.2 + k * 0.1, { hp: 1e9 });
     downTo(f, b, 0.8);
-    expect(b.phase).toBe(1);
+    expect(b.phase!).toBe(1);
     const h = b.hp;
     const evs = run(f, 6);
     expect(b.hp).toBe(h);
-    expect(b.phase).toBe(1);
+    expect(b.phase!).toBe(1);
     expect(b.armourHits).toBe(4);
     expect(ofType(evs, 'heal').filter((v) => v.enemy === b.id).length).toBe(0);
   });
@@ -209,18 +209,18 @@ describe('the Leviathan: the boss bar', () => {
       expect(B.id).toBe('leviathan');
       expect(B.name).toBe('Leviathan');
       expect(B.thresholds).toEqual([1, 0.88, 0.76, 0.64]);
-      expect(B.phase).toBe(b.phase);
-      expect(B.phaseName).toBe(DEF.phases[b.phase].name);
-      expect(B.phaseLine).toBe(DEF.phases[b.phase].line);
-      expect(b.armourHits).toBe(LEVIATHAN.armour[b.phase]);
-      expect(b.nextPhaseAt).toBe(DEF.phases[b.phase + 1]?.at ?? 0);
+      expect(B.phase).toBe(b.phase!);
+      expect(B.phaseName).toBe(DEF.phases[b.phase!].name);
+      expect(B.phaseLine).toBe(DEF.phases[b.phase!].line);
+      expect(b.armourHits).toBe(LEVIATHAN.armour[b.phase!]);
+      expect(b.nextPhaseAt).toBe(DEF.phases[b.phase! + 1]?.at ?? 0);
       expect(B.hp).toBe(b.hp);
       expect(B.maxShield).toBe(0);
       if (!changed) expect(B.staggered).toBe((b.status & ST_STAGGERED) !== 0);
       expect(B.changeIn).toBe(Infinity);   // no cycle by time
       // the phase matches the health: never ahead of the line, never behind it
-      expect(b.hp / b.maxHp).toBeLessThanOrEqual(DEF.phases[b.phase].at + 1e-9);
-      if (b.phase < 3) expect(b.hp / b.maxHp).toBeGreaterThan(DEF.phases[b.phase + 1].at);
+      expect(b.hp / b.maxHp).toBeLessThanOrEqual(DEF.phases[b.phase!].at + 1e-9);
+      if (b.phase! < 3) expect(b.hp / b.maxHp).toBeGreaterThan(DEF.phases[b.phase! + 1].at);
     });
     expect(n).toBeGreaterThan(60);
   });

@@ -1,6 +1,7 @@
-// The five pairings with the Missile Launcher as PRIMARY: 11 mechanics. Each builds on its secondary mastery's
+// The five pairings with the Missile Launcher as PRIMARY: 12 mechanics. Each builds on its secondary mastery's
 // shared mechanic and numbers (owned by that weapon's implementer) through stats, tags and meters:
-// - missile+gunner: the Gunner mastery's wind-up (gunner.windUp, granted by the gateway); Reload Surge is a kill counter.
+// - missile+gunner: the Gunner mastery's wind-up numbers (gunner.windUp, windTime, windHold) grow the missiles of
+//   bigger salvos (Rapid Missiles); Reload Surge is a kill counter.
 // - missile+cannon: the Cannon mastery's explosion (cannonExplosion: cannon.payload, cannon.radius; Concussion).
 // - missile+railgun: the Railgun mastery's pierce numbers (railgun.passes, railgun.passLoss).
 // - missile+arc: the Arc mastery's jumps (arc.jumps, arc.jumpRange, arc.jumpShare) through the core's chains.
@@ -16,9 +17,37 @@ import {
 const MISSILE_HITS = ['attack', 'repeat', 'projectile'] as const;
 
 /* ======================================================================================================
- * missile+gunner: Rapid Missiles. The gateway grants gunner.windUp itself (the Gunner implementer's); the lane
- * and Missile Hail are stats of it. Only Reload Surge is the pairing's.
+ * missile+gunner: Rapid Missiles. The Gunner on a slow gun adds salvos, not a faster stream (ENEMIES_BUILD.md "The
+ * six guns"): the gateway doubles missile.salvo at half damage each (data; the salvo is missile.salvo's) and grants
+ * Rapid Missiles below, which grows the missiles with the Gunner mastery's wind-up numbers (gunner.windUp,
+ * gunner.windTime, gunner.windHold) instead of the fire rate. Reload Surge is a kill counter.
  * ====================================================================================================== */
+
+/** Rapid Missiles (the gateway): "Every salvo carries {missile.salvo} missiles, then the launcher's normal pause.
+ *  While the launcher keeps firing, its missiles grow over {gunner.windTime} by up to +{gunner.windUp}; a pause
+ *  longer than {gunner.windHold} resets it." The salvo itself is missile.salvo (../missile/primary.ts salvo). The
+ *  wind-up is the Gunner's meter (ctx.tower.spin), grown here as the Gunner's own wind-up grows it (a pause is
+ *  time without a target); it multiplies the damage of every missile (live.damage), never the fire rate. */
+export const rapid = defineMechanic<{ pause: number }>({
+  id: 'missile+gunner.rapid',
+  state: () => ({ pause: 0 }),
+  hooks: {
+    tick(ctx) {
+      const st = ctx.state;
+      let v = ctx.tower.spin;
+      if (ctx.tower.activity !== 'idle') {
+        st.pause = 0;
+        v = Math.min(1, v + ctx.dt / Math.max(ctx.dt, ctx.stat('gunner.windTime')));
+      } else {
+        st.pause += ctx.dt;
+        if (st.pause > ctx.stat('gunner.windHold')) v = 0;
+      }
+      ctx.meter('spin', v);
+    },
+    modify(ctx, live) { live.damage *= 1 + ctx.stat('gunner.windUp') / 100 * ctx.tower.spin; },
+    off(ctx) { ctx.meter('spin', 0); },
+  },
+});
 
 /** Reload Surge: "Every kill by this tower loads one missile, up to {missile+gunner.surge}: its next launch fires
  *  all the loaded missiles with it at once, with no reload." Kills by any of the tower's hits (missiles, blasts,
@@ -287,7 +316,7 @@ export const orbitalStrike = defineMechanic<{ n: number }>({
 });
 
 export const PAIRS = [
-  surge,
+  rapid, surge,
   double, airburst, shockwave,
   pursuit, railLaunch,
   storm, relay,

@@ -403,34 +403,47 @@ const bar = (syn: NodeDef, slug: string, name: string, glyph: NodeDef['glyph'], 
   ranks: ranks(5, paid(step)), cost: ones(5), requires: [{ node: syn.id }],
 });
 
-/* ---------- missile+gunner: Rapid Missiles (Gunner mastery's wind-up: gunner.windUp, windTime, windHold) ---------- */
+/* ---------- missile+gunner: Rapid Missiles (Gunner mastery's wind-up: gunner.windUp, windTime, windHold) ----------
+ * The Gunner on a slow gun adds salvos, not a faster stream (ENEMIES_BUILD.md "The six guns"): every salvo carries
+ * twice the missiles at half the damage each, then the launcher's normal pause; the wind-up makes the missiles grow
+ * (it was fire rate, +40% at full wind-up: the same worth, rate x damage). Missile Hail was fire rate x1.8 with
+ * missiles x0.65: now salvos x1.5 with missiles x0.78 (1.8 x 0.65 = 1.5 x 0.78). Reload Surge's fire rate -10% is
+ * now damage -10%. */
 const HAIL = synergy('missile+gunner', 'missile-hail', 'Missile Hail', 'rate', 1.5, 'One big enemy', {
-  text: 'A hail of lighter missiles: fire rate x1.8, wind-up +20%; blast radius -30%',
+  text: 'A hail of lighter missiles: salvos +50% missiles, wind-up +20%; blast radius -30%',
   mods: [
-    { stat: 'rate', op: 'mul', value: 1.8 }, { stat: 'damage', op: 'mul', value: 0.65 },
+    { stat: 'missile.salvo', op: 'pct', value: 50 }, { stat: 'damage', op: 'mul', value: 0.78 },
     { stat: 'gunner.windUp', op: 'add', value: 20 }, { stat: 'missile.blast', op: 'mul', value: 0.7 },
   ],
-}, [], 'Damage per missile -35%');
+}, [], 'Damage per missile -22%');
 const SURGE = synergy('missile+gunner', 'reload-surge', 'Reload Surge', 'overload', 3.5, 'Crowds', {
   text: 'Every kill loads a missile, up to 3; the next launch fires them all at once',
-  mods: [{ stat: 'rate', op: 'mul', value: 0.9 }],
-}, ['missile+gunner.surge'], 'Fire rate -10%');
+  mods: [{ stat: 'damage', op: 'mul', value: 0.9 }],
+}, ['missile+gunner.surge'], 'Damage -10%');
 
 const MISSILE_GUNNER: PairDef = {
   id: 'missile+gunner', primary: 'missile', secondary: 'gunner',
   name: 'Rapid Missiles',
-  text: 'The launcher reloads faster the longer it keeps firing.',
-  role: 'Sustained fire against long waves; slow to start each wave.',
+  text: 'The launcher fires bigger salvos, and its missiles grow the longer it keeps firing.',
+  role: 'More missiles at once, harder in long fights; slow to start each wave.',
   bullets: [],
   gateway: {
-    text: 'Fire rate climbs over 4 s to +40% while it fires; pauses up to 1.5 s keep it',
-    mods: [{ stat: 'gunner.windUp', op: 'add', value: 15 }, { stat: 'gunner.windHold', op: 'add', value: 0.5 }],
-    grants: ['gunner.windUp'],
+    text: 'Salvos of twice the missiles at 50% each; over 4 s of firing missiles grow +40%; pauses up to 1.5 s keep it',
+    mods: [
+      { stat: 'missile.salvo', op: 'mul', value: 2 }, { stat: 'damage', op: 'mul', value: 0.5 },
+      { stat: 'gunner.windUp', op: 'add', value: 15 }, { stat: 'gunner.windHold', op: 'add', value: 0.5 },
+    ],
+    grants: ['missile+gunner.rapid'],
   },
   stats: [
     { id: 'missile+gunner.surge', label: 'Missiles loaded at most', base: 3, integer: true, min: 0, conditional: true },
   ],
   mechanics: [
+    {
+      id: 'missile+gunner.rapid', name: 'Rapid Missiles',
+      text: 'Every salvo carries {missile.salvo} missiles, then the launcher\'s normal pause. While the launcher keeps firing, its missiles grow over {gunner.windTime} by up to +{gunner.windUp}; a pause longer than {gunner.windHold} resets it.',
+      stats: ['missile.salvo', 'gunner.windUp', 'gunner.windTime', 'gunner.windHold'],
+    },
     {
       id: 'missile+gunner.surge', name: 'Reload Surge',
       text: 'Every kill by this tower loads one missile, up to {missile+gunner.surge}: its next launch fires all the loaded missiles with it at once, with no reload.',
@@ -438,7 +451,7 @@ const MISSILE_GUNNER: PairDef = {
     },
   ],
   nodes: [
-    pairLane('missile+gunner', 'Rapid Missiles', 'reload', (r) => ({ text: `Fire rate at full wind-up +${6 * r}%`, mods: [{ stat: 'gunner.windUp', op: 'add', value: 6 * r }] })),
+    pairLane('missile+gunner', 'Rapid Missiles', 'reload', (r) => ({ text: `Missile growth at full wind-up +${6 * r}%`, mods: [{ stat: 'gunner.windUp', op: 'add', value: 6 * r }] })),
     HAIL,
     SURGE,
     bar(HAIL, 'belt-feed', 'Belt Feed', 'rate', (r) => ({ text: `Time to full wind-up -${8 * r}%`, mods: [{ stat: 'gunner.windTime', op: 'pct', value: -8 * r }] })),
@@ -449,15 +462,15 @@ const MISSILE_GUNNER: PairDef = {
 /* ---------- missile+cannon: Explosive Missiles (Cannon mastery's explosion: cannon.payload, cannon.radius, cannon.concussion) ---------- */
 const OVERHEAD = synergy('missile+cannon', 'overhead-detonation', 'Overhead Detonation', 'radius', 1.5, 'Crowds', {
   text: 'Missiles explode overhead: both blasts +80% wider, and all in them take full damage',
-  mods: [{ stat: 'missile.blast', op: 'pct', value: 80 }, { stat: 'cannon.radius', op: 'pct', value: 80 }, { stat: 'rate', op: 'mul', value: 0.85 }],
-}, ['missile+cannon.airburst'], 'Fire rate -15%');
+  mods: [{ stat: 'missile.blast', op: 'pct', value: 80 }, { stat: 'cannon.radius', op: 'pct', value: 80 }, { stat: 'damage', op: 'mul', value: 0.85 }],
+}, ['missile+cannon.airburst'], 'Damage -15%');
 const SHOCKWAVE = synergy('missile+cannon', 'shockwave-warhead', 'Shockwave Warhead', 'knockback', 3.5, 'Fast enemies', {
   text: 'The second explosion pushes enemies back 2 and stuns them 0.4 s longer',
   mods: [
     { stat: 'missile+cannon.push', op: 'add', value: 2 }, { stat: 'cannon.concussion', op: 'add', value: 0.4 },
-    { stat: 'rate', op: 'mul', value: 0.85 },
+    { stat: 'damage', op: 'mul', value: 0.85 },
   ],
-}, ['missile+cannon.shockwave'], 'Fire rate -15%');
+}, ['missile+cannon.shockwave'], 'Damage -15%');
 
 const MISSILE_CANNON: PairDef = {
   id: 'missile+cannon', primary: 'missile', secondary: 'cannon',
@@ -506,9 +519,9 @@ const ENDLESS = synergy('missile+railgun', 'endless-pursuit', 'Endless Pursuit',
   text: 'Missiles pierce 5 more enemies in turn and lose 10% less per enemy; the blast comes last',
   mods: [
     { stat: 'railgun.passes', op: 'add', value: 5 }, { stat: 'railgun.passLoss', op: 'add', value: -10 },
-    { stat: 'rate', op: 'mul', value: 0.65 },
+    { stat: 'damage', op: 'mul', value: 0.65 },
   ],
-}, [], 'Fire rate -35%');
+}, [], 'Damage -35%');
 const RAIL = synergy('missile+railgun', 'rail-launch', 'Rail Launch', 'railgun', 3.5, 'Queues', {
   text: 'Missiles leave on rails at x3 speed and pierce all on the line to their target at half the loss',
   mods: [
@@ -570,7 +583,9 @@ const MISSILE_ARC: PairDef = {
   role: 'Hurts the crowd along the missile\'s path.',
   bullets: [],
   gateway: {
-    // arc.charge x3: a launcher hits about 3 times a second against the Gunner's 10.
+    // arc.charge x3 (set when a launcher hit about 3 times a second). Kept at the guns of 12 December: a missile
+    // now hits about once a second with 2.3 times the damage, and a discharge is a share of the damage, so charge
+    // per hit x3 keeps the discharges' worth in step with the launcher's own (rate x damage).
     text: 'In flight, a spark every 0.5 s for 20% of the damage; every hit adds 30 charge',
     mods: [{ stat: 'arc.chargePerHit', op: 'mul', value: 3 }],
     grants: ['missile+arc.storm', 'arc.charge'],
@@ -605,8 +620,8 @@ const MISSILE_ARC: PairDef = {
 /* ---------- missile+beam: Lock-on Missiles (Beam mastery's Lock: beam.lockTime, beam.lockPower) ---------- */
 const ORBITAL = synergy('missile+beam', 'orbital-strike', 'Orbital Strike', 'star', 1.5, 'Crowds', {
   text: 'Every 4th impact calls a beam down: 150% damage a second within 4, for 2 s',
-  mods: [{ stat: 'rate', op: 'mul', value: 0.8 }],
-}, ['missile+beam.orbitalStrike'], 'Fire rate -20%');
+  mods: [{ stat: 'damage', op: 'mul', value: 0.8 }],
+}, ['missile+beam.orbitalStrike'], 'Damage -20%');
 const THERMAL = synergy('missile+beam', 'thermal-execution', 'Thermal Execution', 'burn', 3.5, 'One big enemy', {
   text: 'Missiles stick and burn 50% a second for 3 s, each burning away 10% armour, up to 50%',
   mods: [{ stat: 'damage', op: 'mul', value: 0.6 }],

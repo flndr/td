@@ -67,13 +67,16 @@ export function flyingDamage(p: ProjectileView): number { return p.damage ?? 0; 
  *  shield (armour and marks are not counted: the guard errs on the side of firing). */
 export function doomed(ctx: Ctx<any>, e: Foe): boolean { return ctx.incoming(e) >= e.hp + e.shield; }
 
-/** The tower's targeting mode as a score (higher first). */
+/** The tower's targeting mode as a score (higher first), for the launcher's own choices among enemies in range
+ *  (pods, ripples, Spread Fire, Overkill Guard). The core picks the tower's target itself; the modes with no plain
+ *  order of their own here ('fast', 'support', 'shielded', 'armoured', 'thickest') order by First, as the core does
+ *  when no enemy matches them. ('near' is gone: it loads as First.) */
 export function priority(ctx: Ctx<any>, e: Foe): number {
   switch (ctx.tower.targeting) {
     case 'last': return -e.d;
     case 'strong': return e.hp + e.shield;
-    case 'near': return -Math.hypot(e.x - ctx.tower.x, e.y - ctx.tower.y);
-    default: return e.d;           // 'first' (and 'thickest', which the core resolves itself when no aim speaks)
+    case 'weak': return -(e.hp + e.shield);
+    default: return e.d;
   }
 }
 
@@ -85,6 +88,9 @@ export function ranked(ctx: Ctx<any>, skipDoomed: boolean, exclude: Foe | null =
   out.sort((a, b) => priority(ctx, b) - priority(ctx, a));
   return out;
 }
+
+/** Whether an enemy can be aimed at: alive and not hidden (a Phantom's cloak: nothing aims at a hidden enemy). */
+export const seen = (e: Foe | null | undefined): e is Foe => !!e && e.alive && !(e.hidden ?? 0);
 
 export const capTurns = (n: number): number => Math.max(0, Math.min(LIMITS.retargets, Math.floor(n)));
 

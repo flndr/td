@@ -1,17 +1,12 @@
 // Assembles the complete website into site-out/ from its builds:
-//   dist-site/       (vite.site.config.ts: landing, machine, masteries, enemies, leaderboard,
-//                     towers pointer, 404)                                    ->  site-out/
+//   dist-site/       (vite.site.config.ts: the landing page and the 404 page, the icons, manifest, og.jpg)
+//                                                                              ->  site-out/
 //   dist-rpggame/    (vite.rpggame.config.ts: BFG, the site's game)          ->  site-out/rpg/
 //   dist-rpgbook/    (vite.rpgbook.config.ts: its design book, one file)      ->  site-out/book/
-//   dist-play/       (vite.config.ts with VITE_MACHINES=1: the machine game)  ->  site-out/play/
-//   dist/            (vite.config.ts, no flag: the classic tower game)        ->  site-out/classic/
-//   dist-lab/        (vite.lab.config.ts, VITE_SITE=1: the Machine Lab)       ->  site-out/lab/          (+ index.html)
-//   dist-mastery/    (vite.mastery.config.ts, VITE_SITE=1: the mastery tree)  ->  site-out/tree/         (+ index.html)
-//   dist-catalogue/  (vite.catalogue.config.ts, VITE_SITE=1: combinations)    ->  site-out/combinations/ (+ index.html)
-// The site ships no art of its own: the landing page loads the towers' portraits from rpg/art/, the earlier
-// game's pages load their images from play/art/ (the machine's layered
-// pictures from play/art/machine/). play/ drops the Stone, Bronze and Medieval art, which the machine game does
-// not load; classic/ keeps everything.
+// That is the whole site. The earlier games (Age of Defense: the machine game, the classic game, the Machine Lab,
+// the mastery tree, the combinations) and their pages are no longer built or published; their source stays in
+// the repository. The site ships no art of its own beyond its icons (site/public/icons/): the landing page loads
+// the towers' portraits from rpg/art/ and the Chakra Petch fonts from rpg/fonts/.
 //
 //   bun scripts/site-assemble.ts            assemble from existing builds
 //   bun scripts/site-assemble.ts --build    typecheck, build everything, then assemble
@@ -39,30 +34,12 @@ const PARTS: { from: string; to: string; page: string; title: string; descriptio
     title: 'Play BFG', description: 'Six weapons, four lanes to push, a form to choose and a second weapon on top: build your towers and hold the gate. Plays in the browser, made for a phone.' },
   { from: 'dist-rpgbook', to: 'book', page: 'index.html', required: true,
     title: 'The design book · BFG', description: 'Every weapon of BFG with its lanes, forms and upgrades, the thirty pairings with their synergies, and the rules.' },
-  { from: 'dist-play', to: 'play', page: 'index.html', required: true,
-    title: 'Play Age of Defense (early preview)', description: 'The machine game, an early preview: place machines, grow each one through its mastery tree. Plays in the browser.' },
-  { from: 'dist', to: 'classic', page: 'index.html', required: true,
-    title: 'Age of Defense, the classic game', description: 'The classic tower game: eight tower types and six ages, from the Stone Age to the Future. Plays in the browser.' },
-  { from: 'dist-lab', to: 'lab', page: 'lab.html',
-    title: 'Machine Lab · Age of Defense', description: 'Put machines side by side on test lanes, send any wave of the game at them and compare their numbers.' },
-  { from: 'dist-mastery', to: 'tree', page: 'mastery.html',
-    title: 'The mastery tree · Age of Defense', description: 'The machine\'s mastery tree, to try: buy nodes, run two masteries and see what changes.' },
-  { from: 'dist-catalogue', to: 'combinations', page: 'catalogue.html',
-    title: 'Combinations (first draft) · Age of Defense', description: 'Every pair of masteries and its combination nodes: a first draft, being reworked.' },
 ];
 
 if (build) {
   run(['bunx', 'tsc', '--noEmit']);
   run(['bunx', 'vite', 'build', '--config', 'vite.rpggame.config.ts']);
   run(['bunx', 'vite', 'build', '--config', 'vite.rpgbook.config.ts']);
-  run(['bunx', 'vite', 'build', '--outDir', 'dist-play', '--emptyOutDir'], { VITE_MACHINES: '1' });
-  run(['bunx', 'vite', 'build']);
-  // built for the site: VITE_SITE=1 lets these pages show the site menu
-  // the lab stamps its build: the same commit as the site's pages
-  const commit = process.env.SITE_COMMIT || process.env.LAB_COMMIT || process.env.GITHUB_SHA;
-  if (existsSync('vite.lab.config.ts')) run(['bunx', 'vite', 'build', '--config', 'vite.lab.config.ts'], { VITE_SITE: '1', ...(commit ? { LAB_COMMIT: commit } : {}) });
-  if (existsSync('vite.mastery.config.ts')) run(['bunx', 'vite', 'build', '--config', 'vite.mastery.config.ts'], { VITE_SITE: '1' });
-  if (existsSync('vite.catalogue.config.ts')) run(['bunx', 'vite', 'build', '--config', 'vite.catalogue.config.ts'], { VITE_SITE: '1' });
   run(['bunx', 'vite', 'build', '--config', 'vite.site.config.ts']);
 }
 
@@ -79,7 +56,7 @@ function addPreview(file: string, path: string, title: string, description: stri
   if (!existsSync(file)) return;
   const html = readFileSync(file, 'utf8');
   if (html.includes('property="og:title"')) return;
-  const tags = headTags({ root: '../', path, title, description, icons: 'icons/', appTags: false });
+  const tags = headTags({ root: '../', path, title, description, icons: '../icons/', appTags: false });
   writeFileSync(file, html.replace('</head>', tags + '\n  </head>'));
 }
 
@@ -91,12 +68,6 @@ for (const p of PARTS) {
   for (const f of new Set(['index.html', p.page])) addPreview(join(dest, f), p.to + '/', p.title, p.description);
 }
 
-// The machine game starts in the Industrial Age: the ages before it are not loaded by play/ (the classic game
-// in classic/ has them all).
-for (const age of ['stone', 'bronze', 'medieval']) rmSync(join(OUT, 'play', 'art', age), { recursive: true, force: true });
-// The Tower RPG's art belongs to rpg/ alone: the earlier games' builds copy all of public/art/, so it would
-// otherwise ship three more times (tens of megabytes each) to pages that never load it.
-for (const d of PARTS.map((p) => p.to).filter((d) => d !== 'rpg')) rmSync(join(OUT, d, 'art', 'rpg'), { recursive: true, force: true });
 // The design book shows every form's tower: it gets the portraits it asks for (the base, and each weapon's plain
 // and form pictures; not the second weapons' hardware layers) beside it, about 2 MB.
 {
@@ -122,5 +93,5 @@ function size(p: string): number {
   return s.isDirectory() ? readdirSync(p).reduce((n, f) => n + size(join(p, f)), 0) : s.size;
 }
 const mb = (n: number): string => (n / 1048576).toFixed(1) + ' MB';
-const parts = ['rpg', 'book', 'play', 'classic', 'lab', 'tree', 'combinations'].filter((d) => existsSync(join(OUT, d))).map((d) => `${d} ${mb(size(join(OUT, d)))}`);
+const parts = PARTS.map((p) => p.to).filter((d) => existsSync(join(OUT, d))).map((d) => `${d} ${mb(size(join(OUT, d)))}`);
 console.log(`${OUT}/: ${mb(size(OUT))} (site ${mb(size('dist-site'))}, ${parts.join(', ')})`);

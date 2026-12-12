@@ -15,13 +15,14 @@ const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/"/g, '&quot
 export interface MetaOpts {
   /** Relative path from the page to the site root ('./', '../'), or '' when the page sets a <base> to the root. */
   root: string;
-  /** Page address relative to the site root ('', 'towers/', 'play/'); null: no canonical (the 404 page). */
+  /** Page address relative to the site root ('', 'rpg/', 'book/'); null: no canonical (the 404 page). */
   path: string | null;
   title: string;
   description: string;
-  /** Icons: where they are relative to the page ('play/icons/' from the root, 'icons/' inside play/). */
+  /** The site's icons (site/public/icons/, made from the game's logo): where they are relative to the page
+   *  ('./icons/' on the landing page, 'icons/' on the 404 page with its <base>, '../icons/' one level down). */
   icons: string;
-  /** Also add icons, manifest and Apple home-screen tags (site pages; the game and lab HTML carry their own). */
+  /** Also add icons, manifest and Apple home-screen tags (site pages; the game and the book HTML carry their own). */
   appTags: boolean;
 }
 
@@ -30,8 +31,8 @@ export function headTags(o: MetaOpts): string {
   if (o.appTags) {
     t.push(
       `<link rel="manifest" href="${o.root}manifest.webmanifest" />`,
-      `<link rel="icon" href="${o.icons}favicon.svg" type="image/svg+xml" />`,
       `<link rel="icon" href="${o.icons}favicon-32.png" sizes="32x32" type="image/png" />`,
+      `<link rel="icon" href="${o.icons}favicon-16.png" sizes="16x16" type="image/png" />`,
       `<link rel="apple-touch-icon" href="${o.icons}apple-touch-icon.png" />`,
       `<meta name="apple-mobile-web-app-capable" content="yes" />`,
       `<meta name="mobile-web-app-capable" content="yes" />`,

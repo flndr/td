@@ -2,33 +2,29 @@
 //
 //   import '../shared/site.css';                 // site variables and base styles (site pages only)
 //   import { SiteNav } from '../shared/nav';     // the menu brings its own styles (nav.css)
-//   <SiteNav page="towers" root="../" />         // first element of the page
+//   <SiteNav page="home" root="./" />            // first element of the page
 //
 // `root` is the RELATIVE path from the current page to the site root, ending in "/": "./" on the landing
-// page, "../" one level down (./machine/, ./tree/, ./lab/ ...). Every link is built from it, so the site works under
-// any sub-path (GitHub project pages).
+// page, "../" one level down. Every link is built from it, so the site works under any sub-path (GitHub project
+// pages).
 //
 // The site is about one game, BFG: its design book and the game are the links (siteLinks, group 'main').
-// The earlier games (Age of Defense: the machine game and the classic game) and their pages are not part of the
-// site's menu any more. Their pages still use this menu, and ONLY there it also lists them (group 'more',
-// "Earlier versions"), so that they can be walked among themselves; the landing page, the design book's link and
-// the not-found page show nothing of them.
-//   main: Design book, Play (rpg/)      more, on the earlier pages only: Machine game (play/), Machine, Masteries,
-//   Tree, Lab, Combinations, Enemies, Leaderboard, Classic
+//   main: Design book (book/), Play (rpg/)
 // Phone: a slim sticky bar (name, PLAY, menu button); the menu button opens a sheet from the bottom with
 // the pages as large rows. It fits a 375 x 550 viewport. From 760 px wide: a top bar with the links inline and PLAY.
 //
-// For a page that is not a Preact site page (the Machine Lab, the tree, the catalogue built for the site):
-// mountSiteNav('lab', '../') puts the bar as the first element of <body>.
+// For a page that is not a Preact site page: mountSiteNav(page, '../') puts the bar as the first element of
+// <body>. The earlier games' own builds still call it (src/lab, src/mastery, src/catalogue with VITE_SITE=1);
+// they are no longer part of the site, and their page names mark no link.
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import './nav.css';
 import { ensureSiteFonts } from './fonts';
 
-export type SitePage = 'home' | 'play' | 'book' | 'machinegame' | 'machine' | 'masteries' | 'tree' | 'combinations' | 'towers' | 'enemies' | 'lab' | 'leaderboard' | 'classic' | 'notfound';
+export type SitePage = 'home' | 'play' | 'book' | 'notfound';
 
 export interface SiteNavProps {
-  /** Internal: false when the page brings its own Chakra Petch faces (the Tower Lab). */
+  /** Internal: false when the page brings its own Chakra Petch faces (mountSiteNav). */
   fonts?: boolean;
   /** Which page this is: its link is marked as the current page. */
   page: SitePage;
@@ -36,7 +32,7 @@ export interface SiteNavProps {
   root: string;
 }
 
-export interface Item { id: SitePage; label: string; href: string; note: string; group: 'home' | 'main' | 'more' }
+export interface Item { id: SitePage; label: string; href: string; note: string; group: 'home' | 'main' }
 
 export function siteLinks(root: string): Item[] {
   const r = root.endsWith('/') ? root : root + '/';
@@ -45,16 +41,6 @@ export function siteLinks(root: string): Item[] {
     // the game the site is about: BFG (rpg/) and its design book (book/)
     { id: 'book', label: 'Design book', href: r + 'book/', note: 'Weapons, forms and pairings', group: 'main' },
     { id: 'play', label: 'Play', href: r + 'rpg/', note: 'The game', group: 'main' },
-    // the earlier games and their pages: listed only on those pages themselves (SiteNav, `earlier`)
-    { id: 'machinegame', label: 'Machine game', href: r + 'play/', note: 'The earlier game', group: 'more' },
-    { id: 'machine', label: 'Machine', href: r + 'machine/', note: 'Its one tower and frames', group: 'more' },
-    { id: 'masteries', label: 'Masteries', href: r + 'masteries/', note: 'Its eight lanes', group: 'more' },
-    { id: 'tree', label: 'Tree', href: r + 'tree/', note: 'Its mastery tree, to try', group: 'more' },
-    { id: 'lab', label: 'Lab', href: r + 'lab/', note: 'Its builds against a wave', group: 'more' },
-    { id: 'combinations', label: 'Combinations', href: r + 'combinations/', note: 'Its pairs, first draft', group: 'more' },
-    { id: 'enemies', label: 'Enemies', href: r + 'enemies/', note: 'Who came down the road', group: 'more' },
-    { id: 'leaderboard', label: 'Leaderboard', href: r + 'leaderboard/', note: 'Best runs of the earlier game', group: 'more' },
-    { id: 'classic', label: 'Classic', href: r + 'classic/', note: 'The first tower game', group: 'more' },
   ];
 }
 
@@ -66,29 +52,15 @@ function MenuIcon() {
   );
 }
 
-function Caret() {
-  return (
-    <svg class="sn-caret" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
-      <path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-    </svg>
-  );
-}
-
 export function SiteNav({ page, root, fonts = true }: SiteNavProps) {
   if (fonts) ensureSiteFonts(root);
   const [open, setOpen] = useState(false);
-  const [more, setMore] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
   const first = useRef<HTMLAnchorElement>(null);
-  const moreBox = useRef<HTMLLIElement>(null);
   const items = siteLinks(root);
   const home = items.find((i) => i.group === 'home')!;
   const play = items.find((i) => i.id === 'play')!;
   const main = items.filter((i) => i.group === 'main' && i.id !== 'play');
-  // the earlier games' pages are listed only when this IS one of them
-  const earlier = items.filter((i) => i.group === 'more');
-  const inMore = earlier.some((i) => i.id === page) || page === 'towers';
-  const extra = inMore ? earlier : [];
 
   useEffect(() => {
     if (!open) return;
@@ -107,15 +79,6 @@ export function SiteNav({ page, root, fonts = true }: SiteNavProps) {
     };
   }, [open]);
 
-  useEffect(() => {
-    if (!more) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMore(false); };
-    const onDown = (e: Event) => { if (!moreBox.current?.contains(e.target as Node)) setMore(false); };
-    window.addEventListener('keydown', onKey);
-    document.addEventListener('pointerdown', onDown);
-    return () => { window.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', onDown); };
-  }, [more]);
-
   const cur = (id: SitePage) => (page === id ? 'page' as const : undefined);
 
   return (
@@ -130,20 +93,6 @@ export function SiteNav({ page, root, fonts = true }: SiteNavProps) {
             {main.map((i) => (
               <li key={i.id}><a class="sn-link" href={i.href} aria-current={cur(i.id)}>{i.label}</a></li>
             ))}
-            {extra.length > 0 && (
-              <li class="sn-more" ref={moreBox}>
-                <button type="button" class={'sn-link' + (inMore ? ' on' : '')} aria-expanded={more} aria-haspopup="true" onClick={() => setMore(!more)}>
-                  Earlier<Caret />
-                </button>
-                {more && (
-                  <ul class="sn-drop">
-                    {extra.map((i) => (
-                      <li key={i.id}><a href={i.href} aria-current={cur(i.id)} onClick={() => setMore(false)}>{i.label}<small>{i.note}</small></a></li>
-                    ))}
-                  </ul>
-                )}
-              </li>
-            )}
           </ul>
           <a class="sn-play" href={play.href} aria-current={cur('play')}>Play</a>
           <button ref={btn} class="sn-menu" type="button" aria-label="Menu" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
@@ -170,16 +119,6 @@ export function SiteNav({ page, root, fonts = true }: SiteNavProps) {
                 </li>
               ))}
             </ul>
-            {extra.length > 0 && <p class="sn-sub">Earlier versions</p>}
-            {extra.length > 0 && (
-              <ul class="sn-grid">
-                {extra.map((i) => (
-                  <li key={i.id}>
-                    <a class="sn-tile" href={i.href} aria-current={cur(i.id)} onClick={() => setOpen(false)}>{i.label}</a>
-                  </li>
-                ))}
-              </ul>
-            )}
           </div>
         </div>
       )}
@@ -187,11 +126,12 @@ export function SiteNav({ page, root, fonts = true }: SiteNavProps) {
   );
 }
 
-/** Puts the menu as the first element of <body> on a page that is not a site page (lab, tree, catalogue). */
-export function mountSiteNav(page: SitePage, root: string): void {
+/** Puts the menu as the first element of <body> on a page that is not a Preact site page. A page name that is not
+ *  one of the site's (the earlier games' builds still pass theirs) marks no link. */
+export function mountSiteNav(page: string, root: string): void {
   if (typeof document === 'undefined' || document.getElementById('site-nav')) return;
   const host = document.createElement('div');
   host.id = 'site-nav';
   document.body.insertBefore(host, document.body.firstChild);
-  render(<SiteNav page={page} root={root} fonts={false} />, host);
+  render(<SiteNav page={page as SitePage} root={root} fonts={false} />, host);
 }

@@ -60,9 +60,9 @@ the hardware of the second weapons is still being drawn for some combinations. T
 https://flndr.github.io/td/version.txt names the commit the site was built from.
 
 Two earlier games live in this repository too, under their old name Age of Defense: one about a single machine
-and its mastery tree (`play/` with `machine/`, `masteries/`, `tree/`, `lab/`, `combinations/`, `enemies/`,
-`leaderboard/`) and the first one with eight tower types and six ages (`classic/`). The site still serves them
-at those addresses, but nothing links to them any more.
+and its mastery tree, and the first one with eight tower types and six ages. Their source stays here, but the
+site no longer builds or serves them (their old addresses `play/`, `classic/`, `lab/` ... answer with the
+site's 404 page).
 
 ## Running it locally
 
@@ -78,7 +78,7 @@ bun run build:rpggame  # typecheck, then the game into dist-rpggame/ (one index.
 bun run build:rpgbook  # typecheck, then the design book into dist-rpgbook/index.html (one file)
 bun run build:rpg      # typecheck, then the tower screens as a page of their own into dist-rpg/
 bun run dev:site       # Vite dev server for the website pages
-bun run site           # builds everything (this game, the book, the earlier games, the website) and assembles site-out/
+bun run site           # builds everything (this game, the book, the website) and assembles site-out/
 ```
 
 `VITE_QA=1 bunx vite build --config vite.rpggame.config.ts --outDir <folder>` makes a test build: it keeps the
@@ -153,8 +153,7 @@ push, because the branch gets many work-in-progress commits.
    published.
 2. Installs with Bun, typechecks and runs the unit tests.
 3. Builds and assembles everything with `bun scripts/site-assemble.ts --build` (the same as `bun run site`): the
-   website at the root, the game under `rpg/`, the design book under `book/`, the earlier games under `play/`
-   and `classic/` with their pages.
+   website at the root, the game under `rpg/`, the design book under `book/`.
 4. Deploys the result.
 
 **To publish a commit:**
@@ -168,7 +167,7 @@ push, because the branch gets many work-in-progress commits.
 - The whole game: six weapons, four lanes, 18 forms with their upgrades, 30 pairings with two synergies each,
   levels and training, bosses, saving and continuing a run, the damage meter, copying a build.
 - The design book and the website, both generated from the game's data.
-- The earlier games (Age of Defense), unchanged, at `play/` and `classic/`; the site no longer links to them.
+- The earlier games (Age of Defense), unchanged in the repository; the site no longer builds or serves them.
 
 **In progress:**
 - Balance. Bots and two playtests shaped the run. On boards played by a bot the 18 forms end between wave 112

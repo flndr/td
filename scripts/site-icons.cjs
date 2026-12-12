@@ -17,6 +17,10 @@
 //
 // The icon is our own: the brass gate glyph of the site menu (two pointed towers, a wall and an arched door)
 // on the site's dark slate blue.
+// The website no longer uses these icons: its own are in site/public/icons/ (favicon-16/32, apple-touch-icon,
+// icon-192/512, icon-maskable-512), made from the game's logo src/rpg/art/logo.webp (the BFG letters, crop
+// 1000x232+298+174, screened with ImageMagick over a #131b29 to #0b1018 square). public/icons/ stays for the
+// earlier games' own builds.
 'use strict';
 const { mkdirSync, writeFileSync, readFileSync } = require('node:fs');
 const { resolve } = require('node:path');

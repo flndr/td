@@ -3,8 +3,16 @@
 // weapon with one lane, two synergies with one bar each). Numbers of the lanes and bars are placeholders until the
 // lead's balance pass; the forms and synergies keep their round-2 numbers.
 //
-// The Arc fires electrical bolts: a bolt strikes its target, then jumps on to nearby enemies. On one target it
-// has about two thirds of the Gunner's direct DPS (110 x 3/s = 330 against 480); it pays that back in jumps.
+// The Arc fires electrical bolts: a bolt strikes its target, then jumps on to nearby enemies. Short-range lightning
+// that needs neighbours (COMBAT.md 2.1 and 2.2, the gun ladders of 12 December 2026): 130 damage, 2.5 bolts a second,
+// range 2.75 tiles (the shortest of all), 5 jumps at 50% within 1.5 tiles, shields take double (shieldMult 2). Alone
+// it is the weakest gun (130 x 2.5/s = 325 against the Gunner's 480); in a crowd it lights up five more. Its rhythm
+// band is 2.5 to 4 bolts a second (Heavy Arc 1.75 to 2.8, Arc Network 1.9 to 3): fire rate bought beyond it becomes
+// damage per bolt (src/rpg/model/band.ts). Its Speed lane is half fire rate, half damage. Its forms (COMBAT.md 2.3):
+// - Chain Lightning: CROWDS. 8 jumps that grow along the chain, a longer jump.
+// - Heavy Arc: ARMOUR. Fewer, heavier bolts (1.75 a second of 600), 2 jumps at 80%, stuns.
+// - Arc Network: SWARMS. Jumps leave links that keep hurting both ends.
+// The Gunner as second weapon adds salvos of bolts (several at once, then the normal pause), not a faster stream.
 //
 // ---- For the other designers: what `s:arc` gives your pairings (all ids have the prefix `arc.`) ----
 // Stats (every one is conditional; the base value applies from the gateway on):
@@ -151,12 +159,13 @@ const spreadJumps = (r: number): number => Math.ceil(r / 3);
 const PRIMARY: NodeDef[] = [
   {
     id: ROOT, kind: 'mechanic', name: 'Arc Emitter', glyph: 'arc', col: 2.5, row: 0,
-    ranks: [{ text: 'Lightning bolts: 110 damage, 3 a second, range 12; each jumps to 2 more enemies at 70%' }],
+    ranks: [{ text: 'Lightning bolts: 130 damage, 2.5 a second, range 11; each jumps to 5 more enemies within 6 at 50%; shields take double' }],
     cost: [1], grants: ['arc.chain'],
   },
 
   /* ---------- lanes ---------- */
-  lane('speed', 'Speed', 'rate', 1, (r) => ({ text: `Fire rate +${10 * r}%`, mods: [{ stat: 'rate', op: 'pct', value: 10 * r }] })),
+  // Speed on a slow gun: half fire rate, half damage per bolt (ENEMIES_BUILD.md "The six guns"); full, 2.5 -> 3.75.
+  lane('speed', 'Speed', 'rate', 1, (r) => ({ text: `Fire rate +${5 * r}%, damage +${5 * r}%`, mods: [{ stat: 'rate', op: 'pct', value: 5 * r }, { stat: 'damage', op: 'pct', value: 5 * r }] })),
   lane('power', 'Power', 'damage', 2, (r) => ({ text: `Damage +${14 * r}%`, mods: [{ stat: 'damage', op: 'pct', value: 14 * r }] })),
   lane('reach', 'Reach', 'range', 3, (r) => ({ text: `Range +${4 * r}%`, mods: [{ stat: 'range', op: 'pct', value: 4 * r }] })),
   lane('spread', 'Spread', 'chain', 4, (r) => ({
@@ -166,40 +175,44 @@ const PRIMARY: NodeDef[] = [
 
   /* ---------- forms: cost 3, level 12, nothing else; each works on a tower that bought nothing else ---------- */
   {
+    // COMBAT 2.3: 2.5 bolts a second of 105, 8 jumps at 50% within 1.9 tiles, each +90% of the hit; the gun's band.
     id: CHAIN, kind: 'keystone', name: 'Chain Lightning', glyph: 'chain', path: 'chain', col: 1, row: 2,
     ranks: [{
-      text: 'Jumps +3, jump range +25%; each jump deals 90% of the hit more than the one before',
+      text: '8 jumps, jump range +27%; each jump deals 90% of the hit more than the one before',
       mods: [
         { stat: 'arc.chainJumps', op: 'add', value: 3 },
-        { stat: 'arc.chainRange', op: 'pct', value: 25 },
+        { stat: 'arc.chainRange', op: 'pct', value: 27 },
         { stat: 'arc.chainGrowth', op: 'add', value: 90 },
-        { stat: 'damage', op: 'mul', value: 0.75 },
+        { stat: 'damage', op: 'mul', value: 0.81 },
       ],
     }],
     cost: [3], requires: [{ level: FORM_LEVEL }], exclusive: 'p:arc/spec', best: 'Crowds',
     grants: ['arc.chainLightning'],
-    tradeoff: 'Damage -25%',
+    tradeoff: 'Damage -19%',
   },
   {
+    // COMBAT 2.3: 1.75 bolts a second of 600, 2 jumps at 80%; its own band, slower than the gun's (1.75 to 2.8).
     id: VOLTAGE, kind: 'keystone', name: 'Heavy Arc', glyph: 'overload', path: 'voltage', col: 3, row: 2,
     ranks: [{
-      text: 'Damage x5, jump damage +30%; 20% of hits stun 0.3 s, and stunned enemies take +100%',
+      text: 'Fewer, heavier bolts: damage x4.6, 2 jumps at 80%; 20% of hits stun 0.3 s, and stunned enemies take +100%',
       mods: [
-        { stat: 'damage', op: 'mul', value: 5 },
+        { stat: 'damage', op: 'mul', value: 4.6 },
         { stat: 'arc.chainShare', op: 'add', value: 30 },
         { stat: 'arc.stunChance', op: 'add', value: 20 },
         { stat: 'arc.stunTime', op: 'add', value: 0.3 },
         { stat: 'arc.hvStunned', op: 'add', value: 100 },
         { stat: 'rate', op: 'mul', value: 0.7 },
-        { stat: 'arc.chainJumps', op: 'mul', value: 0.5 },
+        { stat: 'arc.chainJumps', op: 'mul', value: 0.4 },
       ],
     }],
+    band: { min: 1.75, max: 2.8 },
     cost: [3], requires: [{ level: FORM_LEVEL }], exclusive: 'p:arc/spec', best: 'Armour, bosses',
     grants: ['arc.stun', 'arc.highVoltage'],
-    tradeoff: 'Fire rate -30%, jumps -50%',
+    tradeoff: '1.75 bolts a second, jumps -60%',
   },
   {
     // The Arc Network grants its links itself (2 s, 120% + 400% a second, 4 + 4 links of round 2).
+    // COMBAT 2.3: 1.9 bolts a second of 107, 5 jumps; its own band, slower than the gun's (1.9 to 3).
     id: NETWORK, kind: 'keystone', name: 'Arc Network', glyph: 'lock', path: 'network', col: 5, row: 2,
     ranks: [{
       text: 'Jumps link enemies for 2 s, held while in range: 520% damage a second to both ends, 8 links',
@@ -207,13 +220,14 @@ const PRIMARY: NodeDef[] = [
         { stat: 'arc.linkTime', op: 'add', value: 2 },
         { stat: 'arc.linkDamage', op: 'add', value: 520 },
         { stat: 'arc.linkMax', op: 'add', value: 8 },
-        { stat: 'rate', op: 'mul', value: 0.75 },
-        { stat: 'damage', op: 'mul', value: 0.85 },
+        { stat: 'rate', op: 'mul', value: 0.76 },
+        { stat: 'damage', op: 'mul', value: 0.82 },
       ],
     }],
+    band: { min: 1.9, max: 3 },
     cost: [3], requires: [{ level: FORM_LEVEL }], exclusive: 'p:arc/spec', best: 'Swarms',
     grants: ['arc.link', 'arc.teslaNetwork'],
-    tradeoff: 'Fire rate -25%, damage -15%',
+    tradeoff: '1.9 bolts a second, damage -18%',
   },
 
   /* ---------- Chain Lightning upgrades ---------- */
@@ -317,19 +331,21 @@ export const WEAPON: WeaponDef = {
   id: 'arc',
   name: 'Arc',
   noun: 'Bolts',
-  line: 'Lightning that jumps from enemy to enemy. It grows into crowd-sweeping Chain Lightning, armour-cracking Heavy Arc or a swarm-holding Arc Network.',
+  line: 'Short-range lightning that jumps from enemy to enemy: weak alone, strong in a crowd, double damage to shields. It grows into crowd-sweeping Chain Lightning, armour-cracking Heavy Arc or a swarm-holding Arc Network.',
   delivery: 'chain',
   directDps: {
     formula: 'shots',
     note: "Damage x fire rate on the bolt's first target only. Jumps, links and explosions strike other enemies and are shown apart (Jumps, Jump damage, Growth per jump, Link damage): on a crowd they are most of the damage.",
   },
   base: {
-    damage: 110, rate: 3, range: 12, crit: 5, critMult: 2,
-    'arc.chainJumps': 2, 'arc.chainRange': 8, 'arc.chainShare': 70, 'arc.chainGrowth': 0,
+    damage: 130, rate: 2.5, range: 11, crit: 5, critMult: 2, shieldMult: 2,
+    'arc.chainJumps': 5, 'arc.chainRange': 6, 'arc.chainShare': 50, 'arc.chainGrowth': 0,
     'arc.forkChance': 0, 'arc.reboundShare': 0, 'arc.stunChance': 0, 'arc.stunTime': 0,
     'arc.overloadEvery': 0, 'arc.overloadMult': 0, 'arc.ionize': 0, 'arc.hvStunned': 0,
     'arc.linkTime': 0, 'arc.linkDamage': 0, 'arc.linkMax': 0, 'arc.sparkShare': 0,
   },
+  // ENEMIES_BUILD.md "The six guns": 2.5 to 4 bolts a second, whatever is bought (src/rpg/model/band.ts).
+  band: { min: 2.5, max: 4 },
   stats: PRIMARY_STATS,
   mechanics: PRIMARY_MECHANICS,
   primary: PRIMARY,
@@ -430,8 +446,9 @@ const ARC_CANNON: PairDef = {
  * and Focal Tether (one big enemy). Gone: Snap Line, Focused Links, Steady Current, Accumulator. */
 const WEB = synergy('arc+beam', 'tether-web', 'Tether Web', 'chain', 1.5, 'Crowds', {
   text: 'Tethers hold while both ends are in range; tether damage +200%',
-  mods: [{ stat: 'arc+beam.tetherDamage', op: 'add', value: 200 }, { stat: 'rate', op: 'mul', value: 0.85 }],
-}, ['arc+beam.web'], 'Fire rate -15%');
+  // Fire rate -15% until the guns of 12 December: now damage, at the same worth (the band holds the rhythm).
+  mods: [{ stat: 'arc+beam.tetherDamage', op: 'add', value: 200 }, { stat: 'damage', op: 'mul', value: 0.85 }],
+}, ['arc+beam.web'], 'Damage -15%');
 const FOCAL = synergy('arc+beam', 'focal-tether', 'Focal Tether', 'focus', 3.5, 'One big enemy', {
   text: "All tethers pour their damage into the bolt's first target; full-Lock bonus +200%",
   mods: [{ stat: 'arc+beam.lockDamage', op: 'add', value: 200 }],
@@ -479,36 +496,49 @@ const ARC_BEAM: PairDef = {
   ],
 };
 
-/* ---------- arc+gunner: Rapid Bolts (Gunner mastery's wind-up: gunner.windUp, gunner.windTime; hit counter gunner.nth) ----------
- * The gateway is the Gunner's Rapid addition, the wind-up. Kept: Hammer Bolt (one big enemy, 149 in round 2, the
- * best of the pairing) and Scatter Volley (crowds). Gone: Storm Gatling (the wind-up is now the gateway and the
- * lane), the Storm Volley stacks, Spark Spray, Rolling Thunder, Held Charge. */
+/* ---------- arc+gunner: Rapid Bolts (Gunner mastery's wind-up: gunner.windUp, gunner.windTime, gunner.windHold; hit counter gunner.nth) ----------
+ * The Gunner on a slow gun adds salvos, not a faster stream (ENEMIES_BUILD.md "The six guns"): every attack is a
+ * salvo of 2 bolts at half damage each, each with its own jumps, then the Arc's normal pause; the wind-up makes the
+ * bolts grow (it was fire rate, +25% at full wind-up: the same worth, rate x damage). Kept: Hammer Bolt (one big
+ * enemy, 149 in round 2, the best of the pairing) and Scatter Volley (crowds); their fire rate trade-offs are now the
+ * same trade-off on damage. Gone: Storm Gatling (the wind-up is now the gateway and the lane), the Storm Volley
+ * stacks, Spark Spray, Rolling Thunder, Held Charge. */
 const HAMMER = synergy('arc+gunner', 'hammer-bolt', 'Hammer Bolt', 'overload', 1.5, 'One big enemy', {
   text: 'Every 6th bolt is a hammer: x3 damage and 1 more jump',
-  mods: [{ stat: 'gunner.nth', op: 'add', value: -2 }, { stat: 'rate', op: 'mul', value: 0.8 }],
-}, ['arc+gunner.hammer'], 'Fire rate -20%');
+  // Fire rate -20% until the guns of 12 December: now damage, at the same worth.
+  mods: [{ stat: 'gunner.nth', op: 'add', value: -2 }, { stat: 'damage', op: 'mul', value: 0.8 }],
+}, ['arc+gunner.hammer'], 'Damage -20%');
 const SCATTER = synergy('arc+gunner', 'scatter-volley', 'Scatter Volley', 'target', 3.5, 'Crowds', {
   text: 'Each shot fires 2 more bolts at other enemies, each with 50% damage and its own chain',
-  mods: [{ stat: 'arc+gunner.scatter', op: 'add', value: 2 }, { stat: 'rate', op: 'mul', value: 0.75 }],
-}, ['arc+gunner.scatter'], 'Fire rate -25%');
+  // Fire rate -25% until the guns of 12 December: now damage, at the same worth.
+  mods: [{ stat: 'arc+gunner.scatter', op: 'add', value: 2 }, { stat: 'damage', op: 'mul', value: 0.75 }],
+}, ['arc+gunner.scatter'], 'Damage -25%');
 
 const ARC_GUNNER: PairDef = {
   id: 'arc+gunner', primary: 'arc', secondary: 'gunner',
   name: 'Rapid Bolts',
-  text: 'The Arc fires faster the longer it keeps firing.',
-  role: 'Steady damage; the speed is lost when the tower pauses.',
+  text: 'The Arc fires salvos of bolts that grow while it keeps firing.',
+  role: 'More bolts at once, harder in long fights; the growth is lost when the tower pauses.',
   bullets: [],
   gateway: {
-    text: 'Fire rate climbs while the tower fires without a pause, up to +25% after 4 s',
-    grants: ['gunner.windUp'],
+    text: 'Salvos of 2 bolts at 50%, each with its own jumps; over 4 s of firing bolts grow +25%; a pause resets it',
+    mods: [{ stat: 'arc+gunner.salvo', op: 'add', value: 1 }, { stat: 'arc+gunner.salvoDamage', op: 'mul', value: 0.5 }],
+    grants: ['arc+gunner.salvo'],
   },
   stats: [
+    { id: 'arc+gunner.salvo', label: 'Bolts per salvo', base: 1, integer: true, min: 1 },
+    { id: 'arc+gunner.salvoDamage', label: 'Salvo bolt damage', unit: '%', base: 100, min: 0 },
     { id: 'arc+gunner.hammerMult', label: 'Hammer bolt damage', unit: 'x', digits: 1, base: 3, min: 0, conditional: true },
     { id: 'arc+gunner.hammerJumps', label: 'Hammer bolt extra jumps', base: 1, integer: true, min: 0, conditional: true },
     { id: 'arc+gunner.scatter', label: 'Extra bolts per shot', base: 0, integer: true, min: 0, conditional: true },
     { id: 'arc+gunner.scatterShare', label: 'Extra bolt damage', unit: '%', base: 50, min: 0, conditional: true },
   ],
   mechanics: [
+    {
+      id: 'arc+gunner.salvo', name: 'Rapid Bolts',
+      text: "Every attack is a salvo of {arc+gunner.salvo} bolts at the target, each with {arc+gunner.salvoDamage} of the damage and its own jumps, then the Arc's normal pause. While the Arc keeps firing, its bolts grow over {gunner.windTime} by up to +{gunner.windUp}; a pause longer than {gunner.windHold} resets it.",
+      stats: ['arc+gunner.salvo', 'arc+gunner.salvoDamage', 'gunner.windUp', 'gunner.windTime', 'gunner.windHold'],
+    },
     {
       id: 'arc+gunner.hammer', name: 'Hammer Bolt',
       text: 'Every {gunner.nth}th bolt is a hammer: {arc+gunner.hammerMult} damage, scaled by the repeat damage ({gunner.countPower}), and {arc+gunner.hammerJumps} more jumps.',
@@ -521,7 +551,7 @@ const ARC_GUNNER: PairDef = {
     },
   ],
   nodes: [
-    pairLane('arc+gunner', 'Rapid Bolts', 'spin', (r) => ({ text: `Wind-up fire rate +${5 * r}%`, mods: [{ stat: 'gunner.windUp', op: 'add', value: 5 * r }] })),
+    pairLane('arc+gunner', 'Rapid Bolts', 'spin', (r) => ({ text: `Bolt growth at full wind-up +${5 * r}%`, mods: [{ stat: 'gunner.windUp', op: 'add', value: 5 * r }] })),
     HAMMER,
     SCATTER,
     bar(HAMMER, 'heavy-hammer', 'Heavy Hammer', 'overload', (r) => ({ text: `Hammer bolt damage +${r2(0.4 * r)}x`, mods: [{ stat: 'arc+gunner.hammerMult', op: 'add', value: r2(0.4 * r) }] })),

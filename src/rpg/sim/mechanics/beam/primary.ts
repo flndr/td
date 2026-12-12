@@ -9,7 +9,7 @@
 //   explosion: Cannon-mastery mechanics that listen to explosions must not fire ten times a second);
 // - Capacitor pulses: 'discharge' (stored energy released on one enemy), named 'beam.capacitor'. Pulsed Laser's
 //   heavy ticks stay 'attack' and carry the shot flag 'beam.pulse'. isPulse() tells both apart from the rest.
-import type { Ctx, Foe, Hit, Link, Tag } from '../../contract';
+import { ST_HIDDEN, type Ctx, type Foe, type Hit, type Link, type Tag } from '../../contract';
 import { defineMechanic, defineTag, shotFlag, units } from '../../registry';
 import { LIMITS } from '../../rules';
 import { LATE, beamDps, beamRate, leaving, noteLive, rangeTiles, registry } from './shared';
@@ -88,14 +88,17 @@ export const focus = defineMechanic<FocusSt>({
   },
 });
 
-/** Afterglow: "When the target dies or leaves range, the next target starts with {beam.focusKeep} of the focus."
- *  Not on a plain switch (the targeting mode choosing another enemy). */
+/** Afterglow: "When the target dies, hides or leaves range, the next target starts with {beam.focusKeep} of the
+ *  focus." The root grants it (half, since 12 December 2026). Not on a plain switch (the targeting mode choosing
+ *  another enemy). A target that hides (a Phantom's cloak) is lost like one that leaves: the core reports that switch
+ *  as 'switched' from a living target that now carries ST_HIDDEN. */
+export function hid(from: Foe | null): boolean { return !!from && from.alive && (from.status & ST_HIDDEN) !== 0; }
 export const afterglow = defineMechanic({
   id: 'beam.afterglow',
   order: -9,
   hooks: {
     retarget(ctx, from, _to, why) {
-      if (!leaving(from, why) || why === 'switched') return;
+      if (!leaving(from, why) || (why === 'switched' && !hid(from))) return;
       setFocusPct(ctx, focusBefore(ctx) * ctx.stat('beam.focusKeep') / 100);
     },
   },

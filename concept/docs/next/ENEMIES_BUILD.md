@@ -74,15 +74,15 @@ feel different. Everything in it gets built now, by many agents at once.
 ## The six guns (the owner: "why is the cannon shooting like a machine gun? This is meant to be slow firing, heavy damage")
 
 Level-1 ladders (COMBAT 2.1 and 2.3 give every form; shots a second / damage a hit / range in tiles): Gunner 12 /
-40 / 3; Arc 2.5 / 130 / 2.75 (5 jumps at 50%); Missile 1 pair / 340 / 5; Cannon 0.8 / 480 / 4; Railgun 0.5 /
+40 / 3; Arc 2.5 / 130 / 2.75 (5 jumps at 50%); Missile one salvo of 2 every 2 s (0.5 salvos a second), 340 a missile, range 5; Cannon 0.8 / 480 / 4; Railgun 0.5 /
 1,430 / 5.5 (its rails glow for 0.5 s only after a pause; it ignores 40% of armour); Beam continuous, cold 250 a
 second growing to 625 over 3 s, range 3.5 (it keeps half its Focus on a new target).
 
 New, because the level-1 numbers alone do not hold once a tower is levelled:
 
 - **A rhythm band per gun that nothing can break**, whatever lanes, forms, second weapons, synergies or elements
-  are bought: the final shots a second of the main weapon are clamped to Gunner 12 to 30; Arc 2.5 to 4; Missile 1
-  to 1.6 salvos; Cannon 0.8 to 1.2; Railgun 0.5 to 0.75. (A form may state its own band inside the same spirit:
+  are bought: the final shots a second of the main weapon are clamped to Gunner 12 to 30; Arc 2.5 to 4; Missile 0.5
+  to 0.8 salvos (a salvo is 2 missiles); Cannon 0.8 to 1.2; Railgun 0.5 to 0.75. (A form may state its own band inside the same spirit:
   COMBAT's forms that are slower than their gun stay slower.) Fire rate bought above the band is not lost: it
   turns into damage per shot at the same worth (rate x damage is kept).
 - **The Speed lane on the slow guns** (Cannon, Railgun, Missile, Arc): half of each step is fire rate, half is
@@ -211,7 +211,7 @@ Range in tiles (x4 = range units). "Band" is shots a second of the main weapon (
 | Gatling | 18 at once, 30 at full spin (1.5 s) | 104 (x2.6) | 3 | gun's | one glance at 70%; drop its own -30% against armour (`gunner.apDamage`) |
 | Autocannon | 6 (x0.5) | 620 (x15.5) | 3 | 6 to 9 | armourPen 0.4 (replaces `gunner.armorPen` 40), every 4th hit stuns 0.6 s |
 | Sniper | 2.4 (x0.2) | 780 (x19.5) | 4.5 (x1.5) | 2.4 to 3.6 | crit 15% x3, first shot at a new target crits |
-| **Missile** | 1 salvo of 2 | 340 a missile | 5 | 1 to 1.6 salvos | homing 3.5 tiles/s, blast 0.6 tile at 40% |
+| **Missile** | 1 salvo of 2 every 2 s (0.5 salvos a second) | 340 a missile | 5 | 0.5 to 0.8 salvos | homing 3.5 tiles/s, blast 0.6 tile at 40% |
 | Swarm Launcher | 1.43 salvos of 4 (one every 0.7 s) | 150 | 5 | gun's | spread over 6 enemies, blast 70% |
 | Cruise Missile | 0.45 single missiles | 1,900 | 7 | 0.45 to 0.72 | 2.1 tiles/s, at the toughest enemy |
 | Seeker Battery | 0.6 salvos of 3 (one every 1.7 s) | 1,560 | 5 | 0.6 to 0.96 | crit 20% x2.5, marks +20%, a kill flies on 2 times, no blast |
@@ -228,9 +228,8 @@ Range in tiles (x4 = range units). "Band" is shots a second of the main weapon (
 | Pulsed Laser | 2 pulses a second | 1,440 a pulse | 3.5 | none | crit damage x3.5 |
 | Focused Laser | continuous | 760 a second | 3.5 | none | heat +125% a second to +460%, a new target starts from 0 |
 
-Open for the lead (Missile): the ladder says "1 pair / 340", COMBAT's 340 was one missile a second (a pair every
-2 s). Read literally (1 pair a second of 340 each) the Launcher's damage doubles against COMBAT. GUNS did not decide;
-the Missile owner builds the lead's line unless the lead says otherwise.
+Decided by the lead (Missile): COMBAT's design holds: a salvo of 2 missiles every 2 s, 340 a missile (340 a second at level 1, one
+missile a second on average); the band is 0.5 to 0.8 salvos a second.
 
 ### Your checklist: everything in your files that touches fire rate today (listed from the data on 12 December)
 

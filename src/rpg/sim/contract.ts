@@ -135,6 +135,16 @@ export interface EnemyView {
   /** Boss phase: its index (0 first) and the health share at which the next begins (0 for the last). */
   readonly phase?: number;
   readonly nextPhaseAt?: number;
+  /** A boss, or at least TOUGH (rules.ts, 4) times its wave's Grunt health: what bonuses "against enemies with a lot
+   *  of health" test (the old "against champions and bosses"). */
+  readonly tough?: boolean;
+  /** A boss's step of its cycle by time (BossDef.cycle), -1 none. */
+  readonly cycle?: number;
+  /** Seconds until its next change by time (its cloak, its boss cycle; Infinity for none): for the ring around it. */
+  readonly changeIn?: number;
+  /** Extra damage it takes now from its boss phase or cycle step (0.25 = +25%), and its damage-taken multiplier set
+   *  by its boss module (1 = none; 0.5 = half damage). */
+  readonly takes?: number;
 }
 
 /** A boss's bar (FightView.bossBar): one live object, null while no boss walks. */
@@ -155,6 +165,10 @@ export interface BossBarView {
   /** Guards still alive (the Overlord's), 0 for a boss without. */
   readonly guards: number;
   readonly staggered: boolean;
+  /** Seconds to its next change by time (its cycle), Infinity for a boss without one. */
+  readonly changeIn: number;
+  /** The step of its cycle (-1 none). phaseName and phaseLine are the step's while it has a cycle. */
+  readonly cycle: number;
 }
 
 /** The campaign (decision: 100 designed waves, a win screen, endless after it for whoever wants). */
@@ -1411,7 +1425,9 @@ export interface Ctx<S> {
   show(x: number, y: number, r?: number, x1?: number, y1?: number, e?: Foe | null): void;
 
   // ---- queries (alive enemies; each returns a buffer valid until 8 more queries) ----
-  near(x: number, y: number, r: number, exclude?: Foe | null): readonly Foe[];
+  /** Enemies within r of (x, y): GEOMETRY (area effects): hidden enemies included. Pass `seen` true when choosing a
+   *  target among them (a jump, a seek, a launch): hidden enemies are then left out (nothing aims at one). */
+  near(x: number, y: number, r: number, exclude?: Foe | null, seen?: boolean): readonly Foe[];
   /** Enemies on the segment within half-width w, in order along it. */
   line(x0: number, y0: number, x1: number, y1: number, w: number): readonly Foe[];
   nearest(x: number, y: number, r: number, exclude?: Foe | null): Foe | null;
@@ -1603,6 +1619,12 @@ export interface EnemyCtx {
   cloak(e: Foe, hidden: boolean, next: number): void;
   /** Sets the warning bit for the next `seconds` (a cloak or a phase change coming). */
   warn(e: Foe, seconds: number): void;
+  /** A boss only (ignored on any other enemy): its damage-taken multiplier, from its module (the Overlord: 0.5 while
+   *  3 or more of its guard live). Kept between 0.5 (the protection cap: nothing is immune) and 2; below 1 it counts
+   *  as protection (the strongest counts), above 1 as extra damage taken (under the one cap). */
+  takes(e: Foe, mult: number): void;
+  /** Enemies tied to a boss (its guard) that are alive. */
+  guards(boss: Foe): number;
   /** A visual of this ability: an 'effect' event with name '<ability id>', x1,y1 = (x1, y1). */
   show(e: Foe, x1?: number, y1?: number, r?: number): void;
   /** Health of a Grunt of e's wave (offspring and phases size themselves by it). */

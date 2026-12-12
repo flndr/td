@@ -607,7 +607,18 @@ export interface BossPhase {
   /** Damage it takes x (1 - protect), at most 0.5 (Overlord's guard: 0.5 while 3 or more guards live). */
   protect?: number;
   speed?: number;
+  /** Its own shield rule while this phase lasts (a boss keeps its own numbers, not the ordinary 1 s and 50%):
+   *  seconds without a hit before the shield regrows, and the share of the full shield it regrows a second. */
+  shieldDelay?: number;
+  shieldRegen?: number;
+  /** Extra damage taken in this phase (0.25 = +25%), counted under the one cap on extra damage taken. */
+  takes?: number;
   abilities?: readonly AbilitySpec[];
+}
+
+/** One step of a boss's cycle by time (BossDef.cycle): the same numbers as a health phase, for `seconds`. */
+export interface BossCycleStep extends Omit<BossPhase, 'at'> {
+  seconds: number;
 }
 
 /** A boss: an enemy with phases, a bar, and optionally a guard that walks with it. */
@@ -615,8 +626,15 @@ export interface BossDef extends EnemyDef {
   id: BossId;
   family: 'boss';
   phases: readonly BossPhase[];
-  /** Seconds of stagger (walks at half speed, takes damage as ever: never invulnerable) at each phase change. */
+  /** Seconds of stagger at each health phase change (it walks at `staggerSpeed`, takes damage as ever: never
+   *  invulnerable). */
   stagger: number;
+  /** Its speed during a stagger, a share of its own: 0 stands still; default 0.5. */
+  staggerSpeed?: number;
+  /** Phases by time (the Aegis): the steps repeat in order from its spawn, each for its `seconds`; `warn` seconds
+   *  before each change the warning bit is set. Its numbers apply on top of the current health phase's (a step's
+   *  field, where given, wins). EnemyView.cycle / BossBarView show the step; changeIn the seconds to the next. */
+  cycle?: { steps: readonly BossCycleStep[]; warn: number };
   /** Enemies released with it and tied to it (the Overlord's guard): count, health against a Grunt. */
   guard?: { id: EnemyId; count: number; hp: number };
   /** Its health as a share of its wave's health (rules.ts bossShare by default). */

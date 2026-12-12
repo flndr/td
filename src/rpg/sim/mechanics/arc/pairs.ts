@@ -1,7 +1,7 @@
 // The five pairings with the Arc as primary: arc+cannon (Explosive Bolts), arc+beam (Lock-on Bolts), arc+gunner
-// (Rapid Bolts: the gateway is the Gunner mastery's own gunner.windUp), arc+missile (Homing Bolts), arc+railgun
+// (Rapid Bolts: salvos of bolts that grow with the Gunner mastery's wind-up numbers), arc+missile (Homing Bolts), arc+railgun
 // (Piercing Bolts). Each builds on its secondary mastery's shared stats (cannon.payload / cannon.radius,
-// beam.lockTime / beam.lockPower, gunner.nth / gunner.countPower, missile.seekReach / missile.carryDamage,
+// beam.lockTime / beam.lockPower, gunner.windUp / gunner.windTime / gunner.windHold, gunner.nth / gunner.countPower, missile.seekReach / missile.carryDamage,
 // railgun.passes / railgun.passLoss) and on the other mastery's own mechanics through the tower (the Cannon
 // mastery's explosion rules see these explosions). Nothing of another weapon's logic is copied here.
 import type { Ctx, Foe, Link } from '../../contract';
@@ -166,7 +166,52 @@ export const focal = defineMechanic<{ t: number }>({
 });
 
 /* ================================ arc+gunner: Rapid Bolts ================================ */
-// The gateway grants the Gunner mastery's own gunner.windUp; only the two synergies live here.
+// The Gunner on a slow gun adds salvos, not a faster stream (ENEMIES_BUILD.md "The six guns"): the gateway grants
+// arc+gunner.salvo (below), which reads the Gunner mastery's wind-up numbers and grows the bolts with them.
+
+/** Seconds between the bolts of one salvo (they read as one crackle, not a stream). */
+export const SALVO_GAP = 0.08;
+
+/** arc+gunner.salvo (Rapid Bolts, the gateway): "Every attack is a salvo of {arc+gunner.salvo} bolts at the target,
+ *  each with {arc+gunner.salvoDamage} of the damage and its own jumps, then the Arc's normal pause. While the Arc
+ *  keeps firing, its bolts grow over {gunner.windTime} by up to +{gunner.windUp}; a pause longer than
+ *  {gunner.windHold} resets it." The attack (cause 'attack') leaves at the Arc's own rate, inside its band, and
+ *  brings salvo - 1 more bolts as repeats SALVO_GAP s apart at the tower's target (no target by then: the bolt is
+ *  not fired). Each bolt hits and jumps (arc.chain sees repeats). The
+ *  wind-up is the Gunner's meter (ctx.tower.spin), grown here: a pause is time without a target. It multiplies the
+ *  damage of every bolt (live.damage), never the fire rate. Runs before every other fire hook, so counters (Hammer
+ *  Bolt, Boosted Bolt) see the salvo's bolts; the repeats never make salvos (makes 'repeat'). */
+export const salvo = defineMechanic<{ pause: number }>({
+  id: 'arc+gunner.salvo',
+  order: -20,
+  makes: 'repeat',
+  state: () => ({ pause: 0 }),
+  hooks: {
+    tick(ctx) {
+      const st = ctx.state;
+      let v = ctx.tower.spin;
+      if (ctx.tower.activity !== 'idle') {
+        st.pause = 0;
+        v = Math.min(1, v + ctx.dt / Math.max(ctx.dt, ctx.stat('gunner.windTime')));
+      } else {
+        st.pause += ctx.dt;
+        if (st.pause > ctx.stat('gunner.windHold')) v = 0;
+      }
+      ctx.meter('spin', v);
+    },
+    modify(ctx, lv) { lv.damage *= 1 + ctx.stat('gunner.windUp') / 100 * ctx.tower.spin; },
+    fire(ctx, shot) {
+      if (shot.cause !== 'attack') return;
+      const share = ctx.stat('arc+gunner.salvoDamage') / 100;
+      shot.damage *= share;
+      const n = Math.floor(ctx.stat('arc+gunner.salvo'));
+      // no target given: each bolt goes at the tower's target of the moment, which the core never lets be a hidden
+      // enemy (a Phantom that cloaks between two bolts of a salvo is not aimed at)
+      for (let j = 1; j < n; j++) ctx.repeat({ delay: j * SALVO_GAP, look: 'arc+gunner.salvo', damage: share });
+    },
+    off(ctx) { ctx.meter('spin', 0); },
+  },
+});
 
 /** arc+gunner.hammer (Hammer Bolt): "Every {gunner.nth}th bolt is a hammer: {arc+gunner.hammerMult} damage, scaled
  *  by the repeat damage ({gunner.countPower}), and {arc+gunner.hammerJumps} more jumps." */
@@ -213,9 +258,10 @@ export const scatter = defineMechanic({
 const SEEKER = shotFlag('arc+missile.seek');
 const HUNTER = shotFlag('arc+missile.hunterSwarm');
 
-/** Up to n enemies within `reach` of (x, y), not in `skip`: the nearest first. */
+/** Up to n enemies within `reach` of (x, y), not in `skip`: the nearest first. Never a hidden enemy (a Phantom's
+ *  cloak): ctx.near is geometry and keeps them, and nothing aims at a hidden enemy (ENEMIES_BUILD.md, Cloak). */
 function pickTargets(ctx: Ctx<any>, x: number, y: number, reach: number, n: number, skip: readonly number[]): Foe[] {
-  const list = ctx.near(x, y, reach).filter((e) => !skip.includes(e.id));
+  const list = ctx.near(x, y, reach).filter((e) => !e.hidden && !skip.includes(e.id));
   list.sort((p, q) => Math.hypot(p.x - x, p.y - y) - Math.hypot(q.x - x, q.y - y));
   return list.slice(0, Math.max(0, n));
 }
@@ -289,7 +335,8 @@ export const pursuitLock = defineMechanic({
   again: 1,                                    // the bolt's own chain runs at depth 1; chains made by effects do not turn back
   hooks: {
     chainEnd(ctx, end) {
-      if (end.name !== CHAIN_BOLT || end.left < 1 || !end.first.alive) return;
+      // the first target cloaked meanwhile: a turned-back jump never aims at a hidden enemy
+      if (end.name !== CHAIN_BOLT || end.left < 1 || !end.first.alive || end.first.hidden) return;
       const dmg = end.amount * ctx.stat('arc.chainShare') / 100 * ctx.stat('arc+missile.lockShare') / 100;
       for (let k = 0; k < end.left; k++) ctx.zap(end.x ?? end.last.x, end.y ?? end.last.y, end.first, dmg);
     },
@@ -339,7 +386,7 @@ export const breachBolt = defineMechanic({
 export const PAIRS = [
   cascade, demolition, finalCharge,
   tether, web, focal,
-  hammer, scatter,
+  salvo, hammer, scatter,
   seek, hunterSwarm, pursuitLock,
   lance, lanceChain, breachBolt,
 ];

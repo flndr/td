@@ -8,8 +8,11 @@ import { ST_HIDDEN, ST_PROTECTED, type FightSave } from '../src/rpg/sim/contract
 import { ARMOR_FLOOR, OFFSPRING, REPAIR_CAP, SHIELD, speedScale } from '../src/rpg/sim/rules';
 import { alive, enemy, enemyBench, ofType, run, strike, tower } from '../src/rpg/sim/enemies/core/testkit';
 import { scoreFor } from '../src/rpg/sim/enemies/core/targeting';
-import { compose } from '../src/rpg/sim/enemies/core/compose';
+import { clearComposeCache, compose } from '../src/rpg/sim/enemies/core/compose';
+import { stubEnemy } from '../src/rpg/data/enemies/kit';
 import { campaignWave } from '../src/rpg/sim/waves/index';
+import { defineAbility } from '../src/rpg/sim/enemies/core/abilities';
+import { ST_WARN } from '../src/rpg/sim/contract';
 
 const close = (a: number, b: number, rel = 1e-6) => expect(Math.abs(a - b)).toBeLessThanOrEqual(rel * Math.max(1, Math.abs(b)));
 
@@ -27,11 +30,12 @@ describe('data', () => {
     for (const id of BOSS_IDS) expect(BOSSES[id].phases[0].at).toBe(1);
   });
   test('a stub walks as a Grunt with its own name', () => {
-    const c = compose(ENEMIES.juggernaut, 'normal', 0);
-    expect(ENEMIES.juggernaut.stub).toBe(true);
+    const d = stubEnemy('juggernaut', 'heavy', 'Test', 'Tests', 'brute');
+    const c = compose(d, 'normal', 0);
+    expect(d.stub).toBe(true);
     expect(c.abilities.length).toBe(0);
     expect(c.speed).toBe(1);
-    expect(ENEMIES.juggernaut.name).toBe('Juggernaut');
+    expect(d.name).toBe('Test');
   });
 });
 
@@ -252,8 +256,9 @@ describe('status resistance and speed', () => {
 
 describe('bosses', () => {
   test('phases by health: in order, never healed back above a passed line, a stagger without invulnerability, the bar', () => {
-    const L = BOSSES.leviathan as unknown as { phases: unknown; stagger: number; stub?: boolean };
-    const keep = { phases: L.phases, stagger: L.stagger };
+    const L = BOSSES.leviathan as unknown as { phases: unknown; stagger: number; stub?: boolean; abilities: unknown; cycle?: unknown; staggerSpeed?: number; shield: number };
+    const keep = { phases: L.phases, stagger: L.stagger, abilities: L.abilities, cycle: L.cycle, staggerSpeed: L.staggerSpeed, shield: L.shield };
+    L.abilities = []; L.cycle = undefined; L.staggerSpeed = undefined; L.shield = 0; clearComposeCache();
     L.phases = [{ at: 1, name: 'A', line: '', armour: 8 }, { at: 0.66, name: 'B', line: '', armour: 0, repair: 0.05 }, { at: 0.33, name: 'C', line: '', shield: 0.5 }];
     L.stagger = 1;
     try {
@@ -268,10 +273,10 @@ describe('bosses', () => {
       expect(strike(f, b, 10).dealt).toBe(10);                    // staggered, still takes damage
       run(f, 30);
       expect(b.hp).toBeLessThanOrEqual(660 + 1e-6);               // repairs, but never above the line it passed
-      strike(f, b, 500);                                           // two lines at once: one event each
+      strike(f, b, 500, { armorIgnore: 1 });                       // two lines at once: one event each
       expect(b.phase).toBe(2);
       expect(b.maxShield).toBe(500);
-    } finally { L.phases = keep.phases; L.stagger = keep.stagger; }
+    } finally { Object.assign(L, keep); clearComposeCache(); }
   });
 });
 
@@ -319,5 +324,78 @@ describe('the campaign and saves', () => {
     if (want) expect(lt.build.ranks[lane]).toBe(1);
     expect(lt.build.ranks['p:gunner/gone-away']).toBeUndefined();
     void offer; void ts;
+  });
+});
+
+describe('bosses, batch 1: still stagger, cycles by time, the module\'s damage-taken multiplier', () => {
+  const patch = (id: 'leviathan' | 'aegis', o: Record<string, unknown>) => {
+    const B = BOSSES[id] as unknown as Record<string, unknown>;
+    const keep: Record<string, unknown> = {};
+    for (const k of Object.keys(o)) { keep[k] = B[k]; B[k] = o[k]; }
+    clearComposeCache();
+    return () => { for (const k of Object.keys(o)) B[k] = keep[k]; clearComposeCache(); };
+  };
+  test('staggerSpeed 0: the boss stands still between phases, and takes damage', () => {
+    const undo = patch('leviathan', { phases: [{ at: 1, name: 'A', line: '' }, { at: 0.5, name: 'B', line: '' }], stagger: 1, staggerSpeed: 0 });
+    try {
+      const { f } = enemyBench();
+      const b = enemy(f, 'leviathan', 3, { hp: 1000, speed: 0.5 });
+      run(f, 0.2);
+      strike(f, b, 600, { armorIgnore: 1 });
+      const d0 = b.d;
+      run(f, 0.5);
+      expect(b.d).toBe(d0);
+      expect(strike(f, b, 10, { armorIgnore: 1 }).dealt).toBe(10);
+      run(f, 1);
+      expect(b.d).toBeGreaterThan(d0);
+    } finally { undo(); }
+  });
+  test('a cycle by time: steps repeat, each with its own shield rule and extra damage taken; changeIn and the bar follow', () => {
+    const undo = patch('aegis', {
+      phases: [{ at: 1, name: 'Aegis', line: '' }], stagger: 0,
+      cycle: { warn: 0.5, steps: [
+        { name: 'Shielded', line: 'S', seconds: 2, shield: 0.6, shieldDelay: 2, shieldRegen: 0.15 },
+        { name: 'Exposed', line: 'E', seconds: 1, shield: 0, takes: 0.25 },
+      ] },
+    });
+    try {
+      const { f } = enemyBench();
+      const b = enemy(f, 'aegis', 7, { hp: 1000 });
+      run(f, 0.1);
+      expect(b.cycle).toBe(0);
+      expect(b.maxShield).toBe(600);
+      expect(f.bossBar?.phaseName).toBe('Shielded');
+      close(b.changeIn ?? 0, 1.9, 0.02);
+      strike(f, b, 300, { armorIgnore: 1 });                // the shield
+      run(f, 1.5);
+      expect(b.shield).toBe(300);                            // its own 2 s delay, not the ordinary 1 s
+      expect(b.status & ST_WARN).toBeTruthy();
+      const evs = run(f, 0.5);
+      expect(ofType(evs, 'phase').map((e) => e.name)).toEqual(['Exposed']);
+      expect(b.cycle).toBe(1);
+      expect(b.maxShield).toBe(0);
+      close(strike(f, b, 100, { armorIgnore: 1 }).dealt, 125);  // +25% while exposed
+      run(f, 1.1);
+      expect(b.cycle).toBe(0);
+      expect(b.shield).toBe(600);
+      expect(f.bossBar?.cycle).toBe(0);
+    } finally { undo(); }
+  });
+  test('ctx.takes: a boss module sets its damage-taken multiplier, kept between 0.5 and 2; never on an ordinary enemy', () => {
+    const half = defineAbility({ id: 'test.half', every: () => 0.1, first: () => 0, pulse(x, e, p) { x.takes(e, (p.mult as number) ?? 1); } });
+    const { f } = enemyBench({ abilities: [half] });
+    const b = enemy(f, 'harvester', 7, { hp: 1e9, abilities: [{ id: 'test.half', mult: 0.1 }] });
+    const g = enemy(f, 'grunt', 6, { hp: 1e9, abilities: [{ id: 'test.half', mult: 0.1 }] });
+    run(f, 0.2);
+    close(strike(f, b, 100, { armorIgnore: 1 }).dealt, 50);
+    close(strike(f, g, 100).dealt, 100);
+    f.giveAbilities!(b, [{ id: 'test.half', mult: 5 }]);
+    run(f, 0.2);
+    close(strike(f, b, 100, { armorIgnore: 1 }).dealt, 200);
+  });
+  test('the Hive\'s most Hatchlings: its lay data is the one source (WAVES\' maxOffspring must agree)', () => {
+    const lay = BOSSES.hive.abilities.find((a) => a.id === 'lay') ?? BOSSES.hive.phases.flatMap((p) => p.abilities ?? []).find((a) => a.id === 'lay');
+    const w = campaignWave(60).boss;
+    if (lay && w && w.id === 'hive') expect(lay.max).toBe(w.maxOffspring);
   });
 });

@@ -3,13 +3,19 @@
 // weapon with one lane, two synergies with one bar each). Numbers of the lanes and bars are placeholders until the
 // lead's balance pass; the forms and synergies keep their round-2 numbers.
 //
-// Identity: one hard-hitting slug per shot that PIERCES enemies along a straight line and ignores part of their
-// armour. 160 damage x 2.5 shots per second = 400 direct DPS on one target (Gunner: 480), paid back by every enemy
-// behind it. Spread on the Railgun: each slug pierces more enemies and loses less damage per enemy.
-// The forms: Hypervelocity (a fast, instant line through a crowd), Mass Driver (one enormous slug that ignores all
-// armour and grows along the line), Multi-Rail (three rails that cross at the target).
+// Identity (COMBAT.md 2.1 and 2.2, the gun ladders of 12 December 2026): one enormous slug every two seconds through
+// a line of enemies, from the longest range in the game. 1,430 damage, 0.5 a second, range 5.5 tiles; it pierces 3
+// enemies (-20% each), ignores 40% of armour (armourPen 0.4), deals half damage to shields (shieldMult 0.5), and
+// after a pause its rails glow for 0.5 s before the first shot (windUp; a Railgun that keeps finding targets fires on
+// its rhythm). Its rhythm band is 0.5 to 0.75 slugs a second (src/rpg/model/band.ts): fire rate bought beyond it
+// becomes damage per slug. Its Speed lane is half fire rate, half damage. Spread on the Railgun: each slug pierces
+// more enemies and gains damage per enemy pierced.
+// The forms (COMBAT.md 2.3): Hypervelocity (one line a second through the whole lane: 1 a second, band 1 to 1.5),
+// Mass Driver (the slowest and hardest: one slug in two seconds that ignores all armour and grows along the line,
+// 0.8 s glow), Multi-Rail (three rails that cross at the target, 0.8 a second, band 0.8 to 1.2).
+// The Gunner as second weapon adds salvos of slugs, never a faster stream.
 //
-// Caps the fight needs: railgun.armorPen and railgun.armorIgnore at 100; the core caps the enemies one slug pierces
+// Caps the fight needs: armourPen at 1 and railgun.armorIgnore at 100; the core caps the enemies one slug pierces
 // (LIMITS.pierce: Hypervelocity is at it already, so Spread's extra enemies count on the other two forms).
 import type { Mod, NodeDef, PairDef, RankDef, StatDef, WeaponDef } from '../../contract';
 import { paid } from '../pairstep';
@@ -36,8 +42,9 @@ const MULTI = `${P}/multi-rail`;
 
 /* ---------- primary stats ---------- */
 
+// Armour ignored is the damage pipeline's armourPen (src/rpg/contract.ts PIPELINE_STATS; it was railgun.armorPen in %
+// until the guns of 12 December 2026).
 const PRIMARY_STATS: StatDef[] = [
-  { id: 'railgun.armorPen', label: 'Armour ignored', unit: '%', min: 0, max: 100 },
   // The TOTAL number of enemies one slug hits (its target included). The lent railgun.passes counts EXTRA enemies.
   { id: 'railgun.pierce', label: 'Enemies hit per shot', integer: true, min: 1, conditional: true },
   { id: 'railgun.falloff', label: 'Damage lost per enemy', unit: '%', lowerIsBetter: true, min: 0, max: 100, conditional: true },
@@ -74,12 +81,13 @@ const upgrade = (id: string, form: string, path: string, name: string, glyph: No
 const PRIMARY: NodeDef[] = [
   {
     id: ROOT, kind: 'mechanic', name: 'Railgun', glyph: 'railgun', col: 2.5, row: 0, cost: [1],
-    ranks: [rk('Piercing slugs: 160 damage, 2.5 shots per second, range 16; each hits 3 enemies in a line')],
+    ranks: [rk('Piercing slugs: 1430 damage, one every 2 s, range 22; each hits 3 enemies in a line, ignores 40% of armour, half damage to shields; after a pause the rails glow 0.5 s before the first slug')],
     grants: ['railgun.pierce'],
   },
 
   /* ---------- lanes ---------- */
-  lane('speed', 'Speed', 'rate', 1, (r) => rk(`Fire rate +${10 * r}%`, pct('rate', 10 * r))),
+  // Speed on a slow gun: half fire rate, half damage per slug (ENEMIES_BUILD.md "The six guns"); full, 0.5 -> 0.75.
+  lane('speed', 'Speed', 'rate', 1, (r) => rk(`Fire rate +${5 * r}%, damage +${5 * r}%`, pct('rate', 5 * r), pct('damage', 5 * r))),
   lane('power', 'Power', 'damage', 2, (r) => rk(`Damage +${14 * r}%`, pct('damage', 14 * r))),
   lane('reach', 'Reach', 'range', 3, (r) => rk(`Range +${4 * r}%`, pct('range', 4 * r))),
   // Spread: odd steps add an enemy, and every step makes the slug gain 1% damage for each enemy it pierces (it
@@ -92,25 +100,32 @@ const PRIMARY: NodeDef[] = [
 
   /* ---------- forms: cost 3, level 12, nothing else; each works on a tower that bought nothing else ---------- */
   {
+    // COMBAT 2.3: one line a second through the whole lane (1 a second of 530, 6.9 tiles, 13 enemies at full
+    // damage), not machine-gun fire; its own band, faster than the gun's (1 to 1.5 a second).
     id: HYPER, kind: 'keystone', name: 'Hypervelocity', glyph: 'speed', path: 'velocity', col: 1, row: 2,
-    ranks: [rk('Instant slugs: fire rate +250%, range +25%, 10 more enemies hit, no loss per enemy',
-      add('railgun.pierce', 10), mul('railgun.falloff', 0), pct('rate', 250), pct('range', 25), pct('damage', -50))],
+    ranks: [rk('One instant line a second through the whole lane: 1 slug a second, slug damage x0.37, range +25%, 10 more enemies hit, no loss per enemy',
+      add('railgun.pierce', 10), mul('railgun.falloff', 0), mul('rate', 2), pct('range', 25), mul('damage', 0.37))],
+    band: { min: 1, max: 1.5 },
     cost: [3], requires: [{ level: RULES.keystoneLevel }], exclusive: `${P}/spec`, best: 'Crowds',
     grants: ['railgun.hypervelocity'],
-    tradeoff: 'Damage -50%',
+    tradeoff: 'Damage per slug -63%',
   },
   {
+    // COMBAT 2.3: the slow end, one slug in two seconds of 3,600 (x2.52), ignores all armour, a 0.8 s glow; the
+    // gun's band.
     id: MASS, kind: 'keystone', name: 'Mass Driver', glyph: 'ammo', path: 'mass', col: 3, row: 2,
-    ranks: [rk('One huge slug: damage x7, ignores all armour, +15% damage for each enemy it pierces',
-      mul('damage', 7), add('railgun.armorPen', 100), mul('railgun.falloff', 0), add('railgun.momentum', 15), mul('rate', 0.45))],
+    ranks: [rk('One huge slug: damage x2.52, ignores all armour, +15% damage for each enemy it pierces',
+      mul('damage', 2.52), add('armourPen', 0.6), mul('railgun.falloff', 0), add('railgun.momentum', 15), add('windUp', 0.3))],
     cost: [3], requires: [{ level: RULES.keystoneLevel }], exclusive: `${P}/spec`, best: 'Armour',
     grants: ['railgun.massDriver'],
-    tradeoff: 'Fire rate -55%',
+    tradeoff: 'After a pause the rails glow 0.8 s before the first slug',
   },
   {
+    // COMBAT 2.3: three rails cross at the target, 0.8 a second of 530 a rail; its own band (0.8 to 1.2 a second).
     id: MULTI, kind: 'keystone', name: 'Multi-Rail', glyph: 'multi', path: 'multi', col: 5, row: 2,
-    ranks: [rk('3 rails cross at the target: it takes all 3, enemies before and behind it one each',
-      add('railgun.lines', 2), add('railgun.volley', 3), add('railgun.pierce', -1))],
+    ranks: [rk('3 rails cross at the target: it takes all 3, enemies before and behind it one each; 0.8 shots a second, damage per rail x0.37',
+      add('railgun.lines', 2), add('railgun.volley', 3), add('railgun.pierce', -1), mul('rate', 1.6), mul('damage', 0.37))],
+    band: { min: 0.8, max: 1.2 },
     cost: [3], requires: [{ level: RULES.keystoneLevel }], exclusive: `${P}/spec`, best: 'Bosses',
     grants: ['railgun.multiRail'],
     tradeoff: 'Each rail pierces 1 enemy fewer',
@@ -118,9 +133,9 @@ const PRIMARY: NodeDef[] = [
 
   /* ---------- Hypervelocity upgrades ---------- */
   // Overpenetration: its old extra enemies and lower loss do nothing on Hypervelocity (at the core's pierce limit, no
-  // loss): it now pierces armour, which the form's light slugs need most.
+  // loss): it now pierces armour, which the form's light slugs need most (armourPen is a share: +0.15 is 15% more).
   upgrade('overpenetration', HYPER, 'velocity', 'Overpenetration', 'pierce', 0.5,
-    (r) => rk(`Armour ignored +${15 * r}%`, add('railgun.armorPen', 15 * r))),
+    (r) => rk(`Armour ignored +${r2(0.15 * r)}`, add('armourPen', r2(0.15 * r)))),
   upgrade('sonic-wake', HYPER, 'velocity', 'Sonic Wake', 'trail', 1,
     (r) => rk(`Pierced enemies slowed ${10 * r}% for 1 s`, add('railgun.wakeSlow', 10 * r)), ['railgun.wake']),
   upgrade('lead-solution', HYPER, 'velocity', 'Lead Solution', 'target', 1.5, (r) => (r === 1
@@ -179,22 +194,25 @@ export const WEAPON: WeaponDef = {
   id: 'railgun',
   name: 'Railgun',
   noun: 'Slugs',
-  line: 'Slugs that pierce a line of enemies. It grows into a crowd-clearing Hypervelocity, an armour-breaking Mass Driver or a boss-hunting Multi-Rail.',
+  line: 'One enormous slug every two seconds through a line of enemies, from the longest range. It grows into a lane-clearing Hypervelocity, an armour-breaking Mass Driver or a boss-hunting Multi-Rail.',
   delivery: 'pierce',
   directDps: { formula: 'shots', times: ['railgun.volley'], note: 'Damage x fire rate on the target. With Multi-Rail all rails cross there, so it counts every rail ("All rails on the target"). Pierced enemies and the pairings are shown apart.' },
-  // 160 x 2.5/s = 400 direct DPS on one target: below the Gunner's 480, paid back by every enemy behind it.
-  base: { damage: 160, rate: 2.5, range: 16, crit: 5, critMult: 2, 'railgun.armorPen': 30, 'railgun.pierce': 3, 'railgun.falloff': 20, 'railgun.lines': 1 },
+  // COMBAT.md 2.1: 1,430 x 0.5/s = 715 direct DPS on one target, range 5.5 tiles (22), 40% of armour ignored,
+  // half damage to shields, a 0.5 s glow after a pause.
+  base: { damage: 1430, rate: 0.5, range: 22, crit: 5, critMult: 2, armourPen: 0.4, shieldMult: 0.5, windUp: 0.5, 'railgun.pierce': 3, 'railgun.falloff': 20, 'railgun.lines': 1 },
+  // ENEMIES_BUILD.md "The six guns": 0.5 to 0.75 slugs a second, whatever is bought (src/rpg/model/band.ts).
+  band: { min: 0.5, max: 0.75 },
   stats: PRIMARY_STATS,
   mechanics: [
-    { id: 'railgun.pierce', name: 'Piercing Slug', text: 'Shots hit up to {railgun.pierce} enemies in a line, losing {railgun.falloff}% and gaining {railgun.momentum} damage per enemy pierced, and ignore {railgun.armorPen}% of armour.', stats: ['railgun.pierce', 'railgun.falloff', 'railgun.momentum', 'railgun.armorPen'] },
+    { id: 'railgun.pierce', name: 'Piercing Slug', text: 'Shots hit up to {railgun.pierce} enemies in a line, losing {railgun.falloff}% and gaining {railgun.momentum} damage per enemy pierced. They ignore a share of armour ({armourPen}) and deal {shieldMult} damage to shields. After a pause the rails glow for {windUp} before the first shot; while they keep finding targets they fire on their rhythm.', stats: ['railgun.pierce', 'railgun.falloff', 'railgun.momentum', 'armourPen', 'shieldMult', 'windUp'] },
     { id: 'railgun.lineAim', name: 'Lead Solution', text: 'Each shot is aimed along the line that crosses the most enemies in range.', stats: [] },
     { id: 'railgun.wake', name: 'Sonic Wake', text: 'Enemies a shot pierces are slowed by {railgun.wakeSlow}% for {railgun.wakeTime} s.', stats: ['railgun.wakeSlow', 'railgun.wakeTime'] },
     { id: 'railgun.knockback', name: 'Momentum', text: 'Enemies a shot pierces are pushed back {railgun.knockback}.', stats: ['railgun.knockback'] },
     { id: 'railgun.stagger', name: 'Impact Stun', text: 'The first enemy each shot hits is stunned for {railgun.stagger} s.', stats: ['railgun.stagger'] },
     { id: 'railgun.splay', name: 'Wide Gauge', text: 'Side rails hit {railgun.sidePierce} more enemies than the main rail.', stats: ['railgun.sidePierce'] },
     { id: 'railgun.lattice', name: 'Lattice', text: 'An enemy hit by two or more rails of the same shot (the target, where the rails cross) takes {railgun.latticeBonus}% more damage from each.', stats: ['railgun.latticeBonus'] },
-    { id: 'railgun.hypervelocity', name: 'Hypervelocity', text: 'Shots arrive instantly and lose no damage along the line: up to {railgun.pierce} enemies take the full hit.', stats: ['railgun.pierce'] },
-    { id: 'railgun.massDriver', name: 'Mass Driver', text: 'One enormous slug that ignores all armour and gains {railgun.momentum}% damage for each enemy it pierces.', stats: ['railgun.momentum', 'railgun.pierce'] },
+    { id: 'railgun.hypervelocity', name: 'Hypervelocity', text: 'One instant line at a time through the whole lane: no damage is lost along it, up to {railgun.pierce} enemies take the full hit.', stats: ['railgun.pierce'] },
+    { id: 'railgun.massDriver', name: 'Mass Driver', text: 'One enormous slug that ignores all armour and gains {railgun.momentum}% damage for each enemy it pierces. After a pause its rails glow for {windUp} before the first slug.', stats: ['railgun.momentum', 'railgun.pierce', 'windUp'] },
     { id: 'railgun.multiRail', name: 'Multi-Rail', text: 'Every shot fires {railgun.lines} rails, starting {railgun.railGap} apart beside the tower and all crossing at the target: the target takes {railgun.volley} one rail\'s damage (side rails deal {railgun.sideDamage}% each), the enemies before and behind it one rail each.', stats: ['railgun.lines', 'railgun.volley', 'railgun.sideDamage', 'railgun.railGap'] },
   ],
   primary: PRIMARY,
@@ -283,8 +301,9 @@ const HUNTING = synergy('railgun+missile', 'hunting-slug', 'Hunting Slug', 'homi
     add('railgun.pierce', 5), add('missile.redirects', 10), pct('damage', -15)),
   ['railgun+missile.hunt'], 'Damage -15%');
 const RETURN_RUN = synergy('railgun+missile', 'return-run', 'Return Run', 'reload', 3.5, 'One big enemy',
-  rk('At the end the slug flies its whole path back and hits everything on it again', pct('rate', -30)),
-  ['railgun+missile.returnRun'], 'Fire rate -30%');
+  // Fire rate -30% until the guns of 12 December 2026: now damage, at the same worth (the band holds the rhythm).
+  rk('At the end the slug flies its whole path back and hits everything on it again', mul('damage', 0.7)),
+  ['railgun+missile.returnRun'], 'Damage -30%');
 
 const MISSILE: PairDef = {
   id: 'railgun+missile', primary: 'railgun', secondary: 'missile',
@@ -313,35 +332,44 @@ const MISSILE: PairDef = {
   ],
 };
 
-/* ---------- railgun+gunner: Rapid Slugs (the Gunner mastery's wind-up: gunner.windUp, gunner.windTime) ---------- */
+/* ---------- railgun+gunner: Rapid Slugs (the Gunner mastery's wind-up: gunner.windUp, gunner.windTime, gunner.windHold) ----------
+ * The Gunner on a slow gun adds salvos, not a faster stream (ENEMIES_BUILD.md "The six guns"): every attack is a
+ * salvo of 2 slugs at half damage each down the same line, then the rails' normal pause; the wind-up makes the slugs
+ * grow (it was fire rate, +25% at full wind-up: the same worth, rate x damage). Stitch Line keeps its bursts of 3
+ * (a salvo of 3 at 30% each: it was fire rate x3 with slugs of x0.3, bursts of 3); Rail Gatling's +65% fire rate at
+ * full wind-up is +65% slug damage at full wind-up. */
 const STITCH = synergy('railgun+gunner', 'stitch-line', 'Stitch Line', 'split', 1.5, 'Crowds',
-  rk('Bursts of 3 slugs (fire rate x3) fan out across a band; each slug pierces 3 more enemies',
-    mul('rate', 3), mul('damage', 0.3), add('railgun.pierce', 3)),
-  ['railgun+gunner.burst', 'railgun+gunner.stitch'], 'Damage per slug x0.3');
+  // the guns of 12 December 2026: 3 slugs x 30% at the band's rate = the old fire rate x3 with slugs of x0.3
+  rk('Salvos of 3 slugs (+1) fan out across a band, slug damage x0.6 (30% each); each slug pierces 3 more enemies',
+    add('railgun+gunner.burst', 1), mul('railgun+gunner.slugDamage', 0.6), add('railgun.pierce', 3)),
+  ['railgun+gunner.stitch'], 'A lone enemy takes one slug of each salvo');
 const RAIL_GATLING = synergy('railgun+gunner', 'rail-gatling', 'Rail Gatling', 'spin', 3.5, 'One big enemy',
-  rk('The wind-up climbs to +65% fire rate over 4 s of firing', add('gunner.windUp', 40), add('railgun.pierce', -1)),
-  ['gunner.windUp'], 'Pierces 1 enemy fewer');
+  rk('The slugs grow to +65% damage over 4 s of firing', add('gunner.windUp', 40), add('railgun.pierce', -1)),
+  [], 'Pierces 1 enemy fewer');
 
 const GUNNER: PairDef = {
   id: 'railgun+gunner', primary: 'railgun', secondary: 'gunner',
   name: 'Rapid Slugs',
-  text: 'The longer the rails fire without a pause, the faster they fire.',
-  role: 'Steady damage on long waves.',
+  text: 'The rails fire salvos of slugs that grow while they keep firing.',
+  role: 'More slugs at once, harder on long waves.',
   bullets: [],
   gateway: {
-    text: 'The rails wind up: fire rate climbs to +25% over 4 s of firing without a pause',
-    grants: ['gunner.windUp'],
+    text: 'Salvos of 2 slugs at 50%; over 4 s of firing slugs grow +25%; a pause of over 1 s resets it',
+    mods: [add('railgun+gunner.burst', 1), mul('railgun+gunner.slugDamage', 0.5)],
+    grants: ['railgun+gunner.burst'],
   },
   stats: [
-    { id: 'railgun+gunner.burst', label: 'Slugs per burst', base: 3, integer: true, min: 1, conditional: true },
+    // Ids kept from the bursts of before the guns of 12 December 2026 (a burst was 3 slugs from fire rate x3).
+    { id: 'railgun+gunner.burst', label: 'Slugs per salvo', base: 1, integer: true, min: 1 },
+    { id: 'railgun+gunner.slugDamage', label: 'Salvo slug damage', unit: '%', base: 100, min: 0 },
     { id: 'railgun+gunner.stitchBand', label: 'Stitch band width', digits: 1, base: 2.4, min: 0, conditional: true },
   ],
   mechanics: [
-    { id: 'railgun+gunner.burst', name: 'Rail Burst', text: 'Each shot is a burst of {railgun+gunner.burst} lighter slugs down the same line.', stats: ['railgun+gunner.burst'] },
-    { id: 'railgun+gunner.stitch', name: 'Stitch Line', text: 'The slugs of a burst step sideways, so one burst covers a band {railgun+gunner.stitchBand} wide, and each slug hits up to {railgun.pierce} enemies.', stats: ['railgun+gunner.stitchBand', 'railgun.pierce'] },
+    { id: 'railgun+gunner.burst', name: 'Rapid Slugs', text: 'Every attack is a salvo of {railgun+gunner.burst} slugs down the same line, each with {railgun+gunner.slugDamage} of the damage, then the rails\' normal pause. While the rails keep firing, their slugs grow over {gunner.windTime} by up to +{gunner.windUp}; a pause longer than {gunner.windHold} resets it.', stats: ['railgun+gunner.burst', 'railgun+gunner.slugDamage', 'gunner.windUp', 'gunner.windTime', 'gunner.windHold'] },
+    { id: 'railgun+gunner.stitch', name: 'Stitch Line', text: 'The slugs of a salvo step sideways, so one salvo covers a band {railgun+gunner.stitchBand} wide, and each slug hits up to {railgun.pierce} enemies.', stats: ['railgun+gunner.stitchBand', 'railgun.pierce'] },
   ],
   nodes: [
-    pairLane('railgun+gunner', 'Rapid Slugs', 'rate', (r) => rk(`Full wind-up: fire rate +${25 + 6 * r}%`, add('gunner.windUp', 6 * r))),
+    pairLane('railgun+gunner', 'Rapid Slugs', 'rate', (r) => rk(`Slug growth at full wind-up +${6 * r}%`, add('gunner.windUp', 6 * r))),
     STITCH,
     RAIL_GATLING,
     bar(STITCH, 'deep-stitch', 'Deep Stitch', 'split', (r) => rk(`Slugs pierce +${enemies(r)}`, add('railgun.pierce', r))),
@@ -351,8 +379,9 @@ const GUNNER: PairDef = {
 
 /* ---------- railgun+cannon: Explosive Slugs (the Cannon mastery's explosion: cannon.payload, cannon.radius) ---------- */
 const ROLLING = synergy('railgun+cannon', 'rolling-charge', 'Rolling Charge', 'radius', 1.5, 'Crowds',
-  rk('Each explosion along the line is 12% bigger and stronger than the one before', add('railgun+cannon.growth', 12), pct('rate', -20)),
-  ['railgun+cannon.rolling'], 'Fire rate -20%');
+  // Fire rate -20% until the guns of 12 December 2026: now damage, at the same worth.
+  rk('Each explosion along the line is 12% bigger and stronger than the one before', add('railgun+cannon.growth', 12), mul('damage', 0.8)),
+  ['railgun+cannon.rolling'], 'Damage -20%');
 const TERMINAL = synergy('railgun+cannon', 'terminal-charge', 'Terminal Charge', 'blast', 3.5, 'One big enemy',
   rk('One explosion in the last enemy hit: 100% of the slug, radius +4', add('railgun+cannon.terminal', 100), add('cannon.radius', 4)),
   ['railgun+cannon.terminal'], 'No explosions along the line', ['railgun+cannon.detonate']);
@@ -388,8 +417,9 @@ const CANNON: PairDef = {
 
 /* ---------- railgun+beam: Lock-on Slugs (the Beam mastery's Lock: beam.lockTime, beam.lockPower) ---------- */
 const HELD = synergy('railgun+beam', 'held-line', 'Held Line', 'beam', 1.5, 'Crowds',
-  rk('Each rail holds a beam on its line for 0.6 s: 100% of the slug\'s damage per second', add('railgun+beam.holdDamage', 100), pct('rate', -30)),
-  ['railgun+beam.held'], 'Fire rate -30%');
+  // Fire rate -30% until the guns of 12 December 2026: now damage, at the same worth.
+  rk('Each rail holds a beam on its line for 0.6 s: 100% of the slug\'s damage per second', add('railgun+beam.holdDamage', 100), mul('damage', 0.7)),
+  ['railgun+beam.held'], 'Damage -30%');
 const FOCAL_POINT = synergy('railgun+beam', 'focal-point', 'Focal Point', 'lock', 3.5, 'One big enemy',
   rk('Every slug aims through the same lead enemy until it dies; Lock strength +60%', add('beam.lockPower', 60), pct('range', -15)),
   ['railgun+beam.focalPoint'], 'Range -15%');

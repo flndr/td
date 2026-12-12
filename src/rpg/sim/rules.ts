@@ -370,6 +370,9 @@ export const WINDUP_PAUSE = 0.5;
 /** Offspring: places kept free for them inside HARD_CAP, the most seconds one waits for a place, the seconds over
  *  which it eases from its parent's speed to its own, and the share of the parent's experience they carry. */
 export const OFFSPRING = { reserve: 30, wait: 2, ease: 1, xpShare: 1 / 3 };
+/** "Tough" (EnemyView.tough): a boss, or an enemy whose maximum health is at least this many times its wave's Grunt
+ *  health. The one meaning of "a big enemy" for the guns (Elite and Champion are tiers now, not sizes). */
+export const TOUGH = 4;
 /** The campaign: wave `last` cleared wins it; endless play goes on after it for whoever wants. */
 export const CAMPAIGN = { last: 100 };
 /** A healer heals once per 0.5 s within this radius; one heal per enemy per HEAL.gap. */

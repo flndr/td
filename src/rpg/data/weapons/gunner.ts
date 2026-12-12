@@ -3,14 +3,23 @@
 // weapon with one lane, two synergies with one bar each). Numbers of the lanes and bars are placeholders until the
 // lead's balance pass; the forms and synergies keep their round-2 numbers.
 //
-// The Gunner is the yardstick: damage 48, fire rate 10/s, range 12, crit 5%, crit damage x2 (480 direct DPS).
-// The fight fires at most 40 shots per second (a spun-up Gatling with Speed passes it: Coolant turns the rest into
-// damage). Chances and armour shares carry max 100; counts are integers. Stuns are weaker on champions and bosses.
+// The Gunner is the game's only machine gun, a hose of small bullets: damage 40, 12 shots a second, range 3 tiles
+// (12 range units), crit 5%, crit damage x2 (480 direct DPS; COMBAT.md 2.1, the gun ladders of 12 December 2026).
+// Its rhythm band is 12 to 30 shots a second, whatever is bought (src/rpg/model/band.ts): fire rate bought or spun
+// up beyond 30 becomes damage per bullet at the same worth. Its Speed lane stays fire rate alone (full: 24 a
+// second). Its three forms (COMBAT.md 2.3):
+// - Gatling: CROWDS. 18 a second at once, 30 at full spin (1.5 s); hits glance on once.
+// - Autocannon: ARMOUR. 6 heavy shells a second (band 6 to 9) that ignore 40% of armour and stun every 4th hit.
+// - Sniper: BIG ENEMIES. 2.4 hard shots a second (band 2.4 to 3.6), 4.5 tiles, crits; +50% on enemies with a lot
+//   of health (at least 5 times a Grunt's of their wave: gunner.bigHp).
+// As a second weapon it adds "Rapid"; on a slow gun the pairing (the other gun's file) turns it into salvos.
+// Chances and armour shares carry max 100; counts are integers. Stuns are weaker on champions and bosses.
 import type { MechanicDef, NodeDef, PairDef, RankDef, StatDef, WeaponDef } from '../../contract';
 import { paid } from '../pairstep';
+import { RULES } from '../rules';
 
-const FORM_LEVEL = 12;          // RULES.keystoneLevel
-const SYNERGY_LEVEL = 20;       // RULES.hybridKeystoneLevel
+const FORM_LEVEL = RULES.keystoneLevel;
+const SYNERGY_LEVEL = RULES.hybridKeystoneLevel;
 
 /** Ranks 1..n, each with its whole effect. */
 const ranks = (n: number, f: (r: number) => RankDef): RankDef[] => Array.from({ length: n }, (_, i) => f(i + 1));
@@ -24,9 +33,11 @@ const r2 = (v: number): number => Math.round(v * 100) / 100;
 
 const STATS: StatDef[] = [
   { id: 'gunner.spinMax', label: 'Spin-up at full spin', unit: '%', base: 0, conditional: true },
-  { id: 'gunner.spinTime', label: 'Time to full spin', unit: 's', digits: 1, base: 3, lowerIsBetter: true, conditional: true },
+  { id: 'gunner.spinTime', label: 'Time to full spin', unit: 's', digits: 1, base: 1.5, lowerIsBetter: true, conditional: true },
   { id: 'gunner.spinGrace', label: 'Spin kept without a target', unit: 's', digits: 1, base: 1, min: 0, conditional: true },
-  { id: 'gunner.overflow', label: 'Fire rate over the cap turned into damage', unit: '%', base: 0, min: 0, max: 100, conditional: true },
+  // Coolant (12 December 2026): the band now turns fire rate beyond 30 a second into damage for every Gunner, so
+  // Coolant's old share of it became damage per bullet at full spin, at the worth it had (see the upgrade).
+  { id: 'gunner.overflow', label: 'Damage per bullet at full spin', unit: '%', base: 0, min: 0, conditional: true },
   { id: 'gunner.bounce', label: 'Bounce chance', unit: '%', base: 0, min: 0, max: 100, conditional: true },
   { id: 'gunner.ricochets', label: 'Ricochets', base: 0, conditional: true, min: 0, integer: true },
   { id: 'gunner.ricochetReach', label: 'Ricochet reach', digits: 1, base: 8, conditional: true },
@@ -42,7 +53,10 @@ const STATS: StatDef[] = [
   { id: 'gunner.weakEvery', label: 'Hits per weak-point crit', base: 6, lowerIsBetter: true, conditional: true, min: 2, integer: true },
   { id: 'gunner.priority', label: 'Damage to the strongest', unit: '%', base: 40, conditional: true },
   { id: 'gunner.priorityPick', label: 'Kill Order chooses among the first', base: 3, min: 1, integer: true, conditional: true },
-  { id: 'gunner.bossDamage', label: 'Damage to champions and bosses', unit: '%', base: 0, min: 0, conditional: true },
+  // Big Game (owner, 12 December 2026): no longer by rank ("champion" is a tier any enemy can have) but by health:
+  // an enemy whose maximum health is at least gunner.bigHp times a Grunt's of its wave (COMBAT.md section 9, 5).
+  { id: 'gunner.bossDamage', label: 'Damage to enemies with a lot of health', unit: '%', base: 0, min: 0, conditional: true },
+  { id: 'gunner.bigHp', label: 'Big Game from Grunts of health', digits: 1, base: 5, min: 1, lowerIsBetter: true, conditional: true },
 ];
 
 const MECHANICS: MechanicDef[] = [
@@ -58,7 +72,7 @@ const MECHANICS: MechanicDef[] = [
   },
   {
     id: 'gunner.overflow', name: 'Overflow',
-    text: 'At the fire-rate cap, {gunner.overflow} of the fire rate beyond it turns into damage.',
+    text: 'Bullets deal up to +{gunner.overflow} damage, growing with the spin to its full amount at full spin.',
     stats: ['gunner.overflow'],
   },
   {
@@ -108,8 +122,8 @@ const MECHANICS: MechanicDef[] = [
   },
   {
     id: 'gunner.bigGame', name: 'Big Game',
-    text: 'Hits on champions and bosses deal +{gunner.bossDamage} damage.',
-    stats: ['gunner.bossDamage'],
+    text: 'Hits on an enemy with a lot of health, at least {gunner.bigHp} Grunts of its wave, deal +{gunner.bossDamage} damage.',
+    stats: ['gunner.bossDamage', 'gunner.bigHp'],
   },
 ];
 
@@ -136,10 +150,11 @@ const upgrade = (id: string, form: string, path: string, name: string, glyph: No
 const PRIMARY: NodeDef[] = [
   {
     id: ROOT, kind: 'attribute', name: 'Gunner', glyph: 'gunner', col: 2.5, row: 0,
-    ranks: [{ text: 'Rapid ballistic fire: 48 damage, 10 shots per second, range 12' }], cost: [1],
+    ranks: [{ text: 'A hose of small bullets: 40 damage, 12 shots a second, range 12' }], cost: [1],
   },
 
   /* ---------- lanes ---------- */
+  // The Gunner's Speed stays fire rate alone (ENEMIES_BUILD.md "The six guns"): full, 12 -> 24, inside the band.
   lane('speed', 'Speed', 'rate', 1, (r) => ({ text: `Fire rate +${10 * r}%`, mods: [{ stat: 'rate', op: 'pct', value: 10 * r }] })),
   lane('power', 'Power', 'damage', 2, (r) => ({ text: `Damage +${14 * r}%`, mods: [{ stat: 'damage', op: 'pct', value: 14 * r }] })),
   lane('reach', 'Reach', 'range', 3, (r) => ({ text: `Range +${4 * r}%`, mods: [{ stat: 'range', op: 'pct', value: 4 * r }] })),
@@ -148,66 +163,76 @@ const PRIMARY: NodeDef[] = [
 
   /* ---------- forms: cost 3, level 12, nothing else; each works on a tower that bought nothing else ---------- */
   {
-    // The Gatling grants Spin-Up itself (+50% at full spin) and its glancing fire (one ricochet after every hit).
+    // The Gatling grants Spin-Up itself and its glancing fire (one ricochet after every hit, at 70%). COMBAT 2.3:
+    // 18 a second at once, 30 at full spin after 1.5 s (gunner.spinTime), 104 a bullet. Its own -30% against armour
+    // went on 12 December 2026: armour itself now takes the most off small bullets.
     id: GATLING, kind: 'keystone', name: 'Gatling', glyph: 'spin', path: 'rapid', col: 1, row: 2,
     ranks: [{
-      text: 'Six spinning barrels: fire rate +50%, +50% more at full spin, damage x3.5; hits glance on once',
+      text: 'Six spinning barrels: 18 shots a second, +67% at full spin, damage x2.6; hits glance on once',
       mods: [
         { stat: 'rate', op: 'mul', value: 1.5 },
-        { stat: 'damage', op: 'mul', value: 3.5 },
-        { stat: 'gunner.spinMax', op: 'add', value: 50 },
+        { stat: 'damage', op: 'mul', value: 2.6 },
+        { stat: 'gunner.spinMax', op: 'add', value: 67 },
         { stat: 'gunner.ricochets', op: 'add', value: 1 },
-        { stat: 'gunner.apDamage', op: 'add', value: -30 },
       ],
     }],
     cost: [3], requires: [{ level: FORM_LEVEL }], exclusive: 'p:gunner/spec', best: 'Crowds',
-    grants: ['gunner.spinUp', 'gunner.ricochet', 'gunner.glance', 'gunner.apCore'],
-    tradeoff: 'Damage to armoured enemies -30%',
+    grants: ['gunner.spinUp', 'gunner.ricochet', 'gunner.glance'],
+    tradeoff: 'Small bullets: armour takes the most off them',
   },
   {
     id: AUTOCANNON, kind: 'keystone', name: 'Autocannon', glyph: 'stagger', path: 'heavy', col: 3, row: 2,
     ranks: [{
-      text: 'Heavy barrel: damage x15, ignores 40% armour; every 4th hit stuns 0.6 s (+75% damage taken)',
+      text: 'Heavy barrel: 6 shells a second, damage x15.5, ignores 0.4 of armour; every 4th hit stuns 0.6 s (+75% damage taken)',
       mods: [
-        { stat: 'damage', op: 'mul', value: 15 },
-        { stat: 'rate', op: 'mul', value: 0.55 },
-        { stat: 'gunner.armorPen', op: 'add', value: 40 },
+        { stat: 'damage', op: 'mul', value: 15.5 },
+        { stat: 'rate', op: 'mul', value: 0.5 },
+        { stat: 'armourPen', op: 'add', value: 0.4 },
         { stat: 'gunner.staggerEvery', op: 'add', value: -4 },
         { stat: 'gunner.staggerTime', op: 'add', value: 0.3 },
         { stat: 'gunner.staggerAmp', op: 'add', value: 25 },
       ],
     }],
+    // COMBAT 2.3: 6 a second of 620; its own band, slower than the gun's (6 to 9 a second). Its armour piercing is
+    // the pipeline's armourPen (every hit of the tower), no longer the Gunner's own gunner.armorPen.
+    band: { min: 6, max: 9 },
     cost: [3], requires: [{ level: FORM_LEVEL }], exclusive: 'p:gunner/spec', best: 'Armour',
-    grants: ['gunner.armorPen', 'gunner.stagger'],
-    tradeoff: 'Fire rate -45%',
+    grants: ['gunner.stagger'],
+    tradeoff: 'Half the shots of the gun',
   },
   {
     id: SNIPER, kind: 'keystone', name: 'Sniper', glyph: 'target', path: 'precision', col: 5, row: 2,
     ranks: [{
-      text: 'Long barrel: range +60%, damage x11, crit +10% and +1x; first shots crit; bosses +50%',
+      text: 'Long barrel: range +50%, damage x19.5, crit +10% and +1x; first shots crit; big enemies +50%',
       mods: [
-        { stat: 'range', op: 'mul', value: 1.6 },
-        { stat: 'damage', op: 'mul', value: 11 },
+        { stat: 'range', op: 'mul', value: 1.5 },
+        { stat: 'damage', op: 'mul', value: 19.5 },
         { stat: 'gunner.bossDamage', op: 'add', value: 50 },
-        { stat: 'rate', op: 'mul', value: 0.3 },
+        { stat: 'rate', op: 'mul', value: 0.2 },
         { stat: 'crit', op: 'add', value: 10 },
         { stat: 'critMult', op: 'add', value: 1 },
       ],
     }],
+    // COMBAT 2.3: 2.4 hard shots a second of 780, 4.5 tiles (the Railgun keeps the longest reach); its own band
+    // (2.4 to 3.6 a second).
+    band: { min: 2.4, max: 3.6 },
     cost: [3], requires: [{ level: FORM_LEVEL }], exclusive: 'p:gunner/spec', best: 'Bosses',
     grants: ['gunner.steadyShot', 'gunner.bigGame'],
-    tradeoff: 'Fire rate -70%',
+    tradeoff: '2.4 shots a second',
   },
 
   /* ---------- Gatling upgrades ---------- */
   upgrade('spin-up', GATLING, 'rapid', 'Spin-Up', 'spin', 0.5,
-    (r) => ({ text: `Full spin: fire rate +${15 * r}% more`, mods: [{ stat: 'gunner.spinMax', op: 'add', value: 15 * r }] }), ['gunner.spinUp']),
+    (r) => ({ text: `Full spin: +${15 * r}% more fire rate, as damage past 30 a second`, mods: [{ stat: 'gunner.spinMax', op: 'add', value: 15 * r }] }), ['gunner.spinUp']),
   upgrade('ricochet', GATLING, 'rapid', 'Ricochet', 'split', 1,
     (r) => ({ text: `Hits glance on ${r} more time${r > 1 ? 's' : ''}`, mods: [{ stat: 'gunner.ricochets', op: 'add', value: r }] }), ['gunner.ricochet']),
-  // Round 2: a faster climb alone was worth under 2%; the coolant also turns fire rate the cap wastes into damage.
+  // Round 2: a faster climb alone was worth under 2%; the coolant also turned fire rate over the old cap of 40 a
+  // second into damage (40/70/100% of it). Since 12 December 2026 the band does that for every Gunner, so that part
+  // became damage per bullet at full spin at the worth it had on a Gatling with the Speed lane full (old: 30 a second
+  // x 1.5 at full spin = 45 against the cap of 40, +12.5% at 100%): +5/9/13%.
   upgrade('coolant', GATLING, 'rapid', 'Coolant', 'heat', 1.5, (r) => ({
-    text: `Spin time -${15 * r}%; ${[40, 70, 100][r - 1]}% of fire over cap to damage`,
-    mods: [{ stat: 'gunner.spinTime', op: 'pct', value: -15 * r }, { stat: 'gunner.overflow', op: 'add', value: [40, 70, 100][r - 1] }],
+    text: `Spin time -${15 * r}%; damage +${[5, 9, 13][r - 1]}% at full spin`,
+    mods: [{ stat: 'gunner.spinTime', op: 'pct', value: -15 * r }, { stat: 'gunner.overflow', op: 'add', value: [5, 9, 13][r - 1] }],
   }), ['gunner.overflow']),
 
   /* ---------- Autocannon upgrades ---------- */
@@ -243,8 +268,9 @@ const PRIMARY: NodeDef[] = [
  * Secondary tree s:gunner: the gateway only. As a second weapon the Gunner adds "Rapid": the wind-up.
  *
  * For the owners of <other>+gunner pairings, the shared parameters live here:
- * - gunner.windUp / windTime / windHold: wind-up, fire rate that climbs during an unbroken attack (the Rapid
- *   addition: a pairing's gateway grants the mechanic gunner.windUp).
+ * - gunner.windUp / windTime / windHold: wind-up, what grows during an unbroken attack (the Rapid addition). The
+ *   mechanic gunner.windUp raises the live fire rate (the band turns what passes the gun's fastest into damage); a
+ *   slow gun's pairing grants its own salvo mechanic that reads these three stats instead (ENEMIES_BUILD.md step 5).
  * - gunner.nth / gunner.countPower and the mechanic gunner.count (every nth hit repeats the attack): kept only for
  *   the pairings that still grant it; nothing in this file does.
  * ===================================================================================================== */
@@ -260,7 +286,7 @@ const SEC_STATS: StatDef[] = [
 const SEC_MECHANICS: MechanicDef[] = [
   {
     id: 'gunner.windUp', name: 'Wind-Up',
-    text: 'While the tower attacks without a pause, its fire rate climbs over {gunner.windTime} to +{gunner.windUp}. A pause longer than {gunner.windHold} resets it.',
+    text: 'While the tower attacks without a pause, its fire rate climbs over {gunner.windTime} to +{gunner.windUp}; beyond the gun\'s fastest it adds damage instead. A pause longer than {gunner.windHold} resets it.',
     stats: ['gunner.windUp', 'gunner.windTime', 'gunner.windHold'],
   },
   {
@@ -273,7 +299,7 @@ const SEC_MECHANICS: MechanicDef[] = [
 const SEC_NODES: NodeDef[] = [
   {
     id: 's:gunner/gateway', kind: 'gateway', name: 'Gunner Mastery', glyph: 'gateway', col: 2.5, row: 0,
-    ranks: [{ text: 'Rapid: the tower attacks faster the longer it fires' }],
+    ranks: [{ text: 'Rapid: the longer the tower fires without a pause, the harder it hits: salvos on a slow gun' }],
     cost: [2], requires: [{ level: 8 }],
   },
 ];
@@ -286,16 +312,18 @@ export const WEAPON: WeaponDef = {
   id: 'gunner',
   name: 'Gunner',
   noun: 'Rounds',
-  line: 'Fast bullets at one enemy. It grows into a crowd-spraying Gatling, an armour-breaking Autocannon or a boss-hunting Sniper.',
+  line: 'The only machine gun: a hose of small bullets at one enemy. It grows into a crowd-spraying Gatling, an armour-breaking Autocannon or a big-game Sniper.',
   delivery: 'projectile',
-  base: { damage: 48, rate: 10, range: 12, crit: 5, critMult: 2 },
+  base: { damage: 40, rate: 12, range: 12, crit: 5, critMult: 2 },
+  // ENEMIES_BUILD.md "The six guns": 12 to 30 shots a second, whatever is bought (src/rpg/model/band.ts).
+  band: { min: 12, max: 30 },
   stats: STATS,
   mechanics: MECHANICS,
   directDps: { formula: 'shots', note: 'Damage per shot x shots per second, with crits at their expected value.' },
   primary: PRIMARY,
   secondary: {
     adds: 'Rapid',
-    signature: 'Attacks speed up while the tower fires without a pause.',
+    signature: 'Attacks grow while the tower fires without a pause: salvos on a slow gun, never a faster stream.',
     paths: [],
     stats: SEC_STATS,
     mechanics: SEC_MECHANICS,
@@ -403,7 +431,7 @@ const GUNNER_BEAM: PairDef = {
   role: 'Melts tough single targets; the Lock empties on a new target.',
   bullets: [],
   gateway: {
-    text: 'Fire rate climbs as Lock fills on one target, up to +40% at full Lock',
+    text: 'Fire rate climbs as Lock fills on one target, up to +40% at full Lock; past 30 a second, damage instead',
     grants: ['gunner+beam.targetLock'],
   },
   stats: [
@@ -412,9 +440,9 @@ const GUNNER_BEAM: PairDef = {
   ],
   mechanics: [
     {
-      // Fight: rate x (1 + lockRate/100 x lockPower/100 x Lock fill). Capped at 40 shots per second.
+      // Fight: rate x (1 + lockRate/100 x lockPower/100 x Lock fill); the band (30 a second) turns the rest into damage.
       id: 'gunner+beam.targetLock', name: 'Lock-on Rounds',
-      text: 'Fire rate climbs as Lock fills, up to +{gunner+beam.lockRate} at full Lock, scaled by Lock strength ({beam.lockPower}).',
+      text: 'Fire rate climbs as Lock fills, up to +{gunner+beam.lockRate} at full Lock, scaled by Lock strength ({beam.lockPower}). Beyond the gun\'s fastest it adds damage per bullet instead.',
       stats: ['gunner+beam.lockRate'],
     },
     {
@@ -440,8 +468,8 @@ const GUNNER_BEAM: PairDef = {
 /* ---------- gunner+cannon: Explosive Rounds (Cannon mastery's explosion: cannon.payload, cannon.targets, cannon.radius) ---------- */
 const BARRAGE = synergy('gunner+cannon', 'saturation-barrage', 'Saturation Barrage', 'cannon', 1.5, 'Crowds', {
   text: 'Every 40 hits call a barrage: 6 shells on the most crowded spot, each 200% of the damage',
-  mods: [{ stat: 'rate', op: 'mul', value: 0.9 }],
-}, ['gunner+cannon.barrage'], 'Fire rate -10%');
+  mods: [{ stat: 'damage', op: 'mul', value: 0.9 }],
+}, ['gunner+cannon.barrage'], 'Damage -10%');
 const LIMPET = synergy('gunner+cannon', 'limpet-rounds', 'Limpet Rounds', 'mark', 3.5, 'One big enemy', {
   text: 'Hits stick charges worth 25% of the hit; at 10, or when it dies, they explode together',
   mods: [{ stat: 'cannon.payload', op: 'add', value: -10 }],
@@ -555,8 +583,8 @@ const GUNNER_MISSILE: PairDef = {
 /* ---------- gunner+railgun: Piercing Rounds (Railgun mastery's pierce: railgun.passes, railgun.passLoss) ---------- */
 const SPIKE = synergy('gunner+railgun', 'kinetic-spike', 'Kinetic Spike', 'speed', 1.5, 'Crowds', {
   text: 'Bullets pierce 2 more enemies, lose no damage and gain 10% more at each enemy they pierce',
-  mods: [{ stat: 'railgun.passes', op: 'add', value: 2 }, { stat: 'railgun.passLoss', op: 'mul', value: 0 }, { stat: 'rate', op: 'mul', value: 0.9 }],
-}, ['gunner+railgun.spike'], 'Fire rate -10%');
+  mods: [{ stat: 'railgun.passes', op: 'add', value: 2 }, { stat: 'railgun.passLoss', op: 'mul', value: 0 }, { stat: 'damage', op: 'mul', value: 0.9 }],
+}, ['gunner+railgun.spike'], 'Damage -10%');
 const RAIL = synergy('gunner+railgun', 'rail-round', 'Rail Round', 'railgun', 3.5, 'Big enemies', {
   text: 'Every 6th shot is a rail round: 200% damage, piercing the whole line with no loss',
   mods: [{ stat: 'railgun.passes', op: 'add', value: -1 }],

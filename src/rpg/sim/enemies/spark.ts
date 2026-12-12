@@ -1,6 +1,5 @@
-// The abilities of 'spark' (ENEMIES_BUILD.md, "How to build an enemy"): its owner adds ability modules here with
-// defineAbility (src/rpg/sim/enemies/core/abilities.ts) and lists them in ABILITIES. Empty until then: the core
-// abilities (heal, protect, cloak, onDeath, lay) need no module of their own, only data.
+// The abilities of 'spark': none. A Spark is numbers only (src/rpg/data/enemies/spark.ts); the core runs its walk,
+// and as an offspring it may never hold a spawning ability (defineEnemy and the runtime refuse one).
 import type { EnemyAbilityImpl } from '../contract';
 
 export const ABILITIES: readonly EnemyAbilityImpl<any>[] = [];

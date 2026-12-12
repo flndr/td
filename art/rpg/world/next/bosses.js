@@ -871,6 +871,8 @@ function touchesEdge(sp) {
   for (let y = 0; y < H; y++) if (A(0, y) || A(W - 1, y)) return true;
   return false;
 }
+/** Free a rendered model's GPU buffers (geometries are per build; materials are shared and cached: kept). */
+const dispose = (root) => root.traverse((o) => { if (o.isMesh && o.geometry) o.geometry.dispose(); });
 const bossWin = (s) => ({ x0: -1.25 * s, z0: -1.95 * s, w: 2.5 * s, h: 2.7 * s });
 function posed(g, f) { g.rotation.y = yawForFacing(f, F8); return g; }
 
@@ -893,7 +895,7 @@ export async function bakeBoss({ id, ppt = 234, ss = 2, test = false, facings } 
     let body0 = null;
     for (let k = 0; k < frames; k++) {
       const root = new THREE.Group(); root.add(posed(spec.body(k / frames), f));
-      const sp = rim(render(root, win, ppt, opts), ppt);
+      const sp = rim(render(root, win, ppt, opts), ppt); dispose(root);
       if (k === 0) body0 = alphaOf(sp);
       if (touchesEdge(sp)) errors.push(`${id}: facing ${f} frame ${k} touches the window edge (clipped)`);
       const tr = trimColor(sp);
@@ -903,7 +905,7 @@ export async function bakeBoss({ id, ppt = 234, ss = 2, test = false, facings } 
     // shadow of the fullest state, frame 0 (ss 1: it is stored at half size anyway)
     {
       const root = new THREE.Group(); root.add(posed(spec.full(), f));
-      const sp = renderSprite(root, win, ppt, { exposure: EXPOSURE, quality: 1, ss: 1, shadowSize, ground: true });
+      const sp = renderSprite(root, win, ppt, { exposure: EXPOSURE, quality: 1, ss: 1, shadowSize, ground: true }); dispose(root);
       const sh = trimShadow(sp, 0.75); if (sh.empty) errors.push(`${id}: facing ${f} shadow is empty`); shadows.push(sh);
     }
     // overlays, each over the body (frame 0) and its `occ` overlays as occluders
@@ -913,7 +915,7 @@ export async function bakeBoss({ id, ppt = 234, ss = 2, test = false, facings } 
       root.add(K.markOccluders(posed(spec.body(0), f), true));
       for (const oc of o.occ) root.add(K.markOccluders(posed(spec.overlays.find((x) => x.id === oc).build(), f), true));
       root.add(posed(o.build(), f));
-      const sp = render(root, win, ppt, opts);
+      const sp = render(root, win, ppt, opts); dispose(root);
       alphas[o.id] = alphaOf(sp);
       rimUnion(sp, ppt, [body0, ...o.occ.map((x) => alphas[x])], undefined);
       if (touchesEdge(sp)) errors.push(`${id}: overlay ${o.id} facing ${f} touches the window edge (clipped)`);

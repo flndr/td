@@ -10,7 +10,7 @@ import { RULES } from '../data/rules';
 import { liveRhythm } from '../model/band';
 import { newBuild, pickSecondary as modelPick, reset as modelReset, buy as modelBuy, offer as modelOffer, pointsFree, secondaryOptions, sheet as modelSheet,
   pickElement as modelPickElement, clearElement as modelClearElement, resetElement as modelResetElement, elementOptions } from '../model';
-import type { AbilitySpec, BossDef, BossId, ElementId, EnemyDef, EnemyId, FamilyId, NodeId, Sheet, TierId, TowerBuild, WeaponId } from '../contract';
+import type { AbilitySpec, BossCycleStep, BossDef, BossId, BossPhase, ElementId, EnemyDef, EnemyId, FamilyId, NodeId, Sheet, TierId, TowerBuild, WeaponId } from '../contract';
 import { ELEMENT_IDS, WEAPON_IDS, elementPointsAt } from '../contract';
 import { ARMOUR_CAP, ENEMIES, TIERS } from '../data/enemies';
 import { AB_STATE, EnemyRuntime, MAX_ABILITIES, type ChildSpec, type EnemyHost, type REnemy } from './enemies/core/runtime';
@@ -38,7 +38,7 @@ import { BOARD_COLS, BOARD_ROWS, Rng, buildLane, unbuildable, type Lane } from '
 import { buildRegistry, tagDefByKey, units } from './registry';
 import { ALL_MECHANICS } from './mechanics';
 import {
-  AREA_WEAPONS, ARMOR_FLOOR, ASSIST, BEAM_PACKET, CAMPAIGN, GRUNT_SPEED, OFFSPRING, REJUDGE, SHIELD_MULT, WINDUP_PAUSE, gruntHp, PROTECT_CAP, REPAIR_CAP, GATE_REGEN, LEAK, CALL_BONUS, CAPS, GATE, HARD_CAP, KILL_XP, LIMITS, MAX_LIVE_CALL, MAX_SPAWNING, SHARED, catchUp,
+  AREA_WEAPONS, ARMOR_FLOOR, ASSIST, BEAM_PACKET, CAMPAIGN, GRUNT_SPEED, OFFSPRING, REJUDGE, SHIELD_MULT, WINDUP_PAUSE, gruntHp, PROTECT_CAP, REPAIR_CAP, TOUGH, GATE_REGEN, LEAK, CALL_BONUS, CAPS, GATE, HARD_CAP, KILL_XP, LIMITS, MAX_LIVE_CALL, MAX_SPAWNING, SHARED, catchUp,
   MAX_TOWERS, MOVE, PRICE, PROC, RESPEC_COST, ROAD, SELL, SHIELD, SPREAD, START_GOLD, STATUS_RULE, WAVE_GAP, refHit, speedScale, trainRate,
   xpBetween,
 } from './rules';
@@ -150,6 +150,10 @@ class En implements EnemyView {
   readonly abS = new Float64Array(MAX_ABILITIES * AB_STATE);
   readonly abNext = new Float64Array(MAX_ABILITIES);
   childXp = 0; vNow = 0; bornAt = 0; easeFrom = -1; guardOf = -1; shieldDown = false; bossProtect = 0;
+  /** Boss rules: speed share in a stagger, its own shield rule, extra damage taken (phase or cycle step), the module's
+   *  damage-taken multiplier, its cycle step and the time of its next change. */
+  staggerMul = 0.5; shieldDelay = SHIELD.delay; shieldRegen = SHIELD.regen; takes = 0; bossMul = 1; cycle = -1; cycleNext = Infinity;
+  changeIn = Infinity; baseSpeed = 0;
   /** Read by the screens (EnemyView): offspring left, seconds to the cloak's change, repair now, next phase. */
   offspringLeft = -1; cloakIn = Infinity; repair = 0; nextPhaseAt = 0;
   get protectGives(): number { return this.protGive; }
@@ -172,7 +176,10 @@ class En implements EnemyView {
   get elementUntil(): ArrayLike<number> | null { return this.el ? this.el.until : null; }
   get pullX(): number { return this.el ? this.el.pullX : this.x; }
   get pullY(): number { return this.el ? this.el.pullY : this.y; }
-  get big(): boolean { return this.r >= 0.2; }
+  /** Large for the status rule: its archetype's body (not the tier's drawn size) is 0.2 tiles or more. */
+  get big(): boolean { return this.edef.radius >= 0.2; }
+  /** Tough (the one meaning of "a big enemy" for the guns): a boss, or at least TOUGH x its wave's Grunt health. */
+  tough = false;
   statusClass(): 'normal' | 'large' | 'champion' | 'boss' {
     return this.rank === 'boss' ? 'boss' : this.rank === 'champion' ? 'champion' : this.big ? 'large' : 'normal';
   }
@@ -554,7 +561,7 @@ class Fight implements FightTest {
   readonly campaign = { last: CAMPAIGN.last, won: false, endless: false };
   /** The boss bar (BossBarView), refreshed every tick; null while no boss walks. */
   private readonly bar = { enemy: -1, id: 'harvester' as BossId, name: '', tier: 'normal' as TierId, hp: 0, maxHp: 0, shield: 0, maxShield: 0,
-    phase: 0, phaseName: '', phaseLine: '', thresholds: [] as number[], guards: 0, staggered: false };
+    phase: 0, phaseName: '', phaseLine: '', thresholds: [] as number[], guards: 0, staggered: false, changeIn: Infinity, cycle: -1 };
   private barOn = false;
   private acc = 0;
   private runs: WaveRun[] = [];
@@ -679,6 +686,7 @@ class Fight implements FightTest {
       create: (p) => f.spawnChild(p as unknown as ChildSpec),
       stunned: (e) => f.time < (e as En).stunUntil,
       healMul: (e) => ((e as En).el ? f.el.healMul(e as En) : 1),
+      guards: (b) => { let n = 0; for (const o of f.enemies) if (o.alive && o.guardOf === b.id) n++; return n; },
     };
   }
   /** Health of a Grunt of wave w (with the difficulty setting). */
@@ -1159,12 +1167,13 @@ class Fight implements FightTest {
       spd = 1 - SPREAD.speed / 2 + SPREAD.speed * this.rng.next();
     }
     e.hp = e.maxHp = hp; e.gold = gold; e.xpWorth = xp;
+    e.tough = boss || hp >= TOUGH * this.gruntOf(wave);
     e.armourHits = c.armour; e.armorUnit = refHit(wave); e.armor = c.armour * e.armorUnit;
     e.maxShield = e.shield = c.shield * hp; e.shieldDown = false;
     e.ownRepair = c.repair; e.statusTime = c.statusTime; e.slowPower = c.slowPower;
     e.r = def.radius * (TIERS[e.tier]?.size ?? 1);
     const ws = run ? run.def.speedScale : speedScale(wave);
-    e.speed = c.speed * GRUNT_SPEED * ws * spd;
+    e.speed = e.baseSpeed = c.speed * GRUNT_SPEED * ws * spd;
     const laneW = Math.max(0, 0.4 - e.r);
     e.off = (this.rng.next() * 2 - 1) * laneW;
     e.d = 0; e.walk = 0; e.status = 0; e.charge = 0; e.lock = 0; e.flash = 0;
@@ -1173,6 +1182,7 @@ class Fight implements FightTest {
     e.hidden = 0; e.cloakNext = Infinity; e.cloakIn = Infinity; e.warnUntil = -1; e.protGets = 0; e.protUntil = -1;
     e.repBucket = REPAIR_CAP * hp; e.repAt = this.time; e.repairedAt = -99; e.repairRate = 0; e.repair = 0; e.repTick = 0;
     e.phase = 0; e.phaseFloor = 1; e.staggerUntil = -1; e.nextPhaseAt = 0;
+    e.staggerMul = 0.5; e.shieldDelay = SHIELD.delay; e.shieldRegen = SHIELD.regen; e.takes = 0; e.bossMul = 1; e.cycle = -1; e.cycleNext = Infinity; e.changeIn = Infinity;
     e.bornAt = this.time; e.easeFrom = -1; e.guardOf = -1; e.vNow = e.speed; e.childXp = 0; e.riderXp = 0;
     e.tKey.fill(-1); e.burns.length = 0; e.aTw.fill(-1);
     if (e.el) e.el.clear();
@@ -1183,8 +1193,11 @@ class Fight implements FightTest {
     // abilities (archetype and modifiers; a boss: its first phase's too)
     const list: AbilitySpec[] = [...c.abilities];
     if (boss) {
-      const ph = (def as BossDef).phases[0];
-      this.applyPhase(e, ph, false);
+      const bd = def as BossDef;
+      const ph = bd.phases[0];
+      e.staggerMul = Math.max(0, Math.min(1, bd.staggerSpeed ?? 0.5));
+      if (bd.cycle && bd.cycle.steps.length) { e.cycle = 0; e.cycleNext = this.time + Math.max(0.1, bd.cycle.steps[0].seconds); }
+      this.applyPhase(e, ph, true);
       if (ph.abilities && !def.stub) list.push(...ph.abilities);
       e.nextPhaseAt = (def as BossDef).phases[1]?.at ?? 0;
     }
@@ -1215,16 +1228,39 @@ class Fight implements FightTest {
     return e;
   }
 
-  /** A boss phase's numbers (they replace the boss's own); `stagger` at a change. */
-  private applyPhase(e: En, ph: { armour?: number; shield?: number; repair?: number; protect?: number; speed?: number }, change: boolean): void {
-    const def = e.edef;
+  /** A boss's numbers: its own, then its health phase's, then its cycle step's (each field, where given, wins). */
+  private applyPhase(e: En, ph: BossPhase, change: boolean): void {
+    const def = e.edef as BossDef;
     const c = compose(def, e.tier, e.mods);
-    e.armourHits = Math.min(ARMOUR_CAP, ph.armour ?? c.armour); e.armor = e.armourHits * e.armorUnit;
-    const sh = ph.shield ?? c.shield;
-    e.maxShield = sh * e.maxHp; if (change) e.shield = e.maxShield; e.shieldDown = false;
-    e.ownRepair = ph.repair ?? c.repair;
-    e.bossProtect = Math.min(PROTECT_CAP, ph.protect ?? 0);
-    if (ph.speed !== undefined) e.speed = ph.speed * GRUNT_SPEED * (e.run ? e.run.def.speedScale : speedScale(e.wave));
+    const st: Partial<BossCycleStep> = e.cycle >= 0 && def.cycle ? def.cycle.steps[e.cycle] : {};
+    const pick = <K extends keyof BossCycleStep>(k: K): BossCycleStep[K] | undefined => (st[k] !== undefined ? st[k] : (ph as unknown as Partial<BossCycleStep>)[k]);
+    e.armourHits = Math.min(ARMOUR_CAP, pick('armour') ?? c.armour); e.armor = e.armourHits * e.armorUnit;
+    const sh = pick('shield') ?? c.shield;
+    const max = sh * e.maxHp;
+    if (change || max < e.maxShield) e.shield = max;
+    e.maxShield = max; e.shieldDown = false;
+    e.shieldDelay = pick('shieldDelay') ?? SHIELD.delay; e.shieldRegen = pick('shieldRegen') ?? SHIELD.regen;
+    e.ownRepair = pick('repair') ?? c.repair;
+    e.bossProtect = Math.min(PROTECT_CAP, pick('protect') ?? 0);
+    e.takes = Math.max(0, pick('takes') ?? 0);
+    const sp = pick('speed');
+    e.speed = sp !== undefined ? sp * GRUNT_SPEED * (e.run ? e.run.def.speedScale : speedScale(e.wave)) : e.baseSpeed;
+  }
+
+  /** Bosses with a cycle by time: the next step when its time has come (an event 'phase' with the step's name). */
+  private cycleStep(): void {
+    for (const e of this.enemies) {
+      if (!e.alive || e.cycle < 0) continue;
+      const cy = (e.edef as BossDef).cycle!;
+      if (this.time >= e.cycleNext - cy.warn) e.warnUntil = Math.max(e.warnUntil, e.cycleNext);
+      if (this.time < e.cycleNext) continue;
+      e.cycle = (e.cycle + 1) % cy.steps.length;
+      e.cycleNext += Math.max(0.1, cy.steps[e.cycle].seconds);
+      this.applyPhase(e, (e.edef as BossDef).phases[e.phase], true);
+      const st = cy.steps[e.cycle];
+      const ev = this.emit('phase', e.x, e.y);
+      if (ev) { ev.enemy = e.id; ev.amount = e.cycle; ev.name = st.name; ev.r = 1; }
+    }
   }
 
   /** A boss crossed into phase k (runtime.phases): new numbers and abilities, the stagger, the 'phase' event. */
@@ -1266,6 +1302,7 @@ class Fight implements FightTest {
       }
     }
     this.spawnStep(dt);
+    this.cycleStep();   // boss cycles by time first, so EnemyView.changeIn and the warning read the new step this tick
     this.moveEnemies(dt);
     if (this.over) return;
     this.el.moveStep();
@@ -1292,13 +1329,13 @@ class Fight implements FightTest {
     for (const e of this.enemies) {
       if (!e.alive) continue;
       if (e.flash > 0) e.flash = Math.max(0, e.flash - fdec);
-      if (e.maxShield > 0 && e.shield < e.maxShield && time - e.shieldAt > SHIELD.delay) {
+      if (e.maxShield > 0 && e.shield < e.maxShield && time - e.shieldAt > e.shieldDelay) {
         if (e.shieldDown || e.shield <= 0) {
           e.shieldDown = false;
           const ev = this.emit('shieldUp', e.x, e.y);
           if (ev) { ev.enemy = e.id; ev.name = e.arch; }
         }
-        e.shield = Math.min(e.maxShield, e.shield + e.maxShield * SHIELD.regen * dt * (e.el ? this.el.regenMul(e) : 1));
+        e.shield = Math.min(e.maxShield, e.shield + e.maxShield * e.shieldRegen * dt * (e.el ? this.el.regenMul(e) : 1));
       }
       // its own speed: an offspring eases in from its parent's speed; a staggered boss walks at half speed
       let own = e.speed;
@@ -1306,7 +1343,7 @@ class Fight implements FightTest {
         const f = (time - e.bornAt) / OFFSPRING.ease;
         if (f >= 1) e.easeFrom = -1; else own = e.easeFrom + (e.speed - e.easeFrom) * f;
       }
-      if (time < e.staggerUntil) own *= 0.5;
+      if (time < e.staggerUntil) own *= e.staggerMul;
       let v = 0;
       if (time >= e.stunUntil) v = own * (time < e.slowUntil ? 1 - e.slow : 1);
       e.vNow = v;
@@ -1354,6 +1391,7 @@ class Fight implements FightTest {
     // the screens' numbers (EnemyView): repair a second, cloak, offspring left
     e.repair = Math.min(REPAIR_CAP, (e.repairRate * 4 + (e.ownRepair > 0 && e.hp < e.maxHp ? e.ownRepair * e.maxHp : 0)) / Math.max(1e-9, e.maxHp));
     if (e.abN) { e.cloakIn = this.rt.cloakIn(e); e.offspringLeft = this.rt.left(e); }
+    e.changeIn = Math.min(e.cloakIn, e.cycleNext - time);
     e.status = s | (e.status & ST_LINKED);
   }
 
@@ -1397,6 +1435,8 @@ class Fight implements FightTest {
     if (B.enemy !== best.id) { B.thresholds = def.phases.map((p) => p.at); B.id = def.id as BossId; B.name = def.name; }
     B.enemy = best.id; B.tier = best.tier; B.hp = best.hp; B.maxHp = best.maxHp; B.shield = best.shield; B.maxShield = best.maxShield;
     B.phase = best.phase; B.phaseName = def.phases[best.phase]?.name ?? def.name; B.phaseLine = def.phases[best.phase]?.line ?? '';
+    B.cycle = best.cycle; B.changeIn = best.cycleNext - this.time;
+    if (best.cycle >= 0 && def.cycle) { B.phaseName = def.cycle.steps[best.cycle].name; B.phaseLine = def.cycle.steps[best.cycle].line; }
     B.staggered = this.time < best.staggerUntil;
     let g = 0;
     for (const e of this.enemies) if (e.alive && e.guardOf === best.id) g++;
@@ -2105,9 +2145,11 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
       else if (role === 'mark' && e.tSrc[k] === tid) amp += e.tVal[k];
       else if (role === 'shred') shred += e.tVal[k];
     }
+    // a boss's phase or cycle step and its module's multiplier above 1 count as extra damage taken (the one cap)
+    amp += e.takes + (e.bossMul > 1 ? e.bossMul - 1 : 0);
     if (amp > 0) dmg *= 1 + Math.min(CAPS.damageTaken, amp);
     // protection: the strongest aura on it, or its boss phase's; at most PROTECT_CAP (never on the giver itself)
-    const prot = Math.min(PROTECT_CAP, Math.max(time < e.protUntil ? e.protGets : 0, e.bossProtect));
+    const prot = Math.min(PROTECT_CAP, Math.max(time < e.protUntil ? e.protGets : 0, e.bossProtect, 1 - Math.min(1, e.bossMul)));
     if (prot > 0) dmg *= 1 - prot;
     const preArmour = dmg;   // the element's landed share: (after the shield multiplier and armour) / this
     // lasting damage (burning, zones, links, elements) ignores armour and does not reset a shield's clock
@@ -2741,12 +2783,13 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     this.rng.state = save;
     if (kind in KIND_TO_ENEMY) e.kind = kind as EnemyKind;
     e.hp = e.maxHp = hp;
+    e.tough = e.family === 'boss' || hp >= TOUGH * this.gruntOf(w);
     if (o.shield !== undefined) e.maxShield = e.shield = o.shield; else e.maxShield = e.shield = compose(ed, e.tier, e.mods).shield * hp;
     e.repBucket = REPAIR_CAP * hp;
     e.xpPerHp = (e.xpWorth * (1 - KILL_XP) * (1 - SHARED)) / Math.max(1e-9, hp + e.maxShield);
     if (o.armourHits !== undefined) { e.armourHits = o.armourHits; e.armor = o.armourHits * e.armorUnit; }
     if (o.armor !== undefined) { e.armor = o.armor; e.armourHits = e.armorUnit > 0 ? o.armor / e.armorUnit : 0; }
-    if (o.speed !== undefined) { e.speed = o.speed; e.vNow = o.speed; }
+    if (o.speed !== undefined) { e.speed = e.baseSpeed = o.speed; e.vNow = o.speed; }
     if (o.noAbilities) this.rt.setAbilities(e, [], false);
     e.off = o.off ?? 0;
     e.d = o.d ?? 10;
@@ -3113,7 +3156,14 @@ class CtxImpl implements Ctx<any> {
     if (ev) { ev.x1 = x1; ev.y1 = y1; ev.r = r; ev.tower = this.t.id; ev.enemy = e ? e.id : -1; ev.name = this.i.impl.id; ev.weapon = this.t.weapon; ev.source = this.i.src; }
   }
 
-  near(x: number, y: number, r: number, exclude?: Foe | null): readonly Foe[] { return this.f.query(x, y, r, true, (exclude ?? null) as En | null); }
+  near(x: number, y: number, r: number, exclude?: Foe | null, seen?: boolean): readonly Foe[] {
+    const q = this.f.query(x, y, r, true, (exclude ?? null) as En | null);
+    if (!seen) return q;
+    let w = 0;
+    for (let k = 0; k < q.length; k++) if (!q[k].hidden) q[w++] = q[k];
+    q.length = w;
+    return q;
+  }
   line(x0: number, y0: number, x1: number, y1: number, w: number): readonly Foe[] { return this.f.queryLine(x0, y0, x1, y1, w); }
   nearest(x: number, y: number, r: number, exclude?: Foe | null): Foe | null { return this.f.nearestEn(x, y, r, (exclude ?? null) as En | null); }
   strongest(x: number, y: number, r: number, exclude?: Foe | null): Foe | null { return this.f.strongestEn(x, y, r, (exclude ?? null) as En | null); }

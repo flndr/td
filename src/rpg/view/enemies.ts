@@ -429,7 +429,6 @@ export class EnemyLayer {
   /** Many repaired enemies at once: their climbing rings in one stroke and their plus marks in another. */
   private repairs(g: CanvasRenderingContext2D): void {
     const v = this.v, S = v.S, es = v.fight.enemies, now = v.now;
-    g.globalCompositeOperation = 'lighter';
     for (let pass = 0; pass < 2; pass++) {
       g.beginPath();
       let any = 0;

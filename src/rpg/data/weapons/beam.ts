@@ -8,12 +8,17 @@
 // - `rate` is the TICK rate: how many times a second that damage is applied (10 ticks of damage / 10 each). It
 //   does not change direct DPS; it matters for anything that triggers on a hit (and for crits, rolled per tick).
 // - Focus (the stats beam.focus*; called Heat until 12 December 2026, Fire's meter now): staying on one target
-//   raises damage by 10% a second up to +60%. Switching target resets it. So the Beam's Speed lane is how fast it
-//   builds focus, not its tick rate.
+//   raises damage by 50% a second up to +150%. When the target dies, hides or leaves range, the next one starts with
+//   half of it (Afterglow, on from the root). So the Beam's Speed lane is how fast it builds focus, not its tick rate.
 //
-// Forms: Sweeping Laser (fans the beam over a crowd), Pulsed Laser (heavy pulses that crit hard and shrug off armour),
-// Focused Laser (the ramp that keeps climbing: the boss killer). Spread = Spill: enemies next to the target take a
-// share of the beam.
+// The gun ladders of 12 December 2026 (COMBAT.md 2.1, ENEMIES_BUILD.md "How to convert a gun"): 250 damage a second
+// cold, 625 at full focus after 3 s, range 3.5 tiles (14), double damage to shields (shieldMult 2). The Beam is
+// continuous and has NO rhythm band. Armour meets it once per quarter second on that quarter second's damage (the
+// fight's core; `rate` stays the tick rate, 10). The Speed lane stays as it was (no half fire rate, half damage).
+//
+// Forms: Sweeping Laser (fans the beam over a crowd: 540 a second, the target and 3 more), Pulsed Laser (a stutter of
+// 2 heavy pulses a second, 1440 each, that crit hard), Focused Laser (760 a second, focus +125% a second to +460%:
+// the boss killer). Spread = Spill: enemies next to the target take a share of the beam.
 //
 // As a second weapon the Beam adds "Lock-on": staying on one target fills a Lock meter, switching empties it. What a
 // full Lock gives depends on the primary (the pairing says).
@@ -61,7 +66,7 @@ const stats: StatDef[] = [
 
 const mechanics: MechanicDef[] = [
   { id: 'beam.focus', name: 'Focus',
-    text: 'While the beam stays on one target its damage rises by {beam.focusRate}, up to +{beam.focusMax}. Switching target resets it.',
+    text: 'While the beam stays on one target its damage rises by {beam.focusRate}, up to +{beam.focusMax}. Switching target resets it, unless Afterglow keeps some.',
     stats: ['beam.focusRate', 'beam.focusMax'] },
   { id: 'beam.exposed', name: 'Exposed',
     text: 'At full focus the target is Exposed: it takes +{beam.exposeAmp} damage from every tower.',
@@ -73,7 +78,7 @@ const mechanics: MechanicDef[] = [
     text: 'The {beam.spillTargets} enemies nearest the target, within {beam.spillRadius} of it, take {beam.spillShare} of the beam\'s damage.',
     stats: ['beam.spillShare', 'beam.spillRadius', 'beam.spillTargets'] },
   { id: 'beam.afterglow', name: 'Afterglow',
-    text: 'When the target dies or leaves range, the next target starts with {beam.focusKeep} of the focus.',
+    text: 'When the target dies, hides or leaves range, the next target starts with {beam.focusKeep} of the focus.',
     stats: ['beam.focusKeep'] },
   { id: 'beam.scorch', name: 'Scorch',
     text: 'Every enemy the beam, its fan or its spread touches burns for {beam.burnShare} of the beam\'s damage per second for {beam.burnTime}.',
@@ -118,20 +123,24 @@ const upgrade = (id: string, form: string, path: string, name: string, glyph: No
   ranks: ranks(3, step), cost: ones(3), requires: [{ node: form }], ...(grants ? { grants } : {}),
 });
 
-const AFTERGLOW = [35, 70, 100];
+// The Sweeping Laser's Afterglow upgrade: focus kept on a new target, on top of the root's half. It took 0 to 35, 70,
+// 100% before 12 December 2026; now the root keeps 50% and the ranks close the same shares of the rest (65, 80, 100%).
+const AFTERGLOW = [15, 30, 50];
 
 const primary: NodeDef[] = [
   { id: ROOT, kind: 'mechanic', name: 'Beam Emitter', glyph: 'beam', col: 2.5, row: 0,
-    ranks: [{ text: 'A steady beam, 400 damage a second; focus adds +10% a second on one target, up to +60%' }],
-    cost: [1], grants: ['beam.focus'] },
+    // COMBAT 2.1: 250 a second cold, 625 after 3 s on one target; a new target keeps half (Afterglow, beam.focusKeep 50)
+    ranks: [{ text: 'A steady beam, 250 damage a second; focus adds +50% a second on one target, up to +150%; a new target keeps half; double damage to shields' }],
+    cost: [1], grants: ['beam.focus', 'beam.afterglow'] },
 
   /* ---------- lanes ---------- */
   // Speed: fire rate adds no damage to a beam (its damage is per second), so the Speed lane is how fast it builds focus.
   // On a beam, fire rate adds no damage (its damage is per second), so Speed is the beam's own speed: it burns
   // faster (damage, multiplied with the Power lane's as fire rate is on the other weapons), builds focus faster and
   // keeps part of its focus on a new target. (The lead's balance pass: a lane of focus alone added nothing against
-  // short-lived enemies, and a board that pushed it first fell at wave 15.)
-  { ...lane('speed', 'Speed', 'speed', 1, (r) => ({ text: `Damage +${8 * r}%; focus builds ${20 * r}% faster, keeps ${5 * r}%`, mods: [{ stat: 'damage', op: 'mul', value: 1 + 0.08 * r }, { stat: 'beam.focusRate', op: 'pct', value: 20 * r }, { stat: 'beam.focusKeep', op: 'add', value: 5 * r }] })), grants: ['beam.afterglow'] },
+  // short-lived enemies, and a board that pushed it first fell at wave 15.) The gun ladders of 12 December leave it
+  // as it is (no rhythm band on a beam); its focus kept adds to the root's half.
+  { ...lane('speed', 'Speed', 'speed', 1, (r) => ({ text: `Damage +${8 * r}%; focus builds ${20 * r}% faster, keeps ${5 * r}% more`, mods: [{ stat: 'damage', op: 'mul', value: 1 + 0.08 * r }, { stat: 'beam.focusRate', op: 'pct', value: 20 * r }, { stat: 'beam.focusKeep', op: 'add', value: 5 * r }] })), grants: ['beam.afterglow'] },
   lane('power', 'Power', 'damage', 2, (r) => ({ text: `Damage +${14 * r}%`, mods: [{ stat: 'damage', op: 'pct', value: 14 * r }] })),
   lane('reach', 'Reach', 'range', 3, (r) => ({ text: `Range +${4 * r}%`, mods: [{ stat: 'range', op: 'pct', value: 4 * r }] })),
   // Spread: today's Spill (25% / 40% for 4 points); the first step switches it on, every step is 5% more.
@@ -140,38 +149,42 @@ const primary: NodeDef[] = [
   /* ---------- forms: cost 3, level 12, nothing else; each works on a tower that bought nothing else ---------- */
   { id: SWEEPING, kind: 'keystone', name: 'Sweeping Laser', glyph: 'multi', path: 'sweep', col: 1, row: 2,
     ranks: [{
-      text: 'The beam fans out: 3 more enemies within 8 of the target take its full damage; damage x2',
+      text: 'The beam fans out: 3 more enemies within 8 of the target take its full damage; 540 damage a second',
       mods: [
         { stat: 'beam.sweepTargets', op: 'add', value: 3 },
         { stat: 'beam.sweepRadius', op: 'add', value: 8 },
-        { stat: 'damage', op: 'mul', value: 2 },
+        // COMBAT 2.3: 540 a second (250 x 2.16), focus to +75%, keeps half
+        { stat: 'damage', op: 'mul', value: 2.16 },
         { stat: 'beam.focusMax', op: 'mul', value: 0.5 },
       ],
     }],
     cost: [3], requires: [{ level: FORM_LEVEL }], exclusive: 'p:beam/spec', best: 'Crowds',
     grants: ['beam.sweepingLaser'],
-    tradeoff: 'Focus cap -50%' },
+    tradeoff: 'Focus cap -50%, to +75%' },
   // The Pulsed Laser grants its bonus pulse itself (today's Capacitor at full rank: 100% every 2 s).
+  // COMBAT 2.3: a stutter of 2 pulses a second (rate x0.2 of the 10 ticks), 1440 a pulse, so damage a second 2880
+  // (250 x 11.52; damage stays a second's worth), crit damage x3.5. No band of its own (the guide: none).
   { id: PULSED, kind: 'keystone', name: 'Pulsed Laser', glyph: 'ammo', path: 'pulse', col: 3, row: 2,
     ranks: [{
-      text: '1 heavy pulse a second: damage x6.5, crit damage +1.5x; a 100% bonus pulse every 2 s',
+      text: '2 heavy pulses a second of 1440 each, 2880 damage a second; crit damage x3.5; a 100% bonus pulse every 2 s',
       mods: [
-        { stat: 'rate', op: 'mul', value: 0.1 },
-        { stat: 'damage', op: 'mul', value: 6.5 },
+        { stat: 'rate', op: 'mul', value: 0.2 },
+        { stat: 'damage', op: 'mul', value: 11.52 },
         { stat: 'critMult', op: 'add', value: 1.5 },
         { stat: 'beam.pulseShare', op: 'add', value: 100 },
       ],
     }],
     cost: [3], requires: [{ level: FORM_LEVEL }], exclusive: 'p:beam/spec', best: 'Armour',
     grants: ['beam.pulsedLaser', 'beam.capacitor'],
-    tradeoff: 'Hits per second -90%' },
+    tradeoff: 'Hits per second -80%' },
+  // COMBAT 2.3: 760 a second (250 x 3.04), focus +125% a second (50 x 2.5) to +460% (150 + 310): full in 3.7 s.
   { id: FOCUSED, kind: 'keystone', name: 'Focused Laser', glyph: 'target', path: 'focus', col: 5, row: 2,
     ranks: [{
-      text: 'A narrow white-hot beam: focus builds 150% faster, focus cap +400%, damage x3.4',
+      text: 'A narrow white-hot beam: 760 damage a second; focus builds 150% faster, 125% a second, up to +460%',
       mods: [
         { stat: 'beam.focusRate', op: 'pct', value: 150 },
-        { stat: 'beam.focusMax', op: 'add', value: 400 },
-        { stat: 'damage', op: 'mul', value: 3.4 },
+        { stat: 'beam.focusMax', op: 'add', value: 310 },
+        { stat: 'damage', op: 'mul', value: 3.04 },
       ],
     }],
     cost: [3], requires: [{ level: FORM_LEVEL }], exclusive: 'p:beam/spec', best: 'Bosses',
@@ -183,7 +196,7 @@ const primary: NodeDef[] = [
   upgrade('broad-lens', SWEEPING, 'sweep', 'Broad Lens', 'blast', 0.5,
     (r) => ({ text: `The fan reaches ${r} more ${r > 1 ? 'enemies' : 'enemy'}`, mods: [{ stat: 'beam.sweepTargets', op: 'add', value: r }] })),
   upgrade('afterglow', SWEEPING, 'sweep', 'Afterglow', 'duration', 1, (r) => ({
-    text: `A new target starts with ${AFTERGLOW[r - 1]}% of the focus`, mods: [{ stat: 'beam.focusKeep', op: 'add', value: AFTERGLOW[r - 1] }],
+    text: `Focus kept on a new target +${AFTERGLOW[r - 1]}%`, mods: [{ stat: 'beam.focusKeep', op: 'add', value: AFTERGLOW[r - 1] }],
   }), ['beam.afterglow']),
   upgrade('scorch', SWEEPING, 'sweep', 'Scorch', 'burn', 1.5, (r) => ({
     text: `Enemies hit burn for ${20 * r}% of the beam for 2 s`, mods: [{ stat: 'beam.burnShare', op: 'add', value: 20 * r }],
@@ -265,8 +278,9 @@ export const WEAPON: WeaponDef = {
   noun: 'Beam',
   line: 'A steady beam that builds focus on one enemy. It grows into a crowd-sweeping, an armour-cracking pulsed or a boss-melting focused laser.',
   delivery: 'beam',
-  // damage = damage PER SECOND (not per tick); rate = ticks per second (10 ticks of 40 at level 1).
-  base: { damage: 400, rate: 10, range: 14, crit: 5, critMult: 2, 'beam.focusRate': 10, 'beam.focusMax': 60 },
+  // damage = damage PER SECOND (not per tick); rate = ticks per second (10 ticks of 25 at level 1).
+  // COMBAT 2.1: 250 a second, focus +50% a second to +150% (625 after 3 s), keeps half, range 3.5 tiles, shields x2.
+  base: { damage: 250, rate: 10, range: 14, crit: 5, critMult: 2, 'beam.focusRate': 50, 'beam.focusMax': 150, 'beam.focusKeep': 50, shieldMult: 2 },
   stats,
   mechanics,
   directDps: {
@@ -422,9 +436,11 @@ const cannon: PairDef = {
  * The Missile adds pursuit: the beam chases its prey beyond range (as far as the Missile mastery's re-target reach,
  * missile.seekReach). Seekers turn like the Missile's own (missile.redirects, missile.redirectBonus). */
 const CHASE = synergy('beam+missile', 'tireless-chase', 'Tireless Chase', 'lock', 1.5, 'Tough enemies in a row', {
-  text: 'A kill keeps 50% of the focus for the next target; holds prey 8 further',
+  // A kill kept 50% (of the rest: the plain beam kept nothing then); since 12 December the root keeps half, so the
+  // synergy keeps 75%, the same half of what is left, and its bar closes the rest (+5% a step).
+  text: 'A kill keeps 75% of the focus for the next target; holds prey 8 further',
   mods: [
-    { stat: 'beam+missile.chaseFocus', op: 'add', value: 50 },
+    { stat: 'beam+missile.chaseFocus', op: 'add', value: 75 },
     { stat: 'missile.seekReach', op: 'add', value: 8 },
     { stat: 'range', op: 'mul', value: 0.85 },
   ],
@@ -472,7 +488,7 @@ const missile: PairDef = {
     })),
     CHASE,
     SEEKERS,
-    bar(CHASE, 'kept-heat', 'Kept Focus', 'lock', (r) => ({ text: `Focus kept on a kill +${10 * r}%`, mods: [{ stat: 'beam+missile.chaseFocus', op: 'add', value: 10 * r }] })),
+    bar(CHASE, 'kept-heat', 'Kept Focus', 'lock', (r) => ({ text: `Focus kept on a kill +${5 * r}%`, mods: [{ stat: 'beam+missile.chaseFocus', op: 'add', value: 5 * r }] })),
     bar(SEEKERS, 'sharp-seekers', 'Sharp Seekers', 'homing', (r) => ({ text: `Seeker damage +${8 * r}%`, mods: [{ stat: 'beam+missile.shedShare', op: 'add', value: 8 * r }] })),
   ],
 };
@@ -534,7 +550,7 @@ const railgun: PairDef = {
 const OVERLOAD = synergy('beam+arc', 'overload-discharge', 'Boosted Discharge', 'shock', 1.5, 'One big enemy', {
   text: 'At full focus the target discharges 150% of the beam into 6 arcs; no steady arcs',
   mods: [{ stat: 'arc.jumps', op: 'add', value: 4 }],
-}, ['beam+arc.discharge'], 'Focus drops to 75% after each discharge', ['beam+arc.ion']);
+}, ['beam+arc.discharge'], 'Focus drops to 50% after each discharge', ['beam+arc.ion']);
 const WEB = synergy('beam+arc', 'ion-web', 'Ion Web', 'chain', 3.5, 'Crowds', {
   text: 'Every enemy the beam touches, spread and fan included, starts its own arcs',
   mods: [{ stat: 'arc.jumpShare', op: 'mul', value: 0.9 }],
@@ -552,7 +568,9 @@ const arc: PairDef = {
     grants: ['beam+arc.ion', 'arc.charge'],
   },
   stats: [
-    { id: 'beam+arc.dischargeFocus', label: 'Focus left after a discharge', unit: '%', base: 75, min: 0, max: 100, conditional: true },
+    // 75% until 12 December 2026 (a refill of 15 focus at 10 a second: 1.5 s between discharges); with focus +50% a
+    // second to +150%, 50% keeps the 1.5 s (75 at 50 a second), so discharges come as often as before.
+    { id: 'beam+arc.dischargeFocus', label: 'Focus left after a discharge', unit: '%', base: 50, min: 0, max: 100, conditional: true },
   ],
   mechanics: [
     { id: 'beam+arc.ion', name: 'Charged Beam',

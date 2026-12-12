@@ -29,6 +29,8 @@ export function modMask(mods: readonly ModifierId[] | undefined): number {
 }
 
 const cache = new Map<string, Composed>();
+/** Forgets every composition (tests that change an enemy's data in place call it). */
+export function clearComposeCache(): void { cache.clear(); }
 
 /** The numbers of `def` with tier and modifiers. A stub enemy walks as a Grunt (no abilities); a stub modifier
  *  changes nothing; modifiers that may not go on this enemy are left out. */

@@ -24,7 +24,7 @@ export interface REnemy extends Foe {
   phase: number; phaseFloor: number; staggerUntil: number; armourHits: number; armorUnit: number;
   abN: number; readonly abSpec: (AbilitySpec | null)[]; readonly abImpl: (EnemyAbilityImpl<any> | null)[];
   readonly abS: Float64Array; readonly abNext: Float64Array;
-  childXp: number; vNow: number; stunUntil: number;
+  childXp: number; vNow: number; stunUntil: number; bossMul: number; family?: import('../../../contract').FamilyId;
   /** The wave run it belongs to (opaque here). */
   run: unknown;
 }
@@ -53,6 +53,8 @@ export interface EnemyHost {
   stunned(e: REnemy): boolean;
   /** The elements' cut on healing (Burn stops repair): x this. */
   healMul(e: REnemy): number;
+  /** Alive enemies tied to boss b (its guard). */
+  guards(b: REnemy): number;
 }
 
 export class EnemyRuntime {
@@ -251,6 +253,12 @@ class Ctx implements EnemyCtx {
     if (ev) { ev.enemy = e.id; ev.x1 = x1; ev.y1 = y1; ev.r = r; ev.name = (e as REnemy).arch; }
   }
   grunt(e: Foe): number { return this.h.gruntHp(e.wave); }
+  takes(e: Foe, mult: number): void {
+    const en = e as REnemy;
+    if (en.family !== 'boss' || !(mult > 0)) return;
+    en.bossMul = Math.max(0.5, Math.min(2, mult));
+  }
+  guards(boss: Foe): number { return this.h.guards(boss as REnemy); }
   waveStart(e: Foe): number { return this.h.waveStart(e as REnemy); }
   random(): number { return this.h.random(); }
 }

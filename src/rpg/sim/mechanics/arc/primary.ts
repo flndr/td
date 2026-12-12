@@ -88,7 +88,7 @@ export const rebound = defineMechanic({
         // every enemy further away than a jump gets a spark; only the jumps left over after them come back
         const jr = units(ctx.stat('arc.chainRange'));
         let far = 0;
-        for (const o of ctx.near(x, y, units(ctx.stat('missile.seekReach')), end.last)) if (Math.hypot(o.x - x, o.y - y) > jr) far++;
+        for (const o of ctx.near(x, y, units(ctx.stat('missile.seekReach')), end.last)) if (!o.hidden && Math.hypot(o.x - x, o.y - y) > jr) far++;
         left -= Math.min(left, far);
       }
       const share = ctx.stat('arc.chainShare') / 100, growth = ctx.has('arc.chainLightning') ? ctx.stat('arc.chainGrowth') / 100 : 0;
@@ -207,7 +207,8 @@ export const deathSpark = defineMechanic({
       const others = recs.map((r) => (r.a.id === e.id ? r.b : r.a));
       let to: Foe | null = null, bd = Infinity;
       for (const o of ctx.near(e.x, e.y, range, e)) {
-        if (others.some((r) => r.id === o.id)) continue;
+        // never a hidden enemy (ctx.near keeps them): a spark is a jump, and no jump lands on a cloaked Phantom
+        if (o.hidden || others.some((r) => r.id === o.id)) continue;
         const d = Math.hypot(o.x - e.x, o.y - e.y);
         if (d < bd) { bd = d; to = o; }
       }

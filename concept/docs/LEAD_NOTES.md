@@ -446,7 +446,7 @@ and on the live addresses after. Every later deployment needs the owner's word a
 
 The owner gave two specifications (kept word for word: `BFG_ELEMENTS_OWNER_SPEC.md`,
 `BFG_ENEMY_SYSTEM_OWNER_SPEC.md`), answered every open design question (`BFG_OWNER_DECISIONS.md`) and then said
-"build all that". Everything below is built and committed; **nothing of it is on the live site** (it still serves
+"build all that". Everything below is built and committed; at the time of writing nothing of it was on the live site (it served
 `d2b2222`; going live needs the owner's "Publish" every time).
 
 **Standing rules from the owner (new):**
@@ -487,3 +487,17 @@ The owner gave two specifications (kept word for word: `BFG_ELEMENTS_OWNER_SPEC.
 - `fight.ts` was edited in place, not split as the engine design wanted. The old champion walker atlas is still
   baked though nothing draws it. About two dozen old weapon mechanics that nothing grants are still in the data.
 - No reveal for cloaked enemies exists (the specification has none); the owner asked how to uncloak them.
+
+## 2026-12-12, 23:40 UTC: published
+
+On the owner's word ("Yes publish") the site was published from commit `d97fefb` (`deploy/LIVE`, deploy commit
+`9dc465b`, run 49040492522 green): the eight elements, the enemy system with its 100 waves and six bosses, the guns
+on their rhythm, zoom, the site without the earlier games' pages, the icons from the logo.
+
+Checked before, on that commit in a clean clone with the workflow's own steps (install from the lockfile, typecheck,
+2155 tests, site assembled); in the game's test build the play, drag, zoom, element and enemy screen checks at
+390x590 and 360x520; the assembled site (landing page at three widths, game, book, removed pages answer "not
+found"). Checked after, on the live host: the same site check, the game placing towers by touch and fighting.
+
+Still true: nothing is balanced (no balance passes unless the owner asks), not tried on a real iPhone. A small
+finding left alone: the chips in the Build row ("Armour", "Gunner" ...) are 10.5 px text.

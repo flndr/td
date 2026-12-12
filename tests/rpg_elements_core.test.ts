@@ -329,7 +329,7 @@ describe('status effects', () => {
     expect(shielded.shield).toBeCloseTo(800 - 100 * LIM.shieldMult.max, 6);
   });
 
-  test('classes resist build-up: elites, champions and bosses take less', () => {
+  test('classes resist build-up: champions and bosses take less', () => {
     const { f, t } = bench({ nodes: [] });
     (f.tower(t.id) as { pausedUntil: number }).pausedUntil = 1e9;
     const boss = foe(f, 7, { kind: 'boss' }), mite = foe(f, 6);

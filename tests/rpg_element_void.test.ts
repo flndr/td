@@ -26,7 +26,7 @@ const dealt = (f: FightTest, t: TowerView, name: string) => f.tower(t.id)!.dealt
 const stacksOf = (e: EnemyView) => { const st = stateOf(e), k = kOf('void'); return st && st.mask & (1 << k) ? st.stacks[k] + st.tally[k] : 0; };
 const p = (v: number) => v / 100;
 /** What one CAPPED_HEALTH_DAMAGE call deals (the core's rule: share cap, class resistance, reference-hit ceiling). */
-function healthCall(e: EnemyView, share: number, cls: 'normal' | 'large' | 'elite' | 'champion' | 'boss' = 'normal'): number {
+function healthCall(e: EnemyView, share: number, cls: 'normal' | 'large' | 'champion' | 'boss' = 'normal'): number {
   return Math.min(Math.min(share, LIM.health.share) * e.maxHp * LIM.health.resist[cls], LIM.health.capHits * refHit(e.wave));
 }
 /** The health part of one status tick of Decay (Void's own cap by the tower's DPS, then the core's). */

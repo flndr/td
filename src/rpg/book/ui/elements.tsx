@@ -50,7 +50,7 @@ function Rules(): JSX.Element {
         <li><b>Damage decides, not fire rate.</b> How strongly a tower applies its element depends on its damage: a hit applies the share of the tower's damage a second that it is, so a fast gun and a slow one fill a meter at about the same pace. Others reached by a blast, a chain or a pierce get a smaller share (a blast {pct(L.apply.share.explosion)}, a chain {pct(L.apply.share.chain)}, a pierce {pct(L.apply.pierce)}).</li>
         <li><b>Elemental damage is sized from the damage that got through armour</b> (and the shield); the build-up is not cut by armour.</li>
         <li><b>Up to {L.contributions} towers share one meter</b> on an enemy, and the strongest decides what happens at a threshold or a death. A fifth tower pushes out the weakest.</li>
-        <li><b>Tough enemies resist.</b> Elites take {pct(resist.elite)} of the build-up, champions {pct(resist.champion)}, bosses {pct(resist.boss)}. Freezing counts as a stun under the boss rule.</li>
+        <li><b>Champions and bosses resist.</b> A Champion takes {pct(resist.champion)} of the build-up, a boss {pct(resist.boss)}; every other enemy takes all of it. Freezing counts as a stun under the boss rule.</li>
       </ul>
     </>
   );

@@ -423,3 +423,88 @@ button.rg-msg { min-height: 44px; border-radius: 0 10px 10px 0; border: 1.5px so
 .rg-fx .rg-lbl { margin: 0; }
 .rg-fx .rg-seg { flex: 1; margin: 0; }
 .rg-en-frozen.is-pulled { color: #b9a4ff; }
+
+/* ---------- the enemy system's screens (concept/docs/next/SCREENS.md; marks: art/enemy-marks.ts via game/foes.tsx) ---------- */
+.rg-root { --d-armour: #c7d0de; --d-shield: #5fe6ff; --d-regen: #7dff9b; --d-cloak: #c8a6ff; --d-crowd: #8fe36f; --d-fast: #ffd23f; --d-heal: #ff9fc6; --d-heavy: #ffb36b; --d-spawn: #e7c27a; --t-elite: #ffc940; }
+
+/* the wave bar: its text column is one button (one tap: the wave panel) */
+.rg-wv { flex: 1; min-width: 0; height: 44px; display: grid; align-content: center; gap: 2px; padding: 0 20px 0 6px; position: relative; border-radius: 10px; text-align: left; }
+.rg-wv::after { content: ''; position: absolute; right: 7px; top: 50%; width: 7px; height: 7px; margin-top: -2px; border-left: 2px solid var(--muted); border-top: 2px solid var(--muted); transform: rotate(45deg); }
+.rg-wv:active { background: rgba(255, 255, 255, 0.06); }
+.rg-wv-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.rg-wv-top > b { font-size: 13.5px; line-height: 17px; white-space: nowrap; min-width: 0; }
+.rg-bar.is-boss .rg-wv-top > b { color: var(--bad); }
+.rg-bar.is-elite .rg-wv-top > b { color: #ffb36b; }
+.rg-wv-key { --c: var(--d-armour); flex: none; display: inline-flex; align-items: center; gap: 3px; height: 17px; padding: 0 6px 0 4px; border-radius: 5px;
+  border: 1px solid color-mix(in srgb, var(--c) 60%, transparent); color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent);
+  font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; white-space: nowrap; }
+.rg-wv-key.is-armour { --c: var(--d-armour); } .rg-wv-key.is-shield { --c: var(--d-shield); } .rg-wv-key.is-cloak { --c: var(--d-cloak); }
+.rg-wv-key.is-crowd { --c: var(--d-crowd); } .rg-wv-key.is-fast { --c: var(--d-fast); } .rg-wv-key.is-heal { --c: var(--d-heal); }
+.rg-wv-key.is-heavy { --c: var(--d-heavy); } .rg-wv-key.is-regen { --c: var(--d-regen); } .rg-wv-key.is-spawn { --c: var(--d-spawn); } .rg-wv-key.is-boss { --c: var(--bad); }
+.rg-wv-row { display: flex; align-items: center; gap: 7px; min-width: 0; overflow: hidden; white-space: nowrap; height: 18px; }
+.rg-wv-g { flex: none; display: inline-flex; align-items: center; gap: 2px; font-size: 12px; font-weight: 700; color: #cfd8ea; font-variant-numeric: tabular-nums; }
+.rg-wv-g .rp-mk { color: #e9eef8; }
+.rg-wv-g.is-new { color: var(--gold); }
+.rg-wv-g.is-new .rp-mk { color: var(--gold); }
+.rg-wv-g.is-new::after { content: 'new'; margin-left: 2px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
+.rg-wv-rule { flex: 0 1 auto; min-width: 0; font-size: 11.5px; font-weight: 600; color: var(--gold); white-space: nowrap; overflow: hidden; }
+.rg-wv-g.is-elite { padding: 0 4px 0 2px; height: 18px; border-radius: 5px; border: 1px solid #b98a2a; color: var(--t-elite); }
+.rg-wv-g.is-elite .rp-mk { color: var(--t-elite); }
+.rg-wv-g.is-boss { padding: 0 5px 0 3px; height: 18px; border-radius: 5px; border: 1px solid var(--bad); color: #ffc2cb; background: rgba(255, 80, 110, 0.1); }
+.rg-wv-g.is-boss .rp-mk { color: #ffc2cb; }
+.rg-wv-more { flex: none; font-size: 11.5px; font-weight: 700; color: var(--muted); }
+
+/* the wave panel in the dock */
+.rg-wp { display: grid; gap: 4px; }
+.rg-wp-head { display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: center; gap: 4px; min-height: 44px; }
+.rg-wp-t { display: grid; min-width: 0; line-height: 1.2; padding-left: 4px; }
+.rg-wp-t > b { display: flex; align-items: center; gap: 6px; font-size: 14px; white-space: nowrap; min-width: 0; }
+.rg-wp-t > b > span:first-child { overflow: hidden; min-width: 0; }
+.rg-wp-t > em { font-style: normal; font-size: 11.5px; line-height: 14px; color: var(--muted); }
+.rg-wp-row { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.rg-wp-row::-webkit-scrollbar { display: none; }
+.rg-wp-g { flex: none; min-width: 60px; height: 44px; padding: 2px 7px; display: grid; align-content: center; justify-items: start; gap: 0; border-radius: 10px; border: 1.5px solid var(--edge2); background: linear-gradient(180deg, #17233c, #0e172a); }
+.rg-wp-g > span { display: inline-flex; align-items: center; gap: 3px; font-size: 13.5px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 18px; }
+.rg-wp-g > em { font-style: normal; font-size: 11px; line-height: 13px; color: var(--muted); white-space: nowrap; display: inline-flex; align-items: center; gap: 2px; }
+.rg-wp-g.is-elite { border-color: #b98a2a; } .rg-wp-g.is-elite > span, .rg-wp-g.is-elite .rp-mk { color: var(--t-elite); }
+.rg-wp-g.is-boss { border-color: var(--bad); background: linear-gradient(180deg, #3a1020, #1c0a12); } .rg-wp-g.is-boss > span { color: #ffc2cb; }
+.rg-wp-g.is-new { border-color: var(--gold); } .rg-wp-g.is-new > em { color: var(--gold); }
+.rg-wp-mods { display: inline-flex; gap: 1px; color: var(--t-elite); }
+
+/* targeting: the panel turns into two rows, Order and Hunt */
+.rg-act-tg .rp-mk { color: var(--cyan); }
+.rg-tg { display: grid; gap: 4px; }
+.rg-tg-row { display: grid; grid-template-columns: 52px repeat(4, minmax(0, 1fr)); gap: 4px; }
+.rg-tg-row.is-5 { grid-template-columns: 52px repeat(5, minmax(0, 1fr)); }
+.rg-tg-lbl { display: grid; align-content: center; justify-items: start; padding-left: 2px; font-size: 11px; line-height: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted2); }
+.rg-tg-lbl small { font-size: 11px; letter-spacing: 0; text-transform: none; font-weight: 500; }
+.rg-tg-b { position: relative; min-height: 48px; min-width: 0; padding: 2px 1px; display: grid !important; justify-items: center; align-content: center; gap: 1px; }
+.rg-tg-b .rp-mk { color: var(--cyan); }
+.rg-tg-b > b { font-size: 11px; line-height: 13px; font-weight: 700; white-space: nowrap; letter-spacing: -0.01em; }
+.rg-tg-b.is-on { border-color: var(--cyan) !important; background: linear-gradient(180deg, #13415a, #0b2639); box-shadow: 0 0 12px rgba(47, 224, 255, 0.25); }
+.rg-tg-b.is-on::before { content: ''; position: absolute; left: 4px; top: 4px; width: 7px; height: 4px; border-left: 2px solid var(--cyan); border-bottom: 2px solid var(--cyan); transform: rotate(-45deg); }
+.rg-tg-def { position: absolute; right: 3px; top: 2px; color: var(--gold); line-height: 0; }
+
+/* the enemy card: its mark, tier, modifiers, defences */
+.rg-en-mk { flex: none; display: inline-flex; align-self: center; color: #ff9a8a; }
+.rg-en-tier { display: inline-flex; align-items: center; gap: 2px; }
+.rg-en-tier .rp-mk { color: var(--gold); }
+.rg-en-tier.is-boss { color: #ffc2cb; }
+.rg-en-mods { flex: none; display: inline-flex; gap: 1px; align-self: center; color: var(--t-elite); }
+.rg-en-fam { flex: none; font-style: normal; font-size: 11px; color: var(--muted); }
+.rg-en-c .rp-mk { color: var(--c); }
+.rg-en-c.is-regen { --c: var(--d-regen); } .rg-en-c.is-cloak { --c: var(--d-cloak); } .rg-en-c.is-prot { --c: #9fd0ff; } .rg-en-c.is-spawn { --c: var(--d-spawn); }
+.rg-en-c.is-cloak.is-warn { border-style: dashed; }
+.rg-en-bar.is-hp > i > b { position: absolute; top: -1px; bottom: -1px; width: 2px; background: #070c17; }
+.rg-ed-h b { display: inline-flex; align-items: center; gap: 6px; }
+.rg-ed-h b .rp-mk { color: #ff9a8a; }
+.rg-ed-line { margin: 4px 0 0; font-size: 12.5px; line-height: 16px; color: var(--muted); }
+.rg-ed-list li.is-fact { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 7px; align-items: start; }
+.rg-ed-list li.is-fact .rp-mk { color: var(--text); margin-top: 1px; justify-self: center; }
+.rg-ed-list li.is-mod .rp-mk, .rg-ed-list li.is-mod b { color: var(--gold); }
+
+/* the boss line: its mark, phase and the ticks where it changes */
+.rg-boss .rp-mk { flex: none; color: inherit; }
+.rg-boss-bar { position: relative; }
+.rg-boss-bar > b { position: absolute; top: -1px; bottom: -1px; width: 2px; background: #1a0508; }
+.rg-boss-ph { flex: none; font-style: normal; font-size: 11px; font-weight: 700; white-space: nowrap; }

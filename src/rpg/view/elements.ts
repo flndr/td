@@ -333,7 +333,7 @@ export class ElementLayer {
       if (k < 0 || ln[k] >= CAP) continue;
       const j = k * CAP + ln[k]++;
       this.lx[j] = v.ox + e.x * S; this.ly[j] = v.oy + e.y * S;
-      this.lw[j] = Math.max(0.22, e.r * 1.25) * S * v.unitGrow(e.kind);
+      this.lw[j] = Math.max(0.22, e.r * 1.25) * S * v.unitGrow(e);
       this.lf[j] = e.elementTopFill ?? 0;
       any++;
     }
@@ -443,7 +443,7 @@ export class ElementLayer {
       const X = v.ox + e.x * S, Y = v.oy + e.y * S;
       const y0 = Math.round(Y - v.hitH(e) * 2 * S - S * 0.14 - h);
       const c0 = this.chips[0], d = c0.w - 1;
-      const cy = y0 - (boss || champ ? S * 0.17 : S * 0.05) - d / 2 - (e.maxShield > 0 && e.shield > 0 ? 4 : 0);
+      const cy = y0 - (boss || champ ? S * 0.17 : S * 0.05) - d / 2 - (e.maxShield > 0 && e.shield > 0 ? 4 : 0) - v.en.marksH(e);
       for (let m = 0; m < n; m++) {
         const k = t3[m];
         const cx = Math.round(X + (m - (n - 1) / 2) * d);
@@ -485,7 +485,7 @@ export class ElementLayer {
     if (this.frozenN++ >= (this.elvl === 2 ? 90 : this.elvl === 1 ? 40 : 16)) return;
     const rich = this.elvl === 2;
     const H = v.hitH(e) * 2 * S;
-    const R = Math.max(0.2, e.r * 1.15) * S * v.unitGrow(e.kind);
+    const R = Math.max(0.2, e.r * 1.15) * S * v.unitGrow(e);
     const s = e.id * 7.3;
     const p1 = 0.9 + 0.18 * hash(s + 1), p2 = 0.9 + 0.18 * hash(s + 2), p3 = 0.9 + 0.18 * hash(s + 3);
     const p4 = 0.9 + 0.18 * hash(s + 4), p5 = 0.9 + 0.18 * hash(s + 5), p6 = 0.9 + 0.18 * hash(s + 6);

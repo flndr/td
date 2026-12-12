@@ -665,3 +665,122 @@ describe('the lanes shape', () => {
     expect(L.buy(r, 'p:gunner/sniper')).not.toBe(null);
   });
 });
+
+/* ---------- the rhythm bands (src/rpg/model/band.ts; ENEMIES_BUILD.md "The six guns"), on the real data ---------- */
+
+import { PATHS as REAL_PATHS, WEAPON_IDS as REAL_IDS, type WeaponId as RealId } from '../src/rpg/contract';
+import { ELEMENTS as REAL_ELEMENTS, PAIRS as REAL_PAIRS, RULES as REAL_RULES, WEAPONS as REAL_WEAPONS } from '../src/rpg/data';
+import { BAND_KEYS, inBand } from '../src/rpg/model/band';
+import { createTestFight } from '../src/rpg/sim';
+
+const REAL = createModel({ weapons: REAL_WEAPONS, pairs: REAL_PAIRS, rules: REAL_RULES, elements: REAL_ELEMENTS });
+/** The same catalogue with no bands at all: what each build would fire and hit without the clamp. */
+const UNBANDED = createModel({
+  weapons: Object.fromEntries(Object.entries(REAL_WEAPONS).map(([k, w]) => [k, w && {
+    ...w, band: undefined, primary: w.primary.map((nd) => ({ ...nd, band: undefined })),
+  }])) as typeof REAL_WEAPONS,
+  pairs: REAL_PAIRS, rules: REAL_RULES, elements: REAL_ELEMENTS,
+});
+const BANDED = REAL_IDS.filter((w) => !!REAL_WEAPONS[w]?.band);
+
+/** Every build a player can make of one gun at level 40 with the Speed lane full: each form with its three
+ *  upgrades, alone and with every second weapon, each of its synergies with its bar and the pairing's lane full. */
+function everyBuild(M: typeof REAL, w: RealId): { name: string; b: TowerBuild; form: string }[] {
+  const out: { name: string; b: TowerBuild; form: string }[] = [];
+  const all = (b: TowerBuild | null, ids: string[]): TowerBuild | null => { for (const id of ids) { if (!b) return null; b = M.buy(b, id); } return b; };
+  const rep = (n: number, id: string) => Array.from({ length: n }, () => id);
+  for (const p of REAL_PATHS[w]) {
+    const form = `p:${w}/${p.keystone}`;
+    const ups = REAL_WEAPONS[w]!.primary.filter((nd) => nd.role === 'upgrade' && nd.path === p.id).flatMap((nd) => rep(nd.ranks.length, nd.id));
+    const base = all(M.setLevel(M.newBuild(w), 40), [...rep(10, `p:${w}/speed`), form, ...ups]);
+    if (!base) throw new Error(`${w}: cannot build ${form}`);
+    out.push({ name: `${w} ${p.id}`, b: base, form });
+    for (const s of REAL_IDS) {
+      if (s === w) continue;
+      const pair = REAL_PAIRS[`${w}+${s}` as keyof typeof REAL_PAIRS];
+      const withS = M.pickSecondary(base, s);
+      if (!pair || !withS) continue;
+      const lane = all(withS, rep(5, `x:${w}+${s}/lane`))!;
+      out.push({ name: `${w} ${p.id} + ${s}`, b: lane, form });
+      for (const syn of pair.nodes.filter((nd) => nd.kind === 'hybridKeystone')) {
+        const bar = pair.nodes.find((nd) => nd.role === 'bar' && nd.requires?.[0]?.node === syn.id)!;
+        const full = all(lane, [syn.id, ...rep(bar.ranks.length, bar.id)]);
+        if (!full) throw new Error(`${w}: cannot build ${syn.id} with its bar`);
+        out.push({ name: `${w} ${p.id} + ${s} ${syn.name}`, b: full, form });
+      }
+    }
+  }
+  return out;
+}
+
+describe('rhythm bands', () => {
+  test('inBand: clamps, keeps rate x damage, leaves a rate inside the band alone', () => {
+    const band = { min: 0.8, max: 1.2 };
+    expect(inBand(1, band)).toEqual({ rate: 1, damage: 1 });
+    const hi = inBand(3, band);
+    expect(hi.rate).toBe(1.2);
+    expect(hi.rate * hi.damage).toBeCloseTo(3, 9);
+    const lo = inBand(0.5, band);
+    expect(lo.rate).toBe(0.8);
+    expect(lo.rate * lo.damage).toBeCloseTo(0.5, 9);
+    expect(inBand(7, null)).toEqual({ rate: 7, damage: 1 });
+  });
+
+  test('the Beam has no band; the Cannon has 0.8 to 1.2 and its Heavy Artillery 0.5 to 0.75', () => {
+    expect(REAL_WEAPONS.beam?.band).toBeUndefined();
+    expect(REAL_WEAPONS.cannon?.band).toEqual({ min: 0.8, max: 1.2 });
+    expect(REAL_WEAPONS.cannon?.primary.find((nd) => nd.id === 'p:cannon/heavy-artillery')?.band).toEqual({ min: 0.5, max: 0.75 });
+  });
+
+  for (const w of BANDED) {
+    test(`${w}: no build at level 40 leaves its band on the sheet, and rate x damage is what was bought`, () => {
+      const builds = everyBuild(REAL, w);
+      expect(builds.length).toBeGreaterThan(3);
+      for (const { name, b, form } of builds) {
+        const s = REAL.sheet(b).stats, u = UNBANDED.sheet(b).stats;
+        const band = REAL_WEAPONS[w]!.primary.find((nd) => nd.id === form)?.band ?? REAL_WEAPONS[w]!.band!;
+        if (s.rate < band.min - 1e-9 || s.rate > band.max + 1e-9) throw new Error(`${name}: ${s.rate}/s outside ${band.min}..${band.max}`);
+        expect(s[BAND_KEYS.min]).toBe(band.min);
+        expect(s[BAND_KEYS.max]).toBe(band.max);
+        expect(s[BAND_KEYS.bought]).toBeCloseTo(u.rate, 9);
+        expect(s.rate * s.damage).toBeCloseTo(u.rate * u.damage, 6);
+        expect(s.dps).toBeCloseTo(u.dps, 6);
+      }
+    });
+
+    test(`${w}: the sheet says in words when the band turned fire rate into damage`, () => {
+      const top = everyBuild(REAL, w).map((x) => REAL.sheet(x.b)).find((sh) => sh.stats[BAND_KEYS.bought] > sh.stats[BAND_KEYS.max] + 1e-9);
+      expect(top).toBeDefined();
+      expect(top!.lines.find((l) => l.id === 'rate')!.text).toMatch(/fastest; the fire rate bought beyond it adds \d+% damage per shot/);
+      const plain = REAL.sheet(REAL.newBuild(w));
+      expect(plain.lines.find((l) => l.id === 'rate')!.text).not.toMatch(/fastest|slowest/);
+    });
+
+    test(`${w}: in the fight, no build fires its main weapon outside its band (live wind-ups included)`, () => {
+      for (const { name, b, form } of everyBuild(REAL, w)) {
+        const band = REAL_WEAPONS[w]!.primary.find((nd) => nd.id === form)?.band ?? REAL_WEAPONS[w]!.band!;
+        const f = createTestFight({ seed: 3, waypoints: [[4, 0], [4, 13]], startGold: 1e9 });
+        const p = f.place(w, 2, 8);
+        if (!p.ok) throw new Error(p.reason);
+        f.setLevel(p.tower.id, 40);
+        if (b.secondary && !f.pickSecondary(p.tower.id, b.secondary).ok) throw new Error(`${name}: second weapon`);
+        for (const [id, r] of Object.entries(b.ranks)) {
+          if (id.startsWith('s:') || id === `p:${w}/root`) continue;
+          for (let k = (p.tower.build.ranks[id] ?? 0); k < r; k++) { const res = f.buy(p.tower.id, id); if (!res.ok) throw new Error(`${name}: ${id}: ${res.reason}`); }
+        }
+        const got = f.tower(p.tower.id)!;
+        expect(got.sheet.stats.rate).toBeCloseTo(REAL.sheet(b).stats.rate, 9);
+        expect(got.sheet.stats.damage).toBeCloseTo(REAL.sheet(b).stats.damage, 6);
+        // a dense line of enemies that never dies: the tower fires all the time, every wind-up fills
+        for (let i = 0; i < 12; i++) f.spawn('mite', { d: 5 + i * 0.4, off: 0, hp: 1e12, speed: 0, armor: 0 });
+        const T = 12;
+        const attacks: number[] = [];
+        for (let k = 0; k < T * 60; k++) { f.step(); for (const e of f.drainEvents()) if (e.type === 'fire' && e.tower === p.tower.id && e.cause === 'attack') attacks.push(e.time); }
+        // after the first 4 s (wind-ups full), count the main weapon's attacks
+        const late = attacks.filter((x) => x >= 4);
+        const per = late.length / (T - 4);
+        if (per > band.max * 1.05 + 0.15 || per < band.min * 0.95 - 0.15) throw new Error(`${name}: ${per.toFixed(2)} attacks a second, band ${band.min}..${band.max}`);
+      }
+    }, 120000);
+  }
+});

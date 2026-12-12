@@ -2,11 +2,12 @@
 // randomness; builds are immutable values (every function returns a new build or the same one unchanged).
 // src/rpg/model.ts binds it to the real data; tests bind it to their own fixtures.
 import {
-  CORE_STATS, ELEMENT_IDS, ELEMENT_RULES, PATHS, WEAPON_IDS, elementPointsAt,
+  CORE_STATS, ELEMENT_IDS, ELEMENT_RULES, PATHS, PIPELINE_STATS, WEAPON_IDS, elementPointsAt,
   type ElementDef, type ElementId, type ElementSheet, type MechanicDef, type Mod, type NodeDef, type NodeId, type NodeState, type Offer, type OfferLine, type PairDef,
   type PairId, type Req, type RpgRules, type Sheet, type StatDef, type StatId, type StatLine, type TowerBuild,
-  type TreeId, type WeaponDef, type WeaponId,
+  type TreeId, type WeaponDef, type WeaponId, type RhythmBand,
 } from '../contract';
+import { BAND_KEYS, bandNote, inBand } from './band';
 import { deltaText, formatStat } from './format';
 
 export interface Catalog {
@@ -25,6 +26,9 @@ export interface ElementOption { element: ElementId; def: ElementDef | null; can
 export const DPS_STAT: StatDef = { id: 'dps', label: 'Direct DPS' };
 const CORE_IDS = new Set(CORE_STATS.map((s) => s.id));
 const isCore = (id: StatId) => id === 'dps' || CORE_IDS.has(id);
+/** The weapon-side stats of the damage pipeline (armourPen, shieldMult, windUp): every weapon has them at their
+ *  default; the sheet shows one only where it differs from its default. */
+const PIPE_IDS = new Set(PIPELINE_STATS.map((s) => s.id));
 
 export function createModel(catalog: Catalog) {
   const { weapons, pairs, rules: R } = catalog;
@@ -36,7 +40,7 @@ export function createModel(catalog: Catalog) {
   const treeIndex = new Map<TreeId, NodeDef[]>();
   const statIndex = new Map<StatId, StatDef>();
   const mechIndex = new Map<string, MechanicDef>();
-  for (const s of [DPS_STAT, ...CORE_STATS]) statIndex.set(s.id, s);
+  for (const s of [DPS_STAT, ...CORE_STATS, ...PIPELINE_STATS]) statIndex.set(s.id, s);
   const addTree = (tree: TreeId, nodes: NodeDef[]) => {
     treeIndex.set(tree, nodes);
     for (const n of nodes) if (!nodeIndex.has(n.id)) nodeIndex.set(n.id, n);
@@ -390,7 +394,7 @@ export function createModel(catalog: Catalog) {
   /** Stats this build shows, in order: dps, core, the weapon's, the secondary's, the pairing's. */
   const statOrder = (b: TowerBuild): StatDef[] => {
     const w = weaponDef(b.weapon);
-    const out: StatDef[] = [DPS_STAT, ...CORE_STATS, ...w.stats];
+    const out: StatDef[] = [DPS_STAT, ...CORE_STATS, ...PIPELINE_STATS, ...w.stats];
     if (b.secondary) out.push(...(weapons[b.secondary]?.secondary.stats ?? []), ...(pairOf(b)?.stats ?? []));
     return out;
   };
@@ -469,8 +473,30 @@ export function createModel(catalog: Catalog) {
       const base = w.base[id] ?? def?.base ?? 0;
       out[id] = limit(def, (base + s.add) * (1 + s.pct / 100) * s.mul);
     }
+    // The rhythm band (./band.ts): the bought fire rate is clamped to the gun's (or its form's) band and the damage
+    // per shot carries the rest. The band and the bought rate stay on the sheet for the fight and the screens.
+    const band = bandOf(b);
+    if (band) {
+      const bought = out.rate ?? 0;
+      const c = inBand(bought, band);
+      out.rate = c.rate;
+      out.damage = (out.damage ?? 0) * c.damage;
+      out[BAND_KEYS.min] = band.min;
+      out[BAND_KEYS.max] = band.max;
+      out[BAND_KEYS.bought] = bought;
+    }
     out.dps = directDps(w, out, b);
     return out;
+  };
+
+  /** The rhythm band of a build: its owned form's own band, else its gun's, else none (src/rpg/model/band.ts). */
+  const bandOf = (b: TowerBuild): RhythmBand | null => {
+    const w = weaponDef(b.weapon);
+    for (const p of PATHS[b.weapon] ?? []) {
+      const id = `p:${b.weapon}/${p.keystone}`;
+      if ((b.ranks[id] ?? 0) > 0) { const f = node(id)?.band; if (f) return f; }
+    }
+    return w.band ?? null;
   };
 
   /** Direct DPS from core stats only (conditional stats never enter it), with crit as its expected value:
@@ -520,8 +546,13 @@ export function createModel(catalog: Catalog) {
     const activeParams = new Set(active.flatMap((m) => m.stats));
     const gone = revokedStats(b);
     const lines = statOrder(b)
-      .filter((s) => isCore(s.id) || (!s.conditional && !gone.has(s.id) && (!params.has(s.id) || activeParams.has(s.id))))
-      .map((s) => line(s, stats[s.id] ?? 0));
+      .filter((s) => PIPE_IDS.has(s.id) ? (stats[s.id] ?? s.base ?? 0) !== (s.base ?? 0)
+        : isCore(s.id) || (!s.conditional && !gone.has(s.id) && (!params.has(s.id) || activeParams.has(s.id))))
+      .map((s) => {
+        const l = line(s, stats[s.id] ?? 0);
+        const note = s.id === 'rate' ? bandNote(stats) : '';
+        return note ? { ...l, text: `${l.text} (${note})` } : l;
+      });
     const specPath = PATHS[b.weapon].find((p) => (b.ranks[`p:${b.weapon}/${p.keystone}`] ?? 0) > 0);
     const synergyId = Object.keys(b.ranks).find((id) => (b.ranks[id] ?? 0) > 0 && node(id)?.kind === 'hybridKeystone');
     const has: Record<string, boolean> = {};

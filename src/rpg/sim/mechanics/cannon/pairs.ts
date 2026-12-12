@@ -2,7 +2,8 @@
 // Rapid Shells (cannon+gunner), Homing Shells (cannon+missile), Piercing Shells (cannon+railgun).
 // Each builds on its second weapon's shared numbers and mechanics: the Beam's Lock rate and strength
 // (../beam/lock.ts), the Arc's jumps and charge (arc.jumps, arc.jumpRange, arc.jumpShare, arc.charge), the Gunner's
-// hit counter numbers (gunner.nth, gunner.countPower; its wind-up is the Gunner's mechanic), the Missile's
+// hit counter and wind-up numbers (gunner.nth, gunner.countPower, gunner.windUp/windTime/windHold: here they grow
+// salvo shells, not the fire rate), the Missile's
 // re-targets and fly-ons (missile.redirects, missile.seekReach, missile.carryOn, missile.carryDamage), the Railgun's
 // pierce (railgun.passes, railgun.passLoss).
 import type { Ctx, Foe } from '../../contract';
@@ -233,30 +234,43 @@ export const capacitor = defineMechanic<{ n: number }>({
 /* cannon+gunner: Rapid Shells                                                                             */
 /* ====================================================================================================== */
 
-/** cannon+gunner.barrage (Rolling Barrage): "The cannon fires its shells in salvos of {cannon+gunner.salvo} that roll
- *  back along the path, each with {cannon+gunner.salvoDamage} of the damage: the first lands on the target, each next one on the next enemy behind it within twice the
- *  blast radius ({cannon.blastRadius}), or on the target again if there is none." Reading: the fire rate still
- *  counts shells; they leave in salvos. The first shot of each cycle of `salvo` fires and brings the rest as repeats
- *  SALVO_GAP s apart; the other shots of the cycle are cancelled (the salvo is waiting for them). The repeats go to
- *  the enemies behind the target (smaller lane distance), nearest along the path first, each a different one.
- *  Runs before every other fire hook, so counters (Hammer Cycle, Capacitor Shell) count only
- *  shells that leave. The repeats never make salvos (makes 'repeat'). */
-export const barrage = defineMechanic<{ n: number }>({
-  id: 'cannon+gunner.barrage',
+/** cannon+gunner.loader (Rapid Shells, the gateway): "Every attack is a salvo of {cannon+gunner.salvo} shells, each
+ *  with {cannon+gunner.salvoDamage} of the damage, then the cannon's normal pause. While the cannon keeps firing, its
+ *  shells grow over {gunner.windTime} by up to +{gunner.windUp}; a pause longer than {gunner.windHold} resets it."
+ *  The Gunner on a slow gun (ENEMIES_BUILD.md "The six guns"): the attack (cause 'attack') leaves at the gun's own
+ *  rate, inside its band, and brings salvo - 1 more shells as repeats SALVO_GAP s apart, all at the target; with
+ *  Rolling Barrage (cannon+gunner.barrage) each next shell lands on the next enemy behind the target instead. The
+ *  wind-up is the Gunner's meter (ctx.tower.spin), grown here: a pause is time without a target. It multiplies the
+ *  damage of every shell (live.damage), never the fire rate. Runs before every other fire hook, so counters (Hammer
+ *  Cycle, Capacitor Shell) see the salvo's shells; the repeats never make salvos (makes 'repeat'). */
+export const loader = defineMechanic<{ pause: number }>({
+  id: 'cannon+gunner.loader',
   order: -20,
   makes: 'repeat',
-  state: () => ({ n: 0 }),
+  state: () => ({ pause: 0 }),
   hooks: {
+    tick(ctx) {
+      const st = ctx.state;
+      let v = ctx.tower.spin;
+      if (ctx.tower.activity !== 'idle') {
+        st.pause = 0;
+        v = Math.min(1, v + ctx.dt / Math.max(ctx.dt, ctx.stat('gunner.windTime')));
+      } else {
+        st.pause += ctx.dt;
+        if (st.pause > ctx.stat('gunner.windHold')) v = 0;
+      }
+      ctx.meter('spin', v);
+    },
+    modify(ctx, lv) { lv.damage *= 1 + pct(ctx.stat('gunner.windUp')) * ctx.tower.spin; },
     fire(ctx, shot) {
       const salvo = Math.floor(ctx.stat('cannon+gunner.salvo'));
-      if (salvo <= 1 || shot.cause !== 'attack') return;
-      const k = ctx.state.n++ % salvo;
-      if (k !== 0) { shot.cancel = true; return; }
+      if (shot.cause !== 'attack') return;
       const share = pct(ctx.stat('cannon+gunner.salvoDamage'));
       shot.damage *= share;
+      if (salvo <= 1) return;
       const tg = shot.target;
       let behind: Foe[] = [];
-      if (tg) {
+      if (tg && ctx.has('cannon+gunner.barrage')) {
         const reach = 2 * blastRadius(ctx, shot);
         behind = copyInto(BUF, ctx.near(tg.x, tg.y, reach, tg));
         let m = 0;
@@ -265,10 +279,20 @@ export const barrage = defineMechanic<{ n: number }>({
         behind.sort((a, b) => b.d - a.d);
       }
       for (let j = 1; j < salvo; j++) {
-        ctx.repeat({ target: behind[j - 1] ?? tg, delay: j * SALVO_GAP, look: 'cannon+gunner.barrage', damage: share });
+        ctx.repeat({ target: behind[j - 1] ?? tg, delay: j * SALVO_GAP, look: behind[j - 1] ? 'cannon+gunner.barrage' : 'cannon+gunner.loader', damage: share });
       }
     },
+    off(ctx) { ctx.meter('spin', 0); },
   },
+});
+
+/** cannon+gunner.barrage (Rolling Barrage): "The salvo rolls back along the path: its first shell lands on the
+ *  target, each next one on the next enemy behind it within twice the blast radius ({cannon.blastRadius}), or on the
+ *  target again if there is none." The rolling is done by the loader (above), which asks whether this is on; the
+ *  synergy's numbers (+1 shell, x2.6 shell damage) are data. */
+export const barrage = defineMechanic({
+  id: 'cannon+gunner.barrage',
+  hooks: {},
 });
 
 /** cannon+gunner.hammer (Hammer Cycle): "Every {gunner.nth}th shell in a row is a hammer shell:
@@ -438,7 +462,7 @@ export const breach = defineMechanic({
 export const PAIRS = [
   emitter, lance, meltdown,
   shrapnel, stormFront, capacitor,
-  barrage, hammer,
+  loader, barrage, hammer,
   guided, stalker, swarm,
   pierce, tunnel, breach,
 ];

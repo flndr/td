@@ -13,7 +13,7 @@
 //   screen (y down), the same as the art's facings.
 // - Shares: the sheet writes percentages (arc.jumpShare 50 = 50%). Everything a mechanic passes to ctx is a
 //   FRACTION (0.5) or an absolute amount. Convert once, at the call.
-import type { ElementId, NodeId, Sheet, StatId, TowerBuild, WeaponId } from '../contract';
+import type { AbilitySpec, BossId, DefenceWord, ElementId, EnemyId, FamilyId, ModifierId, NodeId, Sheet, StatId, TierId, TowerBuild, WeaponId } from '../contract';
 
 export const TICK = 1 / 60;
 
@@ -23,8 +23,16 @@ export const TICK = 1 / 60;
  *    object is reused once it is gone: check `alive` and `id`). No allocation per frame on the read side.
  * ====================================================================================================== */
 
-/** The seven ordinary kinds of the old game, the 10-wave champion and the 30-wave boss (art: src/art/ages/future.ts). */
+/** The SPRITE an enemy is drawn with (today's art kinds). Since the enemy framework (ENEMIES_BUILD.md) what an enemy
+ *  IS lives in EnemyView.arch (an EnemyId of src/rpg/contract.ts); `kind` stays the art key until every archetype
+ *  has its own art (EnemyDef.art). Tests may still spawn by these names: they map to archetypes (KIND_TO_ENEMY). */
 export type EnemyKind = 'mite' | 'runner' | 'swarmling' | 'brute' | 'shield' | 'splitter' | 'healer' | 'champion' | 'boss';
+/** Today's kinds as the archetypes they became ('champion' is a tier now: a Grunt-shaped champion is a Bulwark
+ *  champion; the old 'boss' is the Harvester). Also used to load anything saved with the old names. */
+export const KIND_TO_ENEMY: Readonly<Record<EnemyKind, EnemyId>> = {
+  mite: 'grunt', runner: 'runner', swarmling: 'swarm', brute: 'bulwark', shield: 'sentinel', splitter: 'splitter',
+  healer: 'medic', champion: 'bulwark', boss: 'harvester',
+};
 /** How the status rules treat it (stuns, slows and push-back are weakened on champions and bosses). */
 export type EnemyRank = 'normal' | 'elite' | 'champion' | 'boss';
 
@@ -44,6 +52,12 @@ export const ST_RESISTING = 2048;  // inside its stun immunity after a stun (dra
 export const ST_ELEMENT = 4096;    // carries at least one elemental status (EnemyView.elements says which)
 export const ST_FROZEN = 8192;     // frozen by an element (a stun under the boss rule; ST_STUNNED is set too)
 export const ST_PULLED = 16384;    // moved back along the lane by an element's pull in the last 0.3 s (EnemyView.pullX/Y)
+// ---- the enemy framework (ENEMIES_BUILD.md, "What the screens and the renderer read") ----
+export const ST_HIDDEN = 32768;    // cloaked: nothing aims at it (draw it faint); blasts, zones, lines, burns still hit
+export const ST_WARN = 65536;      // about to hide (the last 0.6 s of its visible time) or to change boss phase
+export const ST_PROTECTED = 131072; // inside a protection aura (EnemyView.protectGets says how much)
+export const ST_REPAIRING = 262144; // repaired (regeneration or healing) in the last 0.5 s
+export const ST_STAGGERED = 524288; // a boss between two phases (walks slower; never invulnerable)
 
 export interface EnemyView {
   /** Unique for the whole fight (never reused, even when the object is). */
@@ -96,10 +110,80 @@ export interface EnemyView {
   /** The point it was last pulled towards (for a sideways lean in the picture) while ST_PULLED is set. */
   readonly pullX?: number;
   readonly pullY?: number;
+  // ---- the enemy framework (ENEMIES_BUILD.md; plain numbers, read each frame, no allocation) ----
+  /** What it is (src/rpg/contract.ts EnemyId; data in src/rpg/data/enemies) and its family. */
+  readonly arch?: EnemyId;
+  readonly family?: FamilyId;
+  /** Its tier and its modifiers: bit i = MODIFIER_IDS[i]. */
+  readonly tier?: TierId;
+  readonly mods?: number;
+  /** Released by a parent (offspring never release anything). */
+  readonly child?: boolean;
+  /** Armour in reference hits as it stands (after shred), and the plain number in damage (`armor`, above). */
+  readonly armourHits?: number;
+  /** Repair it gets now, a share of its health a second (regeneration and healing, after the cap). */
+  readonly repair?: number;
+  /** Cloak: 1 hidden, 0 seen; seconds until it hides or shows again (Infinity for an enemy that never hides). */
+  readonly hidden?: number;
+  readonly cloakIn?: number;
+  /** Offspring it can still release (a Broodmother's eggs left, a Splitter's 3 until it dies), -1 none. */
+  readonly offspringLeft?: number;
+  /** Protection it gives to others around it (share, 0.3) with its radius in tiles, and the protection it gets now. */
+  readonly protectGives?: number;
+  readonly protectRadius?: number;
+  readonly protectGets?: number;
+  /** Boss phase: its index (0 first) and the health share at which the next begins (0 for the last). */
+  readonly phase?: number;
+  readonly nextPhaseAt?: number;
 }
 
-/** 'thickest': the enemy with the most others close around it (offered to area weapons only: FightView.modes). */
-export type TargetMode = 'first' | 'last' | 'strong' | 'near' | 'thickest';
+/** A boss's bar (FightView.bossBar): one live object, null while no boss walks. */
+export interface BossBarView {
+  readonly enemy: number;
+  readonly id: BossId;
+  readonly name: string;
+  readonly tier: TierId;
+  readonly hp: number;
+  readonly maxHp: number;
+  readonly shield: number;
+  readonly maxShield: number;
+  /** The current phase and its player-facing name and line; the thresholds (health shares, first 1) for the marks. */
+  readonly phase: number;
+  readonly phaseName: string;
+  readonly phaseLine: string;
+  readonly thresholds: readonly number[];
+  /** Guards still alive (the Overlord's), 0 for a boss without. */
+  readonly guards: number;
+  readonly staggered: boolean;
+}
+
+/** The campaign (decision: 100 designed waves, a win screen, endless after it for whoever wants). */
+export interface CampaignView {
+  /** The last wave of the campaign (100). */
+  readonly last: number;
+  /** Wave `last` was cleared. The fight then waits (no next wave) until continueEndless(). */
+  readonly won: boolean;
+  /** The player chose to go on after the win. */
+  readonly endless: boolean;
+}
+
+/** The nine targeting modes (decision 12 December). Saved ids kept where they map: 'first', 'last', 'strong'
+ *  (Strongest), 'thickest' (Crowd, offered to area weapons only). New: 'weak' (Weakest), 'fast' (Fastest),
+ *  'support' (Medic, Guardian and other supports), 'shielded' (most shield), 'armoured' (most armour). The specialised
+ *  ones fall back to First when no matching enemy is in range. 'near' is gone: a saved tower that had it, and
+ *  setTargeting('near'), get 'first'; it stays in the type only so that old code and saves still compile. */
+export type TargetMode = 'first' | 'last' | 'strong' | 'weak' | 'fast' | 'support' | 'shielded' | 'armoured' | 'thickest' | 'near';
+/** The nine, in the picker's order. */
+export const TARGET_MODES: readonly TargetMode[] = ['first', 'last', 'strong', 'weak', 'fast', 'support', 'shielded', 'armoured', 'thickest'];
+/** Player-facing names. */
+export const TARGET_LABELS: Readonly<Record<TargetMode, string>> = {
+  first: 'First', last: 'Last', strong: 'Strongest', weak: 'Weakest', fast: 'Fastest', support: 'Support',
+  shielded: 'Shielded', armoured: 'Armoured', thickest: 'Crowd', near: 'First',
+};
+/** The mode a new tower starts on. */
+export const DEFAULT_TARGETING: Readonly<Record<WeaponId, TargetMode>> = {
+  gunner: 'first', cannon: 'thickest', missile: 'thickest', railgun: 'strong', arc: 'first', beam: 'strong',
+};
 
 /** What a tower is doing, for drawing (muzzle, spin, glow). */
 export type TowerActivity = 'idle' | 'firing' | 'charging';
@@ -365,6 +449,32 @@ export interface WavePreview {
   readonly groups: readonly { kind: EnemyKind; count: number }[];
   /** Kill gold of the whole wave. */
   readonly gold: number;
+  // ---- the enemy framework (ENEMIES_BUILD.md; filled from the wave generator's preview) ----
+  /** The one defence that matters this wave, for the wave bar (ARMOUR, SHIELD, CROWD ...). */
+  readonly word?: DefenceWord;
+  /** One line per archetype: how many, of which tier, with which modifiers, and its own defence word. */
+  readonly lines?: readonly WaveLine[];
+  /** The boss of this wave, if any. */
+  readonly boss?: BossId | null;
+  /** An enemy the player meets for the first time this wave, and its one-line rule ("Every hit loses ..."). */
+  readonly isNew?: EnemyId | null;
+  readonly newRule?: string;
+  /** The formation's name and question (for the wave panel). */
+  readonly formation?: string;
+  readonly question?: string;
+}
+
+/** One line of the wave preview. */
+export interface WaveLine {
+  readonly id: EnemyId;
+  readonly count: number;
+  /** How many of them are enhanced, elite, champion (the rest normal). */
+  readonly enhanced: number;
+  readonly elite: number;
+  readonly champion: number;
+  /** Modifiers carried by any of them. */
+  readonly mods: readonly ModifierId[];
+  readonly word: DefenceWord;
 }
 
 /** Everything the renderer and the interface read. Implemented by the Fight (./fight.ts). */
@@ -413,6 +523,12 @@ export interface FightView {
   /** The bonus for calling the next wave now (phase 3): a live object, refreshed every tick and at every
    *  command; read it each frame (no allocation). */
   readonly callBonus: CallBonus;
+  /** The boss on the lane (the boss bar), a live object; null while none walks. */
+  readonly bossBar?: BossBarView | null;
+  /** The campaign: the last wave, won, endless (a live object). */
+  readonly campaign?: CampaignView;
+  /** The enemy whose body is at (x, y) in tiles (the nearest within its radius + 0.2), for tapping; null none. */
+  enemyAt?(x: number, y: number): EnemyView | null;
 }
 
 /** What callWave() would pay now (FightView.callBonus). The bonus is a share of the next wave's gold, by the
@@ -497,7 +613,17 @@ export type FightEventType =
   | 'bossSpawn'   // enemy (champion or boss), amount = wave
   | 'leak'        // enemy reached the gate: enemy, amount = gate strength lost (by the health it still had: may
                   //   be fractional, in tenths)
-  | 'gameOver';   // amount = last wave reached
+  | 'gameOver'    // amount = last wave reached
+  | 'campaignWon' // wave FightView.campaign.last was cleared: amount = that wave. The fight waits for continueEndless()
+  // ---- enemies (ENEMIES_BUILD.md). enemy = the enemy concerned; name = its archetype id unless said ----
+  | 'offspring'   // released: enemy = the offspring, x1,y1 = its parent's place, amount = the parent's id
+  | 'heal'        // repaired by another: enemy = the one healed, x1,y1 = the healer's place, amount = health given,
+                  //   name = the ability ('heal'); regeneration is not an event (ST_REPAIRING shows it)
+  | 'shieldDown'  // its shield broke (fell to 0)
+  | 'shieldUp'    // its shield started to come back (1 s after the last hit)
+  | 'cloakIn'     // it hid (amount = seconds hidden)
+  | 'cloakOut'    // it showed again (amount = seconds until it hides again)
+  | 'phase';      // a boss changed phase: amount = the new phase's index, name = the phase's name
 
 export interface FightEvent {
   type: FightEventType;
@@ -602,6 +728,8 @@ export interface FightCommands {
   setTargeting(tower: number, mode: TargetMode): Result;
   /** Sends wave 1 (first call) or the next wave early; pays the early-call bonus. */
   callWave(): Result<{ wave: number; bonus: number }>;
+  /** After the campaign is won (FightView.campaign.won): go on into endless play. */
+  continueEndless?(): Result;
   setPaused(paused: boolean): void;
   setSpeed(speed: 1 | 2 | 3): void;
   /** Moving a tower to a free tile: a fee of MOVE.fee of its PURCHASE price (training not counted; phase 3);
@@ -643,11 +771,18 @@ export interface FightApi extends FightView, FightCommands {
   save?(): FightSave;
 }
 
+/** FightTest.spawn's options. hp, armor and shield are absolute (damage units); armour in reference hits is
+ *  `armourHits`. Abilities run as in a wave (tests of one ability pass `noAbilities` to switch the others off). */
+export interface SpawnOpts {
+  d?: number; off?: number; hp?: number; speed?: number; wave?: number; armor?: number; shield?: number;
+  armourHits?: number; tier?: TierId; mods?: readonly ModifierId[]; noAbilities?: boolean;
+}
+
 /** For tests and bots only (createTestFight in ./fight.ts): set up a situation without playing to it. */
 export interface FightTest extends FightApi {
   /** An enemy of `kind` at `d` tiles along the lane (default 10), with this health (default: the kind's at wave
    *  `wave`, default 1), standing still if speed is 0. */
-  spawn(kind: EnemyKind, opts?: { d?: number; off?: number; hp?: number; speed?: number; wave?: number; armor?: number; shield?: number }): EnemyView;
+  spawn(kind: EnemyKind | EnemyId, opts?: SpawnOpts): EnemyView;
   addGold(gold: number): void;
   /** Raises (never lowers) a tower's level, keeping its ranks. */
   setLevel(tower: number, level: number): Result<{ tower: TowerView }>;
@@ -686,6 +821,9 @@ export interface FightOptions {
   /** The elements to run (default: every element of ./elements). Tests pass their own. Typed loosely here; the
    *  shape is ElementImpl in ./elements/core/types.ts. */
   elements?: readonly unknown[];
+  /** The enemy ability modules to run besides the core ones (default: every module of ./enemies). Tests pass their
+   *  own to try one ability alone. */
+  abilities?: readonly EnemyAbilityImpl<any>[];
   startGold?: number;
   /** Enemy health x this (default 1): an easy mode, and bots that measure the pace (experience is a share of a
    *  wave's health, so the pace does not depend on it). */
@@ -1416,3 +1554,74 @@ export interface Coverage {
  *     },
  *   });
  * ------------------------------------------------------------------------------------------------------ */
+
+
+/* ======================================================================================================
+ * 5. THE ENEMY ABILITY API (ENEMIES_BUILD.md, "How to build an enemy")
+ *
+ * An enemy is data (src/rpg/contract.ts EnemyDef in src/rpg/data/enemies/<id>.ts); what it DOES beyond health,
+ * speed, armour, shield and repair is a list of AbilitySpec, each run by one ability module registered with
+ * defineAbility() (src/rpg/sim/enemies/core/abilities.ts). The core calls the hooks; a hook never touches a tower.
+ * Rules the core enforces whatever a module does: repair through ctx.repair only (the 10% a second cap);
+ * protection through ctx.protect only (the strongest counts, at most 50%, never on the giver); offspring through
+ * ctx.release only (at or behind the parent, easing in, never from an offspring, stated maxima, released after
+ * the tick's actions); no invulnerability, no immunity, nothing aimed at towers.
+ * ====================================================================================================== */
+
+/** What an ability hook gets. One object reused for every call: never keep it. */
+export interface EnemyCtx {
+  readonly time: number;
+  /** Seconds since this ability's last call (a pulse: its `every`; a tick: 1/60). */
+  readonly dt: number;
+  /** Alive enemies within r tiles of (x, y), hidden ones included (a buffer valid until 8 more queries). */
+  near(x: number, y: number, r: number): readonly Foe[];
+  /** Repairs e by `amount` of health (never above its maximum, never above its boss phase's threshold, and all
+   *  repair e receives is capped at REPAIR_CAP of its health a second). `from` the healer (-1 own regeneration).
+   *  Returns the health given. */
+  repair(e: Foe, amount: number, from: Foe | null): number;
+  /** Protection: e takes `share` less damage for `seconds` (the strongest protection on e counts, at most 50%;
+   *  never on the giver itself). */
+  protect(giver: Foe, e: Foe, share: number, seconds: number): void;
+  /** Releases n offspring of `id` from `parent` (queued; they appear after the tick's actions, at or behind the
+   *  parent, `spacing` tiles apart, easing in from its speed). `hp` is each one's health against a Grunt of the
+   *  wave. Refused (0) for a parent that is itself an offspring. Returns how many were queued. */
+  release(parent: Foe, id: EnemyId, n: number, o: { hp: number; spacing?: number; back?: number }): number;
+  /** Hides or shows e (events cloakIn / cloakOut); `next` = seconds until the next change (for EnemyView.cloakIn). */
+  cloak(e: Foe, hidden: boolean, next: number): void;
+  /** Sets the warning bit for the next `seconds` (a cloak or a phase change coming). */
+  warn(e: Foe, seconds: number): void;
+  /** A visual of this ability: an 'effect' event with name '<ability id>', x1,y1 = (x1, y1). */
+  show(e: Foe, x1?: number, y1?: number, r?: number): void;
+  /** Health of a Grunt of e's wave (offspring and phases size themselves by it). */
+  grunt(e: Foe): number;
+  /** The wave's start time (rhythms shared by a whole group: a Phantom group hides together). */
+  waveStart(e: Foe): number;
+  /** Seeded randomness. */
+  random(): number;
+}
+
+/** One ability module. `S` is a Float64Array of 4 numbers per enemy and ability (timers, counters), zeroed at spawn. */
+export interface EnemyAbilityImpl<P extends AbilitySpec = AbilitySpec> {
+  id: string;
+  /** Seconds between pulses (per enemy; the first after `first` seconds, default `every`); absent = no pulse. */
+  every?(p: P): number;
+  first?(p: P): number;
+  /** Runs while stunned or frozen (regeneration, auras, cloak rhythm); default false (healing, laying pause). */
+  passive?: boolean;
+  /** At spawn (also for offspring). */
+  spawn?(x: EnemyCtx, e: Foe, p: P, s: Float64Array): void;
+  /** Every tick (keep it cheap: a timer, no queries). */
+  tick?(x: EnemyCtx, e: Foe, p: P, s: Float64Array): void;
+  /** At its cadence. */
+  pulse?(x: EnemyCtx, e: Foe, p: P, s: Float64Array): void;
+  /** After a hit landed on it (`dealt` = shield and health taken). */
+  hurt?(x: EnemyCtx, e: Foe, p: P, s: Float64Array, dealt: number): void;
+  /** It died (killer tower id or -1). Release offspring here. */
+  death?(x: EnemyCtx, e: Foe, p: P, s: Float64Array, killer: number): void;
+  /** How many offspring it can still release (EnemyView.offspringLeft); absent = none. */
+  left?(e: Foe, p: P, s: Float64Array): number;
+  /** Protection it gives (EnemyView.protectGives, protectRadius); absent = none. */
+  gives?(p: P): { share: number; radius: number };
+  /** Seconds until its cloak changes (EnemyView.cloakIn); absent = it never hides. */
+  cloakIn?(x: EnemyCtx, e: Foe, p: P, s: Float64Array): number;
+}

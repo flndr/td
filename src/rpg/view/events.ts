@@ -43,6 +43,7 @@ export function route(v: View, ev: FightEvent): void {
       return;
     }
     case 'hit': case 'crit': {
+      v.en.hit(ev.enemy);
       const e = v.enemyById.get(ev.enemy);
       const crit = ev.type === 'crit';
       const c = ev.cause;
@@ -179,6 +180,7 @@ export function route(v: View, ev: FightEvent): void {
     case 'effect': return effect(v, ev);
     case 'elementExplosion': case 'elementSpread': case 'elementChain': case 'elementPull': case 'elementFreeze':
     case 'elementZone': case 'elementTrigger': return v.el.event(ev);
+    case 'offspring': case 'heal': case 'shieldDown': case 'shieldUp': case 'cloakIn': case 'cloakOut': case 'phase': return v.en.event(ev);
     case 'stun': {
       const e = v.enemyById.get(ev.enemy);
       const it = v.fx.add(FX_STUN, now, 0.35, ev.x, ev.y, v.hitH(e) * 2.1, TINTS.gold); it.r = 0.3;

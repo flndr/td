@@ -207,7 +207,15 @@ export interface NodeDef {
   best?: string;
   /** Element trees: the branch the node belongs to (an ElementDef.branches id; the root has 'root'). */
   branch?: string;
+  /** Forms only: this form's own rhythm band (shots a second), where the form is meant to be slower or faster than
+   *  its gun (RhythmBand; src/rpg/model/band.ts). Absent: the gun's band. */
+  band?: RhythmBand;
 }
+
+/** A gun's rhythm band (concept/docs/next/ENEMIES_BUILD.md, "The six guns"): the final shots a second of the main
+ *  weapon stay between min and max, whatever is bought or active; fire rate beyond it becomes damage per shot at
+ *  the same worth (rate x damage kept). Applied by src/rpg/model/band.ts, on the sheet and in the fight. */
+export interface RhythmBand { min: number; max: number }
 
 /* ---------- weapons and pairings ---------- */
 
@@ -249,6 +257,8 @@ export interface WeaponDef {
     mechanics: MechanicDef[];
     nodes: NodeDef[];
   };
+  /** The gun's rhythm band (RhythmBand). Absent: no band (the Beam, and a gun not yet converted). */
+  band?: RhythmBand;
   /** True while a file is only a placeholder. */
   stub?: boolean;
 }
@@ -465,3 +475,160 @@ export interface ElementDef {
   /** True while only the shape exists (names, kinds, branches); a stub cannot be chosen. */
   stub?: boolean;
 }
+
+/* ---------- enemies (ENEMIES_BUILD.md; the framework's owner: ENGINE) ----------
+ * The data of an enemy is in src/rpg/data/enemies/<id>.ts (one EnemyDef or BossDef each), its behaviour in small
+ * ability modules (src/rpg/sim/enemies/**). Numbers are relative to the Grunt of the same wave (health, speed) or in
+ * reference hits (armour: a standard Gunner bullet of the wave). */
+
+export const ARCHETYPE_IDS = [
+  'grunt', 'swarm', 'runner', 'juggernaut', 'bulwark', 'sentinel', 'revenant', 'phantom',
+  'splitter', 'carrier', 'broodmother', 'medic', 'guardian',
+] as const;
+export type ArchetypeId = (typeof ARCHETYPE_IDS)[number];
+/** Offspring: never placed by a wave, only released by a parent; they never spawn anything themselves. */
+export const OFFSPRING_IDS = ['splitling', 'drone', 'hatchling', 'spark'] as const;
+export type OffspringId = (typeof OFFSPRING_IDS)[number];
+export const BOSS_IDS = ['harvester', 'leviathan', 'aegis', 'hive', 'overlord', 'colossus'] as const;
+export type BossId = (typeof BOSS_IDS)[number];
+/** Every enemy there is. */
+export type EnemyId = ArchetypeId | OffspringId | BossId;
+export const ENEMY_IDS: readonly EnemyId[] = [...ARCHETYPE_IDS, ...OFFSPRING_IDS, ...BOSS_IDS];
+
+export const FAMILY_IDS = ['standard', 'heavy', 'energy', 'spawner', 'support', 'offspring', 'boss'] as const;
+export type FamilyId = (typeof FAMILY_IDS)[number];
+
+export const MODIFIER_IDS = ['reinforced', 'hardened', 'energized', 'regenerative', 'accelerated', 'resistant', 'unstoppable', 'volatile'] as const;
+export type ModifierId = (typeof MODIFIER_IDS)[number];
+
+/** normal: no modifier; enhanced: 1; elite: 2; champion: 3 (and health x1.5). */
+export const TIER_IDS = ['normal', 'enhanced', 'elite', 'champion'] as const;
+export type TierId = (typeof TIER_IDS)[number];
+
+/** The one defence word of the wave bar (decision: "the wave bar names the defence"). */
+export type DefenceWord = 'ARMOUR' | 'SHIELD' | 'REPAIR' | 'CROWD' | 'SPEED' | 'HEALTH' | 'HIDDEN' | 'SPAWN' | 'SUPPORT' | 'BOSS';
+
+/** One ability an enemy uses, with its parameters (numbers, ids or words). `id` names an ability module registered
+ *  in src/rpg/sim/enemies/ (core abilities: 'shield', 'repair', 'heal', 'protect', 'cloak', 'onDeath', 'lay';
+ *  family owners add their own). Units: seconds, tiles, shares (0.3 = 30%), counts. */
+export interface AbilitySpec {
+  id: string;
+  [param: string]: string | number | boolean | undefined;
+}
+
+/** An enemy as data. */
+export interface EnemyDef {
+  id: EnemyId;
+  family: FamilyId;
+  /** Player-facing: "Bulwark", "Bulwarks" (British spelling, plain words). */
+  name: string;
+  plural: string;
+  /** One line about it for the card and the book ("A slow walker under heavy plating."). */
+  line: string;
+  /** Its one rule with numbers, as the preview's newcomer line says it ("Every hit loses 8 standard bullets' worth,
+   *  but keeps at least a quarter."). */
+  rule: string;
+  /** The defence word the wave bar shows for a group of it. */
+  word: DefenceWord;
+  /** Health and walking speed against the Grunt of the same wave (1 = a Grunt). */
+  hp: number;
+  speed: number;
+  /** Armour in reference hits: None 0, Low 1, Medium 4, High 8 (a hit loses that much, keeps at least a quarter). */
+  armour: number;
+  /** Energy shield as a share of its health (Sentinel 1, Guardian 0.5); it comes back 1 s after the last hit at 50%
+   *  a second (rules.ts SHIELD). */
+  shield: number;
+  /** Repair of its own health a second, a share (Revenant 0.08). All repair an enemy receives is capped together
+   *  (rules.ts REPAIR_CAP). */
+  repair: number;
+  /** Abilities with their parameters (beyond shield and repair, which the core runs from the numbers above). */
+  abilities: readonly AbilitySpec[];
+  /** Threat cost (the generator spends its budget by it; a Grunt is 1). Offspring: 0 (their parent pays). */
+  threat: number;
+  /** Gold weight in its wave (a Grunt is 1); offspring pay none. */
+  gold: number;
+  /** Gate strength lost when it leaks (a Grunt 1). */
+  gate: number;
+  /** Body radius in tiles (hit tests and drawing size); 0.2 and more counts as large for the status rule. */
+  radius: number;
+  /** Picked by the Support targeting mode (Medic, Guardian). */
+  support?: boolean;
+  /** Groups come in packs of this many (the generator's default group size). */
+  pack?: number;
+  /** Modifiers it may never carry (beyond the modifier's own rules). */
+  noModifiers?: readonly ModifierId[];
+  /** The art it is drawn with until its own exists: today's sprite kinds ('mite', 'brute' ...). */
+  art: string;
+  /** True while only the shape exists: it walks as a Grunt with its own name (abilities off). */
+  stub?: boolean;
+}
+
+/** A modifier as data: what it changes and where it may not go. */
+export interface ModifierDef {
+  id: ModifierId;
+  name: string;
+  /** Its mark on the board and the card (a glyph id the renderer knows). */
+  mark: string;
+  line: string;
+  /** Changes: health x, speed x, armour + (reference hits), shield + (share of health), repair + (share a second),
+   *  status durations x (Resistant 0.5), slow strength x (Unstoppable 0.5). */
+  hp?: number;
+  speed?: number;
+  armour?: number;
+  shield?: number;
+  repair?: number;
+  statusTime?: number;
+  slowPower?: number;
+  /** Abilities it adds (Volatile: onDeath Sparks). */
+  abilities?: readonly AbilitySpec[];
+  /** Threat x this. */
+  threat: number;
+  /** First wave it may appear in. */
+  from: number;
+  /** Never on these families or enemies, never with these modifiers. Offspring never carry a modifier. */
+  notFamilies?: readonly FamilyId[];
+  notEnemies?: readonly EnemyId[];
+  notWith?: readonly ModifierId[];
+  stub?: boolean;
+}
+
+/** A tier: how many modifiers, health x, drawn size x, from which wave. */
+export interface TierDef { id: TierId; mods: number; hp: number; size: number; from: number }
+
+/** One phase of a boss: it begins when the boss's health falls to `at` (a share: 1 for the first). Phases never heal
+ *  back: once a phase began, health cannot be repaired above its threshold. Values replace the boss's own. */
+export interface BossPhase {
+  at: number;
+  name: string;
+  line: string;
+  armour?: number;
+  shield?: number;
+  repair?: number;
+  /** Damage it takes x (1 - protect), at most 0.5 (Overlord's guard: 0.5 while 3 or more guards live). */
+  protect?: number;
+  speed?: number;
+  abilities?: readonly AbilitySpec[];
+}
+
+/** A boss: an enemy with phases, a bar, and optionally a guard that walks with it. */
+export interface BossDef extends EnemyDef {
+  id: BossId;
+  family: 'boss';
+  phases: readonly BossPhase[];
+  /** Seconds of stagger (walks at half speed, takes damage as ever: never invulnerable) at each phase change. */
+  stagger: number;
+  /** Enemies released with it and tied to it (the Overlord's guard): count, health against a Grunt. */
+  guard?: { id: EnemyId; count: number; hp: number };
+  /** Its health as a share of its wave's health (rules.ts bossShare by default). */
+  hpShare?: number;
+}
+
+/** The three weapon-side stats the damage pipeline reads (GUNS sets them in the weapons' data; absent = the
+ *  default): armourPen, share of the target's armour a hit ignores, 0..1 (default 0); shieldMult, damage x this
+ *  against a shield (default 1; a tower's total is kept between 0.5 and 3); windUp, seconds before the first shot
+ *  after a pause (default 0). */
+export const PIPELINE_STATS: readonly StatDef[] = [
+  { id: 'armourPen', label: 'Armour ignored', digits: 2, base: 0, min: 0, max: 1 },
+  { id: 'shieldMult', label: 'Against shields', unit: 'x', digits: 1, base: 1, min: 0.5, max: 3 },
+  { id: 'windUp', label: 'Wind-up', unit: 's', digits: 1, base: 0, min: 0, lowerIsBetter: true },
+];

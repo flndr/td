@@ -125,3 +125,8 @@ export function makeWave(w: number): WaveDef {
   for (const s of spawns) gold += s.gold;
   return { wave: w, kind: boss ? 'boss' : champion ? 'champion' : 'normal', theme, groups, gold, spawns, dur, hp: hpTotal, xp: xpAll };
 }
+
+// The campaign generator (src/rpg/sim/waves/): `import { campaignWave } from './waves'` reaches it from here, since
+// this file shadows the folder for the path './waves'. makeWave above stays the fight's source until ENGINE switches.
+export { campaignWave, campaignWaves, isEndless, CAMPAIGN_WAVES } from './waves/index';
+export type { WaveSpec } from './waves/spec';

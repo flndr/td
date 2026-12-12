@@ -7,7 +7,7 @@
 // The element layer is ./elements.ts (its own quality, 'full' or 'reduced', and automatic thinning).
 import { RANGE_UNITS_PER_TILE, type WeaponId } from '../contract';
 import {
-  ST_BURNING, ST_CHARGED, ST_EXPOSED, ST_FROZEN, ST_LOCKED, ST_MARKED, ST_PULLED, ST_RESISTING, ST_SHIELDED, ST_SHREDDED, ST_SLOWED, ST_STUNNED,
+  ST_BURNING, ST_CHARGED, ST_EXPOSED, ST_FROZEN, ST_LOCKED, ST_MARKED, ST_PULLED, ST_RESISTING, ST_SHIELDED, ST_SHREDDED, ST_SLOWED, ST_STAGGERED, ST_STUNNED,
   type EnemyKind, type EnemyView, type EventReader, type FieldView, type FightEvent, type FightView, type LinkView, type ProjectileView, type TowerView,
 } from '../sim';
 import { blit, Images, makeCanvas, Sheet, type PF } from './atlas';
@@ -16,9 +16,11 @@ import { Numbers } from './numbers';
 import { styleOf, TINTS, type Tint } from './palette';
 import { put, Sprites } from './sprites';
 import { TowerArt, type TowerLook } from './towers';
-import { WORLD, type WUnit } from './world';
+import { artOf, WORLD, type ArtRef, type WUnit } from './world';
+import { EnemyLayer, TIER_SCALE, tierOf } from './enemies';
 import { route } from './events';
 import { elIndex, ElementLayer, type EffectsQuality } from './elements';
+import { BOSS_IDS } from '../contract';
 import { ELEMENT_TINT } from './palette';
 
 /** What the view reads: the fight's read side and its events, through its own reader when the fight offers
@@ -39,9 +41,10 @@ export interface BoardViewOptions {
 
 export interface GhostSpec { weapon: WeaponId; c: number; r: number; ok: boolean; range: number }
 
-export interface ViewInfo { zones: number; elementFx: number; elementThin: number; effects: EffectsQuality; fields: number; links: number; fxByType: number[]; enemies: number; towers: number; projectiles: number; fx: number; particles: number; numbers: number; S: number; dpr: number; world: string }
+export interface ViewInfo { boss: string | null; bossMB: number; zones: number; elementFx: number; elementThin: number; effects: EffectsQuality; fields: number; links: number; fxByType: number[]; enemies: number; towers: number; projectiles: number; fx: number; particles: number; numbers: number; S: number; dpr: number; world: string }
 
 const TAU = Math.PI * 2;
+const BOSS_SET = new Set<string>(BOSS_IDS);
 
 /** Per tower drawing state. */
 export class TV {
@@ -63,7 +66,7 @@ class Trail {
   xs = new Float32Array(14); ys = new Float32Array(14); zs = new Float32Array(14); n = 0; seen = 0; lx = 0; ly = 0; smokeD = 0;
 }
 
-interface UnitGfx { u: WUnit; spr: Sheet | null; sh: Sheet | null; h: number; /** drawing scale, device px per source px */ k: number }
+interface UnitGfx { u: WUnit; art: ArtRef; spr: Sheet | null; sh: Sheet | null; h: number; /** drawing scale, device px per source px */ k: number; tier: number }
 
 export class View implements Cam {
   readonly g: CanvasRenderingContext2D;
@@ -82,7 +85,7 @@ export class View implements Cam {
   private trails = new Map<number, Trail>();
   private trailPool: Trail[] = [];
   private hpLag = new Map<number, number>();
-  private units = new Map<EnemyKind, UnitGfx>();
+  private units = new Map<string, (UnitGfx | null)[]>();
   /** Enemy kind by id for this frame's events (enemies that died this tick are still in the list). */
   readonly enemyById = new Map<number, EnemyView>();
   private boardLayer: HTMLCanvasElement | null = null;
@@ -120,6 +123,8 @@ export class View implements Cam {
   prof: Float64Array | null = null;
   /** The elements' layer: zones, statuses on enemies, element events, tower badges (./elements.ts). */
   readonly el: ElementLayer;
+  /** The enemy layer: defences, spawning, tiers and modifiers, boss phases (./enemies.ts). */
+  readonly en: EnemyLayer;
 
   constructor(readonly canvas: HTMLCanvasElement, readonly fight: Fight, opts: BoardViewOptions = {}) {
     this.g = canvas.getContext('2d', { alpha: false })!;
@@ -131,6 +136,7 @@ export class View implements Cam {
     this.maxDpr = opts.maxDpr ?? 3;
     this.resize();
     this.el = new ElementLayer(this);
+    this.en = new EnemyLayer(this);
     if (opts.effects) this.el.setQuality(opts.effects);
     if (opts.autoThin === false) this.el.autoThin = false;
   }
@@ -304,6 +310,7 @@ export class View implements Cam {
 
   info(): ViewInfo {
     return {
+      boss: this.bossLoaded, bossMB: this.bossLoaded ? Math.round(artOf(this.bossLoaded).bytes / 1e5) / 10 : 0,
       zones: this.fight.elementZones?.length ?? 0, elementFx: this.el.effects, elementThin: this.el.thin, effects: this.el.quality,
       fields: this.fight.fields.length, links: this.fight.links.length,
       fxByType: Array.from(this.fx.counts.slice(0, 19)),
@@ -327,7 +334,7 @@ export class View implements Cam {
   /** Height (tiles) at which effects strike an enemy. */
   hitH(e: EnemyView | null | undefined): number {
     if (!e) return 0.2;
-    return this.unitGfx(e.kind).h;
+    return this.unitOf(e).h;
   }
 
   rangeOf(t: TowerView): number { return (t.sheet.stats.range ?? 12) / RANGE_UNITS_PER_TILE; }
@@ -340,34 +347,74 @@ export class View implements Cam {
   }
 
   /** How much larger than the art's own scale units are drawn, so an ordinary enemy reads at a glance even at a
-   *  28 CSS px tile (the sources are 234 px per tile: still drawn downward up to tile sizes of about 146 px). */
-  static readonly UNIT_SCALE: Record<EnemyKind, number> = {
+   *  28 CSS px tile (the sources are 234 px per tile: still drawn downward up to tile sizes of about 146 px). Ids not
+   *  listed: 1.6 (bosses 1.7). */
+  static readonly UNIT_SCALE: Record<string, number> = {
     mite: 1.6, runner: 1.6, swarmling: 1.6, brute: 1.55, shield: 1.6, splitter: 1.5, healer: 1.6, champion: 1.9, boss: 1.7,
+    grunt: 1.6, swarm: 1.6, bulwark: 1.55, sentinel: 1.6, medic: 1.6,
   };
 
-  /** How much larger a kind is drawn than the art's own scale (for rings and marks sized by the body). */
-  unitGrow(kind: EnemyKind): number { const u = this.unitGfx(kind); return (u.k * u.u.ppt) / this.S; }
+  /** The art id of an enemy: its archetype, offspring or boss id; its old kind name while the fight gives none. */
+  artId(e: EnemyView): string { return e.arch ?? e.kind; }
+  /** Its tier index (0 normal .. 3 champion); the old Walker art ('champion' kind without an archetype) is normal. */
+  private tierIx(e: EnemyView): number { return e.arch ? tierOf(e) : e.kind === 'champion' ? 0 : tierOf(e); }
 
-  private unitGfx(kind: EnemyKind): UnitGfx {
-    let u = this.units.get(kind);
+  /** How much larger an enemy is drawn than its art's own scale (for rings and marks sized by the body). */
+  unitGrow(e: EnemyView): number { const u = this.unitOf(e); return (u.k * u.u.ppt) / this.S; }
+  /** True while the enemy's own art is missing and a stand-in is drawn (the layer then draws its phase looks). */
+  artStand(e: EnemyView): boolean { return this.unitOf(e).art.stand; }
+
+  private unitOf(e: EnemyView): UnitGfx { return this.unitGfx(this.artId(e), this.tierIx(e)); }
+
+  private unitGfx(id: string, tier: number): UnitGfx {
+    let list = this.units.get(id);
+    if (!list) { list = [null, null, null, null]; this.units.set(id, list); }
+    let u = list[tier];
     if (!u) {
-      const w = WORLD.units[kind];
+      const art = artOf(id), w = art.u;
       let top = 0;
       for (const t of w.tops) top += t;
       top /= Math.max(1, w.tops.length);
-      const k = this.S / w.ppt, ke = Math.min(1, k * View.UNIT_SCALE[kind]); // never drawn larger than the source
-      u = { u: w, spr: null, sh: null, h: Math.max(0.12, (top / w.ppt) * 0.5 * (ke / k)), k: ke };
-      this.units.set(kind, u);
+      const ts = TIER_SCALE[tier];
+      // never drawn larger than the source (a tier's extra size may go over it: that softness is accepted)
+      const k = this.S / w.ppt, ke = Math.min(ts, k * (View.UNIT_SCALE[id] ?? (art.boss ? 1.7 : 1.6)) * art.scale * ts);
+      u = { u: w, art, spr: null, sh: null, h: Math.max(0.12, (top / w.ppt) * 0.5 * (ke / k)), k: ke, tier };
+      list[tier] = u;
     }
     if (!u.spr) {
       const img = this.images.get(u.u.image), simg = this.images.get(u.u.shadowImage);
       if (img && simg) {
-        u.spr = new Sheet(img, u.u.sprites, u.k, { white: true, outline: { w: Math.max(1.2, this.S * 0.016), color: 'rgba(3,5,9,0.92)' } });
+        const o = Math.max(1.2, this.S * 0.016), dark = 'rgba(3,5,9,0.92)', light = '#EAF2FF', gold = '#FFD45A';
+        // tiers by outline: enhanced a thin light line, elite two light lines, champion two gold lines
+        const rings = tier === 1 ? [{ w: o + 1.6, color: light }, { w: o, color: dark }]
+          : tier === 2 ? [{ w: o + 3.6, color: light }, { w: o + 2.4, color: dark }, { w: o + 1.4, color: light }, { w: o, color: dark }]
+          : tier === 3 ? [{ w: o + 4, color: gold }, { w: o + 2.6, color: dark }, { w: o + 1.5, color: gold }, { w: o, color: dark }]
+          : [{ w: o, color: dark }];
+        u.spr = new Sheet(img, u.u.sprites, u.k, { white: true, rings, tint: u.art.tint ? { color: u.art.tint, a: u.art.tintA } : undefined });
         u.sh = new Sheet(simg, u.u.shadows, u.k * u.u.shadowScale);
       }
     }
     return u;
   }
+
+  /** One boss atlas decoded at a time (about 35 MB each): the boss of the wave being previewed or on the board is
+   *  loaded; any other boss's sheets and images are released (checked twice a second). */
+  private bossCheck(): void {
+    const F = this.fight;
+    let want: string | null = null;
+    for (const e of F.enemies) if (e.alive && e.arch && BOSS_SET.has(e.arch)) { want = e.arch; break; }
+    if (!want) { const p = F.nextWave?.(); want = p?.boss ?? null; }
+    const wantImg = want ? artOf(want).u.image : null;
+    for (const [id, list] of this.units) {
+      const art = artOf(id);
+      if (!art.boss || art.u.image === wantImg) continue;
+      if (list.some((x) => x !== null)) { this.units.delete(id); this.images.release(art.u.image); this.images.release(art.u.shadowImage); }
+    }
+    this.bossLoaded = want;
+    if (want) { const a = artOf(want); this.images.get(a.u.image); this.images.get(a.u.shadowImage); }
+  }
+  /** The boss whose atlas is kept decoded now (null none), and its decoded bytes (colour and shadow atlas). */
+  bossLoaded: string | null = null;
 
   /* ------------------------------------------------------------------ the board layer */
 
@@ -484,6 +531,8 @@ export class View implements Cam {
     this.impacts = 0;
     this.glowGrid.fill(0);
     this.el.begin();
+    this.en.begin();
+    if (this.frame % 30 === 1) this.bossCheck();
     const evs = this.reader ? this.reader.drain() : F.drainEvents();
     for (let i = 0; i < evs.length; i++) route(this, evs[i]);
 
@@ -512,7 +561,8 @@ export class View implements Cam {
     this.pStart();
     g.drawImage(this.boardLayer!, 0, 0); this.pMark(0);
     this.drawFieldsGround(g, sp);
-    this.el.drawZones(g); this.pMark(1);
+    this.el.drawZones(g);
+    this.en.drawGround(g); this.pMark(1);
     this.fx.drawGround(g, this, sp, now); this.pMark(2);
     if (this.ghostSpec || this.marksOn) this.drawBuildMarks(g);
     this.drawRanges(g);
@@ -528,6 +578,7 @@ export class View implements Cam {
     this.drawDarken(g);
     this.drawStanding(g); this.pMark(8);
     this.drawOverhead(g, sp);
+    this.en.drawOver(g);
     this.el.drawPulled(g); this.pMark(9);
     this.drawProjectiles(g, sp); this.pMark(10);
     this.drawLinks(g, sp); this.pMark(11);
@@ -536,6 +587,7 @@ export class View implements Cam {
     this.el.drawFx(g, 1); this.pMark(12);
     this.parts.drawGlow(g, this, sp); this.pMark(13);
     this.drawBars(g);
+    this.en.drawMarks(g);
     this.el.drawMeters(g); this.pMark(14);
     this.drawGate(g); this.pMark(15);
     this.drawTowerHud(g, sp); this.pMark(16);
@@ -816,7 +868,7 @@ export class View implements Cam {
       if (!best || (e.rank === 'boss' && best.rank !== 'boss') || (e.rank === best.rank && e.hp > best.hp)) best = e;
     }
     if (!best) return null;
-    return { id: best.id, kind: best.kind, rank: best.rank as 'boss' | 'champion', name: WORLD.units[best.kind].name || (best.rank === 'boss' ? 'Boss' : 'Champion'), health: best.hp, max: best.maxHp, shield: best.shield, maxShield: best.maxShield };
+    return { id: best.id, kind: best.kind, rank: best.rank as 'boss' | 'champion', name: artOf(this.artId(best)).u.name || (best.rank === 'boss' ? 'Boss' : 'Champion'), health: best.hp, max: best.maxHp, shield: best.shield, maxShield: best.maxShield };
   }
 
   private drawShadows(g: CanvasRenderingContext2D): void {
@@ -830,7 +882,7 @@ export class View implements Cam {
     if (this.low && this.crowd > 60) return; // low quality in a crowd: towers keep their shadows, enemies go without
     for (const e of this.fight.enemies) {
       if (!e.alive) continue;
-      const u = this.unitGfx(e.kind);
+      const u = this.unitOf(e);
       const X = this.ox + e.x * S, Y = this.oy + e.y * S;
       if (!u.sh) { g.globalAlpha = 0.6; put(g, this.sp!.blob, X + S * 0.04, Y + S * 0.03, e.r * S * 1.3); g.globalAlpha = 1; continue; }
       const f = facing(e.hx, e.hy, u.u.facings);
@@ -846,7 +898,7 @@ export class View implements Cam {
       const special = e.rank === 'champion' || e.rank === 'boss';
       if (!st && !special) continue;
       const X = this.ox + e.x * S, Y = this.oy + e.y * S;
-      const R = Math.max(0.22, e.r * 1.25) * S * this.unitGrow(e.kind);
+      const R = Math.max(0.22, e.r * 1.25) * S * this.unitGrow(e);
       if (special) {
         // a marker that follows it: a solid glowing ring, three turning brackets, and (boss) a second ring
         const boss = e.rank === 'boss';
@@ -955,7 +1007,7 @@ export class View implements Cam {
 
   private drawEnemy(g: CanvasRenderingContext2D, e: EnemyView): void {
     const S = this.S;
-    const u = this.unitGfx(e.kind);
+    const u = this.unitOf(e);
     const X = this.ox + e.x * S, Y = this.oy + e.y * S;
     if (!u.spr) {
       // stand-in body while the atlas loads
@@ -969,9 +1021,14 @@ export class View implements Cam {
     const fr = uu.frames > 1 ? Math.floor((e.walk / uu.stride) * uu.frames) % uu.frames : 0;
     const idx = f * uu.frames + (fr < 0 ? fr + uu.frames : fr);
     // pulled by an element: it leans toward the anchor of the pull (a skew about its feet)
-    const lean = e.status & ST_PULLED ? this.el.lean(e) : 0;
+    // pulled by an element: it leans toward the anchor of the pull (a skew about its feet); a staggered boss sways
+    const lean = (e.status & ST_PULLED ? this.el.lean(e) : 0) + (e.status & ST_STAGGERED ? this.en.sway(e) : 0);
     if (lean) g.transform(1, 0, lean, 1, -lean * Y, 0); // x' = x + lean * (y - Y): a skew about its feet
+    // hidden (cloak), about to hide, or an offspring fading in: a fainter body
+    const al = this.en.need ? this.en.alpha(e) : 1;
+    if (al < 1) g.globalAlpha = al;
     blit(g, u.spr.frames[idx], X, Y);
+    if (al < 1) { g.globalAlpha = 1; this.en.afterBody(g, e, X, Y, u.spr.white ? u.spr.white[idx] : null); }
     if (e.status & ST_FROZEN) this.el.frozen(g, e, X, Y, u.spr.white ? u.spr.white[idx] : null);
     else if (e.flash > 0.05 && u.spr.white && !this.low && this.crowd < 120) {
       // a beam hits every tick: keep big targets readable under a constant flash
@@ -990,11 +1047,11 @@ export class View implements Cam {
       if (!e.alive) continue;
       const st = e.status;
       if (!(st & (ST_STUNNED | ST_BURNING | ST_MARKED | ST_LOCKED | ST_SHIELDED))) continue;
-      const u = this.unitGfx(e.kind);
+      const u = this.unitOf(e);
       const X = this.ox + e.x * S, Y = this.oy + e.y * S;
       const h = u.h * 2 * S; // top of the sprite
-      const R = Math.max(0.2, e.r * 1.2) * S * this.unitGrow(e.kind);
-      if ((st & ST_SHIELDED) && e.maxShield > 0) {
+      const R = Math.max(0.2, e.r * 1.2) * S * this.unitGrow(e);
+      if ((st & ST_SHIELDED) && e.maxShield > 0 && !e.arch) { // the enemy layer's dome replaces this for the new enemies
         const q = Math.max(0.15, e.shield / e.maxShield);
         const cx = X + e.hx * R * 0.5, cy = Y - h * 0.5 + e.hy * R * 0.4;
         const a0 = Math.atan2(e.hy, e.hx);
@@ -1318,7 +1375,7 @@ export class View implements Cam {
       if (!hurt && !boss && !champ) continue;
       if (crowd && e.rank === 'normal' && !this.isFront(e.id)) continue;
       if (!hurt && !icons && !boss && !champ) continue;
-      const u = this.unitGfx(e.kind);
+      const u = this.unitOf(e);
       const X = this.ox + e.x * S, Y = this.oy + e.y * S;
       const w = Math.round(S * (boss ? 1.3 : champ ? 0.9 : e.rank === 'elite' ? 0.6 : 0.48));
       const h = boss ? bh + 3 : champ ? bh + 1 : bh;

@@ -6,11 +6,11 @@ import type { JSX } from 'preact';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { WEAPON_IDS, type WeaponId } from '../contract';
-import type { TargetMode, TowerView } from '../sim';
+import type { TowerView } from '../sim';
 import { RULES } from '../data';
 import { Portrait } from '../ui/portrait';
 import { abortDrag, beginDrag, chooseWeapon, confirmGhost, dropDrag, moveDrag } from './board';
-import { IcCoin, IcCross, IcMove, IcNext, IcStar, IcTarget, IcTree, big, gold, short, wname, wshort } from './common';
+import { IcCoin, IcCross, IcMove, IcNext, IcStar, IcTree, big, gold, short, wname, wshort } from './common';
 import { copySources, makeHost, openScreens } from './screens';
 import { copySummary, planCopy, runCopy } from '../ui/copy';
 import { LaneIcon } from '../ui/build';
@@ -20,9 +20,11 @@ import { elementReady } from '../ui/common';
 import { elementPoints } from '../model';
 import { ELEMENTS } from '../data';
 import { EnemyCard } from './enemy';
+import { TargetButton, TargetPicker } from './target';
+import { WavePanel, WaveText } from './waves';
 import type { NodeDef } from '../contract';
 import {
-  boardFull, bump, cancelPlacing, done, drag, ghostTile, mode, moveCommand, moveQuote, rev, run, say, selectTower, selected, selectedEnemy,
+  boardFull, bump, cancelPlacing, done, drag, ghostTile, mode, moveCommand, moveQuote, rev, run, say, selectTower, selected, selectedEnemy, targetPicker, wavePanel,
   toasts, type Toast,
 } from './store';
 
@@ -34,9 +36,11 @@ export function Dock(): JSX.Element | null {
   const t = sel !== null ? r.fight.tower(sel) : null;
   // keyed: the panel's pictures are never reused for the tray's (different sizes)
   if (mode.value.kind === 'move') return <div class="rg-dock" key="move"><MoveBar /><Tray /></div>;
+  if (t && targetPicker.value === t.id) return <div class="rg-dock" key={`g${t.id}`}><TargetPicker t={t} /></div>;
   if (t) return <div class="rg-dock" key={`t${t.id}`}><TowerPanel t={t} /></div>;
   const en = selectedEnemy.value;
   if (en !== null) return <div class="rg-dock" key="enemy"><EnemyCard id={en} /></div>;
+  if (wavePanel.value !== null && mode.value.kind === 'none') return <div class="rg-dock" key="wave"><WavePanel /></div>;
   return <div class="rg-dock" key="tray"><TopBar /><Tray /></div>;
 }
 
@@ -59,7 +63,6 @@ function Msg({ t }: { t: Toast }): JSX.Element {
 
 /* ---------------------------------------------------------------- the bar and the tray */
 
-const MODE_NAME: Record<string, string> = { first: 'First', last: 'Last', strong: 'Strong', near: 'Near', thickest: 'Crowd' };
 
 /** The waves during which an unspent first point is offered above the tray. */
 const PROMPT_WAVES = 3;
@@ -186,13 +189,10 @@ function WaveBar(): JSX.Element {
     );
   }
   const cb = f.callBonus;
-  const groups = p.groups.slice(0, 3).map((g) => `${g.count} ${g.kind}`).join(' · ');
+  const kind = p.boss || p.kind === 'boss' ? 'boss' : p.lines?.some((l) => l.elite || l.champion) || p.kind === 'champion' ? 'elite' : 'normal';
   return (
-    <div class={`rg-bar is-${p.kind}`}>
-      {m ? <Msg t={m} /> : <div class="rg-bar-t">
-        <b>Next: wave {p.wave}{p.kind !== 'normal' ? ` · ${p.kind}` : ''}{Number.isFinite(f.nextWaveIn) ? ` · ${Math.ceil(f.nextWaveIn)}s` : ''}</b>
-        <span>{groups}</span>
-      </div>}
+    <div class={`rg-bar is-${kind}`}>
+      {m ? <Msg t={m} /> : <WaveText p={p} timer={Number.isFinite(f.nextWaveIn) ? ` · ${Math.ceil(f.nextWaveIn)}s` : ''} />}
       <button type="button" class="rg-btn rg-bar-go" aria-disabled={!cb.ok}
         aria-label={cb.ok ? `Call wave ${p.wave} now for ${Math.floor(cb.gold)} gold` : 'Call now: not possible yet'}
         onClick={() => { if (performance.now() - lastCall < CALL_GAP_MS) { say('Wave called. Give it a moment before calling the next.', 'bad'); return; } lastCall = performance.now(); done(f.callWave()); }}>
@@ -271,7 +271,6 @@ function TowerPanel({ t }: { t: TowerView }): JSX.Element {
   const xpPct = t.xpNext > 0 ? Math.min(100, (t.xp / t.xpNext) * 100) : 100;
   const q1 = f.trainQuote(t.id, 1);
   const qm = f.trainQuote(t.id, 'max');
-  const modes = f.modes(t.id);
   const ready = t.pointsFree > 0 ? readyChoice(t.build, t.pointsFree) : null;
   const lanes = t.pointsFree > 0 ? shapeOf(t.weapon)?.lanes ?? [] : [];
   const sell = f.sellValue(t.id);
@@ -279,7 +278,6 @@ function TowerPanel({ t }: { t: TowerView }): JSX.Element {
   const moveFee = canMove ? moveQuote(f, t.id, t.c, t.r)?.cost ?? null : null;
   // what the tower has become, short enough for the head at 360 px: the synergy, else specialization + second weapon
   const sub = s.synergy?.name ?? [s.spec ? s.spec.keystoneName : null, t.build.secondary ? `+ ${wshort(t.build.secondary)}` : null].filter(Boolean).join(' ');
-  const nextMode = (): TargetMode => modes[(modes.indexOf(t.targeting) + 1) % modes.length] ?? 'first';
   const num = (id: string) => byId.get(id);
   const dps = num('dps');
   const msg = useMsg();
@@ -338,10 +336,7 @@ function TowerPanel({ t }: { t: TowerView }): JSX.Element {
               <span class="rg-2l"><em>Train to Lv {t.level + 1}</em><b><IcCoin size={12} />{short(q1.cost)} · +1<IcStar size={11} /></b></span>
             </button>
           )}
-          <button type="button" class="rg-btn rg-act" aria-label={`Targeting: ${MODE_NAME[t.targeting] ?? t.targeting}. Tap to change.`}
-            onClick={() => { done(f.setTargeting(t.id, nextMode())); }}>
-            <IcTarget size={16} /><span class="rg-2l"><em>Target</em><b>{MODE_NAME[t.targeting] ?? t.targeting}</b></span>
-          </button>
+          <TargetButton t={t} />
           {!top && (
             <button type="button" class="rg-btn rg-act rg-act-max" aria-disabled={qm.levels < 2}
               onClick={() => { if (qm.levels < 2) { say(qm.levels === 1 ? 'Gold for one level only: use Train.' : qm.reason, 'bad'); return; } done(f.train(t.id, 'max')); }}>

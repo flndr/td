@@ -337,10 +337,41 @@ export const ROAD = { share: 0.25, min: 20 };
 /** Calling early is refused while two waves still spawn or this many enemies are alive. */
 export const MAX_SPAWNING = 2;
 export const MAX_LIVE_CALL = 300;
-/** Enemy speed grows a little with the wave (old game): x (1 + min(0.4, 0.004 (w - 1))). */
-export function speedScale(w: number): number { return 1 + Math.min(0.4, 0.004 * (w - 1)); }
-/** Shields recharge this long after the last hit, at this share of the full shield per second. */
-export const SHIELD = { delay: 3, regen: 0.25 };
+/** Enemy speed grows with the wave to x1.2 at wave 100 (the brief; was x1.4), flat after it. */
+export const SPEED_GROWTH = 0.2;
+export function speedScale(w: number): number { return 1 + SPEED_GROWTH * Math.min(1, Math.max(0, w - 1) / 99); }
+/** Every ordinary shield comes back this long after the last hit, at this share of the full shield a second (the
+ *  brief). Damage over time (burning, zones, links, elements) hurts a shield but does not reset its clock. */
+export const SHIELD = { delay: 1, regen: 0.5 };
+
+/* ---------- the enemy framework (ENEMIES_BUILD.md; the brief's settled numbers) ---------- */
+
+/** A Grunt's walking speed in tiles a second at wave 1 (EnemyDef.speed is a multiple of it). */
+export const GRUNT_SPEED = 0.8;
+/** Health of one Grunt of wave w: the wave's health over the number of Grunt-sized enemies it holds. Offspring, test
+ *  spawns and boss guards size themselves by it (the wave generator sizes the enemies it places itself). */
+export function gruntHp(w: number): number { return waveHp(w) / Math.max(1, Math.min(waveBudget(w), maxCount(w))); }
+/** All repair an enemy receives (its own regeneration and every healer's) is capped at this share of its health
+ *  a second. */
+export const REPAIR_CAP = 0.1;
+/** Protection (damage taken x (1 - p)): the strongest counts, never above this. */
+export const PROTECT_CAP = 0.5;
+/** Status resistance (Resistant: durations x, Unstoppable: slow strength x) never below this multiplier. */
+export const STATUS_FLOOR = 0.5;
+/** A tower's total shield multiplier (its weapon's shieldMult with everything else) is kept inside this band. */
+export const SHIELD_MULT = { min: 0.5, max: 3 };
+/** A beam meets armour once per this many seconds of its damage (a quarter-second packet); a beam ticking slower
+ *  than that meets it once per tick. */
+export const BEAM_PACKET = 0.25;
+/** Targeting modes are re-judged this often (a valid target is kept between). */
+export const REJUDGE = 0.25;
+/** A tower that had no target this long is "after a pause": its windUp applies before its first shot. */
+export const WINDUP_PAUSE = 0.5;
+/** Offspring: places kept free for them inside HARD_CAP, the most seconds one waits for a place, the seconds over
+ *  which it eases from its parent's speed to its own, and the share of the parent's experience they carry. */
+export const OFFSPRING = { reserve: 30, wait: 2, ease: 1, xpShare: 1 / 3 };
+/** The campaign: wave `last` cleared wins it; endless play goes on after it for whoever wants. */
+export const CAMPAIGN = { last: 100 };
 /** A healer heals once per 0.5 s within this radius; one heal per enemy per HEAL.gap. */
 export const HEAL = { radius: 1.3, gap: 0.49 };
 

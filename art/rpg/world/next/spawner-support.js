@@ -9,7 +9,8 @@ import * as R from '../../kit.js';
 import { yawForFacing } from '../../../kit/engine.js';
 import { render } from '../../render.js';
 import { rim } from '../bakeunits.js';
-import { RED_LIGHT, trooper, drone } from '../units.js';
+import { RED_LIGHT, trooper, drone as swarmDrone } from '../units.js';
+import { trimColor, trimShadow, pack } from '../../../kit/pack.js';
 const { THREE } = K;
 
 // ---------------------------------------------------------------- palette and small parts (as units.js)
@@ -32,6 +33,8 @@ function pal() {
 const lit = (i = 3.8) => R.lit(RED_LIGHT, i * 1.25);
 const strip = (len, th, o = {}) => R.strip(len, th, RED_LIGHT, { ...o, intensity: (o.intensity ?? 3.0) * 1.35 });
 const noSh = (m) => { m.userData.noShadow = true; return m; };
+/** An invisible point the bake reports per facing and frame (pixel offset from the sprite's anchor): overlays. */
+function mark(parent, name, x, y, z) { const o = new THREE.Object3D(); o.userData.mark = name; o.position.set(x, y, z); parent.add(o); return o; }
 function lens(r, depth = 0.008) {
   const P = pal(), g = K.group();
   g.add(R.zTube(r * 1.3, -depth, 0, P.frame, 0, 0, 14));
@@ -195,6 +198,7 @@ export function carrierB(phase = 0, o = {}) {
     g.add(K.at(K.torus(0.04, 0.007, P.frame, 14), x, y0 + 0.05, z));
     const t = tickPod(0.038, 5.2); t.position.set(x, y0 + 0.05, z); t.rotation.y = 0; g.add(t);
   });
+  mark(g, 'hold', 0, y0 + 0.08, 0);
   // the cage over the hold: a dark spine and five cross bars (a rack, not a hull: the load shows)
   g.add(R.cbox(0.016, 0.014, 0.5, P.frame, { c: 0.004 }, 0, y0 + 0.13, 0));
   for (const i of [0.5, 3.5]) {
@@ -221,11 +225,11 @@ function hoverPad(r, y) {
 // ---------------------------------------------------------------- Hatchling and the egg
 
 /** An egg as the Broodmother carries it: a glossy dark-red ovoid with a lit band (the Hatchling, folded). */
-function egg(s = 1, glowI = 3.6) {
-  const P = pal(), g = K.group();
-  g.add(ellipsoid(0.04 * s, 0.036 * s, 0.054 * s, P.shell, 0, 0.034 * s, 0));
-  const band = K.at(K.torus(0.0405 * s, 0.0045 * s, lit(glowI), 20), 0, 0.04 * s, 0); band.scale.z = 1.33; noSh(band); g.add(band);
-  g.add(ellipsoid(0.022 * s, 0.01 * s, 0.03 * s, P.redD, 0, 0.068 * s, 0));
+function egg(s = 1, glowI = 3.6, round = false) {
+  const P = pal(), g = K.group(), L = round ? 1 : 1.33;
+  g.add(ellipsoid(0.04 * s, 0.036 * s, 0.04 * L * s, P.shell, 0, 0.034 * s, 0));
+  const band = K.at(K.torus(0.0405 * s, 0.0045 * s, lit(glowI), 20), 0, 0.04 * s, 0); band.scale.z = L; noSh(band); g.add(band);
+  g.add(ellipsoid(0.022 * s, 0.01 * s, 0.022 * L * s, P.redD, 0, 0.068 * s, 0));
   return g;
 }
 /** Hatchling: the Broodmother's offspring. The egg's shell is its back; six short legs, a low head, two eyes. */
@@ -259,7 +263,7 @@ export function hatchling(phase = 0) {
  */
 export function broodmother(phase = 0, o = {}) {
   const P = pal(), g = K.group();
-  const held = o.held ?? 6, lay = o.lay ?? 0;
+  const held = o.held ?? 6, lay = o.lay ?? 0, overlay = !!o.overlay; // overlay: the game's bake (eggs drawn by the renderer)
   const ph = phase * Math.PI * 2;
   const top = g; top.scale.setScalar(0.82);
   const bodyY = 0.2 + Math.abs(Math.sin(ph)) * 0.008;
@@ -278,11 +282,12 @@ export function broodmother(phase = 0, o = {}) {
     body.add(K.at(K.cyl(0.046, 0.046, 0.004, P.black, 16), x, 0.097, z));
     // the order it lays: back row first, so a nearly empty Broodmother has its eggs at the front
     const order = [4, 5, 2, 3, 0, 1].indexOf(i);
-    if (order < held) { const e = egg(1.05); e.position.set(x, 0.09, z); body.add(e); }
+    mark(body, 'cradle' + order, x, 0.1, z);
+    if (!overlay && order < held) { const e = egg(1.05); e.position.set(x, 0.09, z); body.add(e); }
     else body.add(noSh(K.at(K.cyl(0.012, 0.012, 0.004, lit(1.6), 10), x, 0.099, z))); // a dim pilot light in an empty cradle
   });
   // a counter on each flank: six lamps, lit for each egg held (reads from the side facings)
-  for (const s of [-1, 1]) for (let i = 0; i < 6; i++) {
+  if (!overlay) for (const s of [-1, 1]) for (let i = 0; i < 6; i++) {
     const on = i < held;
     const m = K.at(R.cbox(0.006, 0.018, 0.03, on ? lit(3.6) : P.black, { c: 0.003, b: 0.001 }), s * 0.228, -0.01, 0.16 - i * 0.055);
     if (on) noSh(m); body.add(m);
@@ -297,15 +302,16 @@ export function broodmother(phase = 0, o = {}) {
   // stern: the chute. A dark ramp from the deck down to the ground behind, with lit side rails; a hatch on top.
   const ch = K.group(); ch.position.set(0, 0.01, -0.43); body.add(ch);
   ch.add(R.cbox(0.16, 0.08, 0.08, P.frame, { c: 0.02 }, 0, -0.02, 0)); // hatch housing
-  const open = lay > 0 ? 1 : 0;
+  const open = lay > 0 || overlay ? 1 : 0; // the game's bake keeps the hatch open: the chute's mouth
   const hatch = R.cbox(0.13, 0.014, 0.09, P.redD, { c: 0.008 }, 0, 0, 0); hatch.position.set(0, 0.066 + open * 0.03, 0.01 - open * 0.03); hatch.rotation.x = open * -0.9; ch.add(hatch);
-  const rampLen = 0.34, ang = 0.55;
+  const rampLen = 0.27, ang = 0.78;
   const ramp = K.group(); ramp.position.set(0, -0.02, -0.03); ramp.rotation.x = -ang; ch.add(ramp);
   ramp.add(R.cbox(0.11, 0.012, rampLen, P.plateDark, { c: 0.004 }, 0, 0, -rampLen / 2));
   for (const s of [-1, 1]) {
     ramp.add(R.cbox(0.014, 0.03, rampLen, P.frame, { c: 0.004 }, s * 0.062, 0, -rampLen / 2));
     ramp.add(noSh(K.at(R.cbox(0.004, 0.006, rampLen * 0.8, lit(3.2), { c: 0.001, b: 0.001 }), s * 0.07, 0.022, -rampLen / 2)));
   }
+  mark(ramp, 'chuteTop', 0, 0.02, -0.02); mark(ramp, 'chuteEnd', 0, 0.02, -rampLen);
   if (lay > 0) { const e = egg(1.0, 4.4); e.position.set(0, 0.012, -lay * rampLen * 0.9); ramp.add(e); }
   // legs: four heavy legs, armoured upper struts, diagonal pairs
   for (const side of [-1, 1]) for (const [z, off] of [[0.2, 0], [-0.2, 0.5]]) {
@@ -343,6 +349,7 @@ export function guardian(phase = 0) {
   top.add(K.cyl(0.024, 0.032, 0.14, P.steel, 12));
   top.add(noSh(K.at(K.sphere(0.03, lit(4.6), 0, 0, 0, 14), 0, 0.16, 0)));
   top.add(K.at(K.torus(0.036, 0.008, P.frame, 16), 0, 0.15, 0));
+  mark(top, 'halo', 0, 0.16, 0);
   const halo = K.group(); halo.position.y = 0.13; halo.rotation.y = phase * Math.PI * 2 / 3; top.add(halo);
   const Rh = 0.17;
   halo.add(K.torus(Rh, 0.012, P.frame, 40));
@@ -367,6 +374,154 @@ export function guardian(phase = 0) {
     g.add(K.at(K.sphere(0.03, P.steel, 0, 0, 0, 12), ...hip));
   }
   return g;
+}
+
+// ---------------------------------------------------------------- Spark (the Volatile modifier's offspring)
+
+/**
+ * Spark: the smallest unit. A bit of its parent's machinery that walks on: a torn power cell (a short dark hex
+ * canister lying on its side) with a red-hot core showing through a split in its red armour scrap, two torn
+ * cable ends with hot tips trailing behind, on four thin legs. Any parent can be Volatile, so it shows no
+ * parent's shape, only its parts: steel, a scrap of red plate, a hot core.
+ */
+export function spark(phase = 0) {
+  const P = pal(), g = K.group();
+  const b = K.group(); b.position.y = 0.036 + Math.abs(Math.sin(phase * Math.PI * 2)) * 0.003; g.add(b);
+  const can = R.drum(0.028, 0.07, P.frame, 6, 0.006); can.rotation.x = Math.PI / 2; can.position.set(0, 0.0, -0.035); b.add(can);
+  for (const z of [-0.03, 0.03]) { const r = K.at(K.torus(0.029, 0.005, P.steel, 6), 0, 0, z); r.rotation.x = Math.PI / 2; r.rotation.z = Math.PI / 6; b.add(r); }
+  // a bent scrap of red armour over it, split open on top: the hot core shows through the split
+  for (const sd of [-1, 1]) { const pl = R.cbox(0.03, 0.008, 0.07, P.red, { c: 0.003 }, 0, 0, 0); pl.position.set(sd * 0.018, 0.022, 0); pl.rotation.z = -sd * 0.55; b.add(pl); }
+  b.add(noSh(K.at(K.sphere(0.017, lit(6.5), 0, 0, 0, 12), 0, 0.014, 0.004)));
+  b.add(noSh(K.at(K.sphere(0.009, lit(5), 0, 0, 0, 8), 0, 0.0, 0.04)));
+  // torn cables out of the back with hot tips
+  for (const sd of [-1, 1]) {
+    b.add(K.taper([[sd * 0.012, 0.004, -0.035], [sd * 0.024, 0.016, -0.06], [sd * 0.03, 0.03, -0.072]], 0.004, 0.003, P.black, 6, 5));
+    b.add(noSh(K.at(K.sphere(0.0055, lit(5.5), 0, 0, 0, 8), sd * 0.03, 0.031, -0.073)));
+  }
+  for (const side of [-1, 1]) for (const [z, off] of [[0.02, 0], [-0.022, 0.5]]) {
+    const st = gait(phase, off + (side > 0 ? 0.5 : 0), 0.012, 0.012);
+    leg(g, side, [side * 0.022, 0.036, z], 0.045, 0.014, st.dz + z * 0.8, st.lift, 0.007);
+  }
+  return g;
+}
+
+// ---------------------------------------------------------------- the game's registry (for art/rpg/world/bake.ts)
+
+/**
+ * The units of ART-B as the game bakes them, in the form of units.js UNITS: id -> { name, build(phase), frames,
+ * stride (tiles per walk cycle), size (render window half-width in tiles, as UNITS.size; a Grunt is 0.27),
+ * facings (8, or 16 for carrier and broodmother; facings from east clockwise as yawForFacing), shadowStrength,
+ * points (names of the overlay points the bake reports per facing and frame), overlay (what the renderer draws) }.
+ * Builders face +Z and stand on y = 0 as every unit. Offspring: splitling, drone, hatchling, spark.
+ */
+export const ART_B = {
+  splitter: { name: 'Splitter', build: (p) => splitter(p), frames: 4, stride: 0.36, size: 0.34, facings: 8 },
+  splitling: { name: 'Splitling', build: (p) => splitterPart(p), frames: 2, stride: 0.22, size: 0.15, facings: 8 },
+  carrier: { name: 'Carrier', build: (p) => carrierB(p, { load: 10 }), frames: 1, stride: 1, size: 0.42, facings: 16, points: ['hold'] },
+  drone: { name: 'Drone', build: (p) => tick(p), frames: 2, stride: 0.18, size: 0.13, facings: 8 },
+  broodmother: { name: 'Broodmother', build: (p) => broodmother(p, { overlay: true, held: 0 }), frames: 4, stride: 0.6, size: 0.64, facings: 16,
+    points: ['cradle0', 'cradle1', 'cradle2', 'cradle3', 'cradle4', 'cradle5', 'chuteTop', 'chuteEnd'] },
+  'brood-egg': { name: 'Broodmother egg (overlay)', build: () => egg(1.05, 3.6, true), frames: 1, stride: 1, size: 0.07, facings: 1, overlayOnly: true, shadow: false },
+  hatchling: { name: 'Hatchling', build: (p) => hatchling(p), frames: 2, stride: 0.2, size: 0.16, facings: 8 },
+  spark: { name: 'Spark', build: (p) => spark(p), frames: 2, stride: 0.16, size: 0.1, facings: 8 },
+  guardian: { name: 'Guardian', build: (p) => guardian(p), frames: 4, stride: 0.4, size: 0.3, facings: 8, points: ['halo'] },
+};
+
+/** World positions of the named points of a built model, as pixel offsets from the anchor at ppt. */
+function pointsOf(root, names, ppt) {
+  root.updateMatrixWorld(true);
+  const out = {};
+  root.traverse((o) => {
+    const n = o.userData && o.userData.mark;
+    if (n && names.includes(n)) { const v = new THREE.Vector3(); o.getWorldPosition(v); out[n] = K.pointPx(v, ppt).map((a) => Math.round(a * 10) / 10); }
+  });
+  return out;
+}
+
+/**
+ * Bake one ART-B unit as bakeunits.js bakeKind does (same light set, glow, rim, supersampling 3, trimming,
+ * packing, half-size shadows), with the facings of ART_B and the overlay points in the data. Returns the same
+ * shape as bakeKind: { '<prefix>unit-<id>.webp': png, '<prefix>unit-<id>.shadow.webp': png, data, errors }.
+ * prefix defaults to 'public/art/rpg/world/' (bakeKind's), so with --out <scratch> nothing reaches the game.
+ */
+export async function bakeB({ id, ppt = 234, ss = 3, prefix = 'public/art/rpg/world/', proof = false } = {}) {
+  const t0 = performance.now();
+  const spec = ART_B[id];
+  if (!spec) throw new Error('unknown ART-B id ' + id);
+  const facings = spec.facings, frames = spec.frames, s = spec.size;
+  const win = { x0: -s, z0: -1.65 * s, w: 2 * s, h: 2.3 * s };
+  const shadowSize = Math.min(4096, Math.round(512 * ppt / 78 * Math.max(1, s / 0.35)));
+  const sprites = [], shadows = [], tops = [], errors = [], points = [];
+  let top = 0, radius = 0;
+  for (let f = 0; f < facings; f++) {
+    let ft = 0;
+    for (let k = 0; k < frames; k++) {
+      const g = spec.build(k / frames);
+      const root = new K.THREE.Group(); root.add(g); g.rotation.y = yawForFacing(f, facings);
+      if (spec.points) points.push(pointsOf(root, spec.points, ppt));
+      const sp = rim(render(root, win, ppt, { exposure: EXPOSURE, quality: 1, ss, shadowSize, ground: k === 0, glow: { r: 0.016, k: 1.1 } }), ppt);
+      // a sprite that touches its window's edge is clipped: the window (size) is too small
+      const edge = edgeAlpha(sp);
+      if (edge) errors.push(`${id}: facing ${f} frame ${k} touches the window edge (${edge}); raise size`);
+      const tr = trimColor(sp);
+      if (tr.empty || tr.w < 4 || tr.h < 4) errors.push(`${id}: facing ${f} frame ${k} is empty (${tr.w} x ${tr.h})`);
+      sprites.push(tr);
+      top = Math.max(top, tr.ay); ft = Math.max(ft, tr.ay);
+      radius = Math.max(radius, tr.ax, tr.w - tr.ax);
+      if (k === 0 && spec.shadow !== false) { const sh = trimShadow(sp, spec.shadowStrength ?? 0.75); if (sh.empty) errors.push(`${id}: facing ${f} shadow is empty`); shadows.push(sh); }
+    }
+    tops.push(Math.round(ft));
+  }
+  if (sprites.length !== facings * frames) errors.push(`${id}: ${sprites.length} sprites, expected ${facings * frames}`);
+  const pc = pack(sprites, 4096), ps = shadows.length ? pack(shadows, 4096) : null;
+  const name = 'unit-' + id;
+  const data = {
+    kind: id, name: spec.name, facings, frames, stride: spec.stride ?? 0.5,
+    sprites: pc.frames, shadow: ps ? { scale: 2, frames: ps.frames } : null,
+    top: Math.round(top), tops, radius: Math.round(radius * 0.8),
+    image: `art/rpg/world/${name}.webp`, shadowImage: ps ? `art/rpg/world/${name}.shadow.webp` : null, ppt,
+    atlas: [pc.canvas.width, pc.canvas.height], shadowAtlas: ps ? [ps.canvas.width, ps.canvas.height] : null, ss,
+    decodedBytes: pc.canvas.width * pc.canvas.height * 4 + (ps ? ps.canvas.width * ps.canvas.height * 4 : 0),
+    ...(spec.points ? { points } : {}),
+  };
+  const ms = Math.round(performance.now() - t0);
+  console.log(`${id}: ${sprites.length} frames, atlas ${pc.canvas.width} x ${pc.canvas.height}${ps ? `, shadows ${ps.canvas.width} x ${ps.canvas.height}` : ''}, ${ms} ms`);
+  const out = { [`${prefix}${name}.webp`]: pc.canvas.toDataURL('image/png'), data: JSON.stringify(data), errors, result: `${id} ${ms} ms` };
+  if (ps) out[`${prefix}${name}.shadow.webp`] = ps.canvas.toDataURL('image/png');
+  // the data as a file too (bake.ts `run` writes data: URLs only)
+  out[`${name}.json`] = 'data:application/json;base64,' + btoa(JSON.stringify(data, null, 1));
+  if (proof) Object.assign(out, proofB(id, data, pc.canvas, ps ? ps.canvas : null));
+  return out;
+}
+function edgeAlpha(sp) {
+  const { W, H, rgba } = sp, a = (x, y) => rgba[(y * W + x) * 4 + 3];
+  for (let x = 0; x < W; x++) { if (a(x, 0) > 8) return 'top'; if (a(x, H - 1) > 8) return 'bottom'; }
+  for (let y = 0; y < H; y++) { if (a(0, y) > 8) return 'left'; if (a(W - 1, y) > 8) return 'right'; }
+  return null;
+}
+
+/**
+ * Proof sheet of a baked atlas (bakeB with proof: true): every facing and frame cut from the packed atlas and
+ * drawn at its anchor on #0b1018 with its shadow, a cyan cross at the anchor and the overlay points (green:
+ * cradles, halo, hold; yellow: chute); plus the same at k = 1/3 (a Grunt about 30 px high).
+ */
+function proofB(id, d, img, sh) {
+  const below = Math.max(...d.sprites.map((q) => q[3] - q[5]));
+  const n = d.facings, cell = Math.ceil(d.radius / 0.8 * 2 + 30), H = Math.ceil(d.top + below + 40);
+  const c = document.createElement('canvas'); c.width = cell * n; c.height = H * d.frames;
+  const x = c.getContext('2d'); x.fillStyle = '#0b1018'; x.fillRect(0, 0, c.width, c.height);
+  for (let f = 0; f < n; f++) for (let k = 0; k < d.frames; k++) {
+    const i = f * d.frames + k, [sx, sy, w, h, ax, ay] = d.sprites[i];
+    const ox = f * cell + cell / 2, oy = k * H + d.top + 20;
+    if (sh && k === 0) { const [qx, qy, qw, qh, qax, qay] = d.shadow.frames[f]; x.drawImage(sh, qx, qy, qw, qh, ox - qax * 2, oy - qay * 2, qw * 2, qh * 2); }
+    x.drawImage(img, sx, sy, w, h, ox - ax, oy - ay, w, h);
+    x.strokeStyle = '#2fe4ff'; x.beginPath(); x.moveTo(ox - 4, oy); x.lineTo(ox + 4, oy); x.moveTo(ox, oy - 4); x.lineTo(ox, oy + 4); x.stroke();
+    if (d.points) for (const [nm, [px, py]] of Object.entries(d.points[i])) { x.fillStyle = nm.startsWith('chute') ? '#ffd23a' : '#7dff8a'; x.fillRect(ox + px - 2, oy + py - 2, 4, 4); }
+    x.fillStyle = '#8b97a8'; x.font = '11px sans-serif'; x.fillText(`f${f} k${k}`, f * cell + 3, k * H + 12);
+  }
+  const s3 = document.createElement('canvas'); s3.width = Math.ceil(c.width / 3); s3.height = Math.ceil(c.height / 3);
+  const x3 = s3.getContext('2d'); x3.imageSmoothingQuality = 'high'; x3.drawImage(c, 0, 0, s3.width, s3.height);
+  return { [`proof-${id}.png`]: c.toDataURL('image/png'), [`proof-${id}-small.png`]: s3.toDataURL('image/png') };
 }
 
 // ---------------------------------------------------------------- registry (concept only; not UNITS)
@@ -464,7 +619,7 @@ export async function stills(opts = {}) {
       ['broodmother-laying', 'laying', NEXT_B['broodmother-laying']], ['brood-offspring', 'Hatchling', NEXT_B['brood-offspring']],
       ['guardian', 'Guardian', NEXT_B.guardian],
       ['ref-grunt', 'ref: Grunt', { build: (p) => trooper(p), size: 0.27, frames: 4 }],
-      ['ref-swarm', 'ref: Swarm', { build: (p) => drone(p), size: 0.2, frames: 4 }],
+      ['ref-swarm', 'ref: Swarm', { build: (p) => swarmDrone(p), size: 0.2, frames: 4 }],
     ];
     const facings = opts.facings ?? [1, 0, 3, 6]; // SE (the stills), E, SW, N (of 8)
     const cells = [];

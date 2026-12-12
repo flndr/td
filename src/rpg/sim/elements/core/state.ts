@@ -93,6 +93,15 @@ export class ElemState {
   }
   constructor() { this.clear(); }
 
+  /** Copies another state (a dead enemy kept past its tick). */
+  copyFrom(o: ElemState): void {
+    for (const key of Object.keys(this) as (keyof ElemState)[]) {
+      const v = this[key] as unknown;
+      if (ArrayBuffer.isView(v)) (v as Float64Array).set(o[key] as unknown as Float64Array);
+      else if (typeof v === 'number') (this as unknown as Record<string, number>)[key] = o[key] as unknown as number;
+    }
+  }
+
   /** Ends element k's status (meter, stacks, contributions). */
   end(k: number): void {
     this.mask &= ~(1 << k); this.pending &= ~(1 << k);

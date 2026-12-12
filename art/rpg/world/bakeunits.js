@@ -7,6 +7,7 @@ import { yawForFacing } from '../../kit/engine.js';
 import { trimColor, trimShadow, pack } from '../../kit/pack.js';
 import { render } from '../render.js';
 import { UNITS, BOSS } from './units.js';
+import { spec as armySpec } from './army.js';
 
 /**
  * Lit for the dark board (round 3): a little more exposure, and a thin warm rim on the upper (north) edges of
@@ -36,12 +37,13 @@ const SS = { boss: 2, champion: 3 };
 
 export async function bakeKind({ kind, ppt = 234, ss }) {
   const t0 = performance.now();
-  const spec = kind === 'boss' ? BOSS : UNITS[kind];
-  if (!spec) throw new Error('unknown kind ' + kind);
-  const facings = kind === 'champion' || kind === 'boss' ? 16 : 8;
+  // every id of the enemy system (art/rpg/world/army.js); old kind names are aliases
+  const spec = await armySpec(kind);
+  const id = spec.id;
+  const facings = spec.facings ?? 8;
   const frames = spec.frames ?? 4, s = spec.size;
   const win = { x0: -s, z0: -1.65 * s, w: 2 * s, h: 2.3 * s };
-  const sso = ss ?? SS[kind] ?? 3;
+  const sso = ss ?? spec.ss ?? SS[id] ?? 3;
   const shadowSize = Math.min(4096, Math.round(512 * ppt / 78 * Math.max(1, s / 0.35)));
   const sprites = [], shadows = [], tops = [], errors = [];
   let top = 0, radius = 0;
@@ -52,27 +54,27 @@ export async function bakeKind({ kind, ppt = 234, ss }) {
       const root = new K.THREE.Group(); root.add(g); g.rotation.y = yawForFacing(f, facings);
       const sp = renderU(root, win, ppt, { quality: 1, ss: sso, shadowSize, ground: k === 0, glow: { r: 0.016, k: 1.1 } });
       const tr = trimColor(sp);
-      if (tr.empty || tr.w < 8 || tr.h < 8) errors.push(`${kind}: facing ${f} frame ${k} is empty (${tr.w} x ${tr.h})`);
+      if (tr.empty || tr.w < 8 || tr.h < 8) errors.push(`${id}: facing ${f} frame ${k} is empty (${tr.w} x ${tr.h})`);
       sprites.push(tr);
       top = Math.max(top, tr.ay); ft = Math.max(ft, tr.ay);
       radius = Math.max(radius, tr.ax, tr.w - tr.ax);
-      if (k === 0) { const sh = trimShadow(sp, spec.shadowStrength ?? 0.75); if (sh.empty) errors.push(`${kind}: facing ${f} shadow is empty`); shadows.push(sh); }
+      if (k === 0) { const sh = trimShadow(sp, spec.shadowStrength ?? 0.75); if (sh.empty) errors.push(`${id}: facing ${f} shadow is empty`); shadows.push(sh); }
     }
     tops.push(Math.round(ft));
-    console.log(`  ${kind} facing ${f}: ${Math.round(performance.now() - t0)} ms`);
+    console.log(`  ${id} facing ${f}: ${Math.round(performance.now() - t0)} ms`);
   }
-  if (sprites.length !== facings * frames) errors.push(`${kind}: ${sprites.length} sprites, expected ${facings * frames}`);
-  if (shadows.length !== facings) errors.push(`${kind}: ${shadows.length} shadows, expected ${facings}`);
+  if (sprites.length !== facings * frames) errors.push(`${id}: ${sprites.length} sprites, expected ${facings * frames}`);
+  if (shadows.length !== facings) errors.push(`${id}: ${shadows.length} shadows, expected ${facings}`);
   const pc = pack(sprites, 4096), ps = pack(shadows, 4096);
-  const name = kind === 'boss' ? 'boss' : 'unit-' + kind;
+  const name = (spec.boss ? 'boss-' : 'unit-') + id;
   const data = {
-    kind, name: spec.name, facings, frames, stride: spec.stride ?? 0.5,
+    kind: id, name: spec.name, facings, frames, stride: spec.stride ?? 0.5,
     sprites: pc.frames, shadow: { scale: 2, frames: ps.frames },
     top: Math.round(top), tops, radius: Math.round(radius * 0.8),
     image: `art/rpg/world/${name}.webp`, shadowImage: `art/rpg/world/${name}.shadow.webp`, ppt,
     atlas: [pc.canvas.width, pc.canvas.height], shadowAtlas: [ps.canvas.width, ps.canvas.height], ss: sso,
   };
-  console.log(`${kind}: ${sprites.length} frames, atlas ${pc.canvas.width} x ${pc.canvas.height}, shadows ${ps.canvas.width} x ${ps.canvas.height}, ${Math.round(performance.now() - t0)} ms`);
+  console.log(`${id}: ${sprites.length} frames, atlas ${pc.canvas.width} x ${pc.canvas.height} (${(pc.canvas.width * pc.canvas.height * 4 / 1048576).toFixed(1)} MB decoded), shadows ${ps.canvas.width} x ${ps.canvas.height}, ${Math.round(performance.now() - t0)} ms`);
   return {
     [`public/art/rpg/world/${name}.webp`]: pc.canvas.toDataURL('image/png'),
     [`public/art/rpg/world/${name}.shadow.webp`]: ps.canvas.toDataURL('image/png'),
@@ -83,9 +85,9 @@ export async function bakeKind({ kind, ppt = 234, ss }) {
 
 /** Lab: one facing of a kind at a given scale on a grey ground, for looking at a model while working on it. */
 export async function lab({ kind = 'mite', ppt = 234, facings = [1, 3], frame = 0, ss = 2 } = {}) {
-  const spec = kind === 'boss' ? BOSS : UNITS[kind];
+  const spec = kind === 'boss' ? BOSS : UNITS[kind] ?? await armySpec(kind);
   const s = spec.size, win = { x0: -s, z0: -1.65 * s, w: 2 * s, h: 2.3 * s };
-  const n = kind === 'champion' || kind === 'boss' ? 16 : 8;
+  const n = spec.facings ?? (kind === 'champion' || kind === 'boss' ? 16 : 8);
   const W = Math.round(win.w * ppt), H = Math.round(win.h * ppt);
   const c = document.createElement('canvas'); c.width = W * facings.length; c.height = H;
   const x = c.getContext('2d'); x.fillStyle = '#3e4a44'; x.fillRect(0, 0, c.width, c.height);

@@ -31,6 +31,14 @@ export class Images {
     }
     return e.ok ? e.img : null;
   }
+  /** Forgets an image (its decoded pixels can go): a boss atlas after its boss. */
+  release(url: string): void {
+    const e = this.map.get(url);
+    if (!e) return;
+    if (!e.ok && !e.failed) this.waiting--;
+    e.img.onload = null; e.img.onerror = null; e.img.src = '';
+    this.map.delete(url);
+  }
   failed(url: string): boolean { return this.map.get(url)?.failed ?? false; }
   get pending(): number { return this.waiting; }
 }
@@ -73,6 +81,10 @@ export interface SheetOpts {
   white?: boolean;
   /** A thin dark outline round every frame, `w` device px wide (separates a unit from the deck and from effects). */
   outline?: { w: number; color: string };
+  /** Outlines from the outermost in, each `w` device px from the body (tiers: a light line, two light lines). */
+  rings?: { w: number; color: string }[];
+  /** A colour laid over the body at strength `a` (stand-ins borrowing another unit's art). */
+  tint?: { color: string; a: number };
 }
 
 /** A frame list of one atlas reduced to scale k (device px per source px), packed into canvases. */
@@ -81,7 +93,7 @@ export class Sheet {
   white: PF[] | null = null;
   constructor(img: Src, list: readonly Frame[], k: number, opts: SheetOpts | boolean = {}) {
     const o: SheetOpts = typeof opts === 'boolean' ? { white: opts } : opts;
-    const pad = o.outline ? Math.ceil(o.outline.w) + 1 : 0;
+    const pad = Math.max(o.outline ? Math.ceil(o.outline.w) + 1 : 0, o.rings ? Math.ceil(Math.max(...o.rings.map((r) => r.w))) + 1 : 0);
     const { src, f } = reduce(img, k);
     const e = k / f; // remaining scale on the reduced source
     // layout first
@@ -106,17 +118,24 @@ export class Sheet {
       const [sx, sy, w, h] = fr;
       if (w > 1 || h > 1) gs[c.page].drawImage(src, sx * f, sy * f, w * f, h * f, c.x + c.dx, c.y + c.dy, w * f * e, h * f * e);
     });
+    if (o.tint && o.tint.a > 0) {
+      for (const c of canv) { const g = c.getContext('2d')!; g.globalCompositeOperation = 'source-atop'; g.globalAlpha = o.tint.a; g.fillStyle = o.tint.color; g.fillRect(0, 0, c.width, c.height); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
+    }
     if (o.white) {
       const wc = canv.map((c) => { const n = makeCanvas(c.width, c.height, true); const g = n.getContext('2d')!; g.drawImage(c, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#fff'; g.fillRect(0, 0, n.width, n.height); return n; });
       this.white = cells.map((c) => ({ c: wc[c.page], x: c.x, y: c.y, w: c.cw, h: c.ch, ax: c.A, ay: c.B }));
     }
-    if (o.outline) {
-      const ow = o.outline.w, col = o.outline.color;
+    const rings = o.rings ?? (o.outline ? [o.outline] : null);
+    if (rings) {
       canv = canv.map((c) => {
-        const sil = makeCanvas(c.width, c.height, true), sg = sil.getContext('2d')!;
-        sg.drawImage(c, 0, 0); sg.globalCompositeOperation = 'source-in'; sg.fillStyle = col; sg.fillRect(0, 0, sil.width, sil.height);
         const n = makeCanvas(c.width, c.height, true), g = n.getContext('2d')!;
-        for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; g.drawImage(sil, Math.cos(a) * ow, Math.sin(a) * ow); }
+        const sil = makeCanvas(c.width, c.height, true), sg = sil.getContext('2d')!;
+        for (const r of rings) {
+          sg.globalCompositeOperation = 'copy'; sg.drawImage(c, 0, 0);
+          sg.globalCompositeOperation = 'source-in'; sg.fillStyle = r.color; sg.fillRect(0, 0, sil.width, sil.height);
+          const steps = r.w > 2.5 ? 16 : 12;
+          for (let i = 0; i < steps; i++) { const a = (i / steps) * Math.PI * 2; g.drawImage(sil, Math.cos(a) * r.w, Math.sin(a) * r.w); }
+        }
         g.drawImage(c, 0, 0);
         return n;
       });

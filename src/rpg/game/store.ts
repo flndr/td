@@ -52,6 +52,21 @@ export const selected = signal<number | null>(null);
 /** The tapped enemy (its card in the dock) and whether its details sheet is open. */
 export const selectedEnemy = signal<number | null>(null);
 export const enemyDetails = signal(false);
+/** The campaign's last wave (the owner: 100 designed waves, then endless); the fight's CampaignView says it when
+ *  there is a fight. */
+export const CAMPAIGN_LAST = 100;
+/** "Wave 37 of 100" while the campaign lasts, "Wave 112 · endless" after it. */
+export function waveOf(f: FightApi): string {
+  const last = f.campaign?.last ?? CAMPAIGN_LAST;
+  const w = Math.max(1, f.wave);
+  return w <= last && !f.campaign?.endless ? `Wave ${w} of ${last}` : `Wave ${w} · endless`;
+}
+/** The win card was answered for this run (it shows again only for a new win). */
+export const winSeen = signal(false);
+/** The wave panel in the dock: the wave it was opened for (it closes once that wave starts), or null. */
+export const wavePanel = signal<number | null>(null);
+/** The targeting choice in the dock, for this tower, or null. */
+export const targetPicker = signal<number | null>(null);
 export type Mode = { kind: 'none' } | { kind: 'place'; weapon: WeaponId } | { kind: 'move'; tower: number };
 export const mode = signal<Mode>({ kind: 'none' });
 /** The tile the ghost stands on (placing or moving). */
@@ -134,6 +149,7 @@ const qa = (() => {
 export const START_SPEED: 1 | 2 | 3 = 2;
 
 export function newRun(): void {
+  winSeen.value = false;
   const seed = (Math.random() * 0x7fffffff) | 0;
   const fight = import.meta.env.VITE_QA && qa ? SIM.createTestFight({ seed }) : createFight({ seed });
   fight.setSpeed(START_SPEED);
@@ -279,7 +295,8 @@ export function savedSummary(): string {
   const next = s.fight.wave + 1;
   const replay = s.wave > s.fight.wave;
   const n = s.fight.towers.length;
-  return `${replay ? `wave ${next} starts again` : `wave ${next} next`} · ${n} ${n === 1 ? 'tower' : 'towers'}`;
+  const of = next <= CAMPAIGN_LAST ? ` of ${CAMPAIGN_LAST}` : ' · endless';
+  return `${replay ? `wave ${next}${of} starts again` : `wave ${next}${of} next`} · ${n} ${n === 1 ? 'tower' : 'towers'}`;
 }
 
 export function continueRun(): boolean {

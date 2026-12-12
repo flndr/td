@@ -95,3 +95,68 @@ function fromFuture(): WorldSource {
 }
 
 export const WORLD: WorldSource = build();
+
+/* ---------------------------------------------------------------- enemy ids to pictures
+ * The enemy framework's ids (ENEMIES_BUILD.md: 13 archetypes, 4 offspring, 6 bosses) to atlases. The bake puts
+ * archetypes and offspring under WORLD_ART.units[id] and bosses under WORLD_ART.bosses[id] (the old kind names stay
+ * aliases). An id without its atlas yet is drawn as a STAND-IN: the nearest existing unit, sized and tinted by
+ * family, so the game runs at every moment and a new enemy still reads as different from the one it borrows. */
+
+export interface ArtRef {
+  /** The id asked for. */
+  id: string;
+  u: WUnit;
+  /** A stand-in: tint (null none) with its strength, and a size factor on top of the unit's own. */
+  tint: string | null;
+  tintA: number;
+  scale: number;
+  stand: boolean;
+  /** A boss atlas (one decoded at a time: the renderer loads and releases it). */
+  boss: boolean;
+  /** Decoded bytes of colour and shadow atlas (width x height x 4), 0 when unknown. */
+  bytes: number;
+}
+
+/** Stand-ins: [borrowed unit, tint, tint strength, size]. Families: heavy steel grey, energy cyan, spawner amber,
+ *  support pale gold, offspring small; bosses borrow the Harvester. */
+const STAND: Record<string, [string, string | null, number, number]> = {
+  grunt: ['grunt', null, 0, 1], swarm: ['swarm', null, 0, 1], runner: ['runner', null, 0, 1],
+  juggernaut: ['bulwark', '#8C9AA8', 0.4, 1.45], bulwark: ['bulwark', null, 0, 1],
+  sentinel: ['sentinel', null, 0, 1], revenant: ['sentinel', '#3CE07A', 0.38, 1], phantom: ['runner', '#B8A8FF', 0.45, 1.1],
+  splitter: ['splitter', null, 0, 1], carrier: ['splitter', '#FFB040', 0.3, 1.25], broodmother: ['bulwark', '#FF9A3A', 0.4, 1.35],
+  medic: ['medic', null, 0, 1], guardian: ['sentinel', '#F2DC8A', 0.4, 1.15],
+  splitling: ['splitter', '#FF7A5A', 0.2, 0.55], drone: ['swarm', '#FFB040', 0.3, 0.85], hatchling: ['swarm', '#FF9A3A', 0.35, 0.8],
+  spark: ['swarm', '#FFE14A', 0.45, 0.7],
+  harvester: ['harvester', null, 0, 1], leviathan: ['harvester', '#7FA0C0', 0.35, 1.1], aegis: ['harvester', '#5CB8FF', 0.3, 1],
+  hive: ['harvester', '#FFA23A', 0.35, 1.05], overlord: ['harvester', '#F0E6D0', 0.4, 1], colossus: ['harvester', '#8A2A20', 0.35, 1.2],
+};
+const BOSSES = new Set(['harvester', 'leviathan', 'aegis', 'hive', 'overlord', 'colossus', 'boss']);
+const LEGACY: Record<string, EnemyKind> = { grunt: 'mite', swarm: 'swarmling', bulwark: 'brute', sentinel: 'shield', medic: 'healer', harvester: 'boss' };
+const refs = new Map<string, ArtRef>();
+
+function rawArt(id: string): NewUnit | null {
+  const W = WORLD_ART as unknown as { units?: Record<string, NewUnit & { bytes?: number; shadowBytes?: number; atlas?: [number, number]; shadowAtlas?: [number, number] }>; bosses?: Record<string, NewUnit> } | null;
+  if (!W) return null;
+  return (BOSSES.has(id) ? W.bosses?.[id === 'boss' ? 'harvester' : id] : W.units?.[id]) ?? null;
+}
+function decoded(n: NewUnit | null): number {
+  const a = n as unknown as { atlas?: [number, number]; shadowAtlas?: [number, number] } | null;
+  return a?.atlas ? a.atlas[0] * a.atlas[1] * 4 + (a.shadowAtlas ? a.shadowAtlas[0] * a.shadowAtlas[1] * 4 : 0) : 0;
+}
+
+/** The picture of an enemy id (archetype, offspring, boss, or an old kind name). */
+export function artOf(id: string): ArtRef {
+  let r = refs.get(id);
+  if (r) return r;
+  const boss = BOSSES.has(id);
+  const own = newUnit(rawArt(id));
+  if (own) r = { id, u: own, tint: null, tintA: 0, scale: 1, stand: false, boss, bytes: decoded(rawArt(id)) };
+  else if (id in WORLD.units) r = { id, u: WORLD.units[id as EnemyKind], tint: null, tintA: 0, scale: 1, stand: false, boss, bytes: 0 };
+  else {
+    const st = STAND[id] ?? ['grunt', '#FFFFFF', 0.25, 1];
+    const base = newUnit(rawArt(st[0])) ?? WORLD.units[LEGACY[st[0]] ?? (st[0] as EnemyKind)] ?? WORLD.units.mite;
+    r = { id, u: base, tint: st[1], tintA: st[2], scale: st[3], stand: true, boss, bytes: decoded(rawArt(st[0])) };
+  }
+  refs.set(id, r);
+  return r;
+}

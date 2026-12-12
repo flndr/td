@@ -12,7 +12,7 @@
 //   SHAPE.synergyCost points, best, tradeoff) and one bar per synergy (role 'bar', requires only it,
 //   SHAPE.barSteps ranks of 1 point); its name is '<secondary adds> <primary noun>'.
 import {
-  CORE_STATS, ELEMENT_IDS, ELEMENT_RULES, LANES, PATHS, SHAPE, WEAPON_IDS,
+  CORE_STATS, ELEMENT_IDS, ELEMENT_RULES, LANES, PATHS, PIPELINE_STATS, SHAPE, WEAPON_IDS,
   type ElementId, type Mod, type NodeDef, type PairDef, type Req, type StatDef, type TreeId, type WeaponId,
 } from '../contract';
 import type { Catalog, Model } from './engine';
@@ -20,12 +20,18 @@ import { COUNTERS, ROLE_MAX } from '../data/elements/kit';
 
 export const LINT_CHECKS = [
   'ids', 'ranks', 'requirements', 'primary', 'forms', 'secondary', 'pairings', 'stats', 'words',
-  'visibility', 'names', 'secondaryUse', 'texts', 'vocabulary',
+  'visibility', 'names', 'secondaryUse', 'texts', 'vocabulary', 'rhythm',
 ] as const;
 export type LintCheck = (typeof LINT_CHECKS)[number];
 export interface LintResult { errors: Record<LintCheck, string[]>; warnings: string[]; budgets: string[] }
 
 const CORE_IDS = new Set(CORE_STATS.map((s) => s.id));
+/** The damage pipeline's weapon-side stats (armourPen, shieldMult, windUp): every weapon has them at their default
+ *  (the model puts them on every sheet), so a weapon's base and its nodes may set them without declaring them, and
+ *  no weapon may redeclare them. Unlike the core stats, a base need not list them. */
+const PIPE_IDS = new Set(PIPELINE_STATS.map((s) => s.id));
+/** The slow guns (ENEMIES_BUILD.md "The six guns"): half of each Speed step is fire rate, half damage per shot. */
+export const SLOW_GUNS: readonly WeaponId[] = ['cannon', 'railgun', 'missile', 'arc'];
 const BANNED = /\b(ages?|perks?|items?|machines?|stone|bronze|medieval|industrial)\b/i;
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -197,7 +203,7 @@ export function lintWeapon(cat: Catalog, M: Model, w: WeaponId): LintResult {
   for (const x of Object.values(cat.pairs)) if (x) for (const m of x.mechanics) mechs.add(m.id);
   const ownerStub = (id: string) => id.split('.')[0].split('+').some(isStub);
   const statOk = (where: string, id: string) => {
-    if (CORE_IDS.has(id) || declared.has(id)) return;
+    if (CORE_IDS.has(id) || PIPE_IDS.has(id) || declared.has(id)) return;
     if (ownerStub(id)) warnings.push(`${where}: stat '${id}' cannot be checked yet (its weapon is a placeholder)`);
     else errors.stats.push(`${where}: stat '${id}' is neither core nor declared`);
   };
@@ -223,7 +229,7 @@ export function lintWeapon(cat: Catalog, M: Model, w: WeaponId): LintResult {
   for (const id of Object.keys(W.base)) if (!CORE_IDS.has(id)) statOk(`${w} base`, id);
   const prefixed = (owner: string, defs: { id: string }[], what: string) => {
     for (const d of defs) {
-      if (CORE_IDS.has(d.id) || d.id === 'dps') errors.stats.push(`${owner}: ${what} '${d.id}' redeclares a core stat`);
+      if (CORE_IDS.has(d.id) || PIPE_IDS.has(d.id) || d.id === 'dps') errors.stats.push(`${owner}: ${what} '${d.id}' redeclares a core stat`);
       else if (!d.id.startsWith(`${owner}.`)) errors.stats.push(`${owner}: ${what} '${d.id}' must start with '${owner}.'`);
     }
   };
@@ -276,6 +282,7 @@ export function lintWeapon(cat: Catalog, M: Model, w: WeaponId): LintResult {
   for (const p of pairs) budgets.push(`x:${p.id}: ${sum(p.nodes)} points (lane, synergies, bars)`);
 
   lintGameRules(cat, w, errors, warnings);
+  lintRhythm(cat, w, errors, warnings);
   return { errors, warnings, budgets };
 }
 
@@ -306,8 +313,8 @@ interface Scope { stats: Set<string>; mechs: Set<string>; defs: Map<string, Stat
 function lintGameRules(cat: Catalog, w: WeaponId, errors: Record<LintCheck, string[]>, warnings: string[]) {
   const W = cat.weapons[w]!;
   const pairs = Object.values(cat.pairs).filter((p): p is PairDef => !!p && p.primary === w);
-  const core = CORE_STATS.map((s) => s.id);
-  const coreDefs = CORE_STATS.map((s) => [s.id, s] as [string, StatDef]);
+  const core = [...CORE_STATS, ...PIPELINE_STATS].map((s) => s.id);
+  const coreDefs = [...CORE_STATS, ...PIPELINE_STATS].map((s) => [s.id, s] as [string, StatDef]);
   const scopeOf = (statDefs: StatDef[], mechIds: string[]): Scope => ({
     stats: new Set([...core, ...statDefs.map((s) => s.id)]),
     mechs: new Set(mechIds),
@@ -680,4 +687,45 @@ export function elementNameCollisions(cat: Catalog): { name: string; where: stri
     out.push({ name, where: w });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/* ---------- rhythm: the gun's band and what may touch fire rate (ENEMIES_BUILD.md, "The six guns") ----------
+ * - The Beam has no band; every other gun has one (a warning until its owner converts it); a band is 0 < min < max,
+ *   and so is a form's own band.
+ * - On a gun with a band, fire rate ('rate') is changed only by its Speed lane and its forms. Upgrades, gateways,
+ *   pairing lanes, synergies and bars change rhythm by salvos, bigger shells or damage, never by fire rate (the band
+ *   would turn it into damage anyway; the data says what happens).
+ * - The Speed lane of a slow gun (SLOW_GUNS) with a band: each step is fire rate and damage per shot, both 'pct', the
+ *   same amount, and the text names both ("Fire rate +5%, damage +5%"). The Gunner's Speed stays fire rate alone.
+ */
+function lintRhythm(cat: Catalog, w: WeaponId, errors: Record<LintCheck, string[]>, warnings: string[]) {
+  const W = cat.weapons[w]!;
+  const bad = (b: { min: number; max: number }) => !(b.min > 0 && b.max > b.min && Number.isFinite(b.max));
+  if (w === 'beam') { if (W.band) errors.rhythm.push('beam: the Beam has no rhythm band (it fires continuously)'); return; }
+  if (!W.band) { warnings.push(`${w}: no rhythm band yet (WeaponDef.band; ENEMIES_BUILD.md "How to convert a gun")`); return; }
+  if (bad(W.band)) errors.rhythm.push(`${w}: band ${JSON.stringify(W.band)} must have 0 < min < max`);
+  for (const n of W.primary) {
+    if (n.band && n.kind !== 'keystone') errors.rhythm.push(`${n.id}: only a form may have its own band`);
+    if (n.band && bad(n.band)) errors.rhythm.push(`${n.id}: band ${JSON.stringify(n.band)} must have 0 < min < max`);
+  }
+  const pairs = Object.values(cat.pairs).filter((p): p is PairDef => !!p && p.primary === w);
+  const rateMods = (mods: Mod[] | undefined) => (mods ?? []).filter((m) => m.stat === 'rate');
+  for (const n of [...W.primary, ...W.secondary.nodes, ...pairs.flatMap((p) => p.nodes)]) {
+    if (n.lane === 'speed' || n.kind === 'keystone') continue;
+    n.ranks.forEach((r, i) => { if (rateMods(r.mods).length) errors.rhythm.push(`${n.id} rank ${i + 1}: changes fire rate; on a gun with a band only the Speed lane and the forms do (use salvos, shells or damage)`); });
+  }
+  for (const p of pairs) if (rateMods(p.gateway.mods).length) errors.rhythm.push(`${p.id} gateway: changes fire rate; on a gun with a band use salvos or damage`);
+  const speed = W.primary.find((n) => n.role === 'lane' && n.lane === 'speed');
+  if (!speed) return;
+  speed.ranks.forEach((r, i) => {
+    const where = `${speed.id} rank ${i + 1}`;
+    const rate = rateMods(r.mods), dmg = (r.mods ?? []).filter((m) => m.stat === 'damage');
+    if (!(SLOW_GUNS as readonly string[]).includes(w)) {
+      if (dmg.length) errors.rhythm.push(`${where}: the ${W.name}'s Speed lane stays fire rate (no damage)`);
+      return;
+    }
+    const ok = rate.length === 1 && dmg.length === 1 && rate[0].op === 'pct' && dmg[0].op === 'pct' && rate[0].value > 0 && rate[0].value === dmg[0].value;
+    if (!ok) errors.rhythm.push(`${where}: on a slow gun each Speed step is fire rate and damage, both 'pct', the same amount`);
+    if (!/fire rate/i.test(r.text) || !/damage/i.test(r.text)) errors.rhythm.push(`${where}: the text names both fire rate and damage ("Fire rate +5%, damage +5%"): "${r.text}"`);
+  });
 }

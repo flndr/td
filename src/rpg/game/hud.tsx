@@ -4,6 +4,7 @@ import type { JSX } from 'preact';
 import { IcCoin, IcGate, IcPause, IcPlay, gateNum, gold, short } from './common';
 import { banner, bump, cancelPlacing, choosingHolds, gateHit, rev, run, syncPause, userPaused } from './store';
 import { boardView } from './board';
+import { EnemyMark, FMark } from './foes';
 
 export function setUserPause(p: boolean): void {
   const r = run;
@@ -56,9 +57,17 @@ export function Hud(): JSX.Element | null {
 /** The champion or boss on the lane, for the boss line in the HUD: the renderer's own query (`boss()` on the board
  *  view: the boss, else the strongest champion, with its name); with a renderer that lacks it, the same is read
  *  from the fight's enemies. */
-interface BossNow { name: string; health: number; max: number; boss: boolean }
+interface BossNow { name: string; health: number; max: number; boss: boolean; ticks?: readonly number[]; phase?: number; phases?: number; phaseName?: string; id?: string; tier?: string }
 type BossQuery = () => { name: string; rank: 'boss' | 'champion'; health: number; max: number; shield?: number; maxShield?: number } | null;
 function bossNow(): BossNow | null {
+  // the fight's boss bar first: name, phase, the thresholds where it changes its defence
+  const bar = run?.fight.bossBar ?? null;
+  if (bar) {
+    return {
+      name: bar.name, health: bar.hp + bar.shield, max: bar.maxHp + bar.maxShield, boss: true, id: bar.id, tier: bar.tier,
+      ticks: bar.thresholds.filter((x) => x > 0 && x < 1), phase: bar.phase, phases: bar.thresholds.length, phaseName: bar.phaseName,
+    };
+  }
   const q = (boardView as unknown as { boss?: BossQuery } | null)?.boss;
   if (typeof q === 'function') {
     const b = q.call(boardView);
@@ -68,7 +77,7 @@ function bossNow(): BossNow | null {
   if (!f) return null;
   let best: { hp: number; max: number; boss: boolean } | null = null;
   for (const e of f.enemies) {
-    if (!e.alive || (e.rank !== 'boss' && e.rank !== 'champion')) continue;
+    if (!e.alive || (e.rank !== 'boss' && e.rank !== 'champion' && e.tier !== 'champion')) continue;
     const boss = e.rank === 'boss';
     if (!best || (boss && !best.boss) || (boss === best.boss && e.hp > best.hp)) best = { hp: e.hp + e.shield, max: e.maxHp + e.maxShield, boss };
   }
@@ -81,10 +90,14 @@ function BossLine({ b }: { b: BossNow }): JSX.Element {
   const pct = Math.max(0, Math.min(1, b.health / Math.max(1, b.max)));
   const rank = b.boss ? 'Boss' : 'Champion';
   const named = b.name.toLowerCase() !== rank.toLowerCase();
+  const phases = b.phases ?? 0;
   return (
-    <div class={`rg-boss${b.boss ? ' is-boss' : ''}`} role="status" aria-label={`${rank}${named ? ` ${b.name}` : ''}: ${Math.round(pct * 100)}% health`}>
-      <b class="rg-boss-name">{b.name}</b>{named && <em>{rank.toLowerCase()}</em>}
-      <i class="rg-boss-bar"><i style={{ width: `${pct * 100}%` }} /></i>
+    <div class={`rg-boss${b.boss ? ' is-boss' : ''}`} role="status"
+      aria-label={`${rank}${named ? ` ${b.name}` : ''}: ${Math.round(pct * 100)}% health${phases > 1 ? `, phase ${(b.phase ?? 0) + 1} of ${phases}${b.phaseName ? `: ${b.phaseName}` : ''}` : ''}`}>
+      {b.id ? <EnemyMark id={b.id} size={13} /> : <FMark set="tier" id={b.boss ? 'boss' : 'champion'} size={12} />}
+      <b class="rg-boss-name">{b.name}</b>
+      {phases > 1 ? <em class="rg-boss-ph">{b.phaseName ? `${b.phaseName} · ` : ''}{(b.phase ?? 0) + 1}/{phases}</em> : named && <em>{rank.toLowerCase()}</em>}
+      <i class="rg-boss-bar"><i style={{ width: `${pct * 100}%` }} />{(b.ticks ?? []).map((x) => <b key={x} style={{ left: `${x * 100}%` }} />)}</i>
       <span class="rg-num">{short(Math.ceil(b.health))}</span>
     </div>
   );

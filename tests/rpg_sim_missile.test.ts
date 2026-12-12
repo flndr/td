@@ -380,7 +380,7 @@ describe('s:missile: Homing on other primaries', () => {
   });
 
   test('Pursuit on the Cannon: a shell whose target died is turned from where it lands', () => {
-    expect(killMidFlight('cannon', 7.25, 20).onB.length).toBeGreaterThan(0);
+    expect(killMidFlight('cannon', 7.6, 20).onB.length).toBeGreaterThan(0);
   });
 
   test('Pursuit on instant attacks (Arc, Beam): a kill passes missile.overkillPass of the damage beyond it to a new enemy', () => {

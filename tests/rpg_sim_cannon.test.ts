@@ -131,9 +131,11 @@ describe('p:cannon: the blast and the lanes', () => {
     const before = { rate: S(t, 'rate'), damage: S(t, 'damage'), range: S(t, 'range') };
     buy(f, t, ...times(3, 'p:cannon/speed'), ...times(2, 'p:cannon/power'), ...times(4, 'p:cannon/reach'));
     expect(S(t, 'rate')).toBeCloseTo(before.rate * (1 + modOf('p:cannon/speed', 'rate', 3) / 100), 6);
-    // damage also grows with the level (a pct of its own): the lane's pct adds to it
+    // damage also grows with the level (a pct of its own): the lanes' pcts add to it; on the Cannon (a slow gun)
+    // each Speed step is half fire rate, half damage (ENEMIES_BUILD.md "The six guns")
     const base = WEAPON.base.damage;
-    expect(S(t, 'damage')).toBeCloseTo(base * (before.damage / base + modOf('p:cannon/power', 'damage', 2) / 100), 6);
+    expect(modOf('p:cannon/speed', 'damage', 3)).toBe(modOf('p:cannon/speed', 'rate', 3));
+    expect(S(t, 'damage')).toBeCloseTo(base * (before.damage / base + modOf('p:cannon/power', 'damage', 2) / 100 + modOf('p:cannon/speed', 'damage', 3) / 100), 6);
     expect(S(t, 'range')).toBeCloseTo(before.range * (1 + modOf('p:cannon/reach', 'range', 4) / 100), 6);
   });
 
@@ -621,29 +623,65 @@ describe('cannon+arc: Charged Shells', () => {
 describe('cannon+gunner: Rapid Shells', () => {
   const ROLL = 'x:cannon+gunner/rolling-barrage';
   const HAMMER = 'x:cannon+gunner/hammer-cycle';
+  /** A shell's amount is base x (1 + windUp x spin) for some spin in [0, 1], plain or crit. */
+  const grown = (t: TowerView, amount: number, base: number) => {
+    const w = S(t, 'gunner.windUp') / 100;
+    const ok = (b: number) => amount >= b * (1 - 1e-6) && amount <= b * (1 + w) * (1 + 1e-6);
+    return ok(base) || ok(base * S(t, 'critMult'));
+  };
 
-  test('gateway and lane: the wind-up is on, and the lane raises it', () => {
+  test('gateway: salvos of 2 shells at the gun\'s own rate, never a faster stream; the lane raises the growth', () => {
     const { f, t } = pair('gunner');
-    expect(t.sheet.has['gunner.windUp']).toBe(true);
+    expect(t.sheet.has['cannon+gunner.loader']).toBe(true);
+    expect(t.sheet.has['gunner.windUp']).toBeUndefined();     // the Gunner's wind-up would raise the fire rate
+    const gate = PAIRS.find((p) => p.id === 'cannon+gunner')!.gateway.mods!;
+    expect(S(t, 'cannon+gunner.salvo')).toBe(baseOf('cannon+gunner.salvo') + gate.find((m) => m.stat === 'cannon+gunner.salvo')!.value);
+    expect(S(t, 'cannon+gunner.salvo')).toBe(2);
+    expect(S(t, 'cannon+gunner.salvoDamage')).toBeCloseTo(baseOf('cannon+gunner.salvoDamage') * gate.find((m) => m.stat === 'cannon+gunner.salvoDamage')!.value, 6);
     const before = S(t, 'gunner.windUp');
     buy(f, t, ...times(4, 'x:cannon+gunner/lane'));
     expect(S(t, 'gunner.windUp')).toBeCloseTo(before + modOf('x:cannon+gunner/lane', 'gunner.windUp', 4), 6);
-  });
-
-  test('Rolling Barrage (synergy): salvos of cannon+gunner.salvo shells; the fire rate still counts shells', () => {
-    const { f, t } = pair('gunner', [ROLL]);
-    const salvo = S(t, 'cannon+gunner.salvo');
-    expect(salvo).toBe(baseOf('cannon+gunner.salvo') + modOf(ROLL, 'cannon+gunner.salvo'));
     const tg = foe(f, 8);
-    const T = 6;
-    const evs = collect(f, T);
-    const fires = of(evs, 'fire');
+    const T = 10;
+    const fires = of(collect(f, T), 'fire');
     const attacks = fires.filter((x) => x.cause === 'attack'), repeats = fires.filter((x) => x.cause === 'repeat');
-    expect(Math.abs(attacks.length - Math.ceil(S(t, 'rate') * T / salvo))).toBeLessThanOrEqual(1);
-    expect(repeats.length).toBeGreaterThanOrEqual((salvo - 1) * (attacks.length - 1));
-    expect(repeats.length).toBeLessThanOrEqual((salvo - 1) * attacks.length);
+    expect(Math.abs(attacks.length - S(t, 'rate') * T)).toBeLessThanOrEqual(1.5);
+    expect(repeats.length).toBeGreaterThanOrEqual(attacks.length - 1);
+    expect(repeats.length).toBeLessThanOrEqual(attacks.length);
     expect(repeats.every((x) => Math.hypot(x.x1 - tg.x, x.y1 - tg.y) < 0.01)).toBe(true);
     expect(repeats[0].time - attacks[0].time).toBeCloseTo(0.12, 1);
+  });
+
+  test('gateway: every shell carries salvoDamage% of the damage, growing with the wind-up to +windUp%, not the rate', () => {
+    const { f, t } = pair('gunner');
+    const tg = foe(f, 8);
+    const evs = collect(f, 8);
+    const hits = hitsOn(evs, tg).filter((x) => x.cause === 'attack' || x.cause === 'repeat');
+    const base = S(t, 'damage') * S(t, 'cannon+gunner.salvoDamage') / 100;
+    expect(hits.length).toBeGreaterThan(6);
+    for (const h of hits) expect(grown(t, h.amount, base)).toBe(true);
+    const plain = hits.filter((h) => !(h.type === 'crit'));
+    // the last plain shells are at full wind-up
+    expect(plain[plain.length - 1].amount).toBeCloseTo(base * (1 + S(t, 'gunner.windUp') / 100), 4);
+    expect(plain[0].amount).toBeLessThan(plain[plain.length - 1].amount);
+  });
+
+  test('Rolling Barrage (synergy): a third shell, each harder, at the same attack rate (worth = rate x damage kept)', () => {
+    const { f, t } = pair('gunner', [ROLL]);
+    const g = pair('gunner').t;
+    expect(S(t, 'cannon+gunner.salvo')).toBe(S(g, 'cannon+gunner.salvo') + modOf(ROLL, 'cannon+gunner.salvo'));
+    expect(S(t, 'cannon+gunner.salvoDamage')).toBeCloseTo(S(g, 'cannon+gunner.salvoDamage') * modOf(ROLL, 'cannon+gunner.salvoDamage'), 6);
+    expect(S(t, 'rate')).toBeCloseTo(S(g, 'rate'), 9);
+    // worth: was 3 shells x 50% x fire rate x2.6; now 3 shells x 130% at the band's rate
+    expect(S(t, 'cannon+gunner.salvo') * S(t, 'cannon+gunner.salvoDamage') / 100).toBeCloseTo(3 * 0.5 * 2.6, 6);
+    foe(f, 8);
+    const T = 6;
+    const fires = of(collect(f, T), 'fire');
+    const attacks = fires.filter((x) => x.cause === 'attack'), repeats = fires.filter((x) => x.cause === 'repeat');
+    expect(Math.abs(attacks.length - S(t, 'rate') * T)).toBeLessThanOrEqual(1.5);
+    const salvo = S(t, 'cannon+gunner.salvo');
+    expect(repeats.length).toBeGreaterThanOrEqual((salvo - 1) * (attacks.length - 1));
+    expect(repeats.length).toBeLessThanOrEqual((salvo - 1) * attacks.length);
   });
 
   test('Rolling Barrage: the salvo rolls back along the path, each next shell on the next enemy behind', () => {
@@ -652,7 +690,7 @@ describe('cannon+gunner: Rapid Shells', () => {
     const lead = foe(f, 8);
     const behind = [7.7, 7.4, 7.1].map((d) => foe(f, d));   // within twice the blast radius of the lead
     expect(Math.hypot(behind[salvo - 2].x - lead.x, behind[salvo - 2].y - lead.y)).toBeLessThan(2 * units(S(t, 'cannon.blastRadius')));
-    const evs = collect(f, 0.5);
+    const evs = collect(f, 1.5);
     const fires = of(evs, 'fire');
     const first = fires.findIndex((x) => x.cause === 'attack');
     const at = (x: FightEvent) => [lead, ...behind].findIndex((e) => Math.hypot(e.x - x.x1, e.y - x.y1) < 0.01);
@@ -663,11 +701,14 @@ describe('cannon+gunner: Rapid Shells', () => {
 
   test('Rolling Barrage bar: every shell of a salvo carries salvoDamage% of the damage', () => {
     const { f, t } = pair('gunner', [ROLL, ...times(3, 'x:cannon+gunner/salvo-power')]);
-    expect(S(t, 'cannon+gunner.salvoDamage')).toBe(baseOf('cannon+gunner.salvoDamage') + modOf('x:cannon+gunner/salvo-power', 'cannon+gunner.salvoDamage', 3));
+    const g = pair('gunner', [ROLL]).t;
+    // the bar adds points to the share before the gateway's and the synergy's factors
+    const base = baseOf('cannon+gunner.salvoDamage');
+    expect(S(t, 'cannon+gunner.salvoDamage') / S(g, 'cannon+gunner.salvoDamage')).toBeCloseTo((base + modOf('x:cannon+gunner/salvo-power', 'cannon+gunner.salvoDamage', 3)) / base, 6);
     const tg = foe(f, 8);
-    const hits = hitsOn(collect(f, 3), tg).filter((x) => x.cause === 'attack' || x.cause === 'repeat');
+    const hits = hitsOn(collect(f, 4), tg).filter((x) => x.cause === 'attack' || x.cause === 'repeat');
     expect(hits.length).toBeGreaterThan(3);
-    for (const h of hits) expect(plainOrCrit(t, h.amount, S(t, 'damage') * S(t, 'cannon+gunner.salvoDamage') / 100)).toBe(true);
+    for (const h of hits) expect(grown(t, h.amount, S(t, 'damage') * S(t, 'cannon+gunner.salvoDamage') / 100)).toBe(true);
   });
 
   test('Hammer Cycle (synergy, with its bar): every gunner.nth-th shell hits for hammerMult x countPower and blasts twice as wide', () => {
@@ -679,10 +720,11 @@ describe('cannon+gunner: Rapid Shells', () => {
     const fires = of(evs, 'fire');
     expect(fires[nth - 1].name).toBe('cannon+gunner.hammer');
     expect(fires.slice(0, nth - 1).every((x) => x.name !== 'cannon+gunner.hammer')).toBe(true);
-    const hits = hitsOn(evs, tg, 'attack');
+    const hits = hitsOn(evs, tg).filter((x) => x.cause === 'attack' || x.cause === 'repeat');
+    const share = S(t, 'cannon+gunner.salvoDamage') / 100;
     const mult = S(t, 'cannon+gunner.hammerMult') * S(t, 'gunner.countPower') / 100;
-    expect(plainOrCrit(t, hits[nth - 1].amount, S(t, 'damage') * mult)).toBe(true);
-    expect(plainOrCrit(t, hits[nth - 2].amount, S(t, 'damage'))).toBe(true);
+    expect(grown(t, hits[nth - 1].amount, S(t, 'damage') * share * mult)).toBe(true);
+    expect(grown(t, hits[nth - 2].amount, S(t, 'damage') * share)).toBe(true);
     const blasts = of(evs, 'explosion', 'cannon.blast');
     expect(blasts[nth - 1].r).toBeCloseTo(S(t, 'cannon+gunner.hammerRadius') * blasts[nth - 2].r, 6);
   });
@@ -808,5 +850,67 @@ describe('cannon+railgun: Piercing Shells', () => {
     expect(inner[0].amount).toBeCloseTo(blast.amount * S(t, 'cannon+railgun.innerBlast') / 100, 6);
     expect(Math.hypot(blast.x - a.x, blast.y - a.y)).toBeCloseTo(blast.r, 2);
     expect(Math.hypot(blast.x - t.x, blast.y - t.y)).toBeGreaterThan(Math.hypot(a.x - t.x, a.y - t.y));
+  });
+});
+
+/* ====================================================================================================== */
+/* The rhythm (ENEMIES_BUILD.md "The six guns"; src/rpg/model/band.ts)                                    */
+/* ====================================================================================================== */
+
+describe('p:cannon: the rhythm band', () => {
+  const band = WEAPON.band!;
+  const heavyBand = WEAPON.primary.find((n) => n.id === HEAVY)!.band!;
+
+  test('level 1: 0.8 shells a second of 480, range 4 tiles: twice the damage of a shell of before at about half the rate', () => {
+    const f = fight();
+    const t = tower(f, 'cannon', 2, 8, 1);
+    expect(S(t, 'rate')).toBeCloseTo(0.8, 9);
+    expect(S(t, 'damage')).toBeCloseTo(480, 9);
+    expect(units(S(t, 'range'))).toBeCloseTo(4, 9);
+    expect(band).toEqual({ min: 0.8, max: 1.2 });
+  });
+
+  test('the Speed lane full takes the plain Cannon to the top of its band, and no further', () => {
+    const f = fight();
+    const t = tower(f);
+    buy(f, t, ...times(10, 'p:cannon/speed'));
+    expect(S(t, 'rate')).toBeCloseTo(band.max, 9);
+    expect(t.sheet.lines.find((l) => l.id === 'rate')!.text).not.toMatch(/fastest/);
+  });
+
+  test('Heavy Artillery fires in its own, slower band; Speed full takes it to 0.75', () => {
+    const f = fight();
+    const t = tower(f);
+    buy(f, t, HEAVY);
+    expect(S(t, 'rate')).toBeCloseTo(heavyBand.min, 9);
+    buy(f, t, ...times(10, 'p:cannon/speed'));
+    expect(S(t, 'rate')).toBeCloseTo(heavyBand.max, 9);
+    expect(S(t, 'armourPen')).toBe(1);
+  });
+
+  test('Cluster Cannon with Speed full: the fire rate beyond 1.2 becomes damage per shell, and the sheet says so', () => {
+    const f = fight();
+    const t = tower(f);
+    buy(f, t, CLUSTER, ...times(10, 'p:cannon/speed'));
+    const bought = S(t, 'rate.bought');
+    expect(bought).toBeGreaterThan(band.max);
+    expect(S(t, 'rate')).toBeCloseTo(band.max, 9);
+    const line = t.sheet.lines.find((l) => l.id === 'rate')!.text;
+    expect(line).toContain(`${Math.round((bought / band.max - 1) * 100)}% damage per shot`);
+  });
+
+  test('in the fight a live fire-rate boost cannot break the band: five times the rate fires at the top of the band, the rest is damage per shell', () => {
+    const blast = MECHANICS.find((m) => m.id === 'cannon.blast')!;
+    const fast = { ...blast, hooks: { ...blast.hooks, modify(_ctx: unknown, lv: { rate: number }) { lv.rate *= 5; } } } as MechanicImpl<any>;
+    const f = createTestFight({ seed: 7, mechanics: [fast, ...MECHANICS.filter((m) => m.id !== 'cannon.blast')], waypoints: LANE, startGold: 1e7 });
+    const t = tower(f);
+    const tg = foe(f, 8);
+    const T = 10;
+    const evs = collect(f, T);
+    const attacks = of(evs, 'fire').filter((x) => x.cause === 'attack' && x.tower === t.id);
+    expect(attacks.length / T).toBeLessThanOrEqual(band.max + 0.1);
+    expect(attacks.length / T).toBeGreaterThanOrEqual(band.max - 0.1);
+    const want = S(t, 'damage') * (S(t, 'rate') * 5) / band.max;
+    for (const h of hitsOn(evs, tg, 'attack')) expect(plainOrCrit(t, h.amount, want)).toBe(true);
   });
 });

@@ -7,7 +7,7 @@ import { IcSound, IcStar, big, clock, wname } from './common';
 import { setUserPause } from './hud';
 import { ScreensOverlay } from './screens';
 import {
-  bump, newRun, records, result, rev, run, screensOpen,
+  bump, done, makeResult, newRun, records, result, rev, run, saveRun, screensOpen, waveOf, winSeen,
   selectTower, selected, settings, settingsOpen, setSettings, toTitle, userPaused, type RunResult,
 } from './store';
 import { RULES } from '../data';
@@ -63,7 +63,7 @@ function Stage(): JSX.Element {
         <div class="rg-pause" role="dialog" aria-label="Paused">
           <div class="rg-card">
             <h2>Paused</h2>
-            <p class="rg-fine">Wave {r.fight.wave} · {clock(r.played)} played</p>
+            <p class="rg-fine">{waveOf(r.fight)} · {clock(r.played)} played</p>
             <button type="button" class="rg-btn rg-gold rg-wide" onClick={() => setUserPause(false)}>Resume</button>
             <EffectsSwitch />
             <div class="rg-row">
@@ -112,6 +112,60 @@ export function SettingsCard({ s, onClose }: { s: typeof settings.value; onClose
           <SoundSwitch wide />
         </div>
         <div class="rg-sheet-foot"><button type="button" class="rg-btn rg-cyan rg-grow" onClick={onClose}>Done</button></div>
+      </div>
+    </div>
+  );
+}
+
+/** Wave 100 cleared (FightView.campaign.won; the fight waits for continueEndless): what the run was, and two choices,
+ *  "Go on: endless" and "New run". */
+function WinCard(): JSX.Element | null {
+  void rev.value;
+  const r = run;
+  const c = r?.fight.campaign;
+  if (!r || !c || !c.won || c.endless || winSeen.value || r.fight.over) return null;
+  return <WinBody />;
+}
+function WinBody(): JSX.Element {
+  const r = run!;
+  const f = r.fight;
+  const c = f.campaign!;
+  const res = makeResult(f, r.played);
+  const best = res.towers[0];
+  const own = useOwnTaps();
+  const shown = useRef(performance.now());
+  const settled = (): boolean => performance.now() - shown.current > 900;
+  useOpenSound();
+  const endless = () => {
+    const x = f.continueEndless?.();
+    if (x && !x.ok) { done(x); return; }
+    winSeen.value = true; saveRun(); bump();
+  };
+  return (
+    <div class="rg-result is-win" role="dialog" aria-label="The campaign is won" onPointerDown={own.arm}>
+      <div class="rg-result-card">
+        <header class="rg-result-head">
+          <p class="rg-lbl">The campaign is won</p>
+          <h2>Wave <b class="rg-num">{c.last}</b> held</h2>
+          <p class="rg-fine">Every designed wave is behind you. Endless waves go on from here for as long as the gate stands.</p>
+        </header>
+        <div class="rg-result-body">
+          <div class="rg-result-nums">
+            <span><em>Time</em><b class="rg-num">{clock(res.time)}</b></span>
+            <span><em>Kills</em><b class="rg-num">{big(res.kills)}</b></span>
+            <span><em>Towers</em><b class="rg-num">{res.towers.length}</b></span>
+          </div>
+          {best && <p class="rg-result-best">Best tower: <b>{wname(best.weapon)} Lv {best.level}</b>, {big(best.dealt)} damage</p>}
+          <ul class="rg-result-list">
+            {res.towers.slice(0, 4).map((t) => (
+              <li key={t.id}><b>{wname(t.weapon)} <span class="rg-num">Lv {t.level}</span></b><span>{t.build}</span><em class="rg-num">{big(t.dealt)} dmg · {big(t.kills)} kills</em></li>
+            ))}
+          </ul>
+        </div>
+        <footer class="rg-result-foot">
+          <button type="button" class="rg-btn rg-gold rg-grow" onClick={(e) => { if (own.ok(e) && settled()) endless(); }}>Go on: endless</button>
+          <button type="button" class="rg-btn rg-grow" onClick={(e) => { if (own.ok(e) && settled()) { winSeen.value = true; newRun(); } }}>New run</button>
+        </footer>
       </div>
     </div>
   );
@@ -193,6 +247,7 @@ function Top(): JSX.Element {
       <ScreensOverlay />
       <SettingsSheet />
       <ResultCard />
+      <WinCard />
     </>
   );
 }

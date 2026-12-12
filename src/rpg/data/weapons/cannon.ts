@@ -3,9 +3,11 @@
 // weapon with one lane, two synergies with one bar each). Numbers of the lanes and bars are placeholders until the
 // lead's balance pass; the forms and synergies keep their round-2 numbers.
 //
-// The Cannon fires heavy explosive shells, slowly. On one target it has less direct DPS than the Gunner
-// (240 x 1.5/s = 360 against 480) and pays that back with a blast around every impact. Spread on the Cannon is a
-// bigger blast. Its three forms (round 2, measured with scripts/rpg-balance.ts):
+// The Cannon fires heavy explosive shells, slowly: 480 damage, 0.8 a second, range 4 tiles (COMBAT.md 2.1, the gun
+// ladders of 12 December 2026). Its rhythm band is 0.8 to 1.2 shells a second (Heavy Artillery 0.5 to 0.75): fire
+// rate bought beyond it becomes damage per shell (src/rpg/model/band.ts). Its Speed lane is half fire rate, half
+// damage. On one target it has less direct DPS than the Gunner (480 x 0.8/s = 384 against 480) and pays that back
+// with a blast around every impact. Spread on the Cannon is a bigger blast. Its three forms (COMBAT.md 2.3):
 // - Heavy Artillery: ARMOUR. One huge, slow shell: a ten times harder impact that ignores armour, a wide blast that
 //   stuns.
 // - Cluster Cannon: CROWDS. The shell breaks into bomblets, one on each enemy of the group.
@@ -15,7 +17,7 @@
 // Caps the fight needs (no node here reaches them alone, but stacks of other trees could):
 // - cannon.crack x cannon.crackStacks (damage taken by a cracked enemy): crack is capped at 20% per stack (StatDef.max);
 //   the fight should still cap the product at +100%.
-// - range at 30, fire rate at 40/s (the Cannon stays far below: about 5/s with Rolling Barrage).
+// - range at 30. Fire rate never leaves the band: the Gunner as second weapon adds salvos, not a faster stream.
 import type { MechanicDef, NodeDef, PairDef, RankDef, StatDef, WeaponDef } from '../../contract';
 import { paid } from '../pairstep';
 import { RULES } from '../rules';
@@ -104,12 +106,13 @@ const upgrade = (id: string, form: string, path: string, name: string, glyph: No
 const PRIMARY: NodeDef[] = [
   {
     id: ROOT, kind: 'mechanic', name: 'Cannon', glyph: 'cannon', col: 2.5, row: 0,
-    ranks: [{ text: 'Heavy shells: 240 damage, 1.5 a second, range 14; each blast hits others within 4 for 50%' }],
+    ranks: [{ text: 'Heavy shells: 480 damage, 0.8 a second, range 16; each blast hits others within 4 for 40%' }],
     cost: [1], grants: ['cannon.blast'],
   },
 
   /* ---------- lanes ---------- */
-  lane('speed', 'Speed', 'rate', 1, (r) => ({ text: `Fire rate +${10 * r}%`, mods: [{ stat: 'rate', op: 'pct', value: 10 * r }] })),
+  // Speed on a slow gun: half fire rate, half damage per shell (ENEMIES_BUILD.md "The six guns"); full, 0.8 -> 1.2.
+  lane('speed', 'Speed', 'rate', 1, (r) => ({ text: `Fire rate +${5 * r}%, damage +${5 * r}%`, mods: [{ stat: 'rate', op: 'pct', value: 5 * r }, { stat: 'damage', op: 'pct', value: 5 * r }] })),
   lane('power', 'Power', 'damage', 2, (r) => ({ text: `Damage +${14 * r}%`, mods: [{ stat: 'damage', op: 'pct', value: 14 * r }] })),
   lane('reach', 'Reach', 'range', 3, (r) => ({ text: `Range +${4 * r}%`, mods: [{ stat: 'range', op: 'pct', value: 4 * r }] })),
   // Spread: a bigger blast (today's Wide Blast, +10% a rank for 3 ranks, now +5% a step for 10).
@@ -122,17 +125,20 @@ const PRIMARY: NodeDef[] = [
     // size), armour ignored. It grants its stun (Shockwave, 0.2 s on its own) and its minimum range.
     id: HEAVY, kind: 'keystone', name: 'Heavy Artillery', glyph: 'blast', path: 'heavy', col: 1, row: 2,
     ranks: [{
-      text: 'One huge shell: damage x2.6, impact x10, blast radius x1.5, blast +15; stuns 0.2 s, ignores armour',
+      text: 'One huge shell: damage x3.7, impact x10, blast radius x1.5, blast +15; stuns 0.4 s, ignores armour',
       mods: [
-        { stat: 'damage', op: 'mul', value: 2.6 }, { stat: 'rate', op: 'mul', value: 0.5 },
+        { stat: 'damage', op: 'mul', value: 3.7 }, { stat: 'rate', op: 'mul', value: 0.625 },
         { stat: 'cannon.shellHit', op: 'mul', value: 10 },
         { stat: 'cannon.blastRadius', op: 'mul', value: 1.5 }, { stat: 'cannon.blast', op: 'add', value: 15 },
-        { stat: 'cannon.stagger', op: 'add', value: 0.2 }, { stat: 'cannon.minRange', op: 'add', value: 6 },
+        { stat: 'cannon.stagger', op: 'add', value: 0.4 }, { stat: 'cannon.minRange', op: 'add', value: 6 },
+        { stat: 'armourPen', op: 'add', value: 1 },
       ],
     }],
+    // COMBAT 2.3: one shell in two seconds; its own band, slower than the gun's (0.5 to 0.75 a second).
+    band: { min: 0.5, max: 0.75 },
     cost: [3], requires: [{ level: FORM_LEVEL }], exclusive: 'p:cannon/spec', best: 'Armour',
     grants: ['cannon.heavyArtillery', 'cannon.shockwave', 'cannon.deadZone'],
-    tradeoff: 'Fire rate -50%, no shots closer than 6',
+    tradeoff: '0.5 shells a second; no shots closer than 6',
   },
   {
     // Round 2: the crowd specialist. It grants its bomblets itself: the 4 of the old Bomblets node and the old
@@ -140,10 +146,10 @@ const PRIMARY: NodeDef[] = [
     // Damage: the sheet's direct DPS must not read as a loss on the crowd form).
     id: CLUSTER, kind: 'keystone', name: 'Cluster Cannon', glyph: 'split', path: 'cluster', col: 3, row: 2,
     ranks: [{
-      text: 'The shell breaks over the group into 8 bomblets of 35%, one per enemy, scatter x1.5; fire rate +25%',
+      text: 'The shell breaks over the group into 8 bomblets of 35%, one per enemy, scatter x1.5; fire rate +25%, damage -10%',
       mods: [
         { stat: 'cannon.bomblets', op: 'add', value: 8 }, { stat: 'cannon.bombletDamage', op: 'add', value: 10 },
-        { stat: 'cannon.scatter', op: 'mul', value: 1.5 }, { stat: 'rate', op: 'pct', value: 25 },
+        { stat: 'cannon.scatter', op: 'mul', value: 1.5 }, { stat: 'rate', op: 'pct', value: 25 }, { stat: 'damage', op: 'mul', value: 0.9 },
         { stat: 'cannon.shellHit', op: 'mul', value: 0.65 }, { stat: 'cannon.blast', op: 'mul', value: 0.65 },
       ],
     }],
@@ -155,16 +161,16 @@ const PRIMARY: NodeDef[] = [
     // Round 2: the range specialist. It reaches furthest and hits hardest far away (Plunging Fire, granted with it).
     id: SIEGE, kind: 'keystone', name: 'Siege Cannon', glyph: 'armor', path: 'siege', col: 5, row: 2,
     ranks: [{
-      text: 'Long siege barrel: damage x6.5, range x1.6; shells gain 3% per range unit flown beyond 8',
+      text: 'Long siege barrel: damage x5.1, range x1.5, 0.9 shells a second; +3% per range unit flown beyond 8',
       mods: [
-        { stat: 'damage', op: 'mul', value: 6.5 }, { stat: 'range', op: 'mul', value: 1.6 },
+        { stat: 'damage', op: 'mul', value: 5.1 }, { stat: 'range', op: 'mul', value: 1.5 },
         { stat: 'cannon.plunge', op: 'add', value: 3 },
-        { stat: 'rate', op: 'mul', value: 0.7 }, { stat: 'cannon.blastRadius', op: 'mul', value: 0.75 },
+        { stat: 'rate', op: 'mul', value: 1.125 }, { stat: 'cannon.blastRadius', op: 'mul', value: 0.75 },
       ],
     }],
     cost: [3], requires: [{ level: FORM_LEVEL }], exclusive: 'p:cannon/spec', best: 'Bosses',
     grants: ['cannon.siegeCannon', 'cannon.plunge'],
-    tradeoff: 'Fire rate -30%, blast radius -25%',
+    tradeoff: 'Blast radius -25%',
   },
 
   /* ---------- Heavy Artillery upgrades ---------- */
@@ -246,7 +252,9 @@ export const WEAPON: WeaponDef = {
   noun: 'Shells',
   line: 'Slow, heavy shells that explode on impact. It grows into a crowd-clearing Cluster Cannon, an armour-breaking Heavy Artillery or a long-range Siege Cannon.',
   delivery: 'shell',
-  base: { damage: 240, rate: 1.5, range: 14, crit: 5, critMult: 2, 'cannon.blast': 50, 'cannon.blastRadius': 4 },
+  base: { damage: 480, rate: 0.8, range: 16, crit: 5, critMult: 2, 'cannon.blast': 40, 'cannon.blastRadius': 4 },
+  // ENEMIES_BUILD.md "The six guns": 0.8 to 1.2 shells a second, whatever is bought (src/rpg/model/band.ts).
+  band: { min: 0.8, max: 1.2 },
   stats: STATS,
   mechanics: MECHANICS,
   directDps: { formula: 'shots', times: ['cannon.shellHit'], note: 'The shell\'s impact on the enemy it lands on (Damage x "Impact on the target") x fire rate. The blast on other enemies and bomblets are shown apart.' },
@@ -380,17 +388,17 @@ const CANNON_BEAM: PairDef = {
 };
 
 /* ---------- cannon+gunner: Rapid Shells (the Gunner's wind-up: gunner.windUp, gunner.windTime, gunner.windHold) ----------
- * The loader winds up like a gun. Kept: Rolling Barrage (crowds: salvos that roll back along the path) and Hammer
- * Cycle (one big enemy; it reads the hit counter's gunner.nth, halved by it, and gunner.countPower). Gone: Rattle,
- * Drum Magazine, Double Shot. */
+ * The Gunner on a slow gun adds salvos, not a faster stream (ENEMIES_BUILD.md "The six guns"): every attack is a
+ * salvo of 2 shells at half damage each, then the cannon's normal pause; the wind-up makes the shells grow (it was
+ * fire rate, +30% at full wind-up: the same worth, rate x damage). Kept: Rolling Barrage (crowds: a third shell, the
+ * salvo rolls back along the path; it was fire rate x2.6 with half-damage shells, now x2.6 shell damage at the same
+ * worth) and Hammer Cycle (one big enemy; it reads the hit counter's gunner.nth, halved by it, and
+ * gunner.countPower). Gone: Rattle, Drum Magazine, Double Shot. */
 const ROLLING = synergy('cannon+gunner', 'rolling-barrage', 'Rolling Barrage', 'rate', 1.5, 'Crowds', {
-  // Round 2: the salvo rolls back along the path (each shell on the next enemy behind the target).
-  text: 'Fires salvos of 3 shells that roll back along the path; fire rate x2.6',
-  mods: [
-    { stat: 'cannon+gunner.salvo', op: 'add', value: 2 }, { stat: 'rate', op: 'mul', value: 2.6 },
-    { stat: 'damage', op: 'mul', value: 0.5 },
-  ],
-}, ['cannon+gunner.barrage'], 'Damage per shell -50%');
+  // Round 2 and the guns of 12 December: 3 shells x 2.6 rate x 50% = 3 shells x 130% at the band's rate.
+  text: 'Salvos roll back along the path: +1 shell (3), shell damage x2.6',
+  mods: [{ stat: 'cannon+gunner.salvo', op: 'add', value: 1 }, { stat: 'cannon+gunner.salvoDamage', op: 'mul', value: 2.6 }],
+}, ['cannon+gunner.barrage'], 'Later shells land behind the target');
 const HAMMER = synergy('cannon+gunner', 'hammer-cycle', 'Hammer Cycle', 'damage', 3.5, 'One big enemy', {
   // Round 2: 3x -> 2.5x; the lanes pass: 2x (every step of the pairing also raises the tower's damage now).
   text: 'Every 4th shell in a row is a hammer shell: 2x damage, blast radius doubled',
@@ -400,26 +408,30 @@ const HAMMER = synergy('cannon+gunner', 'hammer-cycle', 'Hammer Cycle', 'damage'
 const CANNON_GUNNER: PairDef = {
   id: 'cannon+gunner', primary: 'cannon', secondary: 'gunner',
   name: 'Rapid Shells',
-  text: 'The loader speeds up while the cannon keeps firing.',
-  role: 'More shells in long fights.',
+  text: 'The cannon fires salvos of shells that grow while it keeps firing.',
+  role: 'More shells at once, harder in long fights.',
   bullets: [],
   gateway: {
-    text: 'Fire rate climbs over 4 s of firing to +30%; a pause of 2 s resets it',
-    mods: [{ stat: 'gunner.windUp', op: 'add', value: 5 }, { stat: 'gunner.windHold', op: 'add', value: 1 }],
-    grants: ['gunner.windUp'],
+    text: 'Salvos of 2 shells at 50%; over 4 s of firing shells grow +30%; a 2 s pause resets it',
+    mods: [
+      { stat: 'cannon+gunner.salvo', op: 'add', value: 1 }, { stat: 'cannon+gunner.salvoDamage', op: 'mul', value: 0.5 },
+      { stat: 'gunner.windUp', op: 'add', value: 5 }, { stat: 'gunner.windHold', op: 'add', value: 1 },
+    ],
+    grants: ['cannon+gunner.loader'],
   },
   stats: [
     { id: 'cannon+gunner.salvo', label: 'Shells per salvo', base: 1, integer: true, min: 1 },
-    { id: 'cannon+gunner.salvoDamage', label: 'Salvo shell damage', unit: '%', base: 100, min: 0, conditional: true },
+    { id: 'cannon+gunner.salvoDamage', label: 'Salvo shell damage', unit: '%', base: 100, min: 0 },
     { id: 'cannon+gunner.hammerMult', label: 'Hammer shell damage', unit: 'x', digits: 1, base: 0, min: 0, conditional: true },
     { id: 'cannon+gunner.hammerRadius', label: 'Hammer shell blast radius', unit: 'x', digits: 1, base: 2, min: 0, conditional: true },
   ],
   mechanics: [
-    { id: 'cannon+gunner.barrage', name: 'Rolling Barrage', text: 'The cannon fires its shells in salvos of {cannon+gunner.salvo} that roll back along the path, each with {cannon+gunner.salvoDamage} of the damage: the first lands on the target, each next one on the next enemy behind it within twice the blast radius ({cannon.blastRadius}), or on the target again if there is none.', stats: ['cannon+gunner.salvo', 'cannon+gunner.salvoDamage', 'cannon.blastRadius'] },
+    { id: 'cannon+gunner.loader', name: 'Rapid Shells', text: 'Every attack is a salvo of {cannon+gunner.salvo} shells, each with {cannon+gunner.salvoDamage} of the damage, then the cannon\'s normal pause. While the cannon keeps firing, its shells grow over {gunner.windTime} by up to +{gunner.windUp}; a pause longer than {gunner.windHold} resets it.', stats: ['cannon+gunner.salvo', 'cannon+gunner.salvoDamage', 'gunner.windUp', 'gunner.windTime', 'gunner.windHold'] },
+    { id: 'cannon+gunner.barrage', name: 'Rolling Barrage', text: 'The salvo rolls back along the path: its first shell lands on the target, each next one on the next enemy behind it within twice the blast radius ({cannon.blastRadius}), or on the target again if there is none.', stats: ['cannon+gunner.salvo', 'cannon.blastRadius'] },
     { id: 'cannon+gunner.hammer', name: 'Hammer Cycle', text: 'Every {gunner.nth}th shell in a row is a hammer shell: {cannon+gunner.hammerMult} damage, scaled by the repeat damage ({gunner.countPower}), and {cannon+gunner.hammerRadius} the blast radius.', stats: ['gunner.nth', 'cannon+gunner.hammerMult', 'cannon+gunner.hammerRadius', 'gunner.countPower'] },
   ],
   nodes: [
-    pairLane('cannon+gunner', 'Rapid Shells', 'rate', (r) => ({ text: `Fire rate at full wind-up +${6 * r}%`, mods: [{ stat: 'gunner.windUp', op: 'add', value: 6 * r }] })),
+    pairLane('cannon+gunner', 'Rapid Shells', 'rate', (r) => ({ text: `Shell growth at full wind-up +${6 * r}%`, mods: [{ stat: 'gunner.windUp', op: 'add', value: 6 * r }] })),
     ROLLING,
     HAMMER,
     bar(ROLLING, 'salvo-power', 'Salvo Power', 'rate', (r) => ({ text: `Salvo shell damage +${6 * r}%`, mods: [{ stat: 'cannon+gunner.salvoDamage', op: 'add', value: 6 * r }] })),
@@ -433,9 +445,10 @@ const CANNON_GUNNER: PairDef = {
  * Second Pass. */
 const STALKER = synergy('cannon+missile', 'stalker-shell', 'Stalker Shell', 'homing', 1.5, 'Spread-out enemies', {
   // Round 2: every shell that lands on its target bounces on (not only after a kill).
+  // Fire rate -20% until the guns of 12 December: now damage, at the same worth (the band holds the rhythm).
   text: 'Each shell bounces on to 2 more enemies, landing again with 60% of its damage',
-  mods: [{ stat: 'missile.carryOn', op: 'add', value: 2 }, { stat: 'rate', op: 'mul', value: 0.8 }],
-}, ['cannon+missile.stalker'], 'Fire rate -20%');
+  mods: [{ stat: 'missile.carryOn', op: 'add', value: 2 }, { stat: 'damage', op: 'mul', value: 0.8 }],
+}, ['cannon+missile.stalker'], 'Damage -20%');
 const SWARM = synergy('cannon+missile', 'shell-swarm', 'Shell Swarm', 'multi', 3.5, 'Crowds', {
   text: 'Each shell splits into 3 guided shells at different enemies, 45% damage each',
   mods: [{ stat: 'cannon+missile.split', op: 'add', value: 2 }, { stat: 'cannon+missile.swarmDamage', op: 'mul', value: 0.45 }, { stat: 'cannon.blastRadius', op: 'mul', value: 0.6 }],
@@ -478,8 +491,9 @@ const CANNON_MISSILE: PairDef = {
  * line) and Breaching Charge (one big enemy). Gone: Blast Channel, Hardened Tip, Kinetic Core. */
 const TUNNEL = synergy('cannon+railgun', 'tunnel-shell', 'Tunnel Shell', 'trail', 1.5, 'Lines', {
   text: 'Shells pierce 10 more enemies with no loss; each one explodes 0.4 s later',
-  mods: [{ stat: 'railgun.passes', op: 'add', value: 10 }, { stat: 'railgun.passLoss', op: 'mul', value: 0 }, { stat: 'rate', op: 'mul', value: 0.6 }],
-}, ['cannon+railgun.tunnel'], 'Fire rate -40%');
+  // Fire rate -40% until the guns of 12 December: now damage, at the same worth.
+  mods: [{ stat: 'railgun.passes', op: 'add', value: 10 }, { stat: 'railgun.passLoss', op: 'mul', value: 0 }, { stat: 'damage', op: 'mul', value: 0.6 }],
+}, ['cannon+railgun.tunnel'], 'Damage -40%');
 const BREACHING = synergy('cannon+railgun', 'breaching-charge', 'Breaching Charge', 'armor', 3.5, 'One big enemy', {
   text: 'Shells explode inside the target: it also takes 100% of the blast',
   mods: [{ stat: 'cannon+railgun.innerBlast', op: 'add', value: 100 }, { stat: 'cannon.blastRadius', op: 'mul', value: 0.5 }],

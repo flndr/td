@@ -181,3 +181,37 @@ a little hotter (GLOW_I orange 3.2 -> 3.8, cyan 3.0 -> 3.6, glow k 0.9 -> 1.1).
 
 Review: `bun art/rpg/world/bake.ts review --r3` writes r3-phone.png, r3-crop-gate.png, r3-crop-entry.png,
 r3-crop-middle.png, r3-units.png.
+
+## Round 4 (2026-12-12): the enemy system's ids, the new army
+
+**Ids.** The bake now works by the ids of the enemy system (`concept/docs/next/ENEMIES_BUILD.md`): archetypes
+`grunt swarm runner juggernaut bulwark sentinel revenant phantom splitter carrier broodmother medic guardian`,
+offspring `splitling drone hatchling spark`, bosses `harvester leviathan aegis hive overlord colossus`. Which model
+draws an id, its size, frames, stride and facings: `army.js` (`ARMY`; models from `units.js` and the design round's
+`next/*.js`, imported only when that id is baked). `bakeunits.js bakeKind` bakes any id; `bake.ts` keeps the id
+lists (`UNIT_IDS`, `BOSS_IDS`) in step with `army.js`.
+
+```
+L=/tmp/claude-0/s/158573741181/scratchpad/bake.lock
+flock $L nice -n 10 bun art/rpg/world/bake.ts unit juggernaut     # any unit id (old kind names still work: mite -> grunt)
+flock $L nice -n 10 bun art/rpg/world/bake.ts boss leviathan      # any boss id (default harvester)
+bun art/rpg/world/bake.ts data                                     # rewrite src/rpg/art/world.ts from .cache
+bun art/rpg/world/bake.ts run /art/rpg/world/review-army.js reviewArmy '{}' --out <dir>   # check pictures, no lock
+```
+
+Caches are `.cache/unit-<id>.json` and `.cache/boss-<id>.json`; images `unit-<id>-<hash>.webp` and
+`boss-<id>-<hash>.webp` (the Harvester's and the old kinds' images keep their old names until re-baked).
+
+**Generated data** (`src/rpg/art/world.ts`): `WORLD_ART.units[id]` for archetypes and offspring, `WORLD_ART.bosses[id]`
+for bosses; until the fight and the renderer use the ids, the old kind names are aliases of the same objects
+(`units.mite === units.grunt`, swarmling, brute, shield, healer; `boss === bosses.harvester`), and `units.champion`
+is the old Walker (champion is a tier now). `WORLD_ART` is complete (not null) with the board, the Harvester and
+grunt, swarm, runner, bulwark, sentinel, splitter, medic, champion; new ids appear as they are baked. Each bake prints
+and the header lists the decoded memory of every atlas (w x h x 4, colour + shadow).
+
+**Budget** (binding): 8 facings for every unit and offspring, 16 only for juggernaut, carrier and broodmother; bosses
+8 facings, states as overlays or small extra frames, about 35 MB decoded each at most.
+
+**New looks baked from ART-A** (`next/heavy-energy.js`): juggernaut (new, 16 facings), revenant, phantom (new),
+bulwark (the plated Exo-Suit), sentinel (pane in the shield blue), medic (beacon, ring and cross in the heal green).
+Shield down, cloak, repair pulse and heal beams are the renderer's (see `concept/docs/next/ART_A.md`).

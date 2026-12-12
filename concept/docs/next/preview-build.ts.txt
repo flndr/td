@@ -166,7 +166,8 @@ function elements8(): string {
 }
 function elementShots(): string {
   const list: any[] = screensEl.shots ?? [];
-  const use = list.filter((s) => /-390\.png$/.test(s.file));
+  const want: string[] = plan.elementShots ?? [];
+  const use = want.length ? want.map((n) => list.find((s) => s.file === `${n}-390.png`)).filter(Boolean) : list.filter((s) => /-390\.png$/.test(s.file));
   return use.map((s) => { const i = pic(join(UI, s.file), s.file.replace(/\.png$/, ''), 780, true); return i ? `<figure class="shot"><img src="${i}" alt="${esc(s.shows)}" loading="lazy"><figcaption>${esc(s.shows)}</figcaption></figure>` : ''; }).join('');
 }
 function settled(): string {

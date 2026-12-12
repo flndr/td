@@ -1,0 +1,487 @@
+{
+ "folder": "/tmp/claude-0/s/158573741181/scratchpad/next/ui/",
+ "marks": "marks.svg.json (groups elements8, meters8, nodes)",
+ "shots": [
+  {
+   "file": "ui-7a-build-element-choose-390.png",
+   "shows": "Build screen, level 14 with a form: the Element row says \"Choose an element\" with the eight marks; free, its own points"
+  },
+  {
+   "file": "ui-7a-build-element-choose-360.png",
+   "shows": "Build screen, level 14 with a form: the Element row says \"Choose an element\" with the eight marks; free, its own points (360 x 520)"
+  },
+  {
+   "file": "ui-7b-build-element-row-390.png",
+   "shows": "Build screen with Poison: one row (mark, name, the branch it is furthest in, its meter in one line, element points to spend, three mini tracks); \"Open the tree\""
+  },
+  {
+   "file": "ui-7b-build-element-row-360.png",
+   "shows": "Build screen with Poison: one row (mark, name, the branch it is furthest in, its meter in one line, element points to spend, three mini tracks); \"Open the tree\" (360 x 520)"
+  },
+  {
+   "file": "ui-7c-element-choose-all-390.png",
+   "shows": "The Element tab before a choice: all eight on one screen (mark, name, role, what it does, enemies it is good against)"
+  },
+  {
+   "file": "ui-7c-element-choose-all-360.png",
+   "shows": "The Element tab before a choice: all eight on one screen (mark, name, role, what it does, enemies it is good against) (360 x 520)"
+  },
+  {
+   "file": "ui-7d-element-page-390.png",
+   "shows": "One element before it is taken (Poison): base effect, role, best against, its three branches with their keystones in one line each, Take Poison · free"
+  },
+  {
+   "file": "ui-7d-element-page-360.png",
+   "shows": "One element before it is taken (Poison): base effect, role, best against, its three branches with their keystones in one line each, Take Poison · free (360 x 520)"
+  },
+  {
+   "file": "ui-7e-tree-poison-390.png",
+   "shows": "The Poison tree, 9 of 12 points spent: root with the meter, three tracks of five steps (Infection, Toxic Rupture, Toxic Wasteland), ranks as pips, what can be bought now dashed and lit, the next step of each branch in words, a + per branch"
+  },
+  {
+   "file": "ui-7e-tree-poison-360.png",
+   "shows": "The Poison tree, 9 of 12 points spent: root with the meter, three tracks of five steps (Infection, Toxic Rupture, Toxic Wasteland), ranks as pips, what can be bought now dashed and lit, the next step of each branch in words, a + per branch (360 x 520)"
+  },
+  {
+   "file": "ui-7f-tree-gravity-start-390.png",
+   "shows": "The Gravity tree at its start (level 14, 1 point): only the first step of each branch can be bought; Change and Remove at the foot"
+  },
+  {
+   "file": "ui-7f-tree-gravity-start-360.png",
+   "shows": "The Gravity tree at its start (level 14, 1 point): only the first step of each branch can be bought; Change and Remove at the foot (360 x 520)"
+  },
+  {
+   "file": "ui-7g-node-attribute-390.png",
+   "shows": "An attribute node sheet: Attraction Radius, Current 2.5 / Upgraded 3.0 / Change +20%, ranks, cost 1 element point"
+  },
+  {
+   "file": "ui-7g-node-attribute-360.png",
+   "shows": "An attribute node sheet: Attraction Radius, Current 2.5 / Upgraded 3.0 / Change +20%, ranks, cost 1 element point (360 x 520)"
+  },
+  {
+   "file": "ui-7h-node-mechanic-390.png",
+   "shows": "A mechanic node sheet: Death Transmission, Current and After upgrade in words, cost 1"
+  },
+  {
+   "file": "ui-7h-node-mechanic-360.png",
+   "shows": "A mechanic node sheet: Death Transmission, Current and After upgrade in words, cost 1 (360 x 520)"
+  },
+  {
+   "file": "ui-7i-node-keystone-390.png",
+   "shows": "A keystone sheet: Singularity, Current / After upgrade as in the specification, numbers, cost 3"
+  },
+  {
+   "file": "ui-7i-node-keystone-360.png",
+   "shows": "A keystone sheet: Singularity, Current / After upgrade as in the specification, numbers, cost 3 (360 x 520)"
+  },
+  {
+   "file": "ui-7j-panel-element-point-390.png",
+   "shows": "On the board: a level-up message for an element point; the tower panel shows the element points button and one button per branch (one tap = the next step)"
+  },
+  {
+   "file": "ui-7j-panel-element-point-360.png",
+   "shows": "On the board: a level-up message for an element point; the tower panel shows the element points button and one button per branch (one tap = the next step) (360 x 520)"
+  },
+  {
+   "file": "ui-7k-panel-states-390.png",
+   "shows": "Panel states: Element ready at level 14; build points and element points together; a branch whose next step is a keystone (the tap opens its sheet)"
+  },
+  {
+   "file": "ui-7k-panel-states-360.png",
+   "shows": "Panel states: Element ready at level 14; build points and element points together; a branch whose next step is a keystone (the tap opens its sheet) (360 x 520)"
+  },
+  {
+   "file": "ui-7l-enemy-card-elements-390.png",
+   "shows": "The enemy card with element statuses: a row of chips (mark, stacks or %, a fill bar), the three fullest, then +n"
+  },
+  {
+   "file": "ui-7l-enemy-card-elements-360.png",
+   "shows": "The enemy card with element statuses: a row of chips (mark, stacks or %, a fill bar), the three fullest, then +n (360 x 520)"
+  },
+  {
+   "file": "ui-7m-enemy-details-elements-390.png",
+   "shows": "The enemy details: every element status in words, with stacks, meter and what it does"
+  },
+  {
+   "file": "ui-7m-enemy-details-elements-360.png",
+   "shows": "The enemy details: every element status in words, with stacks, meter and what it does (360 x 520)"
+  },
+  {
+   "file": "ui-7n-board-elements-390.png",
+   "shows": "Elements on the board at twice the size: the fullest meter under the bar when few, marks only on elites, bosses and the tapped enemy, colour only in swarms, full meters as effects, zones, gravity"
+  },
+  {
+   "file": "ui-7n-board-elements-360.png",
+   "shows": "Elements on the board at twice the size: the fullest meter under the bar when few, marks only on elites, bosses and the tapped enemy, colour only in swarms, full meters as effects, zones, gravity (360 x 520)"
+  },
+  {
+   "file": "ui-7o-element-change-390.png",
+   "shows": "Change the element: confirmation sheet (the tree is emptied, its points come back, free)"
+  },
+  {
+   "file": "ui-7o-element-change-360.png",
+   "shows": "Change the element: confirmation sheet (the tree is emptied, its points come back, free) (360 x 520)"
+  },
+  {
+   "file": "ui-7p-element-remove-390.png",
+   "shows": "Remove the element: confirmation sheet"
+  },
+  {
+   "file": "ui-7p-element-remove-360.png",
+   "shows": "Remove the element: confirmation sheet (360 x 520)"
+  },
+  {
+   "file": "ui-7z-marks-elements-390.png",
+   "shows": "Marks: the eight elements, their eight meters, the kinds of tree step and the element point"
+  },
+  {
+   "file": "ui-7z-marks-elements-360.png",
+   "shows": "Marks: the eight elements, their eight meters, the kinds of tree step and the element point (360 x 520)"
+  }
+ ],
+ "elements": {
+  "fire": {
+   "name": "Fire",
+   "colour": "#ff5a2a",
+   "meter": "Heat",
+   "role": "Explosions",
+   "roleLong": "Burst damage, explosions",
+   "line": "Heat builds up; hot enemies burn",
+   "goodAgainst": [
+    "juggernaut",
+    "swarm",
+    "splitter",
+    "carrier"
+   ],
+   "branches": [
+    {
+     "branch": "Combustion",
+     "keystone": "Chain Combustion",
+     "line": "Explosions heat their neighbours, who can explode too"
+    },
+    {
+     "branch": "Scorched Earth",
+     "keystone": "Scorched Earth",
+     "line": "Burning ground that stays and burns all who cross"
+    },
+    {
+     "branch": "Wildfire",
+     "keystone": "Firestorm",
+     "line": "Burning spreads on and on, within limits"
+    }
+   ]
+  },
+  "frost": {
+   "name": "Frost",
+   "colour": "#5fd8ff",
+   "meter": "Chill",
+   "role": "Control",
+   "roleLong": "Movement control",
+   "line": "Chill slows them; full chill freezes",
+   "goodAgainst": [
+    "runner",
+    "swarm"
+   ],
+   "branches": [
+    {
+     "branch": "Shatter",
+     "keystone": "Crystalline Rupture",
+     "line": "Frozen enemies shatter; the shards chill others"
+    },
+    {
+     "branch": "Permafrost",
+     "keystone": "Permafrost",
+     "line": "Frozen ground that keeps chilling"
+    },
+    {
+     "branch": "Deep Freeze",
+     "keystone": "Absolute Zero",
+     "line": "Freezing one sets off a frost nova"
+    }
+   ]
+  },
+  "poison": {
+   "name": "Poison",
+   "colour": "#5fe05a",
+   "meter": "Toxicity",
+   "role": "Spreading",
+   "roleLong": "Sustained damage, spreading",
+   "line": "Toxicity stacks up and eats health",
+   "goodAgainst": [
+    "juggernaut",
+    "broodmother",
+    "carrier"
+   ],
+   "branches": [
+    {
+     "branch": "Infection",
+     "keystone": "Pandemic",
+     "line": "Poison jumps on at every death, weaker each time"
+    },
+    {
+     "branch": "Toxic Rupture",
+     "keystone": "Toxic Rupture",
+     "line": "Full toxicity bursts and poisons all around"
+    },
+    {
+     "branch": "Toxic Wasteland",
+     "keystone": "Toxic Wasteland",
+     "line": "Toxic pools hurt and poison all who pass"
+    }
+   ]
+  },
+  "corrosion": {
+   "name": "Corrosion",
+   "colour": "#c8e02a",
+   "meter": "Corrosion",
+   "role": "Armour",
+   "roleLong": "Anti-armour, offensive support",
+   "line": "Eats armour, more with every hit",
+   "goodAgainst": [
+    "bulwark",
+    "guardian"
+   ],
+   "branches": [
+    {
+     "branch": "Armor Dissolution",
+     "keystone": "Armor Dissolution",
+     "line": "Fully corroded enemies take more from every tower"
+    },
+    {
+     "branch": "Acid Pools",
+     "keystone": "Acid Wasteland",
+     "line": "Acid pools that keep eating armour"
+    },
+    {
+     "branch": "Structural Failure",
+     "keystone": "Structural Collapse",
+     "line": "Full corrosion ends in a big acid blast"
+    }
+   ]
+  },
+  "electricity": {
+   "name": "Electricity",
+   "colour": "#fff07a",
+   "meter": "Voltage",
+   "role": "Shields",
+   "roleLong": "Anti-shield, chain damage",
+   "line": "Voltage builds; shields take more",
+   "goodAgainst": [
+    "sentinel",
+    "swarm"
+   ],
+   "branches": [
+    {
+     "branch": "Chain Reaction",
+     "keystone": "Supercharge",
+     "line": "Discharges jump on from enemy to enemy"
+    },
+    {
+     "branch": "Overload",
+     "keystone": "Critical Overload",
+     "line": "Full voltage blows up and breaks shields"
+    },
+    {
+     "branch": "Static Field",
+     "keystone": "Lightning Field",
+     "line": "Charged ground strikes with lightning"
+    }
+   ]
+  },
+  "gravity": {
+   "name": "Gravity",
+   "colour": "#a07bff",
+   "meter": "Pressure",
+   "role": "Grouping",
+   "roleLong": "Enemy positioning and grouping",
+   "line": "Pressure slows them and pulls them close",
+   "goodAgainst": [
+    "runner",
+    "swarm",
+    "carrier"
+   ],
+   "branches": [
+    {
+     "branch": "Attraction",
+     "keystone": "Singularity",
+     "line": "A lasting field pulls enemies into a knot"
+    },
+    {
+     "branch": "Compression",
+     "keystone": "Gravitational Collapse",
+     "line": "Full pressure implodes and pulls the rest in"
+    },
+    {
+     "branch": "Displacement",
+     "keystone": "Temporal Well",
+     "line": "A lasting well slows them and drags them back"
+    }
+   ]
+  },
+  "radiation": {
+   "name": "Radiation",
+   "colour": "#ffa12a",
+   "meter": "Contamination",
+   "role": "Weakens",
+   "roleLong": "Vulnerability, no healing",
+   "line": "They take more damage and heal less",
+   "goodAgainst": [
+    "medic",
+    "revenant",
+    "guardian"
+   ],
+   "branches": [
+    {
+     "branch": "Contagion",
+     "keystone": "Contagion",
+     "line": "Contamination spreads on, within limits"
+    },
+    {
+     "branch": "Critical Mass",
+     "keystone": "Critical Mass",
+     "line": "Full contamination ends in a big burst"
+    },
+    {
+     "branch": "Fallout",
+     "keystone": "Nuclear Fallout",
+     "line": "Lasting zones contaminate all who pass"
+    }
+   ]
+  },
+  "void": {
+   "name": "Void",
+   "colour": "#8a7bff",
+   "meter": "Decay",
+   "role": "Boss killer",
+   "roleLong": "Heavy enemy and boss elimination",
+   "line": "Decay eats a share of their health",
+   "goodAgainst": [
+    "juggernaut",
+    "broodmother",
+    "boss"
+   ],
+   "branches": [
+    {
+     "branch": "Consumption",
+     "keystone": "Oblivion",
+     "line": "Long exposure sets off extra decay"
+    },
+    {
+     "branch": "Collapse",
+     "keystone": "Void Collapse",
+     "line": "Decay bursts into the enemies around it"
+    },
+    {
+     "branch": "Rift",
+     "keystone": "Endless Rift",
+     "line": "Lasting rifts decay all who cross"
+    }
+   ]
+  }
+ },
+ "where": {
+  "build": "a section \"Element\" after the form and its upgrades, before the second weapon: before a choice one button \"Choose an element\" (from level 14 with a form); after, one row: mark, name, furthest branch, meter line, element points, three mini tracks; a tap opens the Element tab",
+  "tab": "a third tab of the tower screens: Tower | Build | <Element> (named after the element once chosen; \"Element\" before). The head shows element points (a gem in the element colour) on this tab, build points (the star) on the others",
+  "tree": "root card (mark, name, meter line) · points line (\"3 to spend · 9 of 12 spent · one branch or two keystones\") · three branch cards: name, keystone name, a track of five cells (1-4 equal, the keystone wider), a + button, the next step in one line · Change / Remove at the foot"
+ },
+ "track": {
+  "cell": "mark of its kind (attribute/enhancement, mechanic, keystone) and its ranks as pips (keystone: \"3 pts\" / \"owned\")",
+  "states": {
+   "full": "filled with the element colour",
+   "part": "outlined, pips partly lit",
+   "open": "dashed outline and a glow: can be bought now (prerequisite met, points enough)",
+   "locked": "dark, no glow"
+  },
+  "plus": "one tap buys the next step of that branch in order (the first node not at its top rank) if it is an attribute or enhancement; if it is a mechanic or a keystone the button says New / Key and opens its sheet. A cell tap opens that node's sheet (any node, also out of order)",
+  "order": "node n needs one rank of node n-1 (the lead's rule); + walks the track left to right; a cell lets the player skip ranks"
+ },
+ "sheet": {
+  "attribute": "kind line \"Gravity · Attraction · step 3 of 5\", name, the specification's line, rank pips with the next one dashed, a table Current / Upgraded / Change, \"Enhancement · costs 1 element point\", Back + Upgrade · 1",
+  "mechanic": "same head; Current and After upgrade as two boxes of words; numbers only where they help; Unlock · 1",
+  "keystone": "same, a gold keystone hero; Current / After upgrade boxes (the Singularity example) and numbers; Take <name> · 3",
+  "locked": "the button says why: \"Needs Attraction Pulse first\" or \"Needs 3 element points\""
+ },
+ "panel": {
+  "levelUp": "message \"Cannon reached level 36: +1 element point. Tap a branch to spend it.\" (a button to the tower, as today)",
+  "row": "[element points button: gem, number, element name; opens the Element tab] then one button per branch (mini track + branch name): one tap = the + of that branch; then Train, Target... When build points are also free, the gold points button stays first",
+  "ready": "level 14 with a form and no element: a white \"Element ready\" button with the element marks; one tap opens the eight",
+  "fight": "a branch tap spends a point without opening anything (the panel says what was bought); the Element tab and sheets hold the fight like today's Build screen"
+ },
+ "enemy": {
+  "card": "a row of element chips under the defences: mark, stacks (\"14/20\") or meter (\"85%\"), a fill bar; solid when the threshold state is on (Frozen, Burning...); the three fullest, then \"+n\"",
+  "details": "one line per element status: name of the meter, value, what it does now, threshold; \"from 3 towers\"",
+  "board": "normal enemies when few: the fullest meter as a thin line under the health bar; elites, champions, bosses and the tapped enemy: up to 3 element marks over the bar; in swarms (more than about 40 enemies on screen) normal enemies show colour only (a tint at the feet and the renderer's effect), no line, no mark; thresholds, explosions, zones and pulls are effects, never words"
+ },
+ "change": "Change element · free / Remove · free at the foot of the tree; a confirmation sheet says the tree is emptied and how many points come back; Change then opens the eight",
+ "dataNeeded": [
+  {
+   "what": "ELEMENTS[id]: name, colour, mark id, meter name, role, one line, good against, root line, branches with nodes (name, kind, ranks, cost, line per rank), keystone line",
+   "when": "static"
+  },
+  {
+   "what": "TowerBuild.element, element node ranks, element points total / spent / free; unlock state (level 14 and a form)",
+   "when": "panel and screens render"
+  },
+  {
+   "what": "offer(node): can, why not, cost, lines before/after (Current / Upgraded / Change) for attributes; now/after texts for mechanics and keystones",
+   "when": "sheet render"
+  },
+  {
+   "what": "buy(node), choose(element), change(), remove()",
+   "when": "commands"
+  },
+  {
+   "what": "EnemyView: per element meter (0..1), stacks and max stacks, threshold state (frozen, burning...), time left; number of towers contributing",
+   "when": "10 Hz while a card is open"
+  },
+  {
+   "what": "per enemy on the board: the fullest element and its fill (one byte each) for the renderer; enemy count on screen for the swarm rule",
+   "when": "every frame (renderer)"
+  },
+  {
+   "what": "events: levelUp with elementPoint: true",
+   "when": "as they happen"
+  }
+ ],
+ "words": {
+  "meters": {
+   "fire": "Heat",
+   "frost": "Chill",
+   "poison": "Toxicity",
+   "corrosion": "Corrosion",
+   "electricity": "Voltage",
+   "gravity": "Pressure",
+   "radiation": "Contamination",
+   "void": "Decay"
+  },
+  "ui": [
+   "Element",
+   "Choose an element",
+   "Element ready",
+   "element points",
+   "to spend",
+   "one branch or two keystones",
+   "the root",
+   "step 3 of 5",
+   "Attribute",
+   "Enhancement",
+   "New mechanic",
+   "Keystone",
+   "Current",
+   "Upgraded",
+   "Change",
+   "After upgrade",
+   "Upgrade · 1",
+   "Unlock · 1",
+   "Take <name> · 3",
+   "Take <element> · free",
+   "Change element · free",
+   "Remove · free",
+   "Keep <element>",
+   "Empty and choose",
+   "Open the tree",
+   "New",
+   "Key"
+  ]
+ }
+}

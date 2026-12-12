@@ -1,0 +1,10 @@
+{
+  "id": "electricity-vs-sentinel",
+  "description": "Micro: a Chain Lightning Arc with Electricity at level 20 against one shielded Sentinel of wave 25.",
+  "mode": "micro",
+  "tags": ["examples", "micro", "elements"],
+  "wave": 25,
+  "towers": [{ "build": "arc/spec/chain/el:electricity", "level": 20 }],
+  "enemies": [{ "enemy": "sentinel" }],
+  "stop": { "time": 60 }
+}

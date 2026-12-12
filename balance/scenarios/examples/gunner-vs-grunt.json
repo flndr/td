@@ -1,0 +1,9 @@
+{
+  "id": "gunner-vs-grunt",
+  "description": "Micro: one unspecialised Gunner (level 1, no points spent) against one Grunt of wave 1 walking the game's lane.",
+  "mode": "micro",
+  "tags": ["examples", "micro"],
+  "towers": [{ "build": "gunner/base", "level": 1 }],
+  "enemies": [{ "enemy": "grunt" }],
+  "stop": { "time": 60 }
+}

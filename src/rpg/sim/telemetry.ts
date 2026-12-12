@@ -449,6 +449,7 @@ export class TelemetryRecorder {
   private group = { samples: 0, sum: 0, n: 0, max: 0 };
   private closed: RawTelemetry | null = null;
   private tickStart = 0;
+  private owner: object | null = null;
 
   constructor(detail: TelemetryDetail) {
     this.detail = detail;
@@ -458,9 +459,10 @@ export class TelemetryRecorder {
   /* ---------------------------------------------------------------- lifecycle (the fight calls these) */
 
   /** The fight took this recorder (its constructor). */
-  begin(time: number, gold: number): void {
-    if (this.start >= 0) throw new Error('rpg telemetry: a recorder serves one fight');
-    this.start = time; this.startGold = gold;
+  begin(fight: object, time: number, gold: number): void {
+    if (this.owner && this.owner !== fight) throw new Error('rpg telemetry: a recorder serves one fight');
+    if (this.perf.ticks > 0) throw new Error('rpg telemetry: begin() after the first tick');
+    this.owner = fight; this.start = time; this.startGold = gold;
   }
   tickBegin(): void { this.tickStart = clock(); }
   tickEnd(dt: number, enemies: number, projectiles: number, fields: number, zones: number, delayed: number, elQueue: number, kids: number): void {
@@ -541,9 +543,10 @@ export class TelemetryRecorder {
       }
     }
     if (element >= 0) add(this.els[element].dmg, ek * NF, h);
-    if (h.shredGain > 0 || h.elementVuln > 0) {
+    if (h.elementShred > 0 || h.elementVuln > 0) {
+      // shredEl and vulnEl hold each element's share of the elements' part (they sum to 1 over the elements)
       for (let k = 0; k < NE; k++) {
-        if (h.shredEl[k] > 0) this.els[k].shredGain += h.shredGain * h.shredEl[k];
+        if (h.shredEl[k] > 0) this.els[k].shredGain += h.elementShred * h.shredEl[k];
         if (h.vulnEl[k] > 0) this.els[k].vulnGain += h.elementVuln * h.vulnEl[k];
       }
     }

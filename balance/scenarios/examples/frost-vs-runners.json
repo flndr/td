@@ -1,0 +1,10 @@
+{
+  "id": "frost-vs-runners",
+  "description": "Micro: a Gatling Gunner with Frost at level 20 against eight Runners of wave 25, half a second apart.",
+  "mode": "micro",
+  "tags": ["examples", "micro", "elements"],
+  "wave": 25,
+  "towers": [{ "build": "gunner/spec/rapid/el:frost", "level": 20 }],
+  "enemies": [{ "enemy": "runner", "count": 8, "every": 0.5 }],
+  "stop": { "time": 60 }
+}

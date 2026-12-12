@@ -1,0 +1,32 @@
+{
+  "format": "bfg-build-sequence",
+  "version": 1,
+  "id": "wide-gunners",
+  "description": "Wide and cheap: ten Gatling Gunners on the best free tiles as fast as the gold comes, points written out by hand (Speed, the form, its upgrades, Spread), no element, no training; each wave called as soon as the lane is clear.",
+  "calls": "clear",
+  "then": "save",
+  "towers": {
+    "G1": { "weapon": "gunner", "points": ["p:gunner/speed@9", "p:gunner/gatling", "p:gunner/spin-up", "p:gunner/speed", "p:gunner/ricochet", "p:gunner/coolant", "p:gunner/spread"] },
+    "G2": { "weapon": "gunner", "points": ["p:gunner/speed@9", "p:gunner/gatling", "p:gunner/spin-up", "p:gunner/speed", "p:gunner/ricochet", "p:gunner/coolant", "p:gunner/spread"] },
+    "G3": { "weapon": "gunner", "points": ["p:gunner/speed@9", "p:gunner/gatling", "p:gunner/spin-up", "p:gunner/speed", "p:gunner/ricochet", "p:gunner/coolant", "p:gunner/spread"] },
+    "G4": { "weapon": "gunner", "points": ["p:gunner/speed@9", "p:gunner/gatling", "p:gunner/spin-up", "p:gunner/speed", "p:gunner/ricochet", "p:gunner/coolant", "p:gunner/spread"] },
+    "G5": { "weapon": "gunner", "points": ["p:gunner/speed@9", "p:gunner/gatling", "p:gunner/spin-up", "p:gunner/speed", "p:gunner/ricochet", "p:gunner/coolant", "p:gunner/spread"] },
+    "G6": { "weapon": "gunner", "points": ["p:gunner/power@9", "p:gunner/autocannon", "p:gunner/ap-rounds", "p:gunner/power", "p:gunner/stagger", "p:gunner/shredder", "p:gunner/speed"] },
+    "G7": { "weapon": "gunner", "points": ["p:gunner/speed@9", "p:gunner/gatling", "p:gunner/spin-up", "p:gunner/speed", "p:gunner/ricochet", "p:gunner/coolant", "p:gunner/spread"] },
+    "G8": { "weapon": "gunner", "points": ["p:gunner/speed@9", "p:gunner/gatling", "p:gunner/spin-up", "p:gunner/speed", "p:gunner/ricochet", "p:gunner/coolant", "p:gunner/spread"] },
+    "G9": { "weapon": "gunner", "points": ["p:gunner/speed@9", "p:gunner/gatling", "p:gunner/spin-up", "p:gunner/speed", "p:gunner/ricochet", "p:gunner/coolant", "p:gunner/spread"] },
+    "G10": { "weapon": "gunner", "points": ["p:gunner/power@9", "p:gunner/autocannon", "p:gunner/ap-rounds", "p:gunner/power", "p:gunner/stagger", "p:gunner/shredder", "p:gunner/speed"] }
+  },
+  "steps": [
+    { "place": "G1", "at": "best" },
+    { "place": "G2", "at": "best" },
+    { "place": "G3", "at": "best" },
+    { "place": "G4", "at": "best" },
+    { "place": "G5", "at": "best" },
+    { "place": "G6", "at": "best" },
+    { "place": "G7", "at": "best" },
+    { "place": "G8", "at": "best" },
+    { "place": "G9", "at": "best" },
+    { "place": "G10", "at": "best" }
+  ]
+}

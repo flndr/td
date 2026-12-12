@@ -74,6 +74,8 @@ export class ElemState {
   pullAt = -99;
   pullX = 0;
   pullY = 0;
+  /** The element of the pull order being carried out (telemetry only), -1 none. */
+  pullK = -1;
   healCut = 0;
   healCutUntil = 0;
   healCutBy = -1;

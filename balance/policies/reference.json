@@ -1,0 +1,33 @@
+{
+  "format": "bfg-build-sequence",
+  "version": 1,
+  "id": "reference",
+  "description": "The reference defence: one tower of every weapon, each a form and an element, placed on the board's best tiles in a fixed order with fixed training; afterwards spare gold trains the lowest tower.",
+  "calls": "timer",
+  "then": "train-lowest",
+  "towers": {
+    "A": { "weapon": "gunner", "build": "gunner/spec/rapid/el:frost:shatter" },
+    "B": { "weapon": "cannon", "build": "cannon/spec/cluster/el:fire:combustion" },
+    "C": { "weapon": "railgun", "build": "railgun/spec/mass/el:corrosion:armour-dissolution" },
+    "D": { "weapon": "arc", "build": "arc/spec/chain/el:electricity:chain-reaction" },
+    "E": { "weapon": "beam", "build": "beam/spec/focus/el:void:consumption" },
+    "F": { "weapon": "missile", "build": "missile/spec/swarm/el:poison:infection" },
+    "G": { "weapon": "gunner", "build": "gunner/hyb/arc/0/el:radiation:critical-mass" },
+    "H": { "weapon": "cannon", "build": "cannon/spec/heavy/el:gravity:attraction" }
+  },
+  "steps": [
+    { "place": "A", "at": [6, 4] },
+    { "place": "B", "at": [5, 3] },
+    { "train": "A", "to": 4, "wave": 2 },
+    { "place": "C", "at": [5, 6], "wave": 4 },
+    { "place": "D", "at": [3, 6], "wave": 6 },
+    { "train": "B", "to": 8, "wave": 8 },
+    { "place": "E", "at": [4, 7], "wave": 10 },
+    { "train": "C", "to": 12, "wave": 12 },
+    { "target": "C", "mode": "armoured", "wave": 12 },
+    { "place": "F", "at": [4, 4], "wave": 15 },
+    { "place": "G", "at": [6, 10], "wave": 20 },
+    { "place": "H", "at": [5, 10], "wave": 25 },
+    { "train": "D", "to": 16, "wave": 25 }
+  ]
+}

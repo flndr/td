@@ -345,6 +345,8 @@ export interface CoreTower extends TowerView {
   readonly live: Live;
   alive: boolean;
   elem: TowerElement | null;
+  /** The fight's telemetry record of this tower (null without a recorder). */
+  readonly tm?: import('../../telemetry').TowerRec | null;
 }
 /** The element of one tower, taken with its sheet. */
 export interface TowerElement {

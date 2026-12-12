@@ -1,0 +1,10 @@
+{
+  "id": "cannon-vs-swarm",
+  "description": "Formation: one Heavy Cannon at level 20 against three dense packs of 20 Swarm of wave 25 (a body every 0.1 s, packs 5 s apart).",
+  "mode": "formation",
+  "tags": ["examples", "formation"],
+  "wave": 25,
+  "towers": [{ "build": "cannon/spec/heavy", "level": 20 }],
+  "enemies": [{ "enemy": "swarm", "count": 20, "every": 0.1, "repeat": 3, "period": 5, "spread": 0.3 }],
+  "stop": { "time": 60, "defeat": false }
+}

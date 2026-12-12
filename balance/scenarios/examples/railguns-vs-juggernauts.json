@@ -1,0 +1,10 @@
+{
+  "id": "railguns-vs-juggernauts",
+  "description": "Formation: two Mass Driver Railguns at level 30 against six Juggernauts of wave 45, two seconds apart.",
+  "mode": "formation",
+  "tags": ["examples", "formation"],
+  "wave": 45,
+  "towers": [{ "build": "railgun/spec/mass", "level": 30 }, { "build": "railgun/spec/mass", "level": 30 }],
+  "enemies": [{ "enemy": "juggernaut", "count": 6, "every": 2 }],
+  "stop": { "time": 90, "defeat": false }
+}

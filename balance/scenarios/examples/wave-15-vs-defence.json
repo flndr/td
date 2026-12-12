@@ -1,0 +1,13 @@
+{
+  "id": "wave-15-vs-defence",
+  "description": "Wave: campaign wave 15 against a set defence of four towers at level 15 (a Heavy Cannon, a Gatling, a Hypervelocity Railgun and a Chain Lightning Arc).",
+  "mode": "wave",
+  "tags": ["examples", "wave"],
+  "towers": [
+    { "build": "cannon/spec/heavy", "level": 15 },
+    { "build": "gunner/spec/rapid", "level": 15 },
+    { "build": "railgun/spec/velocity", "level": 15 },
+    { "build": "arc/spec/chain", "level": 15 }
+  ],
+  "waves": { "from": 15, "to": 15 }
+}

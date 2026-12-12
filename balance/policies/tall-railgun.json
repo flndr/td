@@ -1,0 +1,25 @@
+{
+  "format": "bfg-build-sequence",
+  "version": 1,
+  "id": "tall-railgun",
+  "description": "Few and tall: three Railguns side by side in the lane's inner bend, trained hard in turn, each with an anti-armour or anti-boss element; afterwards spare gold trains the lowest.",
+  "calls": "timer",
+  "then": "train-lowest",
+  "towers": {
+    "R1": { "weapon": "railgun", "build": "railgun/spec/mass/el:corrosion:armour-dissolution" },
+    "R2": { "weapon": "railgun", "build": "railgun/spec/velocity/el:electricity:chain-reaction" },
+    "R3": { "weapon": "railgun", "build": "railgun/spec/multi/el:void:collapse", "targeting": "strong" }
+  },
+  "steps": [
+    { "place": "R1", "at": [5, 6] },
+    { "train": "R1", "to": 4 },
+    { "place": "R2", "at": [6, 6], "wave": 3 },
+    { "train": "R1", "to": 10 },
+    { "train": "R2", "to": 10 },
+    { "place": "R3", "at": [5, 7], "wave": 8 },
+    { "train": "R3", "to": 12 },
+    { "train": "R1", "to": 20 },
+    { "train": "R2", "to": 20 },
+    { "train": "R3", "to": 20 }
+  ]
+}

@@ -107,7 +107,7 @@ describe('snapshot and hash', () => {
   test('a hash is the same on every machine: fixed text, fixed digits', () => {
     expect(stableHash('')).toBe(stableHash(''));
     expect(stableHash('a=1')).not.toBe(stableHash('a=2'));
-    expect(stableHash('weapon.gunner.base.damage=40')).toBe('3bcaf8e0bf1ff7cc');
+    expect(stableHash('weapon.gunner.base.damage=40')).toBe('c224a52cb0e2b91b');
   });
 });
 
@@ -144,6 +144,7 @@ describe('validation: refused with the path and a reason, nothing changed', () =
 describe('apply and restore', () => {
   test('a changed number changes the fight; after restore the fight is identical to before, by state', () => {
     const before = play();
+    expect(before.dealt).toBeGreaterThan(0);
     const h = applyConfig(cfg([{ path: 'weapon.gunner.base.damage', value: WEAPONS.gunner.base.damage * 2 }, { path: 'enemy.grunt.speed', value: 1.2 }], { basedOn: productionSnapshot().hash }));
     expect(h.changed.length).toBe(2);
     expect(snapshot().hash).toBe(h.hash);

@@ -1,0 +1,19 @@
+{
+  "id": "late-swarm-stress",
+  "description": "Stress: a large late swarm, 400 Swarm of wave 90 in four floods of 100 (a body every 0.05 s), against eight level-40 towers; the gate is held so the whole minute runs.",
+  "mode": "stress",
+  "tags": ["examples", "stress"],
+  "wave": 90,
+  "towers": [
+    { "build": "cannon/spec/heavy/el:fire", "level": 40 },
+    { "build": "cannon/spec/cluster", "level": 40 },
+    { "build": "gunner/spec/rapid/el:poison", "level": 40 },
+    { "build": "arc/spec/chain/el:electricity", "level": 40 },
+    { "build": "missile/spec/swarm", "level": 40 },
+    { "build": "beam/spec/sweep/el:gravity", "level": 40 },
+    { "build": "gunner/hyb/arc/thunderstorm", "level": 40 },
+    { "build": "railgun/spec/multi", "level": 40 }
+  ],
+  "enemies": [{ "enemy": "swarm", "count": 100, "every": 0.05, "repeat": 4, "period": 12, "spread": 0.35 }],
+  "stop": { "time": 60, "defeat": false }
+}

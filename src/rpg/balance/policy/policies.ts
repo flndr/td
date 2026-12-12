@@ -161,7 +161,7 @@ const economy: AdaptiveDef = {
   trainWhenCapped: false,
   trainFrom: 20,
   reserve: (f: PolicyFight) => (f.wave < 10 ? 0 : 0.5 * f.placeQuote().cost),
-  placeIf: (f, s) => f.towers.length < 2 || s.leakWave >= s.placedWave && s.leakWave > 0 || f.gold >= 2 * f.placeQuote().cost,
+  placeIf: (f, s) => f.towers.length < 2 || (s.leakWave > 0 && s.leakWave >= s.placedWave) || f.gold >= 2 * f.placeQuote().cost,
   calls: 'clear',
 };
 

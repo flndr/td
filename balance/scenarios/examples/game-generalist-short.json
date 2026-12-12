@@ -1,0 +1,8 @@
+{
+  "id": "game-generalist-short",
+  "description": "Game: a short full game, waves 1 to 10, played from the starting gold by the generalist policy under the game's rules.",
+  "mode": "game",
+  "tags": ["examples", "game"],
+  "policy": "generalist",
+  "waves": { "from": 1, "to": 10 }
+}

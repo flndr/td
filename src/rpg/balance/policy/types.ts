@@ -191,9 +191,10 @@ export interface GameSummary {
   seed: number;
   /** The last wave it was allowed to send (playGame's `maxWave`). */
   maxWave: number;
-  /** The last wave sent, and waves cleared (sent and no enemy of it left; equal to `wave` unless the run ended
-   *  with enemies on the lane). */
+  /** The last wave sent (at most maxWave: the run stops when wave maxWave + 1 goes out or wave maxWave is cleared),
+   *  and the highest wave cleared (the game's waveClear). */
   wave: number;
+  cleared: number;
   /** The campaign (wave 100) was won. */
   won: boolean;
   /** The gate fell. */

@@ -8,6 +8,7 @@ import { ST_HIDDEN, type EnemyAbilityImpl, type EnemyCtx, type FightEvent, type 
 import { ENEMIES } from '../../../data/enemies';
 import { OFFSPRING, PROTECT_CAP, REPAIR_CAP, STATUS_FLOOR } from '../../rules';
 import { CORE_ABILITIES } from './abilities';
+import type { TelemetryRecorder } from '../../telemetry';
 
 /** Ability slots per enemy (archetype, modifiers and boss phase together) and numbers per slot. */
 export const MAX_ABILITIES = 6;
@@ -65,6 +66,8 @@ export interface EnemyHost {
   regenMul(e: REnemy): number;
   /** Alive enemies tied to boss b (its guard). */
   guards(b: REnemy): number;
+  /** Telemetry only: the element (index) whose healing (heal) or regeneration cut is on e, -1 none. */
+  cutElement?(e: REnemy, heal: boolean): number;
 }
 
 export class EnemyRuntime {
@@ -75,6 +78,8 @@ export class EnemyRuntime {
   private readonly ctx: Ctx;
   /** Counters for tests and tools. */
   readonly counts = { released: 0, dropped: 0, repaired: 0, refused: 0 };
+  /** The fight's telemetry recorder (null without one; ../../telemetry.ts). Reads only. */
+  tm: TelemetryRecorder | null = null;
 
   constructor(private readonly host: EnemyHost, abilities: readonly EnemyAbilityImpl<any>[]) {
     for (const a of [...CORE_ABILITIES, ...abilities]) {
@@ -212,6 +217,12 @@ export class EnemyRuntime {
     const top = e.maxHp * Math.min(1, e.phaseFloor);
     // own regeneration reads the elements' regeneration cut, healing by another the healing cut
     const give = Math.max(0, Math.min(amount * (from ? this.host.healMul(e) : this.host.regenMul(e)), room, top - e.hp));
+    if (this.tm) {
+      // what the elements' cut held back: what it would have given without the cut, less what it gave
+      const would = Math.max(0, Math.min(amount, room, top - e.hp));
+      const prevented = Math.max(0, would - give);
+      this.tm.repair(e.arch, give, from !== null, prevented, prevented > 0 && this.host.cutElement ? this.host.cutElement(e, from !== null) : -1);
+    }
     if (!(give > 0)) return 0;
     // the slot of the oldest repair (one in the last second is never overwritten while 16 suffice: 8 a second at most)
     let o = 0;
@@ -253,6 +264,7 @@ export class EnemyRuntime {
         v: parent.vNow, wave: parent.wave, run: parent.run, parent: parent.id, px: parent.x, py: parent.y, at: this.host.time,
       });
     }
+    if (this.tm && n > 0) this.tm.queued(parent.id, n);
     return n;
   }
 
@@ -264,7 +276,7 @@ export class EnemyRuntime {
     for (let i = 0; i < this.pending.length; i++) {
       const p = this.pending[i];
       if (this.host.room()) { this.host.create(p); this.counts.released++; continue; }
-      if (time - p.at >= OFFSPRING.wait) { this.counts.dropped++; this.host.drop('offspring'); continue; }
+      if (time - p.at >= OFFSPRING.wait) { this.counts.dropped++; this.host.drop('offspring'); if (this.tm) this.tm.offspringDropped(p.parent); continue; }
       this.pending[w++] = p;
     }
     this.pending.length = w;

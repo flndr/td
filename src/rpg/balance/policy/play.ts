@@ -132,7 +132,7 @@ export function playGame(policy: PlayerPolicy, seed: number, opts: PlayOptions =
   }
   return {
     policy: policy.id, seed, maxWave,
-    wave: f.wave, won: !!f.campaign?.won, lost: f.over, stoppedBy,
+    wave: stoppedBy === 'max' ? Math.min(f.wave, maxWave) : f.wave, cleared, won: !!f.campaign?.won, lost: f.over, stoppedBy,
     gate: Math.round(f.gate * 10) / 10, firstLeak, leaked: f.stats.leaked,
     time: Math.round(f.time), ticks,
     gold: { start: startGold, earned: Math.round(f.stats.goldEarned), placing: Math.round(placing), training: Math.round(training), left: Math.floor(f.gold) },
@@ -155,7 +155,7 @@ export function towerLine(t: TowerSummary): string {
 /** The summary as text: the outcome, the gold, the board at the end, the levels every 10 waves. */
 export function formatSummary(s: GameSummary): string {
   const out: string[] = [];
-  const how = s.won ? 'won the campaign' : s.lost ? `lost at wave ${s.wave}` : `stopped at wave ${s.wave} (${s.stoppedBy === 'max' ? `the limit ${s.maxWave}` : 'the tick cap'})`;
+  const how = s.won ? 'won the campaign' : s.lost ? `lost at wave ${s.wave}` : s.stoppedBy === 'max' ? `reached wave ${s.wave} (the limit)` : `stopped at wave ${s.wave} (the tick cap)`;
   out.push(`${s.policy} seed ${s.seed}: ${how}; gate ${s.gate}; first leak ${s.firstLeak ? `wave ${s.firstLeak}` : 'none'}; ${s.leaked} enemies leaked; ${Math.floor(s.time / 60)} min ${s.time % 60} s of fight (measured)`);
   out.push(`gold: started ${s.gold.start}, earned ${s.gold.earned}, placing ${s.gold.placing}, training ${s.gold.training}, left ${s.gold.left}`);
   out.push(`commands: ${Object.entries(s.commands).map(([k, [ok, no]]) => `${k} ${ok}${no ? ` (${no} refused)` : ''}`).join(', ')}`);

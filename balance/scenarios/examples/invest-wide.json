@@ -1,0 +1,29 @@
+[
+  {
+    "id": "invest-gunners-wide",
+    "description": "Invest: 1500 gold spent wide, on four unspecialised Gunners bought at the game's prices and left at level 1, against a stream of 30 Grunts of wave 10.",
+    "mode": "invest",
+    "tags": ["examples", "invest"],
+    "wave": 10,
+    "gold": 1500,
+    "towers": [
+      { "build": "gunner/base", "pay": true },
+      { "build": "gunner/base", "pay": true },
+      { "build": "gunner/base", "pay": true },
+      { "build": "gunner/base", "pay": true }
+    ],
+    "enemies": [{ "enemy": "grunt", "count": 30, "every": 0.6 }],
+    "stop": { "time": 60, "defeat": false }
+  },
+  {
+    "id": "invest-gunner-tall",
+    "description": "Invest: the same 1500 gold spent tall, on one Gatling Gunner trained with the rest of the gold, against the same stream.",
+    "mode": "invest",
+    "tags": ["examples", "invest"],
+    "wave": 10,
+    "gold": 1500,
+    "towers": [{ "build": "gunner/spec/rapid", "level": 12, "pay": true, "train": true }],
+    "enemies": [{ "enemy": "grunt", "count": 30, "every": 0.6 }],
+    "stop": { "time": 60, "defeat": false }
+  }
+]

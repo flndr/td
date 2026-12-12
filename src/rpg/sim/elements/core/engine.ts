@@ -18,6 +18,7 @@ import type { FightEvent, FightEventType, Foe, Stats } from '../../contract';
 import { defineTag } from '../../registry';
 import { CAPS, ELEMENT_LIMITS as LIM, STATUS_RULE, refHit } from '../../rules';
 import { CD_SLOTS, ElemState, NC, NE } from './state';
+import { EK, SK, type TelemetryRecorder } from '../../telemetry';
 import type {
   ChainOpts, CoreTower, ElementAbility, ElementCtx, ElementDamageOpts, ElementHit, ElementImpl, ElementTrigger,
   ElementZone, ElementZoneSpec, ExplodeOpts, SetOpts, SpreadOpts, TowerElement,
@@ -168,6 +169,10 @@ export class ElementCore {
   private readonly zoneBuf: ElementZone[] = [];
   /** Tests and tools: counters of what ran. */
   readonly counts = { deaths: 0, thresholds: 0, explosions: 0, spreads: 0, zones: 0, pulls: 0, carried: 0 };
+  /** The fight's telemetry recorder (null without one; ../../telemetry.ts), and how the elemental damage being dealt
+   *  now is dealt (EK: dot, direct, explosion, chain, health, zone), for it. Neither changes anything. */
+  tm: TelemetryRecorder | null = null;
+  dmgKind = 0;
   /** Enemy triggers and deaths waiting for a later tick (tests, tools). */
   get waiting(): { enemy: number; tower: number; deaths: number } { return { enemy: this.etrigs.length - this.etrigHead, tower: this.trigs.length - this.trigHead, deaths: this.deaths.length - this.deathHead }; }
 
@@ -195,7 +200,7 @@ export class ElementCore {
   /* ---------------------------------------------------------------- towers */
 
   /** The element part of a tower, taken with its sheet (null without an element). */
-  towerOf(t: CoreTower): TowerElement | null {
+  towerOf(t: CoreTower, skip: ReadonlySet<string> | null = null): TowerElement | null {
     const sh = t.sheet.element;
     if (!sh) return null;
     const k = K_OF[sh.def.id];
@@ -204,7 +209,8 @@ export class ElementCore {
     const s = t.sheet.stats, st = tb.def.status;
     let mask = 0;
     const mechanics: string[] = [];
-    for (const m of tb.def.mechanics) if (t.sheet.has[m.id]) { mask |= tb.bits.get(m.id)!; mechanics.push(m.id); }
+    // `skip`: mechanics muted on this tower (FightTest.mute): they stay on the sheet but are not run
+    for (const m of tb.def.mechanics) if (t.sheet.has[m.id] && !(skip && skip.has(m.id))) { mask |= tb.bits.get(m.id)!; mechanics.push(m.id); }
     let triggers = 0;
     for (let i = 0; i < TRIGGERS.length; i++) for (const en of tb.by[i]) if (mask & en.bit) triggers |= 1 << i;
     return {
@@ -315,6 +321,10 @@ export class ElementCore {
     st.cap[k] = Math.min(LIM.meterMax, Math.max(was ? st.cap[k] : 0, tMax));
     const add = Math.min(Math.max(0, st.cap[k] - st.meter[k]), amount * (resist ? LIM.resist[ElementCore.classOf(e)] : 1));
     st.meter[k] += add;
+    if (this.tm) {
+      this.tm.elApply(k, amount, resist ? amount * (1 - LIM.resist[ElementCore.classOf(e)]) : 0, add, st.meter[k], !was);
+      if (!was) this.tm.status(SK.element, (e as { arch?: string }).arch ?? 'grunt', t.tm ?? null);
+    }
     st.until[k] = Math.max(st.until[k], now + secs);
     st.mask |= bit;
     // the contribution
@@ -398,7 +408,7 @@ export class ElementCore {
       const budget = LIM.pull.budget[cls] - st.pullSpent;
       // never past the anchor (enemies walk on meanwhile: the anchor is a place on the lane)
       const m = Math.min(st.pullLeft, st.pullSpeed * dt, LIM.pull.perTick, Math.max(0, budget), Math.max(0, e.d - st.pullTo), e.d);
-      if (m > 1e-9) { this.host.laneBack(e, m); st.pullSpent += m; st.pullLeft -= m; st.pullAt = this.host.time; }
+      if (m > 1e-9) { this.host.laneBack(e, m); st.pullSpent += m; st.pullLeft -= m; st.pullAt = this.host.time; if (this.tm) this.tm.elPulled(st.pullK, m); }
       else st.pullLeft = 0;
       // a pull that ends on a rounding remainder must end at exactly 0: `order()` only lists an enemy again from 0
       if (st.pullLeft > 1e-9) list[w++] = e; else st.pullLeft = 0;
@@ -455,6 +465,7 @@ export class ElementCore {
           if (share > 0) { const before = st.meter[k]; st.meter[k] = Math.max(0, before - st.cap[k] * share * dt); st.scale(k, before > 0 ? st.meter[k] / before : 0); }
         }
         st.fill[k] = st.cap[k] > 0 ? st.meter[k] / st.cap[k] : 0;
+        if (this.tm) this.tm.elUptime(k, dt);
         this.runEnemy(T.tick, k, e, dt);
       }
     }
@@ -556,7 +567,7 @@ export class ElementCore {
       this.units++;
       const e = q.e && (q.e.alive || ElementCore.dead(q.e)) && q.e.id === q.eId ? q.e : null;
       if (e && e.el && this.tables[q.k]) {
-        if (q.kind === T.threshold) { e.el.pending &= ~(1 << q.k); e.el.thrAt[q.k] = this.host.time; this.counts.thresholds++; }
+        if (q.kind === T.threshold) { e.el.pending &= ~(1 << q.k); e.el.thrAt[q.k] = this.host.time; this.counts.thresholds++; if (this.tm) this.tm.elThreshold(q.k); }
         this.runEnemy(q.kind, q.k, e, 0, -1, q.amount);
       }
       q.e = null;
@@ -577,7 +588,7 @@ export class ElementCore {
       if (tb) {
         if (q.kind === T.threshold || q.kind === T.statusApplied || q.kind === T.shieldBroken) {
           if (e && e.el) {
-            if (q.kind === T.threshold) { e.el.pending &= ~(1 << q.k); e.el.thrAt[q.k] = this.host.time; this.counts.thresholds++; }
+            if (q.kind === T.threshold) { e.el.pending &= ~(1 << q.k); e.el.thrAt[q.k] = this.host.time; this.counts.thresholds++; if (this.tm) this.tm.elThreshold(q.k); }
             this.runEnemy(q.kind, q.k, e, 0);
           }
         } else {
@@ -656,6 +667,7 @@ export class ElementCore {
       const mask = st.mask;
       for (let k = 0; k < NE; k++) {
         if (!(mask & (1 << k))) continue;
+        if (this.tm) this.tm.elDeath(k);
         if (this.tables[k]?.by[T.death].length) this.runEnemy(T.death, k, e, 0, killer);
       }
       st.mask = 0;   // processed once: its statuses go with it
@@ -698,6 +710,7 @@ export class ElementCore {
       if (Math.hypot(z.x - spec.x, z.y - spec.y) <= Z.merge * Math.max(z.r, r)) {
         z.until = Math.max(z.until, now + seconds); z.r = Math.max(z.r, r);
         z.dps = Math.max(z.dps, spec.dps ?? 0); z.apply = Math.max(z.apply, spec.apply ?? 0); z.slow = Math.max(z.slow, spec.slow ?? 0); z.pull = Math.max(z.pull, spec.pull ?? 0);
+        if (this.tm) this.tm.elZone(k, true);
         const ev = this.event('elementZone', z.x, z.y, k, t, mech);
         if (ev) { ev.r = z.r; ev.amount = z.until - now; }
         return z;
@@ -724,6 +737,7 @@ export class ElementCore {
     z.anchorD = z.pull > 0 ? this.host.laneD(z.x, z.y) : 0;
     this.zones.push(z);
     this.counts.zones++;
+    if (this.tm) this.tm.elZone(k, false);
     const ev = this.event('elementZone', z.x, z.y, k, t, mech);
     if (ev) { ev.r = r; ev.amount = seconds; }
     return z;
@@ -732,6 +746,7 @@ export class ElementCore {
   private expireZone(z: ZoneImpl): void {
     if (!z.alive) return;
     z.alive = false;
+    if (this.tm) this.tm.elZoneEnd(z.k, this.host.time - z.born, z.seen.length);
     const t = this.host.tower(z.tower);
     const tb = this.tables[z.k];
     if (!t || !t.alive || !tb) return;
@@ -765,6 +780,8 @@ export class ElementCore {
         st.zoneCnt[z.k]++;
         const first = z.seen.length < 256 && !z.seen.includes(e.id);
         if (first) z.seen.push(e.id);
+        if (this.tm) this.tm.elZoneHit(z.k);
+        this.dmgKind = EK.zone;
         if (z.dps > 0) this.host.damage(t, e, z.dps * z.every * z.land, z.mechanic, 1, z.shieldMult, z.element);
         if (!e.alive) continue;
         if (z.apply > 0) {
@@ -775,7 +792,7 @@ export class ElementCore {
         if (z.slow > 0) this.host.slow(e, z.slow, z.every + 0.1, t, true);
         // pulled only from ahead of the anchor and within the radius ALONG THE LANE (review finding 10: on a winding
         // lane an enemy near in a straight line can be far along the lane, and the pull would carry it away)
-        if (z.pull > 0 && e.d - z.anchorD <= z.r && this.order(e, z.anchorD, z.pull * z.every, z.x, z.y)) pulled++;
+        if (z.pull > 0 && e.d - z.anchorD <= z.r && this.order(e, z.anchorD, z.pull * z.every, z.x, z.y, z.k)) pulled++;
         for (const en of tb.by[first ? T.zoneEnter : T.zoneTick]) {
           if (en.ab.mechanic !== z.mechanic || !(z.mask & en.bit)) continue;
           this.ctx.bind(t, z.k, z.mask, z.pot, z.depth, -1, z.mechanic, z.land);
@@ -804,7 +821,7 @@ export class ElementCore {
 
   /** A pull order on e: back along the lane towards lane distance `to`, `tiles` more (class resistance), never
    *  past it; overlapping orders keep the larger, never a sum. Carried out by moveStep. */
-  order(e: CoreEnemy, to: number, tiles: number, ax: number, ay: number): boolean {
+  order(e: CoreEnemy, to: number, tiles: number, ax: number, ay: number, k = -1): boolean {
     if (!e.alive || e.d <= to + 1e-6 || !(tiles > 0)) return false;
     const st = this.state(e);
     const cls = ElementCore.classOf(e);
@@ -815,6 +832,8 @@ export class ElementCore {
     if (!(st.pullLeft > 0)) this.pulled.push(e);
     st.pullTo = Math.max(0, to); st.pullLeft = left; st.pullSpeed = Math.max(left / 0.4, 1);
     st.pullX = ax; st.pullY = ay; st.pullAt = this.host.time;
+    st.pullK = k;
+    if (this.tm && k >= 0) this.tm.elPullOrder(k);
     return true;
   }
 
@@ -915,6 +934,7 @@ class Ctx implements ElementCtx {
     const st = (e as CoreEnemy).el;
     if (!st || !(st.mask & (1 << this.k)) || !e.alive) return 0;
     st.stacks[this.k] = Math.max(0, Math.min(Math.min(max, LIM.stacksMax), st.stacks[this.k] + n));
+    if (this.c.tm) this.c.tm.elStacks(this.k, st.stacks[this.k]);
     return st.stacks[this.k];
   }
   consume(e: Foe, amount: number): number { return this.c.consumeCore(e as CoreEnemy, this.k, amount); }
@@ -1003,11 +1023,15 @@ class Ctx implements ElementCtx {
       if (!t || !t.alive) continue;
       const part = sum > 0 ? st.cAmt[i] / sum : 1 / NC;
       const amount = meter * part * st.cPot[i] * st.cLand[i] * seconds * factor * heldFocus(t, en);
+      this.c.dmgKind = EK.dot;
       if (amount > 0) this.h.damage(t, en, amount, this.mech, 1, sm, ELEMENT_IDS[k]);
     }
   }
-  damage(e: Foe, amount: number, o?: ElementDamageOpts): void {
+  damage(e: Foe, amount: number, o?: ElementDamageOpts): void { this.deal(e, amount, o, EK.direct); }
+  /** ctx.damage, and ctx.healthDamage through it (`kind` only tells the telemetry which). */
+  private deal(e: Foe, amount: number, o: ElementDamageOpts | undefined, kind: number): void {
     if (!e.alive || !(amount > 0) || (!this.c.inStatus && !this.c.spend(this.t))) return;
+    this.c.dmgKind = kind;
     this.h.damage(this.t, e as CoreEnemy, amount * this.lnd, o?.name ?? this.mech, o?.armorIgnore ?? 1, this.shieldOf(o), this.element);
   }
   explode(x: number, y: number, r: number, amount: number, o?: ExplodeOpts): number {
@@ -1023,9 +1047,11 @@ class Ctx implements ElementCtx {
     for (const e of list) {
       if (!e.alive) continue;
       n++;
+      this.c.dmgKind = EK.explosion;
       if (amount > 0) this.h.damage(this.t, e, amount * this.lnd, name, ai, sm, this.element);
       if (e.alive && (o?.apply ?? 0) > 0) this.c.applyCore(e, this.k, this.t, o!.apply!, this.dep + 1, this.mask, this.pot, true, this.lnd);
     }
+    if (this.c.tm) this.c.tm.elExplode(this.k, n);
     return n;
   }
   spread(x: number, y: number, r: number, amount: number, o?: SpreadOpts): number {
@@ -1063,6 +1089,7 @@ class Ctx implements ElementCtx {
       n++;
       if (o?.show !== false) { const ev = this.c.event('elementSpread', x, y, this.k, this.t, this.mech); if (ev) { ev.x1 = e.x; ev.y1 = e.y; ev.enemy = e.id; ev.amount = got; } }
     }
+    if (this.c.tm && n > 0) this.c.tm.elSpread(this.k, n, this.dep + 1);
     return n;
   }
   chain(from: Foe, o: ChainOpts): number {
@@ -1089,10 +1116,12 @@ class Ctx implements ElementCtx {
       this.chained.push(best);
       // the build-up first: an enemy the jolt kills carries what it was given into its death effects (they run after)
       if ((o.apply ?? 0) > 0) this.c.applyCore(best, this.k, this.t, o.apply!, this.dep + 1, this.mask, this.pot, true, this.lnd);
+      this.c.dmgKind = EK.chain;
       if (amount > 0) this.h.damage(this.t, best, amount * this.lnd, name, ai, sm, this.element);
       amount *= o.falloff ?? 1;
       made++;
     }
+    if (this.c.tm) this.c.tm.elChain(this.k, made);
     return made;
   }
   private readonly seen: number[] = [];
@@ -1104,7 +1133,7 @@ class Ctx implements ElementCtx {
     if (!e.alive || !(share > 0)) return;
     const H = LIM.health;
     const amount = Math.min(Math.min(share, H.share) * e.maxHp * H.resist[ElementCore.classOf(en)], H.capHits * this.c.refHit(e.wave));
-    this.damage(e, amount, o);   // in a status tick it spends no effect budget (see ElementCore.inStatus)
+    this.deal(e, amount, o, EK.health);   // in a status tick it spends no effect budget (see ElementCore.inStatus)
   }
 
   zone(spec: ElementZoneSpec): ElementZone | null {
@@ -1128,7 +1157,7 @@ class Ctx implements ElementCtx {
       // never past it; those at most r behind it are held (the behind slow); the rest are near only in a straight
       // line (another stretch of a winding lane) and are left alone
       const ahead = e.d - to;
-      if (ahead > 1e-6) { if (ahead <= r && this.c.order(e, to, tiles, ax, ay)) n++; }
+      if (ahead > 1e-6) { if (ahead <= r && this.c.order(e, to, tiles, ax, ay, this.k)) n++; }
       else if (ahead < -0.05 && -ahead <= r) this.h.slow(e, LIM.pull.behindSlow, 0.5, this.t, true);
     }
     this.c.counts.pulls++;
@@ -1139,7 +1168,7 @@ class Ctx implements ElementCtx {
   displace(e: Foe, tiles: number): number {
     const en = e as CoreEnemy;
     const before = en.el?.pullLeft ?? 0;
-    return this.c.order(en, Math.max(0, e.d - tiles), tiles, e.x, e.y) ? (en.el!.pullLeft - before) : 0;
+    return this.c.order(en, Math.max(0, e.d - tiles), tiles, e.x, e.y, this.k) ? (en.el!.pullLeft - before) : 0;
   }
   slow(e: Foe, share: number, seconds: number): void { this.h.slow(e as CoreEnemy, share, seconds, this.t, true); }
   freeze(e: Foe, seconds: number): number {
@@ -1152,6 +1181,7 @@ class Ctx implements ElementCtx {
     if (!(took > 0)) return 0;
     st.frozenUntil = now + took;
     st.freezeImmune = st.frozenUntil + Math.max(LIM.freeze.immune, this.c.statusRule(en).immune);
+    if (this.c.tm) this.c.tm.elFreeze(this.k, took, (e as { arch?: string }).arch ?? 'grunt', this.t.tm ?? null);
     const ev = this.c.event('elementFreeze', e.x, e.y, this.k, this.t, this.mech);
     if (ev) { ev.enemy = e.id; ev.amount = took; }
     return took;

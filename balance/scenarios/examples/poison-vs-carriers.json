@@ -1,0 +1,10 @@
+{
+  "id": "poison-vs-carriers",
+  "description": "Formation: a Cruise Missile tower with Poison (toxic wasteland first) at level 30 against a formation of five Carriers of wave 45, whose Drones come out when they die.",
+  "mode": "formation",
+  "tags": ["examples", "formation", "elements"],
+  "wave": 45,
+  "towers": [{ "build": "missile/spec/cruise/el:poison:toxic-wasteland", "level": 30 }],
+  "enemies": [{ "enemy": "carrier", "count": 5, "every": 0.8, "spread": 0.25 }],
+  "stop": { "time": 90, "defeat": false }
+}

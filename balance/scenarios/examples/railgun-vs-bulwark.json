@@ -1,0 +1,10 @@
+{
+  "id": "railgun-vs-bulwark",
+  "description": "Micro: one Hypervelocity Railgun at level 20 against one Bulwark of wave 25 (the wave a level-20 tower meets on the pace).",
+  "mode": "micro",
+  "tags": ["examples", "micro"],
+  "wave": 25,
+  "towers": [{ "build": "railgun/spec/velocity", "level": 20 }],
+  "enemies": [{ "enemy": "bulwark" }],
+  "stop": { "time": 60 }
+}

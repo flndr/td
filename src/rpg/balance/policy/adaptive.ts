@@ -5,6 +5,7 @@
 // which order with which builds and targeting, how many towers, how much of the gold goes to training, what gold
 // is kept back, and when waves are called. Nothing here is tuned to win.
 import { ELEMENTS } from '../../data';
+import { elementOptions, offer, secondaryOptions } from '../../model';
 import type { ElementId, WeaponId } from '../../contract';
 import type { TargetMode } from '../../sim/contract';
 import { buildWish, spendWish, type BuildSpec, type Wish } from '../scenario/wish';
@@ -133,11 +134,13 @@ export function adaptivePolicy(def: AdaptiveDef): PlayerPolicy {
             if (!p) continue;
             const elementDue = !!p.wish.element && t.level >= 14 && (t.build.element !== p.wish.element.id || (t.sheet.element?.pointsFree ?? 0) > 0);
             if (t.pointsFree <= 0 && !elementDue) continue;
+            // the model is asked first, so a purchase the rules do not allow yet is not sent to the game at all (the
+            // same decision as a refused command, without filling the log with refusals)
             spendWish(t, p.wish,
-              (id) => f.buy(t.id, id).ok,
-              (w) => f.pickSecondary(t.id, w).ok,
+              (id) => offer(t.build, id, { waveRunning: f.waveRunning }).can && f.buy(t.id, id).ok,
+              (w) => !!secondaryOptions(t.build).find((o) => o.weapon === w)?.can && f.pickSecondary(t.id, w).ok,
               () => f.respec(t.id).ok,
-              (e) => (t.sheet.spec && f.pickElement ? f.pickElement(t.id, e).ok : false));
+              (e) => (f.pickElement && elementOptions(t.build, { waveRunning: f.waveRunning }).find((o) => o.element === e)?.can ? f.pickElement(t.id, e).ok : false));
           }
           // the pace
           if (!f.started) f.callWave();

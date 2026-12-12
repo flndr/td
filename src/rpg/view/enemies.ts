@@ -694,7 +694,8 @@ export class EnemyLayer {
           // the dome shatters: a flash and shards flying out
           const e = it.enemy >= 0 ? v.enemyById.get(it.enemy) : undefined;
           const ex = e ? e.x : it.x, ey = e ? e.y : it.y, h = e ? v.hitH(e) : 0.25;
-          const cx = v.ox + ex * S, cy = v.oy + (ey - h) * S, R = S * (0.3 + 0.35 * q);
+          const bk = e && e.arch && BOSS.has(e.arch) ? 2 : 1;
+          const cx = v.ox + ex * S, cy = v.oy + (ey - h) * S, R = S * (0.3 + 0.35 * q) * bk;
           g.globalCompositeOperation = 'lighter';
           g.globalAlpha = 0.5 * f; g.fillStyle = SHIELD_FILL; g.beginPath(); g.ellipse(cx, cy, R, R * 1.1, 0, 0, TAU); g.fill();
           g.globalAlpha = f; g.strokeStyle = SHIELD_RIM; g.lineWidth = Math.max(1.2, S * 0.02);
@@ -707,7 +708,7 @@ export class EnemyLayer {
         case X_RETURN: {
           const e = it.enemy >= 0 ? v.enemyById.get(it.enemy) : undefined;
           if (!e) break;
-          const cx = v.ox + e.x * S, cy = v.oy + (e.y - v.hitH(e)) * S, R = S * (0.6 - 0.3 * q);
+          const cx = v.ox + e.x * S, cy = v.oy + (e.y - v.hitH(e)) * S, R = S * (0.6 - 0.3 * q) * (e.arch && BOSS.has(e.arch) ? 2 : 1);
           g.globalAlpha = 0.8 * f; g.strokeStyle = SHIELD_RIM; g.lineWidth = Math.max(1.5, S * 0.03);
           g.beginPath(); g.ellipse(cx, cy, R, R * 1.1, 0, 0, TAU); g.stroke();
           break;

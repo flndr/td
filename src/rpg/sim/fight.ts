@@ -491,7 +491,7 @@ class Action {
   type: ActionType = 'damage'; at = 0; tower: Tw | null = null; inst: Inst | null = null;
   lineage = 0; depth = 0; cause: Cause = 'effect'; name = '';
   e: En | null = null; eId = -1; x = 0; y = 0; r = 0; amount = 0;
-  crit: 'never' | 'roll' | 'always' = 'never'; armorIgnore = 0; shieldMult = 1;
+  crit: 'never' | 'roll' | 'always' = 'never'; armorIgnore = 0; shieldMult = 1; packets = 1;
   exclude = -1; excludeEn: En | null = null; stun = 0; push = 0; slow = 0; slowTime = 0;
   tagKey = -1; root = 0; group = 0;
   /** A launch's flagsFrom, copied when ctx.launch was called (the shot it names may be reused before it runs). */
@@ -559,6 +559,8 @@ class Fight implements FightTest {
   private defaultTargeting = true;
   /** The enemy framework's runtime (src/rpg/sim/enemies/core/runtime.ts). */
   private readonly rt: EnemyRuntime;
+  /** Ticks per quarter-second packet of the damage being resolved when it is beam damage from ctx.damage (beamTicks). */
+  private curPackets = 1;
   /** The runs of test spawns, by wave (FightTest.spawn). */
   private readonly testRuns = new Map<number, WaveRun>();
   /** The campaign (CampaignView). */
@@ -2176,7 +2178,8 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
       const pen = Math.min(CAPS.armorIgnore, Math.max(0, h.armorIgnore) + (t ? (t.sheet.stats.armourPen ?? 0) : 0));
       const a = e.armor * (1 - Math.min(CAPS.shred, shred)) * (1 - pen);
       if (a > 0) {
-        const packet = shot && shot.delivery === 'beam' ? dmg * shot.packets : dmg;
+        const packs = shot && shot.delivery === 'beam' ? shot.packets : this.curPackets;
+        const packet = dmg * packs;
         dmg = packet > dmg ? dmg * Math.max(ARMOR_FLOOR, 1 - a / packet) : Math.max(dmg - a, dmg * ARMOR_FLOOR);
       }
     }
@@ -2439,7 +2442,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     const a = this.actPool.pop() ?? new Action();
     a.type = type; a.tower = t; a.inst = i; a.cause = cause; a.lineage = lineage | bit(cause) | (i ? i.makes : 0); a.depth = depth;
     a.at = this.time + Math.max(0, delay); a.name = i ? i.impl.id : ''; a.e = null; a.eId = -1; a.amount = 0;
-    a.crit = 'never'; a.armorIgnore = 0; a.shieldMult = 1; a.exclude = -1; a.excludeEn = null; a.stun = 0; a.push = 0; a.slow = 0; a.slowTime = 0; a.tagKey = -1;
+    a.crit = 'never'; a.armorIgnore = 0; a.shieldMult = 1; a.packets = 1; a.exclude = -1; a.excludeEn = null; a.stun = 0; a.push = 0; a.slow = 0; a.slowTime = 0; a.tagKey = -1;
     a.root = this.curRoot; a.cont = false;
     if (delay > 0) this.delayed.push(a); else this.queue.push(a);
     return a;
@@ -2474,7 +2477,9 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     const e = a.e && a.e.alive && a.e.id === a.eId ? a.e : null;
     switch (a.type) {
       case 'damage':
+        this.curPackets = a.packets;
         if (e) this.resolve(t, e, a.amount, a.cause, a.lineage, a.depth, null, 0, a.name, a.crit === 'never' ? 0 : critOf(t), (t.sheet.stats.critMult ?? 2), a.crit === 'always', a.armorIgnore, a.shieldMult, a.inst ? a.inst.src : 'primary');
+        this.curPackets = 1;
         return;
       case 'explode': {
         const X = this.blastObj;
@@ -3056,6 +3061,7 @@ class CtxImpl implements Ctx<any> {
     const a = this.f.newAction(this.t, this.i, 'damage', this.cause(o?.cause), this.lin, this.dep + 1, o?.delay ?? 0);
     if (!a) return;
     a.e = e as En; a.eId = e.id; a.amount = amount; a.crit = o?.crit ?? 'never'; a.armorIgnore = o?.armorIgnore ?? 0; a.shieldMult = o?.shieldMult ?? 1;
+    a.packets = o?.beamTicks ? Math.max(1, o.beamTicks * BEAM_PACKET) : 1;
     if (o?.name) a.name = o.name;
   }
   explode(x: number, y: number, radius: number, amount: number, o?: ExplodeOpts): number {

@@ -11,7 +11,7 @@
 // specification's Attraction Pulse), Compaction (its step Compression; the branch keeps the name), Critical Density
 // (its Critical Mass). The meter is Pressure (decision 4).
 import type { ElementDef, MechanicDef, StatDef } from '../../contract';
-import { branch, ranks, root, statusStats } from './kit';
+import { branch, ranks, root, statusStats, templates } from './kit';
 
 const STATS: StatDef[] = [
   ...statusStats('gravity', 'Pressure', { buildup: 25, max: 100, seconds: 3 }),
@@ -44,6 +44,9 @@ const STATS: StatDef[] = [
   { id: 'gravity.wellRadius', label: 'Well radius', digits: 1, base: 6, min: 0, max: 12, conditional: true },
   { id: 'gravity.wellTime', label: 'Well lasts', unit: 's', digits: 1, base: 3, min: 0, conditional: true },
 ];
+
+/** Step texts print their numbers from the stats (templates: the lint refuses a typed-in number). */
+const T = templates(STATS);
 
 const MECHANICS: MechanicDef[] = [
   {
@@ -99,7 +102,7 @@ const NODES = [
   ]),
   ...branch('gravity', 'compression', 1, [
     { kind: 'attribute', name: 'Gravitational Pressure', glyph: 'damage', ranks: ranks(3, (r) => ({ text: `Pressure build-up +${10 * r}%, at most +${20 * r}`, mods: [{ stat: 'gravity.buildup', op: 'pct', value: 10 * r }, { stat: 'gravity.max', op: 'add', value: 20 * r }] })) },
-    { kind: 'mechanic', name: 'Compaction', glyph: 'multi', grants: ['gravity.compaction'], ranks: ranks(3, (r) => ({ text: `Packed enemies gain ${1 + r} Pressure a second per neighbour`, mods: r > 1 ? [{ stat: 'gravity.compactPressure', op: 'add', value: r - 1 }] : undefined })) },
+    { kind: 'mechanic', name: 'Compaction', glyph: 'multi', grants: ['gravity.compaction'], ranks: ranks(3, (r) => (r > 1 ? { text: `Packed enemies gain ${1 + r} Pressure a second per neighbour`, mods: [{ stat: 'gravity.compactPressure', op: 'add', value: r - 1 }] } : { text: T('Packed enemies gain {gravity.compactPressure} Pressure a second per neighbour') })) },
     { kind: 'mechanic', name: 'Critical Density', glyph: 'blast', grants: ['gravity.implode'], ranks: [{ text: 'Enemies implode at full Pressure, hurting those around them' }] },
     { kind: 'enhancement', name: 'Implosion Expansion', glyph: 'blast', ranks: ranks(3, (r) => ({ text: `Implosion damage +${2 * r}%, radius +${r}`, mods: [{ stat: 'gravity.implodeDamage', op: 'add', value: 2 * r }, { stat: 'gravity.implodeRadius', op: 'add', value: r }] })) },
     { kind: 'keystone', name: 'Gravitational Collapse', glyph: 'star', grants: ['gravity.collapse'], ranks: [{ text: 'Implosions use all Pressure, hit harder for it and pull enemies in' }] },

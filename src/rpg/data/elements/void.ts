@@ -15,7 +15,7 @@
 //   makes it implode at {void.instabilityMax}.
 // - Distances are range units (4 to a tile), as on every sheet.
 import type { ElementDef, MechanicDef, StatDef } from '../../contract';
-import { branch, ranks, root, statusStats } from './kit';
+import { branch, ranks, root, statusStats, templates } from './kit';
 
 const STATS: StatDef[] = [
   ...statusStats('void', 'Decay', { buildup: 25, max: 100, seconds: 4 }),
@@ -53,6 +53,9 @@ const STATS: StatDef[] = [
   { id: 'void.riftHealth', label: 'Maximum health a rift decays a second', unit: '%', digits: 2, base: 0.25, min: 0, conditional: true },
   { id: 'void.riftHealthCap', label: 'Rift health decay a second at most, of direct DPS', unit: '%', base: 10, min: 0, conditional: true },
 ];
+
+/** Step texts print their numbers from the stats (templates: the lint refuses a typed-in number). */
+const T = templates(STATS);
 
 const MECHANICS: MechanicDef[] = [
   {
@@ -110,7 +113,7 @@ const NODES = [
     { kind: 'attribute', name: 'Void Accumulation', glyph: 'charge', ranks: ranks(3, (r) => ({ text: `Decay build-up +${20 * r}%`, mods: [{ stat: 'void.buildup', op: 'pct', value: 20 * r }] })) },
     {
       kind: 'mechanic', name: 'Destabilization', glyph: 'mark', grants: ['void.destabilization'],
-      ranks: ranks(3, (r) => (r === 1 ? { text: 'Decaying enemies gain 1.5 Instability a second' } : { text: `Decaying enemies gain ${1.5 + 0.5 * (r - 1)} Instability a second`, mods: [{ stat: 'void.instability', op: 'add', value: 0.5 * (r - 1) }] })),
+      ranks: ranks(3, (r) => (r === 1 ? { text: T('Decaying enemies gain {void.instability} Instability a second') } : { text: `Decaying enemies gain ${1.5 + 0.5 * (r - 1)} Instability a second`, mods: [{ stat: 'void.instability', op: 'add', value: 0.5 * (r - 1) }] })),
     },
     { kind: 'mechanic', name: 'Critical Instability', glyph: 'blast', grants: ['void.implosion'], ranks: [{ text: 'Enemies implode at full Instability' }] },
     { kind: 'enhancement', name: 'Collapse Expansion', glyph: 'radius', ranks: ranks(3, (r) => ({ text: `Implosion damage +${15 * r}%, radius +${r}`, mods: [{ stat: 'void.implodeDamage', op: 'add', value: 15 * r }, { stat: 'void.implodeRadius', op: 'add', value: r }] })) },

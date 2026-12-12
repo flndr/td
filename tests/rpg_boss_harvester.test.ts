@@ -4,7 +4,7 @@
 // framework's rules. Its data and code are the framework author's; this file only checks them.
 import { describe, expect, test } from 'bun:test';
 import { MODIFIER_IDS, type ModifierId } from '../src/rpg/contract';
-import { BOSSES, MODIFIERS } from '../src/rpg/data/enemies';
+import { BOSSES, MODIFIERS, TIERS } from '../src/rpg/data/enemies';
 import { createTestFight, loadFight } from '../src/rpg/sim/fight';
 import type { EnemyView, FightSave, FightTest } from '../src/rpg/sim/contract';
 import { ARMOR_FLOOR, REPAIR_CAP, STATUS_RULE } from '../src/rpg/sim/rules';
@@ -145,13 +145,18 @@ describe('the Harvester in real waves', () => {
     expect((e as unknown as { slow: number }).slow).toBeCloseTo(0.4 * STATUS_RULE.boss.slow * 0.5, 9);
   });
 
-  // The framework drops a boss's tier (fight.ts spawnEnemy: `e.tier = boss ? 'normal' : s.tier`), so the board and
-  // the bar show a Champion Harvester as 'normal'. Reported to ENGINE; runs with `bun test --todo` once fixed.
-  test.todo('the tier shows on the board and the bar (Enhanced 50, Elite 70, Champion 90), drawn bigger', () => {
+  test('the tier shows on the board and the bar (Enhanced 50, Elite 70, Champion 90), drawn bigger', () => {
     for (const w of [50, 70, 90]) {
       const { f, e } = at(w);
       expect(e.tier).toBe(WANT[w].tier as never);
       expect(f.bossBar!.tier).toBe(WANT[w].tier as never);
+      close(e.r, H.radius * TIERS[WANT[w].tier as 'enhanced'].size);
+    }
+    for (const w of [10, 30]) {
+      const { f, e } = at(w);
+      expect(e.tier).toBe('normal');
+      expect(f.bossBar!.tier).toBe('normal');
+      close(e.r, H.radius);
     }
   });
 });

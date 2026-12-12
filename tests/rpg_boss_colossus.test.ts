@@ -144,10 +144,12 @@ describe('the Colossus: phases', () => {
     expect(per).toBeLessThanOrEqual(COLOSSUS.repair + 0.003);
     expect(per).toBeLessThanOrEqual(REPAIR_CAP);
     expect(has(e, ST_REPAIRING)).toBe(true);
-    expect(e.repair!).toBeGreaterThan(0);                  // the view's repair a second (a share; see the report:
-    expect(e.repair!).toBeLessThanOrEqual(REPAIR_CAP);     // the fight counts its own repair twice there today)
+    close(e.repair!, COLOSSUS.repair, 0.002);              // the view's repair a second (a share)
     run(f, 30);
     expect(e.hp).toBeLessThanOrEqual(0.33 * HP + 1e-6);    // up to the line, never past it
+    run(f, 1);
+    expect(e.repair!).toBe(0);                              // at the line it repairs nothing, and the view says so
+    expect(has(e, ST_REPAIRING)).toBe(false);
     expect(e.hp).toBeGreaterThan(0.33 * HP - 1);
     expect(e.phase).toBe(2);
   });

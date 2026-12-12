@@ -4,7 +4,7 @@
 // death, release() after the tick's actions (so the blast that killed a parent never hits its offspring).
 // Everything runs on the fight's fixed tick, in fight seconds: nothing depends on the frame rate.
 import type { AbilitySpec, BossDef, EnemyId } from '../../../contract';
-import type { EnemyAbilityImpl, EnemyCtx, FightEvent, FightEventType, Foe } from '../../contract';
+import { ST_HIDDEN, type EnemyAbilityImpl, type EnemyCtx, type FightEvent, type FightEventType, type Foe } from '../../contract';
 import { ENEMIES } from '../../../data/enemies';
 import { OFFSPRING, PROTECT_CAP, REPAIR_CAP, STATUS_FLOOR } from '../../rules';
 import { CORE_ABILITIES } from './abilities';
@@ -14,6 +14,8 @@ export const MAX_ABILITIES = 6;
 /** Repairs remembered per enemy for the one cap (the last second's). */
 export const REP_SLOTS = 16;
 export const AB_STATE = 4;
+/** Sideways places of offspring, as shares of the lane's free width (deterministic). */
+const SPREAD = [0, 0.5, -0.5, 0.25, -0.25, 0.75, -0.75, 0.1, -0.1, 0.6, -0.6, 0.35];
 
 /** What the runtime needs of an enemy (the fight's En implements it). */
 export interface REnemy extends Foe {
@@ -26,7 +28,7 @@ export interface REnemy extends Foe {
   phase: number; phaseFloor: number; staggerUntil: number; armourHits: number; armorUnit: number;
   abN: number; readonly abSpec: (AbilitySpec | null)[]; readonly abImpl: (EnemyAbilityImpl<any> | null)[];
   readonly abS: Float64Array; readonly abNext: Float64Array;
-  childXp: number; vNow: number; stunUntil: number; healGot: number; healAt: number; healRate: number; bossMul: number; family?: import('../../../contract').FamilyId;
+  status: number; childXp: number; vNow: number; stunUntil: number; healGot: number; healAt: number; healRate: number; bossMul: number; family?: import('../../../contract').FamilyId;
   /** The wave run it belongs to (opaque here). */
   run: unknown;
 }
@@ -222,10 +224,13 @@ export class EnemyRuntime {
     const def = ENEMIES[id];
     if (!def || def.family !== 'offspring') { this.host.drop(`offspring '${id}' is not an offspring`); return 0; }
     const sp = o.spacing ?? 0.17, back = o.back ?? 0;
+    // a small sideways spread inside the lane (a cluster, not a single file), the same every time
+    const width = Math.max(0, 0.4 - ENEMIES[id].radius);
     const hp = Math.max(1e-6, o.hp) * this.host.gruntHp(parent.wave);
     for (let k = 0; k < n; k++) {
       this.pending.push({
-        id, hp, xp: parent.childXp, d: Math.max(0.01, parent.d - back - k * sp), off: parent.off, pushed: parent.pushed,
+        id, hp, xp: parent.childXp, d: Math.min(parent.d, Math.max(0.01, parent.d - back - k * sp)),
+        off: Math.max(-width, Math.min(width, parent.off + SPREAD[k % SPREAD.length] * width)), pushed: parent.pushed,
         v: parent.vNow, wave: parent.wave, run: parent.run, parent: parent.id, px: parent.x, py: parent.y, at: this.host.time,
       });
     }
@@ -277,6 +282,8 @@ class Ctx implements EnemyCtx {
   cloak(e: Foe, hidden: boolean, next: number): void {
     const en = e as REnemy;
     en.hidden = hidden ? 1 : 0;
+    // the bit at once, so mechanics and views agree on the tick it changes
+    en.status = hidden ? en.status | ST_HIDDEN : en.status & ~ST_HIDDEN;
     en.cloakNext = this.h.time + next;
     const ev = this.h.emit(hidden ? 'cloakIn' : 'cloakOut', en.x, en.y);
     if (ev) { ev.enemy = en.id; ev.amount = next; ev.name = en.arch; }

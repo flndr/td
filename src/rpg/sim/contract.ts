@@ -1196,6 +1196,9 @@ export interface DamageOpts {
   name?: string;
   /** Seconds to wait first (fuses, aftershocks). */
   delay?: number;
+  /** Beam damage: this many hits a second of it (the beam's tick rate). Armour then meets it once per quarter
+   *  second on that quarter second's damage, like the beam's own ticks (a fan, a spill). Absent: a plain hit. */
+  beamTicks?: number;
 }
 
 export interface ExplodeOpts extends DamageOpts {

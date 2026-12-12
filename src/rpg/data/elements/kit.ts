@@ -8,7 +8,7 @@
 // 3 points): a full branch costs 13, its keystone is 7 away (ELEMENT_RULES; the lint enforces it). Node n of a branch
 // requires node n - 1 (the first requires the root). Every node carries its branch id.
 import { formatStat } from '../../model/format';
-import { ELEMENT_RULES, type ElementDef, type ElementId, type GlyphId, type MechanicDef, type Mod, type NodeDef, type NodeKind, type RankDef, type StatDef } from '../../contract';
+import { ELEMENT_RULES, type ElementId, type GlyphId, type Mod, type NodeDef, type NodeKind, type RankDef, type StatDef } from '../../contract';
 
 /** The words an element's `counters` may use (two or three per element): true today and after the enemy update.
  *  The lint refuses anything else. */
@@ -17,7 +17,9 @@ export const COUNTERS = ['Crowds', 'Armour', 'Shields', 'Fast enemies', 'Tough e
 export const ROLE_MAX = 28;
 
 /** Numbers a rank text may carry that are neither a mod's nor a stat's (one place; the lint reads it). */
-export const TEXT_NUMBER_EXCEPTIONS: readonly number[] = [];
+export const TEXT_NUMBER_EXCEPTIONS: readonly number[] = [
+  10,   // Corrosion's strip is "per 10 Corrosion" (a fixed step of the meter in its code, not a stat)
+];
 
 /** Rank texts printed from stats: resolved text -> the numbers its placeholders printed (the lint reads it). */
 export const TEMPLATED = new Map<string, number[]>();

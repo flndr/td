@@ -613,8 +613,8 @@ export function lintElement(cat: Catalog, el: ElementId): ElementLintResult {
    * ({stat.id} templates of data/elements/kit.ts), never typed in (TEXT_NUMBER_EXCEPTIONS lists what may be) */
   const modNums = (m: Mod, base: number): number[] => {
     const v = m.value;
-    if (m.op === 'add') return [Math.abs(v), base + v];
-    if (m.op === 'pct') return [Math.abs(v), base * (1 + v / 100)];
+    if (m.op === 'add') return [Math.abs(v), base, base + v];       // "-25 (from 100 to 75)"
+    if (m.op === 'pct') return [Math.abs(v), base, base * (1 + v / 100)];
     return [v, Math.abs((1 - v) * 100), Math.abs((v - 1) * 100), v * 100, v ? 1 / v : 0, base * v];
   };
   for (const n of E.nodes) n.ranks.forEach((r, i) => {

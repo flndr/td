@@ -10,7 +10,7 @@ import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  coverage, createTestFight, defineMechanic, units, ST_BURNING, type FightEvent, type FightTest, type MechanicImpl, type TargetMode, type TowerView,
+  coverage, createTestFight, defineMechanic, units, ST_BURNING, type EnemyView, type FightEvent, type FightTest, type MechanicImpl, type TargetMode, type TowerView,
 } from '../src/rpg/sim';
 import type { WeaponId } from '../src/rpg/contract';
 import { PAIRS, WEAPONS } from '../src/rpg/data';
@@ -759,4 +759,108 @@ describe('with the whole registry', () => {
       expect(f.stats.dropped).toBeLessThan(200);
     });
   }
+});
+
+/* ---------------------------------------------------------------- the rhythm band (ENEMIES_BUILD.md "The six guns") */
+
+describe('p:missile: the rhythm band', () => {
+  const W = WEAPONS.missile;
+  const band = W.band!;
+  const formBand = (id: string) => W.primary.find((n) => n.id === id)!.band!;
+  const speed10 = Array.from({ length: 10 }, () => 'p:missile/speed');
+
+  test('level 1: a salvo of 2 every 2 s, 340 a missile, range 5 tiles, 3.5 tiles a second, a blast of 0.6 tile at 40%', () => {
+    const f = fight();
+    const t = tower(f, 'missile', 1);
+    expect(stat(t, 'rate')).toBeCloseTo(0.5, 9);
+    expect(stat(t, 'missile.salvo')).toBe(2);
+    expect(dmg(t)).toBeCloseTo(340, 9);
+    expect(units(stat(t, 'range'))).toBeCloseTo(5, 9);
+    expect(units(stat(t, 'missile.speed'))).toBeCloseTo(3.5, 9);
+    expect(units(stat(t, 'missile.blast'))).toBeCloseTo(0.6, 9);
+    expect(stat(t, 'missile.splash')).toBe(40);
+    expect(band).toEqual({ min: 0.5, max: 0.8 });
+    // direct DPS counts every missile of the salvo: 340 a second on average
+    expect(t.sheet.stats.dps).toBeCloseTo(340 * (1 + stat(t, 'crit') / 100 * (stat(t, 'critMult') - 1)), 6);
+  });
+
+  test('the Speed lane full takes the plain launcher to 0.75 salvos a second, inside its band, and raises each missile as much', () => {
+    const f = fight();
+    const plain = tower(f, 'missile', 40, { at: [1, 1] });
+    const t = launcher(f, speed10);
+    expect(stat(t, 'rate')).toBeCloseTo(0.75, 9);
+    expect(stat(t, 'rate')).toBeLessThanOrEqual(band.max);
+    expect(t.sheet.lines.find((l) => l.id === 'rate')!.text).not.toMatch(/fastest/);
+    expect(dmg(t)).toBeGreaterThan(dmg(plain));
+  });
+
+  test('the forms: Swarm 1.43 salvos of 4 at 150 (its band 1 to 1.6), Cruise 0.45 single missiles at 1,900 (0.45 to 0.72), Seeker 0.6 salvos of 3 at 1,560 (0.6 to 0.96)', () => {
+    const want: [string, number, number, number, { min: number; max: number }][] = [
+      [SWARM, 1.43, 4, 150, { min: 1, max: 1.6 }], [CRUISE, 0.45, 1, 1900, { min: 0.45, max: 0.72 }], [SEEKER, 0.6, 3, 1560, { min: 0.6, max: 0.96 }],
+    ];
+    for (const [form, rate, salvo, hit, b] of want) {
+      const f = fight();
+      const plain = tower(f, 'missile', 12, { at: [1, 1] });
+      const t = tower(f, 'missile', 12, { nodes: [form] });
+      expect(formBand(form)).toEqual(b);
+      expect(stat(t, 'rate')).toBeCloseTo(rate, 9);
+      expect(stat(t, 'missile.salvo')).toBe(salvo);
+      // the level's damage bonus on both: the form's missile against the plain one's 340
+      expect(dmg(t) / dmg(plain) * 340).toBeCloseTo(hit, 6);
+      const full = tower(f, 'missile', 40, { nodes: [...speed10, form], at: [7, 1] });
+      expect(stat(full, 'rate')).toBeLessThanOrEqual(b.max + 1e-9);
+      expect(stat(full, 'rate')).toBeGreaterThanOrEqual(b.min - 1e-9);
+    }
+    expect(units(stat(tower(fight(), 'missile', 12, { nodes: [CRUISE] }), 'range'))).toBeCloseTo(7, 9);
+    expect(units(stat(tower(fight(), 'missile', 12, { nodes: [CRUISE] }), 'missile.speed'))).toBeCloseTo(2.1, 9);
+  });
+
+  test('Swarm Launcher with Speed full: the fire rate beyond 1.6 salvos becomes damage per missile, and the sheet says so', () => {
+    const f = fight();
+    const t = launcher(f, [...speed10, SWARM]);
+    const bought = stat(t, 'rate.bought');
+    expect(bought).toBeGreaterThan(formBand(SWARM).max);
+    expect(stat(t, 'rate')).toBeCloseTo(formBand(SWARM).max, 9);
+    expect(t.sheet.lines.find((l) => l.id === 'rate')!.text).toContain(`${Math.round((bought / formBand(SWARM).max - 1) * 100)}% damage per shot`);
+  });
+
+  test('in the fight a live fire-rate boost cannot break the band: five times the rate fires salvos at the top of the band, the rest is damage per missile', () => {
+    const homing = MECHANICS.find((m) => m.id === 'missile.homing')!;
+    const fast = { ...homing, hooks: { ...homing.hooks, modify(_ctx: unknown, lv: { rate: number }) { lv.rate *= 5; } } } as MechanicImpl<any>;
+    const f = fight([fast, ...MECHANICS.filter((m) => m.id !== 'missile.homing')]);
+    const t = tower(f, 'missile', 1);
+    const tg = foe(f, 4.5);
+    const T = 10;
+    const evs = collect(f, 60 * T).filter((e) => e.tower === t.id);
+    const salvos = evs.filter((e) => e.type === 'fire' && e.cause === 'attack');
+    expect(salvos.length / T).toBeLessThanOrEqual(band.max + 0.1);
+    expect(salvos.length / T).toBeGreaterThanOrEqual(band.max - 0.1);
+    expect(evs.filter((e) => e.type === 'fire' && e.cause === 'repeat').length).toBeGreaterThanOrEqual(salvos.length - 1);
+    const want = dmg(t) * (stat(t, 'rate') * 5) / band.max;
+    const hs = hitsOf(evs, { enemy: tg.id, crit: false }).filter((h) => h.cause === 'attack' || h.cause === 'repeat');
+    expect(hs.length).toBeGreaterThan(0);
+    for (const h of hs) expect(near(h.amount, want)).toBe(true);
+  });
+
+  test('a missile of a salvo is never aimed at an enemy that hid before it left: it goes to the tower\'s new target', () => {
+    const f = fight(ALL_MECHANICS);
+    const ghost = f.spawn('phantom', { d: 5.5, off: 0, hp: 1e9, speed: 0, armor: 0 });
+    const other = foe(f, 4.0);
+    // the cloak: 3 s seen, then hidden. The launcher comes late, so its first salvos leave around the moment it hides.
+    collect(f, 160);
+    const t = tower(f, 'missile', 8, { sec: 'gunner', aim: 'first' });
+    const evs = collect(f, 60 * 2.5);
+    const hid = evs.find((e) => e.type === 'cloakIn' && e.enemy === ghost.id);
+    expect(hid).toBeDefined();
+    const on = (e: EnemyView, x: FightEvent) => Math.hypot(e.x - x.x1, e.y - x.y1) < 0.01;
+    const fires = evs.filter((e) => e.type === 'fire' && e.tower === t.id);
+    // the salvo began at the ghost while it was seen, and part of it was still waiting to leave when it hid
+    const first = fires.find((x) => x.cause === 'attack')!;
+    expect(on(ghost, first)).toBe(true);
+    expect(first.time + (stat(t, 'missile.salvo') - 1) * 0.15).toBeGreaterThan(hid!.time);
+    expect(fires.some((x) => x.cause === 'repeat' && x.time > hid!.time && x.time < first.time + 1)).toBe(true);
+    const after = fires.filter((x) => x.time >= hid!.time && x.time < hid!.time + 1.9);
+    expect(after.some((x) => on(ghost, x))).toBe(false);
+    expect(after.some((x) => on(other, x))).toBe(true);
+  });
 });

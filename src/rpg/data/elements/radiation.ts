@@ -12,7 +12,7 @@
 // - Radiation deals no damage over time of its own: its own damage is the blasts of Critical Mass.
 // - Distances are range units (4 to a tile), as on every sheet.
 import type { ElementDef, MechanicDef, StatDef } from '../../contract';
-import { branch, ranks, root, statusStats } from './kit';
+import { branch, ranks, root, statusStats, templates } from './kit';
 
 const STATS: StatDef[] = [
   ...statusStats('radiation', 'Contamination', { buildup: 25, max: 100, seconds: 4 }),
@@ -43,6 +43,9 @@ const STATS: StatDef[] = [
   { id: 'radiation.falloutVuln', label: 'Extra damage taken in Nuclear Fallout', unit: '%', base: 12, min: 0, conditional: true },
   { id: 'radiation.falloutCut', label: 'Healing and regeneration cut in Nuclear Fallout', unit: '%', base: 50, min: 0, conditional: true },
 ];
+
+/** Step texts print their numbers from the stats (templates: the lint refuses a typed-in number). */
+const T = templates(STATS);
 
 const MECHANICS: MechanicDef[] = [
   {
@@ -95,27 +98,27 @@ const NODES = [
     {
       kind: 'mechanic', name: 'Death Contamination', glyph: 'chain', grants: ['radiation.deathContamination'],
       ranks: [
-        { text: 'A contaminated enemy that dies passes on 40% of it' },
+        { text: T('A contaminated enemy that dies passes on {radiation.deathShare} of it') },
         { text: 'A contaminated enemy that dies passes on 50% of it', mods: [{ stat: 'radiation.deathShare', op: 'add', value: 10 }] },
         { text: 'A contaminated enemy that dies passes on 60% of it', mods: [{ stat: 'radiation.deathShare', op: 'add', value: 20 }] },
       ],
     },
     { kind: 'enhancement', name: 'Exposure Radius', glyph: 'radius', ranks: ranks(3, (r) => ({ text: `Spread radius +${2 * r}, Contamination passed on +${5 * r}%`, mods: [{ stat: 'radiation.spreadRadius', op: 'add', value: 2 * r }, { stat: 'radiation.transferShare', op: 'add', value: 5 * r }, { stat: 'radiation.deathShare', op: 'add', value: 5 * r }] })) },
-    { kind: 'keystone', name: 'Contagion', glyph: 'star', grants: ['radiation.contagion'], ranks: [{ text: 'Spreads go on 3 generations deep; transfers reach 2 more enemies', mods: [{ stat: 'radiation.transferTargets', op: 'add', value: 2 }] }] },
+    { kind: 'keystone', name: 'Contagion', glyph: 'star', grants: ['radiation.contagion'], ranks: [{ text: T('Spreads go on {radiation.generations} generations deep; transfers reach 2 more enemies'), mods: [{ stat: 'radiation.transferTargets', op: 'add', value: 2 }] }] },
   ]),
   ...branch('radiation', 'critical-mass', 1, [
     { kind: 'attribute', name: 'Radiation Intensity', glyph: 'damage', ranks: ranks(3, (r) => ({ text: `Extra damage taken per point +${10 * r}%`, mods: [{ stat: 'radiation.vulnerability', op: 'pct', value: 10 * r }] })) },
     { kind: 'enhancement', name: 'Exposure Capacity', glyph: 'ammo', ranks: ranks(3, (r) => ({ text: `Contamination at most +${20 * r}, detonates at +${20 * r} too`, mods: [{ stat: 'radiation.max', op: 'add', value: 20 * r }, { stat: 'radiation.criticalAt', op: 'add', value: 20 * r }] })) },
     { kind: 'mechanic', name: 'Critical Exposure', glyph: 'blast', grants: ['radiation.critical'], ranks: [{ text: 'Enemies detonate at full Contamination, hurting those around' }] },
     { kind: 'enhancement', name: 'Radioactive Blast', glyph: 'blast', ranks: ranks(3, (r) => ({ text: `Blast damage +${10 * r}%, radius +${r}`, mods: [{ stat: 'radiation.blastDamage', op: 'add', value: 10 * r }, { stat: 'radiation.blastRadius', op: 'add', value: r }] })) },
-    { kind: 'keystone', name: 'Critical Mass', glyph: 'star', grants: ['radiation.criticalMass'], ranks: [{ text: 'Blasts deal 1.5x damage, hit 2 more enemies and contaminate them', mods: [{ stat: 'radiation.blastTargets', op: 'add', value: 2 }] }] },
+    { kind: 'keystone', name: 'Critical Mass', glyph: 'star', grants: ['radiation.criticalMass'], ranks: [{ text: T('Blasts deal {radiation.massBonus} damage, hit 2 more enemies and contaminate them'), mods: [{ stat: 'radiation.blastTargets', op: 'add', value: 2 }] }] },
   ]),
   ...branch('radiation', 'fallout', 2, [
     { kind: 'attribute', name: 'Persistent Radiation', glyph: 'duration', ranks: ranks(3, (r) => ({ text: `Contamination lasts +${r} s`, mods: [{ stat: 'radiation.seconds', op: 'add', value: r }] })) },
     { kind: 'mechanic', name: 'Radioactive Residue', glyph: 'trail', grants: ['radiation.residue'], ranks: [{ text: 'A contaminated enemy that dies leaves fallout that contaminates' }] },
     { kind: 'enhancement', name: 'Fallout Expansion', glyph: 'radius', ranks: ranks(3, (r) => ({ text: `Fallout radius +${r}`, mods: [{ stat: 'radiation.zoneRadius', op: 'add', value: r }] })) },
     { kind: 'enhancement', name: 'Persistent Fallout', glyph: 'duration', ranks: ranks(3, (r) => ({ text: `Fallout lasts +${r} s`, mods: [{ stat: 'radiation.zoneTime', op: 'add', value: r }] })) },
-    { kind: 'keystone', name: 'Nuclear Fallout', glyph: 'star', grants: ['radiation.nuclearFallout'], ranks: [{ text: 'Fallout: +12% damage taken, heals cut 50%, +50% Contamination', mods: [{ stat: 'radiation.zoneApply', op: 'pct', value: 50 }] }] },
+    { kind: 'keystone', name: 'Nuclear Fallout', glyph: 'star', grants: ['radiation.nuclearFallout'], ranks: [{ text: T('Fallout: +{radiation.falloutVuln} damage taken, heals cut {radiation.falloutCut}, +50% Contamination'), mods: [{ stat: 'radiation.zoneApply', op: 'pct', value: 50 }] }] },
   ]),
 ];
 

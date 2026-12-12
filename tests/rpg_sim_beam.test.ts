@@ -271,7 +271,7 @@ describe('p:beam: the gun ladders (continuous, no band)', () => {
     close(sum(hot), 625, 0.01);                               // one second at full focus (crits are their own events)
   });
 
-  test('the forms (level-1 equivalents): Sweeping 540 a second, focus to +75%; Pulsed 2 pulses of 1440, crit x3.5; Focused 760, +125% a second to +460%', () => {
+  test('the forms (level-1 equivalents): Sweeping 540 a second, focus to +75%; Pulsed 2 pulses of 960 and a bonus pulse, 2880 a second in all, crit x3.5; Focused 760, +125% a second to +460%', () => {
     const z = tower('beam', 12, null, []).t;
     const sw = tower('beam', 12, null, [SWEEPING]).t;
     close(250 * ratio(sw, z, 'damage'), 540, 1e-6);
@@ -281,7 +281,10 @@ describe('p:beam: the gun ladders (continuous, no band)', () => {
     expect(units(S(sw, 'beam.sweepRadius'))).toBeCloseTo(2, 9);
     const pu = tower('beam', 12, null, [PULSED]).t;
     close(S(pu, 'rate'), 2, 1e-9);
-    close(250 * ratio(pu, z, 'damage') / S(pu, 'rate'), 1440, 1e-6);
+    close(250 * ratio(pu, z, 'damage') / S(pu, 'rate'), 960, 1e-6);
+    // the whole form, bonus pulse included: pulses a second plus one second's damage every beam.pulseInterval
+    const pulsedDps = 250 * ratio(pu, z, 'damage');
+    close(pulsedDps * (1 + S(pu, 'beam.pulseShare') / 100 / S(pu, 'beam.pulseInterval')), 2880, 1e-6);
     close(S(pu, 'critMult'), 3.5, 1e-9);
     const fo = tower('beam', 12, null, [FOCUSED]).t;
     close(250 * ratio(fo, z, 'damage'), 760, 1e-6);
@@ -305,12 +308,13 @@ describe('p:beam: the gun ladders (continuous, no band)', () => {
     expect(first.amount).toBeLessThan(S(t, 'damage') / S(t, 'rate') * 1.1);
   });
 
-  test('the Speed lane stays as it was: damage, focus build and focus kept, never the tick rate', () => {
+  test('the Speed lane: damage, focus build and focus kept (+2.5% a step, 75% at full), never the tick rate', () => {
     const z = tower('beam', 20, null, []).t;
     const t = tower('beam', 20, null, [full(SPEED)]).t;
     expect(S(t, 'rate')).toBe(S(z, 'rate'));
     expect(nodeOf(SPEED).ranks.every((r) => !(r.mods ?? []).some((m) => m.stat === 'rate'))).toBe(true);
-    close(S(t, 'beam.focusKeep'), Math.min(100, S(z, 'beam.focusKeep') + modOf(SPEED, 'beam.focusKeep')), 1e-9);
+    close(S(t, 'beam.focusKeep'), S(z, 'beam.focusKeep') + modOf(SPEED, 'beam.focusKeep'), 1e-9);
+    close(S(t, 'beam.focusKeep'), 75, 1e-9);                 // a full lane keeps 75% with the gun's own half: never all
   });
 
   test('shields take double: a shielded enemy loses twice the tick to its shield', () => {

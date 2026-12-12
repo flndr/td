@@ -2,7 +2,6 @@
 // and its Hard Core, Stun Rounds, Shredder, Weak Point, Kill Order, Steady Shot. Owner: the Gunner mechanic implementer.
 import { ST_STUNNED, type Foe } from '../../contract';
 import { defineMechanic, units } from '../../registry';
-import { campaignWave } from '../../waves/index';
 import { SHRED, SHRED_EXPOSED, WEAK_HITS, counts, pct } from './shared';
 
 /**
@@ -260,22 +259,16 @@ export const steadyShot = defineMechanic<{ last: number }>({
   },
 });
 
-/** A Grunt's health in wave w, as the fight makes its Grunts (the campaign's wave, cached; difficulty 1). */
-export function gruntHpOf(w: number): number { return campaignWave(Math.max(1, Math.floor(w))).gruntHp; }
-
-/** Big Game (Sniper): "Hits on an enemy with a lot of health, at least {gunner.bigHp} Grunts of its wave, deal
- *  +{gunner.bossDamage} damage." The owner's rule of 12 December 2026 (champion is now a tier any enemy can have):
- *  by health, not by rank. An enemy qualifies when its MAXIMUM health (not its shield) is at least bigHp times a
- *  Grunt's of the wave it walks in: bosses, Juggernauts, and heavies made big by their tier or Reinforced. Every hit
- *  of the tower's attacks and repeats; the hit's amp, under the core's one cap on extra damage taken.
- *  The fight's difficulty setting (bots only; the game plays at 1) is not seen here: the mechanic API has no Grunt
- *  health, so the Grunt is the campaign wave's. */
+/** Big Game (Sniper): "Hits against tough enemies (bosses, and enemies with at least {gunner.bigHp} Grunts of health)
+ *  deal +{gunner.bossDamage} damage." The owner's rule of 12 December 2026 (champion is now a tier any enemy can
+ *  have): by toughness, not by rank, and the fight's one definition of it (EnemyView.tough: a boss, or maximum health
+ *  at least TOUGH times its wave's Grunt's, src/rpg/sim/rules.ts; gunner.bigHp is that number for the text). Every hit
+ *  of the tower's attacks and repeats; the hit's amp, under the core's one cap on extra damage taken. */
 export const bigGame = defineMechanic({
   id: 'gunner.bigGame',
   hooks: {
     preHit(ctx, hit) {
-      const e = hit.enemy;
-      if (e.maxHp >= ctx.stat('gunner.bigHp') * gruntHpOf(e.wave)) hit.amp += pct(ctx.stat('gunner.bossDamage'));
+      if (hit.enemy.tough) hit.amp += pct(ctx.stat('gunner.bossDamage'));
     },
   },
 });

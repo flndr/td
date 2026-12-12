@@ -14,7 +14,7 @@
 // - Distances are range units (4 to a tile), as on every sheet.
 // The specification's "Fragment Expansion" is "Shard Expansion" here: "fragments" is an old Gunner synergy word.
 import type { ElementDef, MechanicDef, StatDef } from '../../contract';
-import { branch, ranks, root, statusStats } from './kit';
+import { branch, ranks, root, statusStats, templates } from './kit';
 
 const STATS: StatDef[] = [
   ...statusStats('frost', 'Chill', { buildup: 30, max: 100, seconds: 4 }),
@@ -39,6 +39,9 @@ const STATS: StatDef[] = [
   { id: 'frost.novaRadius', label: 'Frost nova radius', digits: 1, base: 6, min: 0, conditional: true },
   { id: 'frost.novaTargets', label: 'Enemies a frost nova reaches', base: 6, min: 1, max: 8, integer: true, conditional: true },
 ];
+
+/** Step texts print their numbers from the stats (templates: the lint refuses a typed-in number). */
+const T = templates(STATS);
 
 const MECHANICS: MechanicDef[] = [
   {
@@ -87,10 +90,10 @@ const NODES = [
   root('frost', 'Frost', 'Attacks build up Chill, which slows and then freezes', ['frost.chill', 'frost.freeze']),
   ...branch('frost', 'shatter', 0, [
     { kind: 'attribute', name: 'Brittle Ice', glyph: 'damage', ranks: ranks(3, (r) => ({ text: `This tower's hits on frozen enemies deal +${20 + 10 * r}%`, mods: [{ stat: 'frost.brittle', op: 'add', value: 10 * r }] })) },
-    { kind: 'mechanic', name: 'Ice Fracture', glyph: 'mark', grants: ['frost.fracture'], ranks: ranks(3, (r) => (r === 1 ? { text: 'Frozen enemies take +10% damage from every tower' } : { text: `Frozen enemies take +${10 + 5 * (r - 1)}% damage from every tower`, mods: [{ stat: 'frost.fracture', op: 'add', value: 5 * (r - 1) }] })) },
+    { kind: 'mechanic', name: 'Ice Fracture', glyph: 'mark', grants: ['frost.fracture'], ranks: ranks(3, (r) => (r === 1 ? { text: T('Frozen enemies take +{frost.fracture} damage from every tower') } : { text: `Frozen enemies take +${10 + 5 * (r - 1)}% damage from every tower`, mods: [{ stat: 'frost.fracture', op: 'add', value: 5 * (r - 1) }] })) },
     { kind: 'mechanic', name: 'Death Shatter', glyph: 'split', grants: ['frost.shatter'], ranks: [{ text: 'An enemy that dies frozen hurts those around it with shards' }] },
     { kind: 'enhancement', name: 'Shard Expansion', glyph: 'radius', ranks: ranks(3, (r) => ({ text: `Shard damage +${20 * r}%, radius +${r}`, mods: [{ stat: 'frost.shatterDamage', op: 'add', value: 20 * r }, { stat: 'frost.shatterRadius', op: 'add', value: r }] })) },
-    { kind: 'keystone', name: 'Crystalline Rupture', glyph: 'star', grants: ['frost.rupture'], ranks: [{ text: 'Shards also give 35 Chill to each enemy they hit' }] },
+    { kind: 'keystone', name: 'Crystalline Rupture', glyph: 'star', grants: ['frost.rupture'], ranks: [{ text: T('Shards also give {frost.shardChill} Chill to each enemy they hit') }] },
   ]),
   ...branch('frost', 'permafrost', 1, [
     { kind: 'attribute', name: 'Persistent Chill', glyph: 'duration', ranks: ranks(3, (r) => ({ text: `Chill lasts +${r} s`, mods: [{ stat: 'frost.seconds', op: 'add', value: r }] })) },
@@ -104,7 +107,7 @@ const NODES = [
     { kind: 'enhancement', name: 'Deep Chill', glyph: 'speed', ranks: ranks(3, (r) => ({ text: `Slow at full Chill +${5 * r}%`, mods: [{ stat: 'frost.slow', op: 'add', value: 5 * r }] })) },
     { kind: 'enhancement', name: 'Cryogenic Threshold', glyph: 'cooldown', ranks: [{ text: 'Chill to freeze -25 (from 100 to 75)', mods: [{ stat: 'frost.freezeAt', op: 'add', value: -25 }] }] },
     { kind: 'enhancement', name: 'Frozen Duration', glyph: 'duration', ranks: ranks(3, (r) => ({ text: `Freeze lasts +${(0.2 * r).toFixed(1)} s`, mods: [{ stat: 'frost.freezeTime', op: 'add', value: Math.round(2 * r) / 10 }] })) },
-    { kind: 'keystone', name: 'Absolute Zero', glyph: 'star', grants: ['frost.nova'], ranks: [{ text: 'Every freeze gives 40 Chill to up to 6 enemies around it' }] },
+    { kind: 'keystone', name: 'Absolute Zero', glyph: 'star', grants: ['frost.nova'], ranks: [{ text: T('Every freeze gives {frost.novaChill} Chill to up to {frost.novaTargets} enemies around it') }] },
   ]),
 ];
 

@@ -8,8 +8,9 @@
 // below the turn, so the enemies of the column stand in one line with it (enemy at (x, y): lane distance y + 0.8,
 // offset 1.5 - x). Targeting 'first' picks the enemy nearest the tower (furthest along the lane).
 //
-// The Gunner's Wind-Up (gunner.windUp, granted by railgun+gunner) is the Gunner owner's real mechanic; the other
-// weapons' mechanics stay out of these fights (their pairings here set their own explosions, turns and Lock).
+// The Gunner on the Railgun adds salvos (railgun+gunner.burst, the Railgun's own mechanic, with the Gunner's wind-up
+// numbers); the other weapons' mechanics stay out of these fights (their pairings here set their own explosions,
+// turns and Lock). The rhythm band, the Speed lane rule and the glow (windUp) are tested at the end.
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -18,7 +19,6 @@ import {
 } from '../src/rpg/sim';
 import type { Mod, NodeDef, NodeId, StatDef, WeaponId } from '../src/rpg/contract';
 import { PAIRS, WEAPONS } from '../src/rpg/data';
-import { ALL_MECHANICS } from '../src/rpg/sim/mechanics';
 import { MECHANICS as RAILGUN } from '../src/rpg/sim/mechanics/railgun';
 import { LIMITS } from '../src/rpg/sim/rules';
 
@@ -53,7 +53,6 @@ function baseOf(stat: string): number {
 
 const WAY: [number, number][] = [[1, -1.3], [1, 12], [8, 12], [8, 14.3]];
 const TX = 1.5, TY = 13.5;
-const WIND_UP = ALL_MECHANICS.filter((m) => m.id === 'gunner.windUp');
 
 interface Setup { f: FightTest; t: TowerView }
 function build(weapon: WeaponId, o: { level?: number; secondary?: WeaponId; nodes?: string[]; extra?: readonly MechanicImpl<any>[]; seed?: number } = {}): Setup {
@@ -512,44 +511,87 @@ describe('railgun+missile: Homing Slugs', () => {
 /* ---------------------------------------------------------------- railgun+gunner: Rapid Slugs */
 
 describe('railgun+gunner: Rapid Slugs', () => {
-  test('the gateway: the Gunner mastery\'s wind-up; the lane raises it', () => {
-    const { f, t } = build('railgun', { secondary: 'gunner', extra: WIND_UP });
-    expect(t.sheet.has['gunner.windUp']).toBe(true);
-    expect(t.sheet.stats['gunner.windUp']).toBe(baseOf('gunner.windUp'));
-    column(f, 1, { kind: 'brute' });
-    collect(f, 60 * 5);                                                  // fully wound up after gunner.windTime
-    const late = fires(collect(f, 60 * 8)).length;
-    expect(late).toBeGreaterThanOrEqual(Math.floor(8 * t.sheet.stats.rate * (1 + t.sheet.stats['gunner.windUp'] / 100)) - 1);
-    expect(late).toBeGreaterThan(8 * t.sheet.stats.rate + 2);
+  const GATE = PAIRS['railgun+gunner']!.gateway.mods!;
+  const gate = (stat: string) => GATE.find((m) => m.stat === stat)!.value;
+  const repeats = (evs: FightEvent[]) => evs.filter((e) => e.type === 'fire' && e.cause === 'repeat');
+  /** A slug's amount is base x (1 + windUp x spin) for some spin in [0, 1], plain or crit. */
+  const grown = (s: Record<string, number>, amount: number, base: number) => {
+    const w = s['gunner.windUp'] / 100;
+    const ok = (b: number) => amount >= b * (1 - 1e-6) && amount <= b * (1 + w) * (1 + 1e-6);
+    return ok(base) || ok(base * s.critMult);
+  };
+
+  test('the gateway: salvos of railgun+gunner.burst slugs down one line at the gun\'s own rate, never a faster stream; the lane raises the growth', () => {
+    const { f, t } = build('railgun', { secondary: 'gunner' });
+    const s = t.sheet.stats;
+    expect(t.sheet.has['railgun+gunner.burst']).toBe(true);
+    expect(t.sheet.has['gunner.windUp']).toBeUndefined();               // the Gunner's wind-up would raise the fire rate
+    expect(s['railgun+gunner.burst']).toBe(baseOf('railgun+gunner.burst') + gate('railgun+gunner.burst'));
+    expect(s['railgun+gunner.burst']).toBe(2);
+    expect(near(s['railgun+gunner.slugDamage'], baseOf('railgun+gunner.slugDamage') * gate('railgun+gunner.slugDamage'))).toBe(true);
+    expect(s.rate).toBe(build('railgun').t.sheet.stats.rate);
+    const [e] = column(f, 1);
+    const T = 10;
+    const evs = collect(f, 60 * T);
+    const att = fires(evs), rep = repeats(evs);
+    expect(Math.abs(att.length - s.rate * T)).toBeLessThanOrEqual(1.5);
+    expect(rep.length).toBeGreaterThanOrEqual((s['railgun+gunner.burst'] - 1) * (att.length - 1));
+    expect(rep.length).toBeLessThanOrEqual((s['railgun+gunner.burst'] - 1) * att.length);
+    // every slug of a salvo goes down the same line, through the target, a moment after the first
+    expect(anyHits(evs, e.id).length).toBe(att.length + rep.length);
+    expect(rep[0].time - att[0].time).toBeCloseTo(0.12, 1);
     const lane = build('railgun', { level: 13, secondary: 'gunner', nodes: times(5, 'x:railgun+gunner/lane') }).t.sheet.stats;
     expect(lane['gunner.windUp']).toBe(baseOf('gunner.windUp') + modOf('x:railgun+gunner/lane', 'gunner.windUp'));
+    expect(lane.rate).toBe(s.rate);
   });
 
-  test('Rail Gatling: wind-up to gunner.windUp; one pierce fewer; its bar shortens gunner.windTime', () => {
-    const { f, t } = synergy('gunner', 'rail-gatling', times(5, 'x:railgun+gunner/quick-wind-up'), WIND_UP);
+  test('the gateway: every slug carries railgun+gunner.slugDamage of the damage, growing with the wind-up to +gunner.windUp, not the rate', () => {
+    const { f, t } = build('railgun', { secondary: 'gunner' });
+    const s = t.sheet.stats;
+    const [e] = column(f, 1);
+    const hits = anyHits(collect(f, 60 * 10), e.id);
+    const base = s.damage * s['railgun+gunner.slugDamage'] / 100;
+    expect(hits.length).toBeGreaterThan(6);
+    for (const h of hits) expect(grown(s, h.amount, base)).toBe(true);
+    const p = hits.filter((h) => h.type === 'hit');
+    // the last slugs are at full wind-up (after gunner.windTime of firing)
+    expect(p[p.length - 1].amount).toBeCloseTo(base * (1 + s['gunner.windUp'] / 100), 4);
+    expect(p[0].amount).toBeLessThan(p[p.length - 1].amount);
+  });
+
+  test('Rail Gatling: slugs grow to +gunner.windUp at full wind-up, at the same attack rate; one pierce fewer; its bar shortens gunner.windTime', () => {
+    const { f, t } = synergy('gunner', 'rail-gatling', times(5, 'x:railgun+gunner/quick-wind-up'));
     const s = t.sheet.stats;
     expect(s['gunner.windUp']).toBe(baseOf('gunner.windUp') + modOf('x:railgun+gunner/rail-gatling', 'gunner.windUp'));
     expect(near(s['gunner.windTime'], baseOf('gunner.windTime') + modOf('x:railgun+gunner/quick-wind-up', 'gunner.windTime'))).toBe(true);
     expect(s['railgun.pierce']).toBe(baseOf('railgun.pierce') - 1);
-    column(f, 1, { kind: 'brute' });
-    collect(f, 60 * 3);                                                  // fully wound up after gunner.windTime
-    const late = fires(collect(f, 60 * 4)).length;
-    expect(late).toBeGreaterThanOrEqual(Math.floor(4 * s.rate * (1 + s['gunner.windUp'] / 100)) - 1);
+    expect(s.rate).toBe(build('railgun', { level: 20, secondary: 'gunner' }).t.sheet.stats.rate);
+    const [e] = column(f, 1);
+    const T = 8;
+    const evs = collect(f, 60 * T);
+    expect(Math.abs(fires(evs).length - s.rate * T)).toBeLessThanOrEqual(1.5);
+    const p = plain(evs, e.id);
+    expect(p[p.length - 1].amount).toBeCloseTo(s.damage * s['railgun+gunner.slugDamage'] / 100 * (1 + s['gunner.windUp'] / 100), 4);
   });
 
-  test('Stitch Line: bursts of railgun+gunner.burst slugs across a band railgun+gunner.stitchBand wide; a lone enemy takes one slug a burst', () => {
+  test('Stitch Line: salvos of railgun+gunner.burst slugs across a band railgun+gunner.stitchBand wide at the gun\'s rate (worth kept); a lone enemy takes one slug a salvo', () => {
     const { f, t } = synergy('gunner', 'stitch-line');
     const s = t.sheet.stats;
+    const g = build('railgun', { level: 20, secondary: 'gunner' }).t.sheet.stats;
     expect(t.sheet.has['railgun+gunner.burst'] && t.sheet.has['railgun+gunner.stitch']).toBe(true);
     expect(s['railgun.pierce']).toBe(baseOf('railgun.pierce') + modOf('x:railgun+gunner/stitch-line', 'railgun.pierce'));
+    expect(s['railgun+gunner.burst']).toBe(g['railgun+gunner.burst'] + modOf('x:railgun+gunner/stitch-line', 'railgun+gunner.burst'));
+    expect(s.rate).toBe(g.rate);
+    // worth: it was fire rate x3 with slugs of x0.3 in bursts of 3; now 3 slugs of 30% at the gun's rate
+    expect(near(s['railgun+gunner.burst'] * s['railgun+gunner.slugDamage'] / 100, 3 * 0.3)).toBe(true);
     const half = units(s['railgun+gunner.stitchBand']) / 2;
     const [e] = column(f, 1, { y0: 11 });
     const right = foe(f, TX + half, 11), left = foe(f, TX - half, 11);
-    const evs = collect(f, 60 * 3);
-    const n = fires(evs).length;
-    const burst = s['railgun+gunner.burst'];
-    expect(Math.abs(anyHits(evs, e.id).length - n / burst)).toBeLessThanOrEqual(1);
-    expect(anyHits(evs, right.id).length + anyHits(evs, left.id).length).toBeGreaterThan(n / burst);
+    const evs = collect(f, 60 * 6);
+    const n = fires(evs).length;                                         // salvos
+    expect(repeats(evs).length).toBeGreaterThanOrEqual((s['railgun+gunner.burst'] - 1) * (n - 1));
+    expect(Math.abs(anyHits(evs, e.id).length - n)).toBeLessThanOrEqual(1);
+    expect(anyHits(evs, right.id).length + anyHits(evs, left.id).length).toBeGreaterThan(n);
     const barred = synergy('gunner', 'stitch-line', times(5, 'x:railgun+gunner/deep-stitch')).t.sheet.stats;
     expect(barred['railgun.pierce']).toBe(s['railgun.pierce'] + modOf('x:railgun+gunner/deep-stitch', 'railgun.pierce'));
   });
@@ -677,6 +719,113 @@ describe('railgun+beam: Lock-on Slugs', () => {
     collect(f, 60 * 6);
     expect(f.enemy(lead.id)).toBe(null);
     expect(t.target).toBe(ahead.id);
+  });
+});
+
+/* ---------------------------------------------------------------- the rhythm (ENEMIES_BUILD.md "The six guns") */
+
+describe('p:railgun: the rhythm band and the glow', () => {
+  const W = WEAPONS.railgun;
+  const band = W.band!;
+  const formBand = (id: string) => W.primary.find((n) => n.id === id)!.band ?? band;
+  const S = (t: TowerView, id: string): number => t.sheet.stats[id] ?? 0;
+
+  test('level 1: one slug every two seconds of 1430, range 5.5 tiles, 40% of armour ignored, half damage to shields, a 0.5 s glow', () => {
+    const { t } = build('railgun', { level: 1 });
+    expect(S(t, 'rate')).toBeCloseTo(0.5, 9);
+    expect(S(t, 'damage')).toBeCloseTo(1430, 9);
+    expect(units(S(t, 'range'))).toBeCloseTo(5.5, 9);
+    expect(S(t, 'armourPen')).toBeCloseTo(0.4, 9);
+    expect(S(t, 'shieldMult')).toBeCloseTo(0.5, 9);
+    expect(S(t, 'windUp')).toBeCloseTo(0.5, 9);
+    expect(band).toEqual({ min: 0.5, max: 0.75 });
+    // the sheet shows the three pipeline numbers (they differ from their defaults)
+    for (const id of ['armourPen', 'shieldMult', 'windUp']) expect(t.sheet.lines.some((l) => l.id === id)).toBe(true);
+  });
+
+  test('the Speed lane full takes the plain Railgun to the top of its band, and no further', () => {
+    const { t } = build('railgun', { level: 40, nodes: times(10, 'p:railgun/speed') });
+    expect(S(t, 'rate')).toBeCloseTo(band.max, 9);
+    expect(t.sheet.lines.find((l) => l.id === 'rate')!.text).not.toMatch(/fastest/);
+  });
+
+  test('each form fires in its band (COMBAT 2.3), from its level-1 rate to the top with Speed full', () => {
+    const plain = build('railgun', { level: 40 }).t.sheet.stats;
+    const want: [string, number, number, number][] = [
+      // form, fire rate, damage per slug (level 1 equivalent), range in tiles
+      [HYPER, 1, 530, 6.9], [MASS, 0.5, 3600, 5.5], [MULTI, 0.8, 530, 5.5],
+    ];
+    for (const [id, rate, damage, range] of want) {
+      const b = formBand(id);
+      const { t } = form(id);
+      expect(S(t, 'rate')).toBeCloseTo(rate, 9);
+      expect(b.min).toBeCloseTo(rate, 9);
+      expect(Math.abs(S(t, 'damage') / plain.damage * W.base.damage - damage) / damage).toBeLessThan(0.01);
+      expect(Math.abs(units(S(t, 'range')) - range)).toBeLessThan(0.05);
+      const full = form(id, times(10, 'p:railgun/speed')).t;
+      expect(S(full, 'rate')).toBeCloseTo(b.max, 9);
+      expect(S(full, 'rate.max')).toBe(b.max);
+    }
+    expect(formBand(HYPER)).toEqual({ min: 1, max: 1.5 });
+    expect(formBand(MASS)).toEqual(band);
+    expect(formBand(MULTI)).toEqual({ min: 0.8, max: 1.2 });
+    const mass = form(MASS).t;
+    expect(S(mass, 'armourPen')).toBe(1);
+    expect(S(mass, 'windUp')).toBeCloseTo(0.8, 9);
+  });
+
+  test('in the fight a live fire-rate boost cannot break the band: five times the rate fires at the top of the band, the rest is damage per slug', () => {
+    const slug = RAILGUN.find((m) => m.id === 'railgun.pierce')!;
+    const fast = { ...slug, hooks: { ...slug.hooks, modify(_ctx: unknown, lv: { rate: number }) { lv.rate *= 5; } } } as MechanicImpl<any>;
+    const f = createTestFight({ seed: 7, mechanics: [fast, ...RAILGUN.filter((m) => m.id !== 'railgun.pierce')], waypoints: WAY, startGold: 1e6 });
+    const p = f.place('railgun', 1, 13);
+    if (!p.ok) throw new Error(p.reason);
+    f.setLevel(p.tower.id, 8);
+    const t = p.tower;
+    const [e] = column(f, 1);
+    const T = 12;
+    const evs = collect(f, 60 * T);
+    const n = fires(evs).length;
+    expect(n / T).toBeLessThanOrEqual(band.max + 0.1);
+    expect(n / T).toBeGreaterThanOrEqual(band.max - 0.1);
+    const want = S(t, 'damage') * (S(t, 'rate') * 5) / band.max;
+    for (const h of anyHits(evs, e.id)) expect(near(crit(h, want, t.sheet.stats), h.amount)).toBe(true);
+  });
+
+  /** Times of the tower's own attacks, after `idle` s with no enemy; the enemies come at that moment. */
+  function rhythm(nodes: string[], idle: number, place: (f: FightTest) => void, seconds: number) {
+    const { f, t } = build('railgun', { level: 40, nodes });
+    collect(f, Math.round(60 * idle));
+    place(f);
+    const at = fires(collect(f, Math.round(60 * seconds))).map((e) => e.time);
+    return { t, at, f };
+  }
+
+  for (const [name, nodes] of [['the plain Railgun', []], ['the Mass Driver', [MASS]]] as [string, string[]][]) {
+    test(`${name}: after a pause the first slug is late by the glow (windUp); the next ones keep the rhythm`, () => {
+      const idle = 1;
+      const { t, at } = rhythm(nodes, idle, (f) => column(f, 1), 7);
+      const wu = S(t, 'windUp');
+      expect(wu).toBeGreaterThan(0);
+      expect(at.length).toBeGreaterThanOrEqual(3);
+      const late = at[0] - idle;
+      expect(late).toBeGreaterThanOrEqual(wu - 1.5 / 60);
+      expect(late).toBeLessThanOrEqual(wu + 2.5 / 60);
+      for (let k = 1; k < at.length; k++) expect(Math.abs(at[k] - at[k - 1] - 1 / S(t, 'rate'))).toBeLessThan(1.5 / 60);
+    });
+  }
+
+  test('a Railgun that keeps finding targets never glows again: a new target after a kill is shot on the rhythm', () => {
+    const { t, at, f } = rhythm([], 1, () => undefined, 0);
+    const hp = 1.5 * S(t, 'damage');
+    const a = foe(f, TX, 11, { hp });                                     // dies to the second slug (or a crit)
+    const b = foe(f, TX + 1.5, 10.5);                                     // in range, off a's line, behind a on the lane
+    const evs = collect(f, 60 * 8);
+    const times2 = fires(evs).map((e) => e.time);
+    expect(f.enemy(a.id)).toBe(null);
+    expect(anyHits(evs, b.id).length).toBeGreaterThan(0);
+    expect(at.length).toBe(0);
+    for (let k = 1; k < times2.length; k++) expect(Math.abs(times2[k] - times2[k - 1] - 1 / S(t, 'rate'))).toBeLessThan(1.5 / 60);
   });
 });
 

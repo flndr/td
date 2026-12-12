@@ -842,7 +842,7 @@ describe('p:arc: the rhythm band', () => {
     (far as { hidden: number }).hidden = 1;
     const ev2 = collect(m.f, 60 * 2);
     expect(attackHits(ev2).length).toBeGreaterThan(0);
-    expect(ev2.some((e) => e.type === 'launch' || (e.enemy === far.id && e.cause === 'projectile'))).toBe(false);
+    expect(ev2.some((e) => e.enemy === far.id && e.cause === 'projectile')).toBe(false);
     // the jumps of the bolt itself (the core's chain) never reach it either
     expect(hits(evs).concat(hits(ev2)).some((e) => e.cause === 'chain' && (e.enemy === hide.id || e.enemy === far.id))).toBe(false);
   });

@@ -132,6 +132,14 @@ export interface EnemyView {
   readonly protectGives?: number;
   readonly protectRadius?: number;
   readonly protectGets?: number;
+  /** Status resistance: durations of its statuses x statusTime (Resistant 0.5: stuns, slows, burns, marks; the
+   *  element core reads it for the element statuses), slow strength x slowPower (Unstoppable 0.5). Never below 0.5. */
+  readonly statusTime?: number;
+  readonly slowPower?: number;
+  /** The enemy whose protection it gets now (-1 none): draw who protects whom. */
+  readonly protectFrom?: number;
+  /** The boss it is tied to as one of its guard (the Overlord's), -1 none: draw the guard lines from it. */
+  readonly guardOf?: number;
   /** Boss phase: its index (0 first) and the health share at which the next begins (0 for the last). */
   readonly phase?: number;
   readonly nextPhaseAt?: number;

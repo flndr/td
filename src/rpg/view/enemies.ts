@@ -419,7 +419,7 @@ export class EnemyLayer {
         const X = v.ox + e.x * S, Y = v.oy + e.y * S;
         const H = v.hitH(e) * 2 * S, R = Math.max(0.22, e.r * 1.2) * S * v.unitGrow(e);
         const big = !!e.arch && BOSS.has(e.arch);
-        const cy = Y - H * 0.48, ry = H * (big ? 0.7 : 0.62), rx = big ? Math.max(R * 1.05, H * 0.62) : R * 1.05;
+        const rx = big ? Math.max(R * 2, S * 0.95) : R * 1.05, ry = big ? rx * 0.8 : H * 0.62, cy = big ? Y - ry * 0.55 : Y - H * 0.48;
         // a hexagonal dome (the shield's own mark is a hexagon): far cheaper than a curve for dozens of them
         if (pass === 0 && q > 0) { poly(g, X, cy, rx, ry, 6, Math.PI / 6); any++; }
         else if (pass === 1 && q <= 0) { poly(g, X, cy, rx, ry, 6, Math.PI / 6); any++; }
@@ -473,7 +473,7 @@ export class EnemyLayer {
     const v = this.v, S = v.S, now = v.now;
     const H = v.hitH(e) * 2 * S, R = Math.max(0.22, e.r * 1.2) * S * v.unitGrow(e);
     const big = !!e.arch && BOSS.has(e.arch);
-    const cy = Y - H * 0.48, ry = H * (big ? 0.7 : 0.62), rx = big ? Math.max(R * 1.05, H * 0.62) : R * 1.05;
+    const rx = big ? Math.max(R * 2, S * 0.95) : R * 1.05, ry = big ? rx * 0.8 : H * 0.62, cy = big ? Y - ry * 0.55 : Y - H * 0.48;
     const q = e.shield / e.maxShield;
     const many = v.crowd > 120;
     if (q > 0) {

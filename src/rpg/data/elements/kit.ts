@@ -7,6 +7,7 @@
 // enhancements of which EXACTLY ONE has 1 rank and the other two 3 ranks (1 point a rank), 5 the keystone (1 rank of
 // 3 points): a full branch costs 13, its keystone is 7 away (ELEMENT_RULES; the lint enforces it). Node n of a branch
 // requires node n - 1 (the first requires the root). Every node carries its branch id.
+import { formatStat } from '../../model/format';
 import { ELEMENT_RULES, type ElementDef, type ElementId, type GlyphId, type MechanicDef, type Mod, type NodeDef, type NodeKind, type RankDef, type StatDef } from '../../contract';
 
 /** The words an element's `counters` may use (two or three per element): true today and after the enemy update.
@@ -14,6 +15,30 @@ import { ELEMENT_RULES, type ElementDef, type ElementId, type GlyphId, type Mech
 export const COUNTERS = ['Crowds', 'Armour', 'Shields', 'Fast enemies', 'Tough enemies', 'Bosses', 'Healing'] as const;
 /** An element's `role` fits one line of the phone's picker: at most this many characters. */
 export const ROLE_MAX = 28;
+
+/** Numbers a rank text may carry that are neither a mod's nor a stat's (one place; the lint reads it). */
+export const TEXT_NUMBER_EXCEPTIONS: readonly number[] = [];
+
+/** Rank texts printed from stats: resolved text -> the numbers its placeholders printed (the lint reads it). */
+export const TEMPLATED = new Map<string, number[]>();
+/** A rank text with {stat.id} placeholders, printed with the element's stat values at their base (digits, unit as on
+ *  the sheet): `const T = templates(STATS); T('At {corrosion.ruptureAt} fatigue an enemy ruptures')`. Every number
+ *  in a step's text must come from a stat this way, or be the number of one of the rank's own mods (the lint). */
+export function templates(stats: readonly StatDef[]): (template: string) => string {
+  const by = new Map(stats.map((d) => [d.id, d]));
+  return (template: string): string => {
+    const nums: number[] = [];
+    const out = template.replace(/\{([^{}]+)\}/g, (all, id: string) => {
+      const d = by.get(id);
+      if (!d) throw new Error(`element text: no stat '${id}' in "${template}"`);
+      const txt = formatStat(d, d.base ?? 0);
+      for (const m of txt.match(/\d+(?:\.\d+)?/g) ?? []) nums.push(Number(m));
+      return txt;
+    });
+    TEMPLATED.set(out, nums);
+    return out;
+  };
+}
 
 /** 'Toxic Wasteland' -> 'toxic-wasteland'. */
 export const slug = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -54,31 +79,4 @@ export function statusStats(el: ElementId, meter: string, o: { buildup: number; 
     { id: `${el}.max`, label: `${meter} at most`, base: o.max, min: 1, conditional: true },
     { id: `${el}.seconds`, label: `${meter} lasts`, unit: 's', digits: 1, base: o.seconds, min: 0.5, conditional: true },
   ];
-}
-
-/** A placeholder tree: the specification's names, kinds and branches; texts say it is not designed yet; no stats
- *  beyond the three of the meter; one base mechanic. An owner replaces it with the real file. */
-export interface StubSpec {
-  id: ElementId; name: string; meter: string; line: string; role: string; counters: string[]; colour: string;
-  /** Three branches: id, name, focus, and five [kind, name, ranks?] in order (ranks default by kind). */
-  branches: { id: string; name: string; focus: string; nodes: [BranchNode['kind'], string, number?][] }[];
-}
-export function stubElement(s: StubSpec): ElementDef {
-  const el = s.id;
-  const base: MechanicDef = { id: `${el}.base`, name: s.name, text: s.line, stats: [`${el}.buildup`, `${el}.max`, `${el}.seconds`] };
-  const glyphOf = (k: BranchNode['kind']): GlyphId => (k === 'keystone' ? 'star' : k === 'mechanic' ? 'charge' : k === 'attribute' ? 'damage' : 'duration');
-  const nodes: NodeDef[] = [root(el, s.name, `${s.line} (not designed yet)`, [base.id])];
-  s.branches.forEach((b, i) => nodes.push(...branch(el, b.id, i, b.nodes.map(([kind, name, n]) => ({
-    kind, name, glyph: glyphOf(kind),
-    ranks: ranks(n ?? ELEMENT_RULES.ranks[kind as keyof typeof ELEMENT_RULES.ranks], () => ({ text: 'Not designed yet' })),
-  })))));
-  return {
-    id: el, name: s.name, meter: s.meter, line: s.line, role: s.role, counters: s.counters, colour: s.colour,
-    branches: s.branches.map((b) => ({ id: b.id, name: b.name, focus: b.focus })),
-    status: { buildup: `${el}.buildup`, max: `${el}.max`, seconds: `${el}.seconds` },
-    stats: statusStats(el, s.meter, { buildup: 20, max: 100, seconds: 4 }),
-    mechanics: [base],
-    nodes,
-    stub: true,
-  };
 }

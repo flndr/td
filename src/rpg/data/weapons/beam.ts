@@ -17,7 +17,7 @@
 // fight's core; `rate` stays the tick rate, 10). The Speed lane stays as it was (no half fire rate, half damage).
 //
 // Forms: Sweeping Laser (fans the beam over a crowd: 540 a second, the target and 3 more), Pulsed Laser (a stutter of
-// 2 heavy pulses a second, 1440 each, that crit hard), Focused Laser (760 a second, focus +125% a second to +460%:
+// 2 heavy pulses a second, 960 each, and a bonus pulse: 2880 a second, that crit hard), Focused Laser (760 a second, focus +125% a second to +460%:
 // the boss killer). Spread = Spill: enemies next to the target take a share of the beam.
 //
 // As a second weapon the Beam adds "Lock-on": staying on one target fills a Lock meter, switching empties it. What a
@@ -139,8 +139,9 @@ const primary: NodeDef[] = [
   // faster (damage, multiplied with the Power lane's as fire rate is on the other weapons), builds focus faster and
   // keeps part of its focus on a new target. (The lead's balance pass: a lane of focus alone added nothing against
   // short-lived enemies, and a board that pushed it first fell at wave 15.) The gun ladders of 12 December leave it
-  // as it is (no rhythm band on a beam); its focus kept adds to the root's half.
-  { ...lane('speed', 'Speed', 'speed', 1, (r) => ({ text: `Damage +${8 * r}%; focus builds ${20 * r}% faster, keeps ${5 * r}% more`, mods: [{ stat: 'damage', op: 'mul', value: 1 + 0.08 * r }, { stat: 'beam.focusRate', op: 'pct', value: 20 * r }, { stat: 'beam.focusKeep', op: 'add', value: 5 * r }] })), grants: ['beam.afterglow'] },
+  // as it is (no rhythm band on a beam), except its focus kept: halved to +2.5% a step (the lead, 12 December), so a
+  // full lane keeps 75% with the root's half and a plain Beam still loses some focus on a new target.
+  { ...lane('speed', 'Speed', 'speed', 1, (r) => ({ text: `Damage +${8 * r}%; focus builds ${20 * r}% faster, keeps ${2.5 * r}% more`, mods: [{ stat: 'damage', op: 'mul', value: 1 + 0.08 * r }, { stat: 'beam.focusRate', op: 'pct', value: 20 * r }, { stat: 'beam.focusKeep', op: 'add', value: 2.5 * r }] })), grants: ['beam.afterglow'] },
   lane('power', 'Power', 'damage', 2, (r) => ({ text: `Damage +${14 * r}%`, mods: [{ stat: 'damage', op: 'pct', value: 14 * r }] })),
   lane('reach', 'Reach', 'range', 3, (r) => ({ text: `Range +${4 * r}%`, mods: [{ stat: 'range', op: 'pct', value: 4 * r }] })),
   // Spread: today's Spill (25% / 40% for 4 points); the first step switches it on, every step is 5% more.
@@ -162,14 +163,15 @@ const primary: NodeDef[] = [
     grants: ['beam.sweepingLaser'],
     tradeoff: 'Focus cap -50%, to +75%' },
   // The Pulsed Laser grants its bonus pulse itself (today's Capacitor at full rank: 100% every 2 s).
-  // COMBAT 2.3: a stutter of 2 pulses a second (rate x0.2 of the 10 ticks), 1440 a pulse, so damage a second 2880
-  // (250 x 11.52; damage stays a second's worth), crit damage x3.5. No band of its own (the guide: none).
+  // COMBAT 2.3: a stutter of 2 pulses a second (rate x0.2 of the 10 ticks), crit damage x3.5, 2880 a second in all
+  // with its bonus pulse (the lead, 12 December): pulses of 960 (250 x 7.68 = 1920 a second; damage stays a second's
+  // worth) plus a bonus pulse of one second's damage (1920) every 2 s. No band of its own (the guide: none).
   { id: PULSED, kind: 'keystone', name: 'Pulsed Laser', glyph: 'ammo', path: 'pulse', col: 3, row: 2,
     ranks: [{
-      text: '2 heavy pulses a second of 1440 each, 2880 damage a second; crit damage x3.5; a 100% bonus pulse every 2 s',
+      text: '2 heavy pulses a second of 960 each, 1920 damage a second; crit damage x3.5; a 100% bonus pulse every 2 s, 2880 a second in all',
       mods: [
         { stat: 'rate', op: 'mul', value: 0.2 },
-        { stat: 'damage', op: 'mul', value: 11.52 },
+        { stat: 'damage', op: 'mul', value: 7.68 },
         { stat: 'critMult', op: 'add', value: 1.5 },
         { stat: 'beam.pulseShare', op: 'add', value: 100 },
       ],

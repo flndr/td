@@ -76,9 +76,11 @@ export function copyInto(out: Foe[], list: readonly Foe[]): Foe[] {
   return out;
 }
 
-/** Enemies within r of (x, y) (their radius counts, as in an explosion), nearest first, into `out`. */
-export function nearList(ctx: Ctx<any>, x: number, y: number, r: number, out: Foe[], exclude: Foe | null = null): Foe[] {
-  copyInto(out, ctx.near(x, y, r, exclude));
+/** Enemies within r of (x, y) (their radius counts, as in an explosion), nearest first, into `out`. `seen`: only
+ *  enemies that can be aimed at (a hidden Phantom is left out): pass it where the list CHOOSES targets (bomblets on
+ *  the group, arcs thrown at enemies); a blast that hits what is inside its radius takes everyone. */
+export function nearList(ctx: Ctx<any>, x: number, y: number, r: number, out: Foe[], exclude: Foe | null = null, seen = false): Foe[] {
+  copyInto(out, ctx.near(x, y, r, exclude, seen));
   out.sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y));
   return out;
 }
@@ -86,7 +88,7 @@ export function nearList(ctx: Ctx<any>, x: number, y: number, r: number, out: Fo
 /** Enemies outside a blast (beyond r plus their radius: the blast does not reach them) but within reach of its
  *  centre, nearest first, into `out`. */
 export function outsideList(ctx: Ctx<any>, x: number, y: number, r: number, reach: number, out: Foe[]): Foe[] {
-  nearList(ctx, x, y, reach, out);
+  nearList(ctx, x, y, reach, out, null, true);   // arcs are thrown AT these: hidden enemies are left out
   let k = 0;
   for (const e of out) if (dist(e.x, e.y, x, y) > r + e.r) out[k++] = e;
   out.length = k;

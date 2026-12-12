@@ -976,7 +976,7 @@ function phonePreview(spec, data, atlas, shadowAtlas, fs) {
   rowsSpec.push(spec.preview.map(([label, ids]) => ({ label, ids, f: fLR, kf: 0 })));
   rowsSpec.push(spec.preview.map(([label, ids]) => ({ label, ids, f: fUL, kf: 0 })));
   rowsSpec.push([...Array(data.frames).keys()].map((kf) => ({ label: 'walk ' + kf, ids: spec.preview[0][1], f: fW, kf })));
-  const rowH = Math.round(tile * 2.9);
+  const rowH = Math.round(Math.max(tile * 2.9, (data.top + data.radius * 0.25) * k + 70));
   const c = document.createElement('canvas'); c.width = W; c.height = rowH * rowsSpec.length + 40;
   const x = c.getContext('2d'); x.fillStyle = '#0b1018'; x.fillRect(0, 0, c.width, c.height);
   x.strokeStyle = 'rgba(120,140,160,0.18)'; x.lineWidth = 1;
@@ -989,7 +989,7 @@ function phonePreview(spec, data, atlas, shadowAtlas, fs) {
   rowsSpec.forEach((row, r) => {
     const n = row.length, cw = W / n;
     row.forEach((cell, i) => {
-      const X = cw * (i + 0.5), Y = r * rowH + rowH * 0.78;
+      const X = cw * (i + 0.5), Y = r * rowH + rowH - 0.42 * tile;
       const j = fi(cell.f);
       const frs = [data.sprites[j * data.frames + cell.kf], ...cell.ids.map((id) => data.overlays.find((o) => o.id === id).frames[j])].filter((fr) => fr[2] > 1);
       const sf = data.shadow.frames[j];

@@ -16,7 +16,7 @@
 //   cannot feed each other; explosions share what they pass on; ground fire heats only up to {fire.groundHeatMax}.
 // - Distances are range units (4 to a tile), as on every sheet.
 import type { ElementDef, MechanicDef, StatDef } from '../../contract';
-import { branch, ranks, root, statusStats } from './kit';
+import { branch, ranks, root, statusStats, templates } from './kit';
 
 const STATS: StatDef[] = [
   ...statusStats('fire', 'Heat', { buildup: 40, max: 100, seconds: 2.5 }),
@@ -48,6 +48,9 @@ const STATS: StatDef[] = [
   { id: 'fire.deathTargets', label: 'Enemies a death reaches', base: 2, min: 0, integer: true, conditional: true },
   { id: 'fire.generations', label: 'Generations of spreading', base: 3, min: 1, max: 4, integer: true, conditional: true },
 ];
+
+/** Step texts print their numbers from the stats (templates: the lint refuses a typed-in number). */
+const T = templates(STATS);
 
 const MECHANICS: MechanicDef[] = [
   {
@@ -99,7 +102,7 @@ const NODES = [
     { kind: 'mechanic', name: 'Critical Temperature', glyph: 'blast', grants: ['fire.critical'], ranks: [{ text: 'Enemies explode at full Heat, hurting those around them' }] },
     { kind: 'enhancement', name: 'Searing Blasts', glyph: 'damage', ranks: ranks(3, (r) => ({ text: `Explosion damage +${15 * r}%`, mods: [{ stat: 'fire.blastDamage', op: 'pct', value: 15 * r }] })) },
     { kind: 'enhancement', name: 'Blast Expansion', glyph: 'radius', ranks: ranks(3, (r) => ({ text: `Explosion radius +${r}`, mods: [{ stat: 'fire.blastRadius', op: 'add', value: r }] })) },
-    { kind: 'keystone', name: 'Chain Combustion', glyph: 'chain', grants: ['fire.chain'], ranks: [{ text: 'Explosions use all Heat and pass it on, 3 in a row' }] },
+    { kind: 'keystone', name: 'Chain Combustion', glyph: 'chain', grants: ['fire.chain'], ranks: [{ text: T('Explosions use all Heat and pass it on, {fire.chainDepth} in a row') }] },
   ]),
   ...branch('fire', 'scorched-earth', 1, [
     { kind: 'attribute', name: 'Persistent Flame', glyph: 'duration', ranks: ranks(3, (r) => ({ text: `Heat fades ${15 * r}% slower and lasts +${0.5 * r} s`, mods: [{ stat: 'fire.decay', op: 'pct', value: -15 * r }, { stat: 'fire.seconds', op: 'add', value: 0.5 * r }] })) },
@@ -114,7 +117,7 @@ const NODES = [
     {
       kind: 'mechanic', name: 'Death Ignition', glyph: 'blast', grants: ['fire.ignition'],
       ranks: [
-        { text: 'A burning enemy that dies passes 40% of its Heat on' },
+        { text: T('A burning enemy that dies passes {fire.deathShare} of its Heat on') },
         { text: 'A burning enemy that dies passes 50% of its Heat on', mods: [{ stat: 'fire.deathShare', op: 'add', value: 10 }] },
         { text: 'A burning enemy that dies passes 60% of its Heat on', mods: [{ stat: 'fire.deathShare', op: 'add', value: 20 }] },
       ],

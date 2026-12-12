@@ -77,7 +77,7 @@ export const swarm = defineMechanic<{ pool: Foe[]; dist: number[] }>({
       if (n < 1) return;
       const pool = ctx.state.pool, dist = ctx.state.dist;
       pool.length = 0; dist.length = 0;
-      for (const e of ctx.near(hit.x, hit.y, units(ctx.stat('missile.seekReach')), hit.enemy)) {
+      for (const e of ctx.near(hit.x, hit.y, units(ctx.stat('missile.seekReach')), hit.enemy, true)) {   // seen only: nothing aims at a hidden enemy
         const d = Math.hypot(e.x - hit.x, e.y - hit.y);
         let i = pool.length;
         while (i > 0 && dist[i - 1] > d) i--;

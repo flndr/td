@@ -10,13 +10,14 @@
 // second). Its three forms (COMBAT.md 2.3):
 // - Gatling: CROWDS. 18 a second at once, 30 at full spin (1.5 s); hits glance on once.
 // - Autocannon: ARMOUR. 6 heavy shells a second (band 6 to 9) that ignore 40% of armour and stun every 4th hit.
-// - Sniper: BIG ENEMIES. 2.4 hard shots a second (band 2.4 to 3.6), 4.5 tiles, crits; +50% on enemies with a lot
-//   of health (at least 5 times a Grunt's of their wave: gunner.bigHp).
+// - Sniper: BIG ENEMIES. 2.4 hard shots a second (band 2.4 to 3.6), 4.5 tiles, crits; +50% against tough enemies
+//   (the fight's one meaning, EnemyView.tough: a boss, or at least TOUGH Grunts of health; gunner.bigHp shows it).
 // As a second weapon it adds "Rapid"; on a slow gun the pairing (the other gun's file) turns it into salvos.
 // Chances and armour shares carry max 100; counts are integers. Stuns are weaker on champions and bosses.
 import type { MechanicDef, NodeDef, PairDef, RankDef, StatDef, WeaponDef } from '../../contract';
 import { paid } from '../pairstep';
 import { RULES } from '../rules';
+import { TOUGH } from '../../sim/rules';
 
 const FORM_LEVEL = RULES.keystoneLevel;
 const SYNERGY_LEVEL = RULES.hybridKeystoneLevel;
@@ -53,10 +54,11 @@ const STATS: StatDef[] = [
   { id: 'gunner.weakEvery', label: 'Hits per weak-point crit', base: 6, lowerIsBetter: true, conditional: true, min: 2, integer: true },
   { id: 'gunner.priority', label: 'Damage to the strongest', unit: '%', base: 40, conditional: true },
   { id: 'gunner.priorityPick', label: 'Kill Order chooses among the first', base: 3, min: 1, integer: true, conditional: true },
-  // Big Game (owner, 12 December 2026): no longer by rank ("champion" is a tier any enemy can have) but by health:
-  // an enemy whose maximum health is at least gunner.bigHp times a Grunt's of its wave (COMBAT.md section 9, 5).
-  { id: 'gunner.bossDamage', label: 'Damage to enemies with a lot of health', unit: '%', base: 0, min: 0, conditional: true },
-  { id: 'gunner.bigHp', label: 'Big Game from Grunts of health', digits: 1, base: 5, min: 1, lowerIsBetter: true, conditional: true },
+  // Big Game (owner, 12 December 2026): no longer by rank ("champion" is a tier any enemy can have) but against tough
+  // enemies, the fight's one definition (EnemyView.tough: a boss, or maximum health at least TOUGH times its wave's
+  // Grunt's; src/rpg/sim/rules.ts). gunner.bigHp only prints that number in the text: it is TOUGH, no node changes it.
+  { id: 'gunner.bossDamage', label: 'Damage to tough enemies', unit: '%', base: 0, min: 0, conditional: true },
+  { id: 'gunner.bigHp', label: 'Tough from Grunts of health', digits: 1, base: TOUGH, min: TOUGH, max: TOUGH, conditional: true },
 ];
 
 const MECHANICS: MechanicDef[] = [
@@ -122,7 +124,7 @@ const MECHANICS: MechanicDef[] = [
   },
   {
     id: 'gunner.bigGame', name: 'Big Game',
-    text: 'Hits on an enemy with a lot of health, at least {gunner.bigHp} Grunts of its wave, deal +{gunner.bossDamage} damage.',
+    text: 'Hits against tough enemies (bosses, and enemies with at least {gunner.bigHp} Grunts of health) deal +{gunner.bossDamage} damage.',
     stats: ['gunner.bossDamage', 'gunner.bigHp'],
   },
 ];
@@ -203,7 +205,7 @@ const PRIMARY: NodeDef[] = [
   {
     id: SNIPER, kind: 'keystone', name: 'Sniper', glyph: 'target', path: 'precision', col: 5, row: 2,
     ranks: [{
-      text: 'Long barrel: range +50%, damage x19.5, crit +10% and +1x; first shots crit; big enemies +50%',
+      text: 'Long barrel: range +50%, damage x19.5, crit +10% and +1x; first shots crit; tough enemies +50%',
       mods: [
         { stat: 'range', op: 'mul', value: 1.5 },
         { stat: 'damage', op: 'mul', value: 19.5 },

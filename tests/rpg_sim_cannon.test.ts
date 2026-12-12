@@ -18,6 +18,7 @@ import { EXPLOSIVE, cannonExplosion, hitDamage } from '../src/rpg/sim/mechanics/
 import type { WeaponId } from '../src/rpg/contract';
 import { PAIRS as ALL_PAIRS } from '../src/rpg/data';
 import { PAIRS, WEAPON } from '../src/rpg/data/weapons/cannon';
+import { TOUGH } from '../src/rpg/sim/rules';
 
 /** A straight lane down column 4: an enemy at lane distance d stands at (4.5 - off, 0.5 + d). */
 const LANE: [number, number][] = [[4, 0], [4, 13]];
@@ -366,16 +367,23 @@ describe('p:cannon: Siege Cannon and its upgrades', () => {
     expect(tg.status & ST_EXPOSED).toBe(0);
   });
 
-  test('Giant Killer: elites and bosses take +giant% from every hit of the tower; plain enemies do not', () => {
+  test('Giant Killer: tough enemies (a boss, or TOUGH x the wave\'s Grunt health) take +giant% from every hit; others do not, whatever their tier', () => {
     const f = fight();
     const t = tower(f);
     buy(f, t, SIEGE, ...times(3, 'p:cannon/giant-killer'));
     expect(S(t, 'cannon.giant')).toBe(modOf('p:cannon/giant-killer', 'cannon.giant', 3));
-    const champ = f.spawn('champion', { d: 8, hp: 1e9, speed: 0, armor: 0 });   // 8 range units away: no plunge bonus
-    const side = foe(f, 7.7);
+    // the rank text names the threshold from the rules
+    expect(WEAPON.primary.find((n) => n.id === 'p:cannon/giant-killer')!.ranks[0].text).toContain(`${TOUGH}x a Grunt's health`);
+    const grunt = fight().spawn('grunt', { wave: 100, speed: 0 }).maxHp;   // the wave's Grunt health, measured apart
+    f.setTargeting(t.id, 'first');
+    const big = f.spawn('grunt', { d: 8, wave: 100, hp: 1e9, speed: 0, armor: 0 });   // 8 range units away: no plunge bonus
+    // an Elite of a Grunt's size, next to it: caught by the blast, not tough
+    const elite = f.spawn('grunt', { d: 7.7, wave: 100, hp: (TOUGH - 0.5) * grunt, speed: 0, armor: 0, tier: 'elite' });
+    expect(big.tough).toBe(true);
+    expect(elite.tough).toBe(false);
     const evs = collect(f, 1.5);
-    expect(plainOrCrit(t, hitsOn(evs, champ, 'attack')[0].amount, S(t, 'damage') * (1 + S(t, 'cannon.giant') / 100))).toBe(true);
-    expect(hitsOn(evs, side, 'explosion')[0].amount).toBeCloseTo(S(t, 'damage') * S(t, 'cannon.blast') / 100, 6);
+    expect(plainOrCrit(t, hitsOn(evs, big, 'attack')[0].amount, S(t, 'damage') * (1 + S(t, 'cannon.giant') / 100))).toBe(true);
+    expect(hitsOn(evs, elite, 'explosion')[0].amount).toBeCloseTo(S(t, 'damage') * S(t, 'cannon.blast') / 100, 6);
   });
 });
 
@@ -697,6 +705,23 @@ describe('cannon+gunner: Rapid Shells', () => {
     expect(at(fires[first])).toBe(0);
     const reps = fires.filter((x) => x.cause === 'repeat').slice(0, salvo - 1);
     expect(reps.map(at)).toEqual(behind.slice(0, salvo - 1).map((_, i) => i + 1));
+  });
+
+  test('Rolling Barrage: a hidden enemy behind the target is never aimed at, but the blasts still hit it', () => {
+    const { f, t } = pair('gunner', [ROLL]);
+    const lead = foe(f, 8);
+    const ghost = f.spawn('phantom', { d: 7.7, off: 0, hp: 1e9, speed: 0, armor: 0 });
+    const next = foe(f, 7.4);
+    collect(f, 3.1);                                   // the cloak: 3 s seen, then 2 s hidden
+    expect(f.enemy(ghost.id)?.hidden).toBe(1);
+    const evs = collect(f, 1.8);
+    const reps = of(evs, 'fire').filter((x) => x.cause === 'repeat');
+    expect(reps.length).toBeGreaterThan(0);
+    const on = (e: EnemyView, x: FightEvent) => Math.hypot(e.x - x.x1, e.y - x.y1) < 0.01;
+    expect(reps.some((x) => on(ghost, x))).toBe(false);
+    expect(reps.some((x) => on(next, x))).toBe(true);
+    expect(hitsOn(evs, ghost, 'explosion').length).toBeGreaterThan(0);
+    void lead; void t;
   });
 
   test('Rolling Barrage bar: every shell of a salvo carries salvoDamage% of the damage', () => {

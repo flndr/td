@@ -13,7 +13,7 @@
 //   Corrosion tower does in a wave without armour.
 // - Distances are range units (4 to a tile), as on every sheet.
 import type { ElementDef, MechanicDef, StatDef } from '../../contract';
-import { branch, ranks, root, statusStats } from './kit';
+import { branch, ranks, root, statusStats, templates } from './kit';
 
 const STATS: StatDef[] = [
   ...statusStats('corrosion', 'Corrosion', { buildup: 30, max: 100, seconds: 4 }),
@@ -41,6 +41,9 @@ const STATS: StatDef[] = [
   { id: 'corrosion.collapseBonus', label: 'Collapse damage', unit: 'x', digits: 2, base: 1.5, min: 1, conditional: true },
   { id: 'corrosion.collapseCorrosion', label: 'Corrosion a collapse shares out', base: 40, min: 0, conditional: true },
 ];
+
+/** Step texts print their numbers from the stats (templates: the lint refuses a typed-in number). */
+const T = templates(STATS);
 
 const MECHANICS: MechanicDef[] = [
   {
@@ -91,8 +94,8 @@ const NODES = [
     { kind: 'attribute', name: 'Corrosive Potency', glyph: 'damage', ranks: ranks(3, (r) => ({ text: `Armour removed per 10 Corrosion +${r}%`, mods: [{ stat: 'corrosion.strip', op: 'add', value: r }] })) },
     { kind: 'enhancement', name: 'Material Penetration', glyph: 'pierce', ranks: ranks(3, (r) => ({ text: `Armour removed at most +${8 * r}%`, mods: [{ stat: 'corrosion.most', op: 'add', value: 8 * r }] })) },
     { kind: 'enhancement', name: 'Persistent Erosion', glyph: 'duration', ranks: ranks(3, (r) => ({ text: `Corrosion lasts +${r} s`, mods: [{ stat: 'corrosion.seconds', op: 'add', value: r }] })) },
-    { kind: 'mechanic', name: 'Exposed Structure', glyph: 'mark', grants: ['corrosion.exposed'], ranks: [{ text: 'Enemies at 40 Corrosion take 16% more damage' }] },
-    { kind: 'keystone', name: 'Armour Dissolution', glyph: 'star', grants: ['corrosion.dissolution'], ranks: [{ text: 'At full Corrosion: 15% more armour removed, 10% more damage taken' }] },
+    { kind: 'mechanic', name: 'Exposed Structure', glyph: 'mark', grants: ['corrosion.exposed'], ranks: [{ text: T('Enemies at {corrosion.exposedAt} Corrosion take {corrosion.exposed} more damage') }] },
+    { kind: 'keystone', name: 'Armour Dissolution', glyph: 'star', grants: ['corrosion.dissolution'], ranks: [{ text: T('At full Corrosion: {corrosion.dissolveShred} more armour removed, {corrosion.dissolveDamage} more damage taken') }] },
   ]),
   ...branch('corrosion', 'acid-pools', 1, [
     { kind: 'attribute', name: 'Acid Potency', glyph: 'armor', ranks: ranks(3, (r) => ({ text: `Armour removed at most +${4 * r}%`, mods: [{ stat: 'corrosion.most', op: 'add', value: 4 * r }] })) },
@@ -106,12 +109,12 @@ const NODES = [
     {
       kind: 'mechanic', name: 'Material Fatigue', glyph: 'charge', grants: ['corrosion.fatigue'],
       ranks: ranks(3, (r) => (r === 1
-        ? { text: 'Corroded enemies take 6% of DPS a second and gain fatigue' }
+        ? { text: T('Corroded enemies take {corrosion.fatigue} of DPS a second and gain fatigue') }
         : { text: `Structural damage ${6 + 1.5 * (r - 1)}% of DPS a second, fatigue ${4 + r - 1}`, mods: [{ stat: 'corrosion.fatigue', op: 'add', value: 1.5 * (r - 1) }, { stat: 'corrosion.fatigueRate', op: 'add', value: r - 1 }] })),
     },
-    { kind: 'mechanic', name: 'Critical Degradation', glyph: 'blast', grants: ['corrosion.rupture'], ranks: [{ text: 'At 25 fatigue an enemy ruptures, hurting those around it' }] },
+    { kind: 'mechanic', name: 'Critical Degradation', glyph: 'blast', grants: ['corrosion.rupture'], ranks: [{ text: T('At {corrosion.ruptureAt} fatigue an enemy ruptures, hurting those around it') }] },
     { kind: 'enhancement', name: 'Fragmentation', glyph: 'blast', ranks: ranks(3, (r) => ({ text: `Rupture damage +${10 * r}%, radius +${r}`, mods: [{ stat: 'corrosion.ruptureDamage', op: 'add', value: 10 * r }, { stat: 'corrosion.ruptureRadius', op: 'add', value: r }] })) },
-    { kind: 'keystone', name: 'Structural Collapse', glyph: 'star', grants: ['corrosion.collapse'], ranks: [{ text: 'Ruptures collapse: 1.5x damage, and they spread Corrosion' }] },
+    { kind: 'keystone', name: 'Structural Collapse', glyph: 'star', grants: ['corrosion.collapse'], ranks: [{ text: T('Ruptures collapse: {corrosion.collapseBonus} damage, and they spread Corrosion') }] },
   ]),
 ];
 

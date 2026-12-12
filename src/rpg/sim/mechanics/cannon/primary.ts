@@ -118,7 +118,7 @@ export function throwBomblets(ctx: Ctx<any>, b: Blast, mode: 'scatter' | 'group'
   const scatter = units(ctx.stat('cannon.scatter'));
   const split = ctx.has('cannon.resplit') ? pct(ctx.stat('cannon.resplit')) : 0;
   let around = BUF2;
-  if (mode === 'scatter') around.length = 0; else around = nearList(ctx, b.x, b.y, scatter, BUF2);
+  if (mode === 'scatter') around.length = 0; else around = nearList(ctx, b.x, b.y, scatter, BUF2, null, true);   // one bomblet aimed at each enemy it can see
   for (let k = 0; k < n; k++) {
     const splits = split > 0 && ctx.chance(split, true);
     const flags = splits ? SPLIT_FLAGS : BOMBLET_FLAGS;

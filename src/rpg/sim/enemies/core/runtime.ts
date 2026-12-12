@@ -11,6 +11,8 @@ import { CORE_ABILITIES } from './abilities';
 
 /** Ability slots per enemy (archetype, modifiers and boss phase together) and numbers per slot. */
 export const MAX_ABILITIES = 6;
+/** Repairs remembered per enemy for the one cap (the last second's). */
+export const REP_SLOTS = 16;
 export const AB_STATE = 4;
 
 /** What the runtime needs of an enemy (the fight's En implements it). */
@@ -20,7 +22,7 @@ export interface REnemy extends Foe {
   // the framework's own fields (EnemyView's optional ones, written here)
   arch: EnemyId; child: boolean; hidden: number; cloakNext: number; warnUntil: number;
   protGets: number; protUntil: number; protGive: number; protRadius: number; protectFrom: number;
-  repBucket: number; repAt: number; repairedAt: number; repairRate: number; ownRepair: number; repTick: number;
+  readonly repT: Float64Array; readonly repA: Float64Array; repairedAt: number; repairRate: number; ownRepair: number; repTick: number;
   phase: number; phaseFloor: number; staggerUntil: number; armourHits: number; armorUnit: number;
   abN: number; readonly abSpec: (AbilitySpec | null)[]; readonly abImpl: (EnemyAbilityImpl<any> | null)[];
   readonly abS: Float64Array; readonly abNext: Float64Array;
@@ -174,19 +176,24 @@ export class EnemyRuntime {
     return Math.min(REPAIR_CAP, own + e.healRate / Math.max(1e-9, e.maxHp));
   }
 
-  /** Repair through the one cap: all repair an enemy receives is at most REPAIR_CAP of its health a second (a bucket
-   *  that refills at that rate and holds one second's worth); never above its maximum or its boss phase's line. */
+  /** Repair through the one cap: all repair an enemy receives in any one second (the last second, sliding) is at most
+   *  REPAIR_CAP of its health, so over T seconds at most REPAIR_CAP x ceil(T); never above its maximum or its boss
+   *  phase's line. */
   repair(e: REnemy, amount: number, from: REnemy | null): number {
     if (!e.alive || !(amount > 0)) return 0;
     const time = this.host.time;
     const cap = REPAIR_CAP * e.maxHp;
-    e.repBucket = Math.min(cap, e.repBucket + (time - e.repAt) * cap);
-    e.repAt = time;
+    let used = 0;
+    for (let k = 0; k < REP_SLOTS; k++) if (e.repT[k] > time - 1) used += e.repA[k];
+    const room = Math.max(0, cap - used);
     const top = e.maxHp * Math.min(1, e.phaseFloor);
     // own regeneration reads the elements' regeneration cut, healing by another the healing cut
-    const give = Math.max(0, Math.min(amount * (from ? this.host.healMul(e) : this.host.regenMul(e)), e.repBucket, top - e.hp));
+    const give = Math.max(0, Math.min(amount * (from ? this.host.healMul(e) : this.host.regenMul(e)), room, top - e.hp));
     if (!(give > 0)) return 0;
-    e.repBucket -= give;
+    // the slot of the oldest repair (one in the last second is never overwritten while 16 suffice: 8 a second at most)
+    let o = 0;
+    for (let k = 1; k < REP_SLOTS; k++) if (e.repT[k] < e.repT[o]) o = k;
+    e.repT[o] = time; e.repA[o] = give;
     e.hp += give;
     e.repairedAt = time;
     if (from) e.healGot += give;

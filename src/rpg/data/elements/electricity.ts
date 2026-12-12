@@ -17,7 +17,7 @@
 //   more by the enemy's Voltage (all under the core's clamp, ELEMENT_LIMITS.shieldMult); every weapon hit on a shield
 //   jolts it for {electricity.shieldJolt} of the hit (to the shield only, never into health).
 import type { ElementDef, MechanicDef, StatDef } from '../../contract';
-import { branch, ranks, root, statusStats } from './kit';
+import { branch, ranks, root, statusStats, templates } from './kit';
 
 const round2 = (v: number): number => Math.round(v * 100) / 100;
 
@@ -57,6 +57,9 @@ const STATS: StatDef[] = [
   { id: 'electricity.boltEvery', label: 'Lightning strikes in a field every', unit: 's', digits: 1, base: 1, min: 0.25, lowerIsBetter: true, conditional: true },
   { id: 'electricity.boltDamage', label: 'Lightning strike damage', unit: '%', digits: 1, base: 4, min: 0, conditional: true },
 ];
+
+/** Step texts print their numbers from the stats (templates: the lint refuses a typed-in number). */
+const T = templates(STATS);
 
 const MECHANICS: MechanicDef[] = [
   {
@@ -105,24 +108,24 @@ const NODES = [
   root('electricity', 'Electricity', 'Hits build up Voltage and jolt energy shields', ['electricity.voltage']),
   ...branch('electricity', 'chain-reaction', 0, [
     { kind: 'attribute', name: 'Conductivity', glyph: 'charge', ranks: ranks(3, (r) => ({ text: `Voltage build-up +${20 * r}%`, mods: [{ stat: 'electricity.buildup', op: 'pct', value: 20 * r }] })) },
-    { kind: 'mechanic', name: 'Electrical Transmission', glyph: 'chain', grants: ['electricity.transmission'], ranks: [{ text: 'Hits jolt the 2 nearest enemies close by' }] },
+    { kind: 'mechanic', name: 'Electrical Transmission', glyph: 'chain', grants: ['electricity.transmission'], ranks: [{ text: T('Hits jolt the {electricity.transmitJumps} nearest enemies close by') }] },
     { kind: 'enhancement', name: 'Extended Conductivity', glyph: 'range', ranks: ranks(3, (r) => ({ text: `Jolt range +${2 * r}`, mods: [{ stat: 'electricity.range', op: 'add', value: 2 * r }] })) },
     {
       kind: 'mechanic', name: 'Death Jolt', glyph: 'split', grants: ['electricity.deathJolt'],
       ranks: [
-        { text: 'Enemies with Voltage jolt 3 others when they die' },
+        { text: T('Enemies with Voltage jolt {electricity.deathJumps} others when they die') },
         { text: 'Death Jolt damage +30%, reaches 4 enemies', mods: [{ stat: 'electricity.deathDamage', op: 'pct', value: 30 }, { stat: 'electricity.deathJumps', op: 'add', value: 1 }] },
         { text: 'Death Jolt damage +60%, reaches 5 enemies', mods: [{ stat: 'electricity.deathDamage', op: 'pct', value: 60 }, { stat: 'electricity.deathJumps', op: 'add', value: 2 }] },
       ],
     },
-    { kind: 'keystone', name: 'Supercharge', glyph: 'star', grants: ['electricity.supercharge'], ranks: [{ text: 'Jolts cascade 3 generations deep and reach 1 more enemy' }] },
+    { kind: 'keystone', name: 'Supercharge', glyph: 'star', grants: ['electricity.supercharge'], ranks: [{ text: T('Jolts cascade {electricity.cascades} generations deep and reach {electricity.cascadeJumps} more enemy') }] },
   ]),
   ...branch('electricity', 'overload', 1, [
     { kind: 'attribute', name: 'Voltage Capacity', glyph: 'ammo', ranks: ranks(3, (r) => ({ text: `Voltage at most +${25 * r}, build-up +${10 * r}%`, mods: [{ stat: 'electricity.max', op: 'add', value: 25 * r }, { stat: 'electricity.buildup', op: 'pct', value: 10 * r }] })) },
     { kind: 'mechanic', name: 'Critical Voltage', glyph: 'blast', grants: ['electricity.critical'], ranks: [{ text: 'Enemies blast at full Voltage, hurting those around them' }] },
     { kind: 'enhancement', name: 'Shield Overload', glyph: 'shield', ranks: ranks(3, (r) => ({ text: `Against shields +${round2(0.15 * r)}x, shield jolts +${5 * r}%`, mods: [{ stat: 'electricity.shieldMult', op: 'add', value: round2(0.15 * r) }, { stat: 'electricity.shieldJolt', op: 'add', value: 5 * r }] })) },
     { kind: 'enhancement', name: 'Wider Jolts', glyph: 'radius', ranks: ranks(3, (r) => ({ text: `Blast radius +${r}, blast damage +${15 * r}%`, mods: [{ stat: 'electricity.blastRadius', op: 'add', value: r }, { stat: 'electricity.blastDamage', op: 'pct', value: 15 * r }] })) },
-    { kind: 'keystone', name: 'Critical Overload', glyph: 'star', grants: ['electricity.criticalOverload'], ranks: [{ text: 'Blasts deal x1.3 and collapsing shields blast too' }] },
+    { kind: 'keystone', name: 'Critical Overload', glyph: 'star', grants: ['electricity.criticalOverload'], ranks: [{ text: T('Blasts deal {electricity.overloadBonus} and collapsing shields blast too') }] },
   ]),
   ...branch('electricity', 'static-field', 2, [
     { kind: 'attribute', name: 'Residual Voltage', glyph: 'duration', ranks: ranks(3, (r) => ({ text: `Voltage lasts +${r} s`, mods: [{ stat: 'electricity.seconds', op: 'add', value: r }] })) },

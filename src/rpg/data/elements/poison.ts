@@ -9,7 +9,7 @@
 //   the tower's damage on that enemy, through armour (elemental damage over time ignores armour, as burns do).
 // - Distances are range units (4 to a tile), as on every sheet.
 import type { ElementDef, MechanicDef, StatDef } from '../../contract';
-import { branch, ranks, root, statusStats } from './kit';
+import { branch, ranks, root, statusStats, templates } from './kit';
 
 const STATS: StatDef[] = [
   ...statusStats('poison', 'Toxicity', { buildup: 25, max: 100, seconds: 4 }),
@@ -35,6 +35,9 @@ const STATS: StatDef[] = [
   { id: 'poison.poolToxicity', label: 'Toxicity a second in a pool', base: 5, min: 0, conditional: true },
   { id: 'poison.poolToxicityMax', label: 'Pools poison enemies up to', base: 30, min: 0, conditional: true },
 ];
+
+/** Step texts print their numbers from the stats (templates: the lint refuses a typed-in number). */
+const T = templates(STATS);
 
 const MECHANICS: MechanicDef[] = [
   {
@@ -78,10 +81,10 @@ const NODES = [
   root('poison', 'Poison', 'Attacks build up Toxicity, which deals damage over time', ['poison.toxicity']),
   ...branch('poison', 'infection', 0, [
     { kind: 'attribute', name: 'Infectious Toxicity', glyph: 'charge', ranks: ranks(3, (r) => ({ text: `Toxicity build-up +${20 * r}%`, mods: [{ stat: 'poison.buildup', op: 'pct', value: 20 * r }] })) },
-    { kind: 'mechanic', name: 'Death Transmission', glyph: 'split', grants: ['poison.transmission'], ranks: [{ text: 'A poisoned enemy that dies passes on 40% of its Toxicity' }] },
+    { kind: 'mechanic', name: 'Death Transmission', glyph: 'split', grants: ['poison.transmission'], ranks: [{ text: T('A poisoned enemy that dies passes on {poison.spreadShare} of its Toxicity') }] },
     { kind: 'enhancement', name: 'Transmission Radius', glyph: 'radius', ranks: ranks(3, (r) => ({ text: `Spread radius +${2 * r}`, mods: [{ stat: 'poison.spreadRadius', op: 'add', value: 2 * r }] })) },
     { kind: 'enhancement', name: 'Potent Infection', glyph: 'damage', ranks: ranks(3, (r) => ({ text: `Toxicity passed on +${5 * r}%`, mods: [{ stat: 'poison.spreadShare', op: 'add', value: 5 * r }] })) },
-    { kind: 'keystone', name: 'Pandemic', glyph: 'chain', grants: ['poison.pandemic'], ranks: [{ text: 'Infected enemies spread it again when they die, 3 generations deep' }] },
+    { kind: 'keystone', name: 'Pandemic', glyph: 'chain', grants: ['poison.pandemic'], ranks: [{ text: T('Infected enemies spread it again when they die, {poison.generations} generations deep') }] },
   ]),
   ...branch('poison', 'toxic-rupture', 1, [
     { kind: 'attribute', name: 'Toxic Potency', glyph: 'damage', ranks: ranks(3, (r) => ({ text: `Poison damage +${20 * r}%`, mods: [{ stat: 'poison.damage', op: 'pct', value: 20 * r }] })) },

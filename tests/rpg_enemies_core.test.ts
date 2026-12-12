@@ -250,7 +250,7 @@ describe('status resistance and speed', () => {
   test('speed grows to x1.2 by wave 100', () => {
     close(speedScale(1), 1);
     close(speedScale(100), 1.2);
-    close(speedScale(150), 1.2);
+    close(speedScale(150), 1.2);   // the wave generator's curve (rules.speedScale reads it)
   });
 });
 
@@ -416,5 +416,44 @@ describe('batch 2: tough, a test spawn keeps its speed through phases, changeIn 
     strike(f, b, 900, { armorIgnore: 1 });
     run(f, 3);
     expect(b.d).toBe(7);
+  });
+});
+
+describe('batch 3: the repair a second on screen, the regeneration cut, a Phantom at spawn, protection that ends with its giver', () => {
+  test('EnemyView.repair is what it really gets a second: its own regeneration, not counted twice', () => {
+    const { f } = enemyBench();
+    const e = enemy(f, 'grunt', 7, { hp: 1000 });
+    (e as unknown as { ownRepair: number }).ownRepair = 0.08;
+    strike(f, e, 500);
+    run(f, 1);
+    close(e.repair ?? 0, 0.08, 1e-9);
+  });
+  test('a Phantom spawned while its group hides is hidden from its first tick', () => {
+    const { f } = enemyBench();
+    enemy(f, 'grunt', 6, { hp: 1e9, abilities: [{ id: 'cloak', visible: 1, hidden: 5, warn: 0.2 }] });
+    run(f, 1.5);
+    const late = enemy(f, 'grunt', 7, { hp: 1e9, abilities: [{ id: 'cloak', visible: 1, hidden: 5, warn: 0.2 }] });
+    expect(late.hidden).toBe(1);
+    expect(late.cloakIn ?? 0).toBeGreaterThan(0);
+  });
+  test('protection ends at once when its giver dies or the enemy is out of its reach; protectFrom names the giver', () => {
+    const { f } = enemyBench();
+    const g = enemy(f, 'grunt', 7, { hp: 1e9, abilities: [{ id: 'protect', radius: 1.5, share: 0.3 }] });
+    const e = enemy(f, 'grunt', 7.5, { hp: 1e9 });
+    run(f, 0.1);
+    expect(e.protectFrom).toBe(g.id);
+    strike(f, g, 1e12);
+    run(f, 1 / 60);
+    expect(e.protectGets).toBe(0);
+    close(strike(f, e, 100).dealt, 100);
+    const g2 = enemy(f, 'grunt', 7, { hp: 1e9, abilities: [{ id: 'protect', radius: 1.5, share: 0.3 }] });
+    const w = enemy(f, 'grunt', 8, { hp: 1e9, speed: 2 });
+    run(f, 0.1);
+    expect(w.protectFrom).toBe(g2.id);
+    run(f, 1.2);
+    expect(w.protectGets).toBe(0);
+  });
+  test('one speed curve: rules.speedScale is the wave generator\'s', () => {
+    for (const w of [1, 10, 40, 77, 100, 140]) close(speedScale(w), campaignWave(w).speedScale, 1e-9);
   });
 });

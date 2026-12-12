@@ -13,7 +13,7 @@ import { newBuild, pickSecondary as modelPick, reset as modelReset, buy as model
 import type { AbilitySpec, BossCycleStep, BossDef, BossId, BossPhase, ElementId, EnemyDef, EnemyId, FamilyId, NodeId, Sheet, TierId, TowerBuild, WeaponId } from '../contract';
 import { ELEMENT_IDS, WEAPON_IDS, elementPointsAt } from '../contract';
 import { ARMOUR_CAP, ENEMIES, TIERS } from '../data/enemies';
-import { AB_STATE, EnemyRuntime, MAX_ABILITIES, type ChildSpec, type EnemyHost, type REnemy } from './enemies/core/runtime';
+import { AB_STATE, EnemyRuntime, MAX_ABILITIES, REP_SLOTS, type ChildSpec, type EnemyHost, type REnemy } from './enemies/core/runtime';
 import { compose, modMask } from './enemies/core/compose';
 import { ALL_ABILITIES } from './enemies/core/all';
 import { scoreFor } from './enemies/core/targeting';
@@ -38,7 +38,7 @@ import { BOARD_COLS, BOARD_ROWS, Rng, buildLane, unbuildable, type Lane } from '
 import { buildRegistry, tagDefByKey, units } from './registry';
 import { ALL_MECHANICS } from './mechanics';
 import {
-  AREA_WEAPONS, ARMOR_FLOOR, ASSIST, BEAM_PACKET, CAMPAIGN, GRUNT_SPEED, OFFSPRING, REJUDGE, SHIELD_MULT, WINDUP_PAUSE, gruntHp, PROTECT_CAP, REPAIR_CAP, TOUGH, GATE_REGEN, LEAK, CALL_BONUS, CAPS, GATE, HARD_CAP, KILL_XP, LIMITS, MAX_LIVE_CALL, MAX_SPAWNING, SHARED, catchUp,
+  AREA_WEAPONS, ARMOR_FLOOR, ASSIST, BEAM_PACKET, CAMPAIGN, GRUNT_SPEED, OFFSPRING, REJUDGE, SHIELD_MULT, WINDUP_PAUSE, gruntHp, PROTECT_CAP, TOUGH, GATE_REGEN, LEAK, CALL_BONUS, CAPS, GATE, HARD_CAP, KILL_XP, LIMITS, MAX_LIVE_CALL, MAX_SPAWNING, SHARED, catchUp,
   MAX_TOWERS, MOVE, PRICE, PROC, RESPEC_COST, ROAD, SELL, SHIELD, SPREAD, START_GOLD, STATUS_RULE, WAVE_GAP, refHit, speedScale, trainRate,
   xpBetween,
 } from './rules';
@@ -141,7 +141,7 @@ class En implements EnemyView {
   edef: EnemyDef = ENEMIES.grunt;
   hidden = 0; cloakNext = Infinity; warnUntil = -1;
   protGets = 0; protUntil = -1; protGive = 0; protRadius = 0;
-  repBucket = 0; repAt = 0; repairedAt = -99; repairRate = 0; ownRepair = 0; repTick = 0;
+  readonly repT = new Float64Array(REP_SLOTS).fill(-99); readonly repA = new Float64Array(REP_SLOTS); repairedAt = -99; repairRate = 0; ownRepair = 0; repTick = 0;
   phase = 0; phaseFloor = 1; staggerUntil = -1; armourHits = 0; armorUnit = 0;
   statusTime = 1; slowPower = 1;
   abN = 0;
@@ -559,6 +559,8 @@ class Fight implements FightTest {
   private defaultTargeting = true;
   /** The enemy framework's runtime (src/rpg/sim/enemies/core/runtime.ts). */
   private readonly rt: EnemyRuntime;
+  /** The runs of test spawns, by wave (FightTest.spawn). */
+  private readonly testRuns = new Map<number, WaveRun>();
   /** The campaign (CampaignView). */
   readonly campaign = { last: CAMPAIGN.last, won: false, endless: false };
   /** The boss bar (BossBarView), refreshed every tick; null while no boss walks. */
@@ -1161,7 +1163,7 @@ class Fight implements FightTest {
     const e = this.enPool.pop() ?? new En();
     const boss = def.family === 'boss';
     e.id = this.nextId++; e.alive = true; e.wave = wave; e.run = run;
-    e.arch = def.id; e.family = def.family; e.edef = def; e.tier = boss ? 'normal' : s.tier; e.mods = c.mods; e.child = def.family === 'offspring';
+    e.arch = def.id; e.family = def.family; e.edef = def; e.tier = s.tier; e.mods = c.mods; e.child = def.family === 'offspring';
     e.kind = (def.art in KIND_TO_ENEMY ? def.art : 'mite') as EnemyKind;
     e.rank = boss ? 'boss' : e.tier === 'champion' ? 'champion' : e.tier === 'elite' ? 'elite' : 'normal';
     let hp = s.hp * this.difficulty, gold = s.gold, xp = s.xp, spd = 1;
@@ -1184,7 +1186,7 @@ class Fight implements FightTest {
     e.healT = 0; e.healedAt = -99; e.lastTower = -1;
     e.hidden = 0; e.cloakNext = Infinity; e.cloakIn = Infinity; e.warnUntil = -1; e.protGets = 0; e.protUntil = -1; e.protectFrom = -1;
     e.healGot = 0; e.healAt = this.time; e.healRate = 0;
-    e.repBucket = REPAIR_CAP * hp; e.repAt = this.time; e.repairedAt = -99; e.repairRate = 0; e.repair = 0; e.repTick = 0;
+    e.repT.fill(-99); e.repA.fill(0); e.repairedAt = -99; e.repairRate = 0; e.repair = 0; e.repTick = 0;
     e.phase = 0; e.phaseFloor = 1; e.staggerUntil = -1; e.nextPhaseAt = 0;
     e.staggerMul = 0.5; e.shieldDelay = SHIELD.delay; e.shieldRegen = SHIELD.regen; e.takes = 0; e.bossMul = 1; e.cycle = -1; e.cycleNext = Infinity; e.changeIn = Infinity;
     e.bornAt = this.time; e.easeFrom = -1; e.guardOf = -1; e.vNow = e.speed; e.childXp = 0; e.riderXp = 0;
@@ -2415,7 +2417,9 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     }
     const def = tagDefByKey(key);
     e.tVal[k] = value;
-    e.tUntil[k] = this.time + (seconds ?? def.keep ?? 4);
+    // marks, exposed and shred are statuses: Resistant shortens them (counters a mechanic keeps are not)
+    const sec = seconds ?? def.keep ?? 4;
+    e.tUntil[k] = this.time + ((def.role ?? 'none') !== 'none' && Number.isFinite(sec) ? sec * e.statusTime : sec);
     if ((def.role ?? 'none') !== 'none' && value > 0 && !quiet) {
       const ev = this.emit('mark', e.x, e.y);
       if (ev) { ev.enemy = e.id; ev.name = def.id; ev.amount = value; ev.tower = src; }
@@ -2780,16 +2784,20 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     const id: EnemyId = (kind in KIND_TO_ENEMY ? KIND_TO_ENEMY[kind as EnemyKind] : kind) as EnemyId;
     const ed = ENEMIES[id] ?? ENEMIES.grunt;
     const tier: TierId = o.tier ?? (kind === 'champion' ? 'champion' : 'normal');
-    const hp = o.hp ?? ed.hp * def.gruntHp * (ed.family === 'boss' ? 10 : 1);
-    const run: WaveRun = { def: { ...def, spawns: [{ t: 0, id, tier, mods: modMask(o.mods), hp: hp / this.difficulty, gold: 1, xp: 1 }] }, i: 0, t: 0, left: 1, cleared: true, start: this.time };
+    const mods = modMask(o.mods);
+    // health: its share of a Grunt with its tier's and modifiers' health (bosses x10), unless the test gives its own
+    const hp = o.hp ?? ed.hp * def.gruntHp * (ed.family === 'boss' ? 10 : 1) * compose(ed, tier, mods).hp;
+    // test spawns of one wave share one run (one rhythm, like a real wave's: a Phantom group hides together)
+    let run = this.testRuns.get(w);
+    if (!run) { run = { def, i: 0, t: 0, left: 0, cleared: true, start: this.time }; this.testRuns.set(w, run); }
+    run.left++;
     const save = this.rng.state;
-    const e = this.spawnEnemy(run, run.def.spawns[0], true, w);
+    const e = this.spawnEnemy(run, { t: 0, id, tier, mods, hp: hp / this.difficulty, gold: 1, xp: 1 }, true, w);
     this.rng.state = save;
     if (kind in KIND_TO_ENEMY) e.kind = kind as EnemyKind;
     e.hp = e.maxHp = hp;
     e.tough = e.family === 'boss' || hp >= TOUGH * this.gruntOf(w);
     if (o.shield !== undefined) e.maxShield = e.shield = o.shield; else e.maxShield = e.shield = compose(ed, e.tier, e.mods).shield * hp;
-    e.repBucket = REPAIR_CAP * hp;
     e.xpPerHp = (e.xpWorth * (1 - KILL_XP) * (1 - SHARED)) / Math.max(1e-9, hp + e.maxShield);
     if (o.armourHits !== undefined) { e.armourHits = o.armourHits; e.armor = o.armourHits * e.armorUnit; }
     if (o.armor !== undefined) { e.armor = o.armor; e.armourHits = e.armorUnit > 0 ? o.armor / e.armorUnit : 0; }

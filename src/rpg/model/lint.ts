@@ -16,7 +16,7 @@ import {
   type ElementId, type Mod, type NodeDef, type PairDef, type Req, type StatDef, type TreeId, type WeaponId,
 } from '../contract';
 import type { Catalog, Model } from './engine';
-import { COUNTERS, ROLE_MAX } from '../data/elements/kit';
+import { COUNTERS, ROLE_MAX, TEMPLATED, TEXT_NUMBER_EXCEPTIONS } from '../data/elements/kit';
 
 export const LINT_CHECKS = [
   'ids', 'ranks', 'requirements', 'primary', 'forms', 'secondary', 'pairings', 'stats', 'words',
@@ -609,9 +609,19 @@ export function lintElement(cat: Catalog, el: ElementId): ElementLintResult {
   for (const m of E.mechanics) if (!granted.has(m.id)) warnings.push(`mechanic ${m.id}: no node grants it`);
   for (const d of E.stats) if (d.min !== undefined && d.max !== undefined && d.min > d.max) errors.stats.push(`${d.id}: min above max`);
 
-  /* texts */
+  /* texts: every mod's number in its rank text; and every number of a rank text is a mod's or printed from a stat
+   * ({stat.id} templates of data/elements/kit.ts), never typed in (TEXT_NUMBER_EXCEPTIONS lists what may be) */
+  const modNums = (m: Mod, base: number): number[] => {
+    const v = m.value;
+    if (m.op === 'add') return [Math.abs(v), base + v];
+    if (m.op === 'pct') return [Math.abs(v), base * (1 + v / 100)];
+    return [v, Math.abs((1 - v) * 100), Math.abs((v - 1) * 100), v * 100, v ? 1 / v : 0, base * v];
+  };
   for (const n of E.nodes) n.ranks.forEach((r, i) => {
     for (const m of r.mods ?? []) if (!statesMod(r.text, m, own.get(m.stat)?.base ?? 0)) errors.texts.push(`${n.id} rank ${i + 1}: the text does not state ${m.stat} ${m.op} ${m.value}: "${r.text}"`);
+    const allowed = new Set([...(TEMPLATED.get(r.text) ?? []), ...TEXT_NUMBER_EXCEPTIONS, ...(r.mods ?? []).flatMap((m) => modNums(m, own.get(m.stat)?.base ?? 0))].map((x) => round(x)));
+    const typed = (r.text.match(/\d+(?:\.\d+)?/g) ?? []).map(Number).filter((x) => !allowed.has(round(x)));
+    if (typed.length) errors.texts.push(`${n.id} rank ${i + 1}: the number(s) ${typed.join(', ')} are typed in: print them from a stat (templates() in data/elements/kit.ts) or a mod: "${r.text}"`);
     if (r.text.length > WORDS.upgradeLine + 25) warnings.push(`${n.id} rank ${i + 1}: ${r.text.length} characters (one line): "${r.text}"`);
   });
   for (const m of E.mechanics) {

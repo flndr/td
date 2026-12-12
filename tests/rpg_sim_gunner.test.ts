@@ -15,7 +15,8 @@ import { PAIRS, WEAPONS } from '../src/rpg/data';
 import { coverage, createTestFight, units, type EnemyView, type FightEvent, type FightTest, type MechanicImpl, type TowerView } from '../src/rpg/sim';
 import { ALL_MECHANICS } from '../src/rpg/sim/mechanics';
 import { MECHANICS as GUNNER } from '../src/rpg/sim/mechanics/gunner';
-import { gruntHpOf } from '../src/rpg/sim/mechanics/gunner/primary';
+import { TOUGH } from '../src/rpg/sim/rules';
+import { campaignWave } from '../src/rpg/sim/waves/index';
 import { liveRhythm } from '../src/rpg/model/band';
 
 /* ------------------------------------------------------------------ the data (tests read balance numbers here) */
@@ -94,6 +95,8 @@ const isHit = (e: FightEvent) => e.type === 'hit' || e.type === 'crit';
 const hitsOn = (evs: FightEvent[], id: number, cause?: string) => evs.filter((e) => isHit(e) && e.enemy === id && (!cause || e.cause === cause));
 const fires = (evs: FightEvent[], cause: string, name?: string) => evs.filter((e) => e.type === 'fire' && e.cause === cause && (name === undefined || e.name === name));
 const close = (a: number, b: number, eps = 1e-6) => Math.abs(a - b) <= eps * Math.max(1, Math.abs(b));
+/** A Grunt's health in wave w (the campaign's wave, as the fight makes it; difficulty 1). */
+const gruntOf = (w: number) => campaignWave(w).gruntHp;
 const kill = (e: EnemyView) => { (e as { hp: number }).hp = 1e-3; };
 
 /* The forms (each works on a tower that bought nothing else) and the synergies (level 20 only). */
@@ -114,7 +117,8 @@ describe('coverage', () => {
     expect(mine.length).toBe(declared.size);
     expect(mine.filter((m) => !m.implemented).map((m) => m.id)).toEqual([]);
     expect(cov.unknown).toEqual([]);
-    expect(cov.unreadStats.filter((s) => s.startsWith('gunner.') || s.startsWith('gunner+'))).toEqual([]);
+    // gunner.bigHp only prints the fight's TOUGH in Big Game's text (the fight decides toughness: EnemyView.tough)
+    expect(cov.unreadStats.filter((s) => (s.startsWith('gunner.') || s.startsWith('gunner+')) && s !== 'gunner.bigHp')).toEqual([]);
   });
 });
 
@@ -379,25 +383,31 @@ describe('p:gunner forms and upgrades', () => {
     expect(hitsOn(second, b.id)[0].type).toBe('crit');
   });
 
-  test('Big Game (Sniper): hits on enemies with at least bigHp Grunts of health deal +bossDamage, whatever their rank', () => {
-    /** Hits on one still enemy whose maximum health is `grunts` Grunts of its wave (its health stays huge: it never dies). */
+  test('Big Game (Sniper): hits against tough enemies (bosses, and at least TOUGH Grunts of health) deal +bossDamage, whatever their tier', () => {
+    /** Hits on one still enemy spawned with `grunts` Grunts of its wave's health (then made unkillable: toughness is
+     *  decided by the fight when it spawns). */
     const hits = (grunts: number, o: { kind?: string; wave?: number; tier?: 'champion' } = {}) => {
       const { f, s } = bench({ nodes: [SNIPER] });
-      const e = f.spawn((o.kind ?? 'mite') as 'mite', { d: 7, hp: 1e12, speed: 0, armor: 0, wave: o.wave, tier: o.tier });
-      (e as { maxHp: number }).maxHp = grunts * gruntHpOf(e.wave);
-      return { s, h: hitsOn(collect(f, 60 * 4), e.id).filter((x) => x.type === 'hit') };
+      const w = o.wave ?? 1;
+      const e = f.spawn((o.kind ?? 'mite') as 'mite', { d: 7, hp: grunts * gruntOf(w), speed: 0, armor: 0, wave: w, tier: o.tier });
+      const tough = !!e.tough;
+      (e as { hp: number }).hp = 1e12;
+      return { s, tough, h: hitsOn(collect(f, 60 * 4), e.id).filter((x) => x.type === 'hit') };
     };
-    const big = hits(5);
+    const big = hits(TOUGH);
     const s = big.s;
     expect(s['gunner.bossDamage']).toBe(modOf(SNIPER, 'gunner.bossDamage'));
-    expect(s['gunner.bigHp']).toBe(baseOf('gunner.bigHp'));
-    expect(big.h.length).toBeGreaterThan(0);
-    for (const h of big.h) expect(h.amount).toBeCloseTo(s.damage * (1 + s['gunner.bossDamage'] / 100), 6);
-    // the threshold is the Grunt of the enemy's own wave
-    for (const h of hits(s['gunner.bigHp'] * 1.01, { wave: 60 }).h) expect(h.amount).toBeCloseTo(s.damage * (1 + s['gunner.bossDamage'] / 100), 6);
-    // below it: plain damage, a boss and a champion included (rank and tier do not count, health does)
-    for (const o of [{}, { kind: 'boss' }, { tier: 'champion' as const }, { wave: 60 }]) {
-      const small = hits(s['gunner.bigHp'] * 0.98, o);
+    expect(s['gunner.bigHp']).toBe(TOUGH);                   // the text prints the fight's own number
+    const bonus = s.damage * (1 + s['gunner.bossDamage'] / 100);
+    for (const x of [big, hits(TOUGH * 1.01, { wave: 60 }), hits(0.5, { kind: 'boss' })]) {
+      expect(x.tough).toBe(true);
+      expect(x.h.length).toBeGreaterThan(0);
+      for (const h of x.h) expect(h.amount).toBeCloseTo(bonus, 6);
+    }
+    // below it: plain damage, a champion included (the tier does not count, health does)
+    for (const o of [{}, { tier: 'champion' as const }, { wave: 60 }]) {
+      const small = hits(TOUGH * 0.98, o);
+      expect(small.tough).toBe(false);
       expect(small.h.length).toBeGreaterThan(0);
       for (const h of small.h) expect(h.amount).toBeCloseTo(s.damage, 6);
     }
@@ -426,7 +436,7 @@ describe('p:gunner forms and upgrades', () => {
     const small = foe(f, 7.3, { hp: 1e6 });                // 'first' would take this one
     const big = foe(f, 6.7, { hp: 1e9 });
     // both below Big Game's health (the Sniper's own bonus): only Kill Order's is in these numbers
-    for (const e of [small, big]) (e as { maxHp: number }).maxHp = s['gunner.bigHp'] * gruntHpOf(e.wave) * 0.9;
+    for (const e of [small, big]) (e as { tough: boolean }).tough = false;
     const evs = collect(f, 60 * 4);
     expect(t.target).toBe(big.id);
     const plain = hitsOn(evs, big.id).filter((x) => x.type === 'hit');

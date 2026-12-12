@@ -307,7 +307,12 @@ export function continueRun(): boolean {
   f.setPaused(false);
   f.setSpeed(START_SPEED);
   startWith(adopt(f, s.seed, s.played));
-  say(`Welcome back. Wave ${f.wave + 1} comes next.`, 'info');
+  // a save from an older version: what no longer fits was dropped by the fight (the rest of each build is kept)
+  const dropped = f.restored;
+  const lostElement = dropped?.elementDropped.length ?? 0, lostSteps = dropped?.stepsDropped.length ?? 0;
+  if (lostElement > 0) say(lostElement === 1 ? "Welcome back. One tower's element no longer fits: its points are back to spend." : `Welcome back. ${lostElement} towers' elements no longer fit: their points are back to spend.`, 'info', undefined, 6);
+  else if (lostSteps > 0) say(lostSteps === 1 ? "Welcome back. One tower lost a step that no longer exists: its point is back." : `Welcome back. ${lostSteps} towers lost steps that no longer exist: their points are back.`, 'info', undefined, 6);
+  else say(`Welcome back. Wave ${f.wave + 1} comes next.`, 'info');
   return true;
 }
 

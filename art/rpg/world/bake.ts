@@ -294,7 +294,7 @@ export interface WorldArt {
   boss: WorldUnit;
   /** Sprites that are not units, drawn over one ('brood-egg' at the Broodmother's points cradle0..5): 1 facing,
    *  sprites[0], no shadow (shadow null). */
-  overlays: Partial<Record<${OVERLAY_IDS.map((x) => j(x)).join(' | ')}, Omit<WorldUnit, 'shadow' | 'shadowImage'> & { shadow: null; shadowImage: null }>>;
+  overlays: Partial<Record<${OVERLAY_IDS.map((x) => j(x)).join(' | ')}, Omit<WorldUnit, 'shadow' | 'shadowImage' | 'shadowAtlas'> & { shadow: null; shadowImage: null; shadowAtlas: null }>>;
   /** Total bytes of every image above (each image once). */
   bytes: number;
 }

@@ -30,17 +30,17 @@ const STATS: StatDef[] = [
   // Chain Reaction
   { id: 'electricity.range', label: 'Jolt range', digits: 1, base: 6, min: 1, conditional: true },
   { id: 'electricity.falloff', label: 'Jolt damage kept at each jump', unit: '%', base: 60, min: 0, max: 100, conditional: true },
-  { id: 'electricity.transmitDamage', label: 'Transmission damage of the hit', unit: '%', base: 8, min: 0, conditional: true },
+  { id: 'electricity.transmitDamage', label: 'Transmission damage of the hit', unit: '%', base: 12, min: 0, conditional: true },
   { id: 'electricity.transmitShare', label: 'Voltage a transmission passes on', unit: '%', base: 40, min: 0, max: 80, conditional: true },
   { id: 'electricity.transmitEvery', label: 'Transmissions of one enemy at most every', unit: 's', digits: 2, base: 0.25, min: 0.1, lowerIsBetter: true, conditional: true },
   { id: 'electricity.transmitJumps', label: 'Enemies a transmission reaches', base: 2, min: 1, integer: true, conditional: true },
-  { id: 'electricity.deathDamage', label: 'Death Jolt damage per point of Voltage', unit: '%', digits: 2, base: 0.15, min: 0, conditional: true },
+  { id: 'electricity.deathDamage', label: 'Death Jolt damage per point of Voltage', unit: '%', digits: 2, base: 0.2, min: 0, conditional: true },
   { id: 'electricity.deathJumps', label: 'Enemies a Death Jolt reaches', base: 3, min: 1, integer: true, conditional: true },
   { id: 'electricity.deathShare', label: 'Voltage a Death Jolt passes on', unit: '%', base: 50, min: 0, max: 80, conditional: true },
   { id: 'electricity.cascades', label: 'Generations of cascading jolts', base: 3, min: 1, max: 4, integer: true, conditional: true },
   { id: 'electricity.cascadeJumps', label: 'More enemies a cascading jolt reaches', base: 1, min: 0, integer: true, conditional: true },
   // Overload
-  { id: 'electricity.blastDamage', label: 'Blast damage per point of Voltage used, shared', unit: '%', digits: 2, base: 0.35, min: 0, conditional: true },
+  { id: 'electricity.blastDamage', label: 'Blast damage per point of Voltage used, shared', unit: '%', digits: 2, base: 0.6, min: 0, conditional: true },
   { id: 'electricity.blastRadius', label: 'Blast radius', digits: 1, base: 4, min: 0, conditional: true },
   { id: 'electricity.blastTargets', label: 'Enemies a blast hits', base: 3, min: 1, integer: true, conditional: true },
   { id: 'electricity.blastGuard', label: 'Blasts of one enemy at most every', unit: 's', digits: 1, base: 1.5, min: 0.25, lowerIsBetter: true, conditional: true },
@@ -52,10 +52,10 @@ const STATS: StatDef[] = [
   // Static Field
   { id: 'electricity.fieldRadius', label: 'Field radius', digits: 1, base: 4, min: 0, conditional: true },
   { id: 'electricity.fieldTime', label: 'Field lasts', unit: 's', digits: 1, base: 3, min: 0, conditional: true },
-  { id: 'electricity.fieldDamage', label: 'Field damage a second', unit: '%', digits: 1, base: 1.2, min: 0, conditional: true },
+  { id: 'electricity.fieldDamage', label: 'Field damage a second', unit: '%', digits: 1, base: 2, min: 0, conditional: true },
   { id: 'electricity.fieldVoltage', label: 'Voltage a second in a field', base: 10, min: 0, conditional: true },
   { id: 'electricity.boltEvery', label: 'Lightning strikes in a field every', unit: 's', digits: 1, base: 1, min: 0.25, lowerIsBetter: true, conditional: true },
-  { id: 'electricity.boltDamage', label: 'Lightning strike damage', unit: '%', digits: 1, base: 2.5, min: 0, conditional: true },
+  { id: 'electricity.boltDamage', label: 'Lightning strike damage', unit: '%', digits: 1, base: 4, min: 0, conditional: true },
 ];
 
 const MECHANICS: MechanicDef[] = [

@@ -47,7 +47,8 @@ function unstableBonus(ctx: ElementCtx, e: Foe): number {
  *  DPS (both before the class resistance and the core's caps, which healthDamage applies). */
 function healthShare(ctx: ElementCtx, e: Foe, share: number, capOfDps: number, name?: string): void {
   if (!(share > 0) || !(e.maxHp > 0)) return;
-  const cap = Math.max(0, ctx.stat('dps') * capOfDps);
+  // the tower's direct DPS on e: a Beam holding e counts its Focus (ctx.focus; 1 for every other tower)
+  const cap = Math.max(0, ctx.stat('dps') * ctx.focus(e) * capOfDps);
   const s = Math.min(share, cap / e.maxHp);
   if (s > 0) ctx.healthDamage(e, s, name ? { name } : undefined);
 }

@@ -72,10 +72,12 @@ export const ELEMENT_LIMITS = {
    *  x share`, where the main target of an attack (cause attack or repeat, the first enemy) has share 1, and every
    *  other enemy the attack reaches has the share of its cause (an enemy pierced: `pierce`). One attack never
    *  applies more to one enemy than its largest single share (a shell's hit and its blast are not added). A hit is
-   *  worth at most `maxSeconds` of fire. Elemental damage ('element') applies nothing by itself. */
+   *  worth at most `maxSeconds` of fire. Elemental damage ('element') applies nothing by itself. The balance pass
+   *  (ELEMENTS_BALANCE.md) lowered `explosion` from 0.35 to 0.2: an area weapon's blast filled every enemy's meter
+   *  almost as fast as its main target's, so its elements were worth two to three times a single-target tower's. */
   apply: {
     pierce: 0.6,
-    share: { attack: 1, repeat: 1, projectile: 0.5, chain: 0.5, discharge: 0.5, explosion: 0.35, zone: 0.4, link: 0.4, dot: 0, effect: 0, element: 0 } as Readonly<Record<Cause, number>>,
+    share: { attack: 1, repeat: 1, projectile: 0.5, chain: 0.5, discharge: 0.5, explosion: 0.2, zone: 0.4, link: 0.4, dot: 0, effect: 0, element: 0 } as Readonly<Record<Cause, number>>,
     maxSeconds: 2,
   },
   /** Build-up taken by enemy class (elites, champions and bosses partly resist elements: spec section 22). */
@@ -102,8 +104,9 @@ export const ELEMENT_LIMITS = {
   eventsPerTick: 96,
   /** Ground zones: per tower and in all (the oldest gives way), at most `overlap` zones of one element count on one
    *  enemy per zone tick (capped stacking), at most `targets` enemies per zone tick, radius and seconds bounds, and
-   *  a new zone of the same tower and mechanic closer than `merge` x radius to an old one renews the old one. */
-  zones: { perTower: 6, total: 48, overlap: 2, targets: 30, every: 0.5, minEvery: 0.1, maxR: 3, maxSeconds: 15, merge: 0.6 },
+   *  a new zone of the same tower and mechanic closer than `merge` x radius to an old one renews the old one.
+   *  `targets` was 30; the balance pass made it 16 so that a pool, rift or field in a dense pack is bounded. */
+  zones: { perTower: 6, total: 48, overlap: 2, targets: 16, every: 0.5, minEvery: 0.1, maxR: 3, maxSeconds: 15, merge: 0.6 },
   /** Gravity (decision 8): pulls move an enemy back along the lane towards an anchor behind it, never forward, at
    *  most `perTick` tiles a tick from all anchors together (overlapping fields are capped, not summed), and at most
    *  `budget` tiles in its whole life by class (no permanent hold), times `resist` by class. Enemies within reach

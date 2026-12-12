@@ -18,7 +18,7 @@ import { branch, ranks, root, statusStats } from './kit';
 
 const STATS: StatDef[] = [
   ...statusStats('frost', 'Chill', { buildup: 30, max: 100, seconds: 4 }),
-  { id: 'frost.slow', label: 'Slow at full Chill', unit: '%', base: 40, min: 0, max: 60, conditional: true },
+  { id: 'frost.slow', label: 'Slow at full Chill', unit: '%', base: 35, min: 0, max: 60, conditional: true },
   { id: 'frost.freezeAt', label: 'Chill to freeze', base: 100, min: 10, lowerIsBetter: true, conditional: true },
   { id: 'frost.freezeTime', label: 'Freeze lasts', unit: 's', digits: 1, base: 1, min: 0.1, max: 3, conditional: true },
   { id: 'frost.freezeCost', label: 'Chill a freeze uses', unit: '%', base: 30, min: 0, max: 100, conditional: true },

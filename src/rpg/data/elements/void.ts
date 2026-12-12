@@ -7,7 +7,7 @@
 //
 // The numbers (provisional, measured with the bots: ELEMENTS_BUILD.md, "How to build an element"):
 // - Decay builds at {void.buildup} a second of the tower's fire on its target, at most {void.max}.
-// - Each point of Decay deals {void.damage} of the tower's direct DPS a second (full Decay: +10%), and full Decay
+// - Each point of Decay deals {void.damage} of the tower's direct DPS a second (full Decay: +15%), and full Decay
 //   also takes {void.health} of the enemy's maximum health a second, at most {void.healthCap} of the tower's direct
 //   DPS (both before the class resistance: a boss takes 15% of it).
 // - Instability (the status's stacks) is a second count on enemies carrying Decay: Accelerated Consumption and
@@ -19,9 +19,9 @@ import { branch, ranks, root, statusStats } from './kit';
 
 const STATS: StatDef[] = [
   ...statusStats('void', 'Decay', { buildup: 25, max: 100, seconds: 4 }),
-  { id: 'void.damage', label: 'Decay damage a second per point of Decay', unit: '%', digits: 2, base: 0.1, min: 0, conditional: true },
-  { id: 'void.health', label: 'Maximum health decayed a second at full Decay', unit: '%', digits: 2, base: 0.5, min: 0, conditional: true },
-  { id: 'void.healthCap', label: 'Health decay a second at most, of direct DPS', unit: '%', base: 100, min: 0, conditional: true },
+  { id: 'void.damage', label: 'Decay damage a second per point of Decay', unit: '%', digits: 2, base: 0.15, min: 0, conditional: true },
+  { id: 'void.health', label: 'Maximum health decayed a second at full Decay', unit: '%', digits: 2, base: 0.75, min: 0, conditional: true },
+  { id: 'void.healthCap', label: 'Health decay a second at most, of direct DPS', unit: '%', base: 30, min: 0, conditional: true },
   // Instability (Accelerated Consumption, Destabilization)
   { id: 'void.unstable', label: 'More Decay damage per point of Instability', unit: '%', base: 3, min: 0, conditional: true },
   { id: 'void.exposure', label: 'Instability a second under Decay', digits: 1, base: 1, min: 0, conditional: true },
@@ -51,7 +51,7 @@ const STATS: StatDef[] = [
   { id: 'void.riftCap', label: 'Rift damage a second at most, of direct DPS', unit: '%', base: 3, min: 0, conditional: true },
   { id: 'void.riftDecay', label: 'Decay a second in a rift', base: 2.5, min: 0, conditional: true },
   { id: 'void.riftHealth', label: 'Maximum health a rift decays a second', unit: '%', digits: 2, base: 0.25, min: 0, conditional: true },
-  { id: 'void.riftHealthCap', label: 'Rift health decay a second at most, of direct DPS', unit: '%', base: 25, min: 0, conditional: true },
+  { id: 'void.riftHealthCap', label: 'Rift health decay a second at most, of direct DPS', unit: '%', base: 10, min: 0, conditional: true },
 ];
 
 const MECHANICS: MechanicDef[] = [
@@ -103,7 +103,7 @@ const NODES = [
     { kind: 'attribute', name: 'Decay Potency', glyph: 'damage', ranks: ranks(3, (r) => ({ text: `Decay damage +${15 * r}%`, mods: [{ stat: 'void.damage', op: 'pct', value: 15 * r }, { stat: 'void.health', op: 'pct', value: 15 * r }] })) },
     { kind: 'enhancement', name: 'Persistent Decay', glyph: 'duration', ranks: ranks(3, (r) => ({ text: `Decay lasts +${r} s`, mods: [{ stat: 'void.seconds', op: 'add', value: r }] })) },
     { kind: 'mechanic', name: 'Accelerated Consumption', glyph: 'charge', grants: ['void.accelerated'], ranks: [{ text: 'Lasting Decay builds Instability, which deepens it' }] },
-    { kind: 'enhancement', name: 'Deep Consumption', glyph: 'focus', ranks: ranks(3, (r) => ({ text: `Health decay +${20 * r}%, its cap +${20 * r}% of DPS`, mods: [{ stat: 'void.health', op: 'pct', value: 20 * r }, { stat: 'void.healthCap', op: 'add', value: 20 * r }] })) },
+    { kind: 'enhancement', name: 'Deep Consumption', glyph: 'focus', ranks: ranks(3, (r) => ({ text: `Health decay +${20 * r}%, its cap +${5 * r}% of DPS`, mods: [{ stat: 'void.health', op: 'pct', value: 20 * r }, { stat: 'void.healthCap', op: 'add', value: 5 * r }] })) },
     { kind: 'keystone', name: 'Oblivion', glyph: 'star', grants: ['void.oblivion'], ranks: [{ text: 'Full Decay strikes for a share of maximum health' }] },
   ]),
   ...branch('void', 'collapse', 1, [

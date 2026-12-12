@@ -6,7 +6,7 @@
 // The numbers (measured with the bots: ELEMENTS_BUILD.md, "How to build an element", and the lead's last section):
 // - Contamination builds at {radiation.buildup} a second of the tower's fire on its target, at most {radiation.max}.
 // - Each point makes the enemy take {radiation.vulnerability} % more damage from every tower (full Contamination:
-//   +15%; with Critical Mass's attributes 160 points at 0.195, about +31%). This is the game's "exposed": it shares ONE cap with the
+//   +8%; with Critical Mass's attributes 160 points at 0.104, about +17%). This is the game's "exposed": it shares ONE cap with the
 //   weapons' marks and every other extra damage taken (CAPS.damageTaken, +100% in all).
 // - Each point cuts healing and regeneration by {radiation.cut} % (full: 50%); the core's cut is 75% at most.
 // - Radiation deals no damage over time of its own: its own damage is the blasts of Critical Mass.
@@ -16,7 +16,7 @@ import { branch, ranks, root, statusStats } from './kit';
 
 const STATS: StatDef[] = [
   ...statusStats('radiation', 'Contamination', { buildup: 25, max: 100, seconds: 4 }),
-  { id: 'radiation.vulnerability', label: 'Extra damage taken per point of Contamination', unit: '%', digits: 2, base: 0.15, min: 0, conditional: true },
+  { id: 'radiation.vulnerability', label: 'Extra damage taken per point of Contamination', unit: '%', digits: 2, base: 0.08, min: 0, conditional: true },
   { id: 'radiation.cut', label: 'Healing and regeneration cut per point of Contamination', unit: '%', digits: 2, base: 0.5, min: 0, conditional: true },
   // Contagion
   { id: 'radiation.transferAt', label: 'Contamination before it passes to others', base: 50, min: 1, lowerIsBetter: true, conditional: true },
@@ -30,7 +30,7 @@ const STATS: StatDef[] = [
   // Critical Mass
   { id: 'radiation.criticalAt', label: 'Contamination to detonate', base: 100, min: 10, lowerIsBetter: true, conditional: true },
   { id: 'radiation.criticalCost', label: 'Contamination a blast uses', unit: '%', base: 50, min: 0, max: 100, conditional: true },
-  { id: 'radiation.blastDamage', label: 'Radioactive blast damage', unit: '%', base: 35, min: 0, conditional: true },
+  { id: 'radiation.blastDamage', label: 'Radioactive blast damage', unit: '%', base: 25, min: 0, conditional: true },
   { id: 'radiation.blastRadius', label: 'Radioactive blast radius', digits: 1, base: 4, min: 0, conditional: true },
   { id: 'radiation.blastTargets', label: 'Enemies a blast hits', base: 4, min: 1, max: 24, integer: true, conditional: true },
   { id: 'radiation.blastGuard', label: 'Blasts of one enemy at most every', unit: 's', digits: 1, base: 3, min: 0.25, lowerIsBetter: true, conditional: true },
@@ -40,7 +40,7 @@ const STATS: StatDef[] = [
   { id: 'radiation.zoneRadius', label: 'Fallout radius', digits: 1, base: 4, min: 0, conditional: true },
   { id: 'radiation.zoneTime', label: 'Fallout lasts', unit: 's', digits: 1, base: 3, min: 0, conditional: true },
   { id: 'radiation.zoneApply', label: 'Contamination a second in fallout', base: 20, min: 0, conditional: true },
-  { id: 'radiation.falloutVuln', label: 'Extra damage taken in Nuclear Fallout', unit: '%', base: 20, min: 0, conditional: true },
+  { id: 'radiation.falloutVuln', label: 'Extra damage taken in Nuclear Fallout', unit: '%', base: 12, min: 0, conditional: true },
   { id: 'radiation.falloutCut', label: 'Healing and regeneration cut in Nuclear Fallout', unit: '%', base: 50, min: 0, conditional: true },
 ];
 
@@ -115,7 +115,7 @@ const NODES = [
     { kind: 'mechanic', name: 'Radioactive Residue', glyph: 'trail', grants: ['radiation.residue'], ranks: [{ text: 'A contaminated enemy that dies leaves fallout that contaminates' }] },
     { kind: 'enhancement', name: 'Fallout Expansion', glyph: 'radius', ranks: ranks(3, (r) => ({ text: `Fallout radius +${r}`, mods: [{ stat: 'radiation.zoneRadius', op: 'add', value: r }] })) },
     { kind: 'enhancement', name: 'Persistent Fallout', glyph: 'duration', ranks: ranks(3, (r) => ({ text: `Fallout lasts +${r} s`, mods: [{ stat: 'radiation.zoneTime', op: 'add', value: r }] })) },
-    { kind: 'keystone', name: 'Nuclear Fallout', glyph: 'star', grants: ['radiation.nuclearFallout'], ranks: [{ text: 'Fallout: +20% damage taken, heals cut 50%, +50% Contamination', mods: [{ stat: 'radiation.zoneApply', op: 'pct', value: 50 }] }] },
+    { kind: 'keystone', name: 'Nuclear Fallout', glyph: 'star', grants: ['radiation.nuclearFallout'], ranks: [{ text: 'Fallout: +12% damage taken, heals cut 50%, +50% Contamination', mods: [{ stat: 'radiation.zoneApply', op: 'pct', value: 50 }] }] },
   ]),
 ];
 

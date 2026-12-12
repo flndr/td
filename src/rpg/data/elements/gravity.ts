@@ -15,7 +15,7 @@ import { branch, ranks, root, statusStats } from './kit';
 
 const STATS: StatDef[] = [
   ...statusStats('gravity', 'Pressure', { buildup: 25, max: 100, seconds: 3 }),
-  { id: 'gravity.slow', label: 'Slow at full Pressure', unit: '%', base: 20, min: 0, max: 60, conditional: true },
+  { id: 'gravity.slow', label: 'Slow at full Pressure', unit: '%', base: 35, min: 0, max: 60, conditional: true },
   // Attraction
   { id: 'gravity.waveAt', label: 'Pressure for an Attraction Wave', base: 50, min: 1, lowerIsBetter: true, conditional: true },
   { id: 'gravity.pullRadius', label: 'Attraction radius', digits: 1, base: 6, min: 0, max: 12, conditional: true },

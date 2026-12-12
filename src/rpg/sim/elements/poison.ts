@@ -61,7 +61,10 @@ export const ELEMENT = defineElement({
         ctx.zone({
           x: e.x, y: e.y, r: units(ctx.stat('poison.poolRadius')), seconds: ctx.stat('poison.poolTime'),
           dps: ctx.stat('dps') * pct(ctx.stat('poison.poolDamage')),
+          // Toxic Wasteland: pools poison the enemies in them, but only up to {poison.poolToxicityMax} (a pool keeps a
+          // stream poisoned low; the towers' own fire takes it higher)
           apply: waste ? ctx.stat('poison.poolToxicity') : 0,
+          applyMax: ctx.stat('poison.poolToxicityMax'),
           power: waste ? 1 : 0.6,
         });
       },

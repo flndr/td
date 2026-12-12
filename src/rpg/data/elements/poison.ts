@@ -15,14 +15,14 @@ const STATS: StatDef[] = [
   ...statusStats('poison', 'Toxicity', { buildup: 25, max: 100, seconds: 4 }),
   { id: 'poison.damage', label: 'Poison damage a second per point of Toxicity', unit: '%', digits: 2, base: 0.25, min: 0, conditional: true },
   // Infection
-  { id: 'poison.spreadShare', label: 'Toxicity passed on', unit: '%', base: 50, min: 0, max: 80, conditional: true },
-  { id: 'poison.spreadTargets', label: 'Enemies infected', base: 4, min: 0, integer: true, conditional: true },
+  { id: 'poison.spreadShare', label: 'Toxicity passed on', unit: '%', base: 40, min: 0, max: 80, conditional: true },
+  { id: 'poison.spreadTargets', label: 'Enemies infected', base: 3, min: 0, integer: true, conditional: true },
   { id: 'poison.spreadRadius', label: 'Spread radius', digits: 1, base: 6, min: 0, conditional: true },
   { id: 'poison.generations', label: 'Generations of spreading', base: 3, min: 1, max: 4, integer: true, conditional: true },
   // Toxic Rupture
   { id: 'poison.ruptureAt', label: 'Toxicity to rupture', base: 100, min: 10, lowerIsBetter: true, conditional: true },
   { id: 'poison.ruptureCost', label: 'Toxicity a rupture uses', unit: '%', base: 50, min: 0, max: 100, conditional: true },
-  { id: 'poison.ruptureDamage', label: 'Rupture damage', unit: '%', base: 60, min: 0, conditional: true },
+  { id: 'poison.ruptureDamage', label: 'Rupture damage', unit: '%', base: 30, min: 0, conditional: true },
   { id: 'poison.ruptureRadius', label: 'Rupture radius', digits: 1, base: 4, min: 0, conditional: true },
   { id: 'poison.ruptureTargets', label: 'Enemies a rupture hits', base: 4, min: 1, integer: true, conditional: true },
   { id: 'poison.ruptureGuard', label: 'Ruptures of one enemy at most every', unit: 's', digits: 1, base: 2, min: 0.25, lowerIsBetter: true, conditional: true },
@@ -31,8 +31,9 @@ const STATS: StatDef[] = [
   // Toxic Wasteland
   { id: 'poison.poolRadius', label: 'Pool radius', digits: 1, base: 4, min: 0, conditional: true },
   { id: 'poison.poolTime', label: 'Pool lasts', unit: 's', digits: 1, base: 3, min: 0, conditional: true },
-  { id: 'poison.poolDamage', label: 'Pool damage a second', unit: '%', base: 6, min: 0, conditional: true },
-  { id: 'poison.poolToxicity', label: 'Toxicity a second in a pool', base: 10, min: 0, conditional: true },
+  { id: 'poison.poolDamage', label: 'Pool damage a second', unit: '%', digits: 1, base: 2.5, min: 0, conditional: true },
+  { id: 'poison.poolToxicity', label: 'Toxicity a second in a pool', base: 5, min: 0, conditional: true },
+  { id: 'poison.poolToxicityMax', label: 'Pools poison enemies up to', base: 30, min: 0, conditional: true },
 ];
 
 const MECHANICS: MechanicDef[] = [
@@ -68,8 +69,8 @@ const MECHANICS: MechanicDef[] = [
   },
   {
     id: 'poison.wasteland', name: 'Toxic Wasteland', upgrades: 'poison.residue',
-    text: 'Pools also poison: enemies in a pool gain {poison.poolToxicity} Toxicity a second, so a pool keeps a stream of enemies poisoned and their deaths make new pools.',
-    stats: ['poison.poolToxicity', 'poison.poolDamage', 'poison.poolRadius', 'poison.poolTime'],
+    text: 'Pools also poison: enemies in a pool gain {poison.poolToxicity} Toxicity a second, up to {poison.poolToxicityMax} Toxicity, so a pool keeps a stream of enemies poisoned and their deaths make new pools.',
+    stats: ['poison.poolToxicity', 'poison.poolToxicityMax', 'poison.poolDamage', 'poison.poolRadius', 'poison.poolTime'],
   },
 ];
 
@@ -77,7 +78,7 @@ const NODES = [
   root('poison', 'Poison', 'Attacks build up Toxicity, which deals damage over time', ['poison.toxicity']),
   ...branch('poison', 'infection', 0, [
     { kind: 'attribute', name: 'Infectious Toxicity', glyph: 'charge', ranks: ranks(3, (r) => ({ text: `Toxicity build-up +${20 * r}%`, mods: [{ stat: 'poison.buildup', op: 'pct', value: 20 * r }] })) },
-    { kind: 'mechanic', name: 'Death Transmission', glyph: 'split', grants: ['poison.transmission'], ranks: [{ text: 'A poisoned enemy that dies passes on half its Toxicity' }] },
+    { kind: 'mechanic', name: 'Death Transmission', glyph: 'split', grants: ['poison.transmission'], ranks: [{ text: 'A poisoned enemy that dies passes on 40% of its Toxicity' }] },
     { kind: 'enhancement', name: 'Transmission Radius', glyph: 'radius', ranks: ranks(3, (r) => ({ text: `Spread radius +${2 * r}`, mods: [{ stat: 'poison.spreadRadius', op: 'add', value: 2 * r }] })) },
     { kind: 'enhancement', name: 'Potent Infection', glyph: 'damage', ranks: ranks(3, (r) => ({ text: `Toxicity passed on +${5 * r}%`, mods: [{ stat: 'poison.spreadShare', op: 'add', value: 5 * r }] })) },
     { kind: 'keystone', name: 'Pandemic', glyph: 'chain', grants: ['poison.pandemic'], ranks: [{ text: 'Infected enemies spread it again when they die, 3 generations deep' }] },
@@ -86,7 +87,7 @@ const NODES = [
     { kind: 'attribute', name: 'Toxic Potency', glyph: 'damage', ranks: ranks(3, (r) => ({ text: `Poison damage +${20 * r}%`, mods: [{ stat: 'poison.damage', op: 'pct', value: 20 * r }] })) },
     { kind: 'enhancement', name: 'Toxic Capacity', glyph: 'ammo', ranks: ranks(3, (r) => ({ text: `Toxicity at most +${25 * r}`, mods: [{ stat: 'poison.max', op: 'add', value: 25 * r }] })) },
     { kind: 'mechanic', name: 'Chemical Instability', glyph: 'blast', grants: ['poison.rupture'], ranks: [{ text: 'Enemies rupture at full Toxicity, hurting those around them' }] },
-    { kind: 'enhancement', name: 'Rupture Damage', glyph: 'blast', ranks: ranks(3, (r) => ({ text: `Rupture damage +${20 * r}%, radius +${r}`, mods: [{ stat: 'poison.ruptureDamage', op: 'add', value: 20 * r }, { stat: 'poison.ruptureRadius', op: 'add', value: r }] })) },
+    { kind: 'enhancement', name: 'Rupture Damage', glyph: 'blast', ranks: ranks(3, (r) => ({ text: `Rupture damage +${10 * r}%, radius +${r}`, mods: [{ stat: 'poison.ruptureDamage', op: 'add', value: 10 * r }, { stat: 'poison.ruptureRadius', op: 'add', value: r }] })) },
     { kind: 'keystone', name: 'Toxic Rupture', glyph: 'star', grants: ['poison.toxicRupture'], ranks: [{ text: 'Ruptures use all Toxicity, hit harder for it and poison those hit' }] },
   ]),
   ...branch('poison', 'toxic-wasteland', 2, [

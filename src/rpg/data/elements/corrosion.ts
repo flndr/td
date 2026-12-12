@@ -6,7 +6,7 @@
 //
 // The numbers (provisional, measured with the bots: ELEMENTS_BUILD.md, "How to build an element"):
 // - Corrosion builds at {corrosion.buildup} a second of the tower's fire on its target, at most {corrosion.max}.
-// - Armour removed = {corrosion.strip} per 10 Corrosion, at most {corrosion.most} (40% at 67 Corrosion on the base).
+// - Armour removed = {corrosion.strip} per 10 Corrosion, at most {corrosion.most} (50% at 63 Corrosion on the base).
 //   Worn armour does not grow back while the Corrosion lasts and for {corrosion.linger} after it ends.
 // - Against an enemy without armour the base effect does nothing (the specification): Exposed Structure (extra
 //   damage taken, through the shared cap), the acid pools' damage and the structural damage of branch C are what a
@@ -17,21 +17,21 @@ import { branch, ranks, root, statusStats } from './kit';
 
 const STATS: StatDef[] = [
   ...statusStats('corrosion', 'Corrosion', { buildup: 30, max: 100, seconds: 4 }),
-  { id: 'corrosion.strip', label: 'Armour removed per 10 Corrosion', unit: '%', base: 6, min: 0, conditional: true },
-  { id: 'corrosion.most', label: 'Armour removed at most', unit: '%', base: 40, min: 0, max: 75, conditional: true },
+  { id: 'corrosion.strip', label: 'Armour removed per 10 Corrosion', unit: '%', base: 8, min: 0, conditional: true },
+  { id: 'corrosion.most', label: 'Armour removed at most', unit: '%', base: 50, min: 0, max: 75, conditional: true },
   { id: 'corrosion.linger', label: 'Worn armour stays after Corrosion ends', unit: 's', digits: 1, base: 0.5, min: 0.5, conditional: true },
   // Exposed Structure, Armour Dissolution
-  { id: 'corrosion.exposedAt', label: 'Corrosion to expose the structure', base: 50, min: 1, lowerIsBetter: true, conditional: true },
-  { id: 'corrosion.exposed', label: 'Extra damage taken when exposed', unit: '%', base: 8, min: 0, conditional: true },
+  { id: 'corrosion.exposedAt', label: 'Corrosion to expose the structure', base: 40, min: 1, lowerIsBetter: true, conditional: true },
+  { id: 'corrosion.exposed', label: 'Extra damage taken when exposed', unit: '%', base: 16, min: 0, conditional: true },
   { id: 'corrosion.dissolveShred', label: 'Armour removed at full Corrosion, extra', unit: '%', base: 15, min: 0, conditional: true },
-  { id: 'corrosion.dissolveDamage', label: 'Extra damage taken at full Corrosion', unit: '%', base: 7, min: 0, conditional: true },
+  { id: 'corrosion.dissolveDamage', label: 'Extra damage taken at full Corrosion', unit: '%', base: 10, min: 0, conditional: true },
   // Corrosive Residue, Acid Wasteland
   { id: 'corrosion.poolRadius', label: 'Acid pool radius', digits: 1, base: 4, min: 0, conditional: true },
   { id: 'corrosion.poolTime', label: 'Acid pool lasts', unit: 's', digits: 1, base: 3, min: 0, conditional: true },
   { id: 'corrosion.poolCorrosion', label: 'Corrosion a second in an acid pool', base: 20, min: 0, conditional: true },
-  { id: 'corrosion.poolDamage', label: 'Acid pool damage a second', unit: '%', base: 2.5, digits: 1, min: 0, conditional: true },
+  { id: 'corrosion.poolDamage', label: 'Acid pool damage a second', unit: '%', base: 4, digits: 1, min: 0, conditional: true },
   // Material Fatigue, Critical Degradation, Structural Collapse
-  { id: 'corrosion.fatigue', label: 'Structural damage a second at full Corrosion', unit: '%', base: 4, digits: 1, min: 0, conditional: true },
+  { id: 'corrosion.fatigue', label: 'Structural damage a second at full Corrosion', unit: '%', base: 6, digits: 1, min: 0, conditional: true },
   { id: 'corrosion.fatigueRate', label: 'Fatigue a second at full Corrosion', digits: 1, base: 4, min: 0, conditional: true },
   { id: 'corrosion.ruptureAt', label: 'Fatigue to rupture', base: 25, min: 1, lowerIsBetter: true, conditional: true },
   { id: 'corrosion.ruptureDamage', label: 'Rupture damage', unit: '%', base: 40, min: 0, conditional: true },
@@ -91,8 +91,8 @@ const NODES = [
     { kind: 'attribute', name: 'Corrosive Potency', glyph: 'damage', ranks: ranks(3, (r) => ({ text: `Armour removed per 10 Corrosion +${r}%`, mods: [{ stat: 'corrosion.strip', op: 'add', value: r }] })) },
     { kind: 'enhancement', name: 'Material Penetration', glyph: 'pierce', ranks: ranks(3, (r) => ({ text: `Armour removed at most +${8 * r}%`, mods: [{ stat: 'corrosion.most', op: 'add', value: 8 * r }] })) },
     { kind: 'enhancement', name: 'Persistent Erosion', glyph: 'duration', ranks: ranks(3, (r) => ({ text: `Corrosion lasts +${r} s`, mods: [{ stat: 'corrosion.seconds', op: 'add', value: r }] })) },
-    { kind: 'mechanic', name: 'Exposed Structure', glyph: 'mark', grants: ['corrosion.exposed'], ranks: [{ text: 'Enemies at 50 Corrosion take 8% more damage' }] },
-    { kind: 'keystone', name: 'Armour Dissolution', glyph: 'star', grants: ['corrosion.dissolution'], ranks: [{ text: 'At full Corrosion: 15% more armour removed, 7% more damage taken' }] },
+    { kind: 'mechanic', name: 'Exposed Structure', glyph: 'mark', grants: ['corrosion.exposed'], ranks: [{ text: 'Enemies at 40 Corrosion take 16% more damage' }] },
+    { kind: 'keystone', name: 'Armour Dissolution', glyph: 'star', grants: ['corrosion.dissolution'], ranks: [{ text: 'At full Corrosion: 15% more armour removed, 10% more damage taken' }] },
   ]),
   ...branch('corrosion', 'acid-pools', 1, [
     { kind: 'attribute', name: 'Acid Potency', glyph: 'armor', ranks: ranks(3, (r) => ({ text: `Armour removed at most +${4 * r}%`, mods: [{ stat: 'corrosion.most', op: 'add', value: 4 * r }] })) },
@@ -106,8 +106,8 @@ const NODES = [
     {
       kind: 'mechanic', name: 'Material Fatigue', glyph: 'charge', grants: ['corrosion.fatigue'],
       ranks: ranks(3, (r) => (r === 1
-        ? { text: 'Corroded enemies take 4% of DPS a second and gain fatigue' }
-        : { text: `Structural damage ${4 + 1.5 * (r - 1)}% of DPS a second, fatigue ${4 + r - 1}`, mods: [{ stat: 'corrosion.fatigue', op: 'add', value: 1.5 * (r - 1) }, { stat: 'corrosion.fatigueRate', op: 'add', value: r - 1 }] })),
+        ? { text: 'Corroded enemies take 6% of DPS a second and gain fatigue' }
+        : { text: `Structural damage ${6 + 1.5 * (r - 1)}% of DPS a second, fatigue ${4 + r - 1}`, mods: [{ stat: 'corrosion.fatigue', op: 'add', value: 1.5 * (r - 1) }, { stat: 'corrosion.fatigueRate', op: 'add', value: r - 1 }] })),
     },
     { kind: 'mechanic', name: 'Critical Degradation', glyph: 'blast', grants: ['corrosion.rupture'], ranks: [{ text: 'At 25 fatigue an enemy ruptures, hurting those around it' }] },
     { kind: 'enhancement', name: 'Fragmentation', glyph: 'blast', ranks: ranks(3, (r) => ({ text: `Rupture damage +${10 * r}%, radius +${r}`, mods: [{ stat: 'corrosion.ruptureDamage', op: 'add', value: 10 * r }, { stat: 'corrosion.ruptureRadius', op: 'add', value: r }] })) },

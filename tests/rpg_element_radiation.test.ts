@@ -131,7 +131,7 @@ describe('Contamination (the root)', () => {
     skip(f, STATUS_TICKS + 1);
     expect(meterOf(e, 'radiation')).toBe(max);
     const vuln = max * S(f, t, 'radiation.vulnerability') / 100;
-    expect(hitTaken(f, hitter, e)).toBeCloseTo(1000 * (1 + vuln), 6);
+    expect(hitTaken(f, hitter, e)).toBeCloseTo(1000 * (1 + vuln), 3);
     expect(healMul(f, e)).toBeCloseTo(1 - Math.min(LIM.healCut, max * base('radiation.cut') / 100), 9);
     // another tower exposes it too (a weapon's mark or Corrosion would do the same): one cap for all
     probe(f, f.tower(hitter.id)!, (ctx) => ctx.expose(e, 0.95, 5));

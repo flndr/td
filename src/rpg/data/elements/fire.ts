@@ -11,7 +11,7 @@
 //   towers on one enemy about +70 (more than twice as fast); a boss (40% build-up) nets only about +6. Once the fire
 //   stops the Heat falls and ends {fire.seconds} after the last build-up (Poison: 25 a second, no fall, 4 s).
 // - At {fire.igniteAt} Heat or more the enemy burns: each point of Heat deals {fire.burn} of the tower's direct DPS a
-//   second (full Heat, 100, is +20% of the tower's damage on that enemy). Below it, nothing.
+//   second (full Heat, 100, is +25% of the tower's damage on that enemy). Below it, nothing.
 // - Every spread of Heat (Flame Transmission, Death Ignition) reaches only enemies that are not burning yet, so spreads
 //   cannot feed each other; explosions share what they pass on; ground fire heats only up to {fire.groundHeatMax}.
 // - Distances are range units (4 to a tile), as on every sheet.
@@ -21,8 +21,8 @@ import { branch, ranks, root, statusStats } from './kit';
 const STATS: StatDef[] = [
   ...statusStats('fire', 'Heat', { buildup: 40, max: 100, seconds: 2.5 }),
   { id: 'fire.decay', label: 'Heat lost a second, of its most', unit: '%', digits: 1, base: 10, min: 2, max: 100, lowerIsBetter: true, conditional: true },
-  { id: 'fire.igniteAt', label: 'Heat to burn', base: 30, min: 1, lowerIsBetter: true, conditional: true },
-  { id: 'fire.burn', label: 'Burning damage a second per point of Heat', unit: '%', digits: 2, base: 0.2, min: 0, conditional: true },
+  { id: 'fire.igniteAt', label: 'Heat to burn', base: 15, min: 1, lowerIsBetter: true, conditional: true },
+  { id: 'fire.burn', label: 'Burning damage a second per point of Heat', unit: '%', digits: 2, base: 0.25, min: 0, conditional: true },
   // Combustion
   { id: 'fire.blastAt', label: 'Heat to explode', base: 100, min: 10, lowerIsBetter: true, conditional: true },
   { id: 'fire.blastCost', label: 'Heat an explosion uses', unit: '%', base: 50, min: 0, max: 100, conditional: true },
@@ -35,9 +35,9 @@ const STATS: StatDef[] = [
   // Scorched Earth
   { id: 'fire.groundRadius', label: 'Ground fire radius', digits: 1, base: 4, min: 0, conditional: true },
   { id: 'fire.groundTime', label: 'Ground fire lasts', unit: 's', digits: 1, base: 3, min: 0, conditional: true },
-  { id: 'fire.groundDamage', label: 'Ground fire damage a second', unit: '%', digits: 1, base: 1.5, min: 0, conditional: true },
+  { id: 'fire.groundDamage', label: 'Ground fire damage a second', unit: '%', digits: 1, base: 1, min: 0, conditional: true },
   { id: 'fire.groundHeat', label: 'Heat a second in ground fire', base: 20, min: 0, conditional: true },
-  { id: 'fire.groundHeatMax', label: 'Ground fire heats enemies up to', base: 35, min: 0, conditional: true },
+  { id: 'fire.groundHeatMax', label: 'Ground fire heats enemies up to', base: 25, min: 0, conditional: true },
   // Wildfire
   { id: 'fire.spreadAt', label: 'Heat to spread', base: 80, min: 1, lowerIsBetter: true, conditional: true },
   { id: 'fire.spreadEvery', label: 'Spreads of one enemy at most every', unit: 's', digits: 1, base: 1, min: 0.25, lowerIsBetter: true, conditional: true },
@@ -109,7 +109,7 @@ const NODES = [
     { kind: 'keystone', name: 'Scorched Earth', glyph: 'burn', grants: ['fire.scorched'], ranks: [{ text: 'Ground fire lasts +2 s and heats passing enemies', mods: [{ stat: 'fire.groundTime', op: 'add', value: 2 }] }] },
   ]),
   ...branch('fire', 'wildfire', 2, [
-    { kind: 'attribute', name: 'Flame Intensity', glyph: 'burn', ranks: ranks(3, (r) => ({ text: `Burning damage +${15 * r}%`, mods: [{ stat: 'fire.burn', op: 'pct', value: 15 * r }] })) },
+    { kind: 'attribute', name: 'Flame Intensity', glyph: 'burn', ranks: ranks(3, (r) => ({ text: `Burning damage +${10 * r}%`, mods: [{ stat: 'fire.burn', op: 'pct', value: 10 * r }] })) },
     { kind: 'mechanic', name: 'Flame Transmission', glyph: 'split', grants: ['fire.transmission'], ranks: [{ text: 'Very hot enemies pass Heat to the enemies next to them' }] },
     {
       kind: 'mechanic', name: 'Death Ignition', glyph: 'blast', grants: ['fire.ignition'],

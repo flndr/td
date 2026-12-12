@@ -171,7 +171,7 @@ describe('progression', () => {
     const o2 = M.offer(b, 'e:poison/death-transmission');
     expect(o2.changes!.map((c) => c.id)).toEqual(['poison.transmission']);
     expect(o2.changes![0].before).toBe('');
-    expect(o2.changes![0].after).toContain('50%');
+    expect(o2.changes![0].after).toContain(`${ELEMENTS.poison.stats.find((x) => x.id === 'poison.spreadShare')!.base}%`);
     for (const id of ['e:poison/death-transmission', 'e:poison/transmission-radius', 'e:poison/potent-infection']) b = M.buy(b, id)!;
     const o3 = M.offer(b, 'e:poison/pandemic');
     expect(o3.changes![0].before).toContain('passes to each');            // Death Transmission, as it is now

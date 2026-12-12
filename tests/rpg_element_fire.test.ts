@@ -336,7 +336,8 @@ describe('Wildfire', () => {
     const n = S(f, t, 'fire.spreadTargets');
     expect(got.filter((m) => m > 0).length).toBe(n);
     expect(got.slice(n).every((m) => m === 0)).toBe(true);   // the nearest first
-    const share = S(f, t, 'fire.spreadShare') / 100;
+    // each X%, while the receivers together stay within ELEMENT_LIMITS.spreadShare of the source (review finding 6)
+    const share = Math.min(S(f, t, 'fire.spreadShare') / 100, LIM.spreadShare / n);
     for (const m of got.slice(0, n)) { expect(m).toBeLessThanOrEqual(100 * share + 1e-6); expect(m).toBeGreaterThan((100 - decayStep(f, t)) * share - decayStep(f, t) - 1e-6); }
     // the burning neighbour got nothing (it only cooled)
     expect(meterOf(burning, 'fire')).toBeLessThan(60);
@@ -368,7 +369,7 @@ describe('Wildfire', () => {
     const got = others.map((x) => meterOf(x, 'fire'));
     const n = S(f, t, 'fire.deathTargets');
     expect(got.filter((m) => m > 0).length).toBe(n);
-    for (const m of got.slice(0, n)) expect(m).toBeCloseTo(70 * S(f, t, 'fire.deathShare') / 100, 6);
+    for (const m of got.slice(0, n)) expect(m).toBeCloseTo(70 * Math.min(S(f, t, 'fire.deathShare') / 100, LIM.spreadShare / n), 6);
   });
 
   test('without Firestorm Heat passed on does not pass on again; with Firestorm it does, to its generations', () => {

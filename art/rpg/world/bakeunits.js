@@ -53,6 +53,13 @@ export async function bakeKind({ kind, ppt = 234, ss }) {
       const g = spec.build(k / frames);
       const root = new K.THREE.Group(); root.add(g); g.rotation.y = yawForFacing(f, facings);
       const sp = renderU(root, win, ppt, { quality: 1, ss: sso, shadowSize, ground: k === 0, glow: { r: 0.016, k: 1.1 } });
+      { // a sprite on its window's edge is clipped: the window (size) is too small
+        const { W, H, rgba } = sp, A = (x, y) => rgba[(y * W + x) * 4 + 3] > 8;
+        let e = null;
+        for (let x = 0; x < W && !e; x++) if (A(x, 0)) e = 'top'; else if (A(x, H - 1)) e = 'bottom';
+        for (let y = 0; y < H && !e; y++) if (A(0, y)) e = 'left'; else if (A(W - 1, y)) e = 'right';
+        if (e) errors.push(`${id}: facing ${f} frame ${k} touches the window edge (${e}); raise size`);
+      }
       const tr = trimColor(sp);
       if (tr.empty || tr.w < 8 || tr.h < 8) errors.push(`${id}: facing ${f} frame ${k} is empty (${tr.w} x ${tr.h})`);
       sprites.push(tr);

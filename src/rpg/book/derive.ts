@@ -1,7 +1,7 @@
 // The design book's view of the data: trees, nodes, stats and mechanics looked up across all six weapon files and
 // their pairings, and plain-word renderings of requirements and modifiers. Everything here is read from
 // src/rpg/data (WEAPONS, PAIRS, RULES) and the contract; nothing about a weapon is written in this file.
-import { CORE_STATS, PATHS, WEAPON_IDS, type MechanicDef, type Mod, type NodeDef, type NodeId, type NodeKind, type PairDef, type PairId, type Req, type StatDef, type StatId, type TreeId, type WeaponDef, type WeaponId } from '../contract';
+import { CORE_STATS, PIPELINE_STATS, PATHS, WEAPON_IDS, type MechanicDef, type Mod, type NodeDef, type NodeId, type NodeKind, type PairDef, type PairId, type Req, type StatDef, type StatId, type TreeId, type WeaponDef, type WeaponId } from '../contract';
 import { PAIRS, RULES, WEAPONS } from '../data';
 
 export { PAIRS, RULES, WEAPONS, WEAPON_IDS, PATHS };
@@ -78,7 +78,7 @@ function addStats(stats: StatDef[] | undefined, from: string, base?: Record<Stat
 function addMechs(m: MechanicDef[] | undefined, from: string): void {
   for (const x of arr(m)) MECHS.set(x.id, { ...x, from });
 }
-for (const s of CORE_STATS) STATS.set(s.id, { ...s, from: 'core' });
+for (const s of [...CORE_STATS, ...PIPELINE_STATS]) STATS.set(s.id, { ...s, from: 'core' });
 for (const w of WEAPON_IDS) {
   const d = W(w);
   if (!d) continue;

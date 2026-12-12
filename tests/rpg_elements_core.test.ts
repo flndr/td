@@ -8,9 +8,9 @@ import { ELEMENTS, PAIRS, RULES, WEAPONS } from '../src/rpg/data';
 import * as M from '../src/rpg/model';
 import { createTestFight, loadFight, type EnemyView, type FightTest, type TowerView } from '../src/rpg/sim';
 import { CAPS, ELEMENT_LIMITS as LIM, STATUS_RULE } from '../src/rpg/sim/rules';
-import { defineElement, type ElementImpl } from '../src/rpg/sim/elements/core';
+import { defineElement, ELEMENT_WORK, type ElementImpl } from '../src/rpg/sim/elements/core';
 import {
-  ALL_MECHANICS, addTower, collect, contributionsOf, coreOf, elementBench, foe, meterOf, probe, skip, stateOf,
+  ALL_ELEMENTS, ALL_MECHANICS, FORM, addTower, collect, contributionsOf, coreOf, elementBench, foe, meterOf, probe, skip, stateOf,
 } from '../src/rpg/sim/elements/core/testkit';
 import { ST_ELEMENT, ST_FROZEN, ST_PULLED } from '../src/rpg/sim/contract';
 
@@ -927,5 +927,158 @@ describe('second pass: core options', () => {
     g.train(p.tower.id, 2);
     const ups = g.drainEvents().filter((x) => x.type === 'levelUp').map((x) => [x.amount, x.name]);
     expect(ups).toEqual([[14, 'elementPoint'], [15, '']]);
+  });
+});
+
+/* ================================================================== third pass: the work of a tick */
+
+describe('third pass: the work of a tick (review findings 4 and 5)', () => {
+  const CHAIN_NODES: [string, number][] = [...TRANSMISSION, ...RUPTURE];
+  /** The review's synthetic chain: a death sets off the next enemy's threshold, which kills it. */
+  const CHAIN = defineElement({
+    id: 'poison', potency: () => 1,
+    abilities: [
+      { mechanic: 'poison.toxicity', on: 'tick', run() {} },
+      {
+        mechanic: 'poison.transmission', on: 'death',
+        run(ctx, e) { let m: EnemyView | null = null; for (const n of ctx.near(e.x, e.y, 0.45, e)) if (n.d > e.d && (!m || n.d < m.d)) m = n; if (m) ctx.apply(m, 200); },
+      },
+      { mechanic: 'poison.rupture', on: 'threshold', run(ctx, e) { ctx.damage(e, 1e9); } },
+    ],
+  });
+  type Inner = { etrigs: { e: EnemyView | null; kind: number }[]; etrigHead: number; units: number };
+  const queuedOn = (c: object, e: EnemyView) => { const q = c as unknown as Inner; return q.etrigs.slice(q.etrigHead).some((x) => x.e === e); };
+  function chain() {
+    const { f, t } = elementBench({ elements: [CHAIN], element: 'poison', nodes: CHAIN_NODES as never, waypoints: [[4, -1], [4, 13]] });
+    (f.tower(t.id) as unknown as { pausedUntil: number }).pausedUntil = 1e9;
+    const es: EnemyView[] = [];
+    for (let i = 0; i < 150; i++) es.push(foe(f, 0.3 + i * 0.08, { hp: 1e6, speed: 0 }));
+    probe(f, t, (ctx) => { for (const e of es) ctx.apply(e, 10); });
+    probe(f, t, (ctx) => ctx.damage(es[0], 1e9));
+    const c = coreOf(f);
+    let stuck = 0, maxUnits = 0, ticks = 0;
+    const deadBy: number[] = [];
+    for (; ticks < 600 && es.some((e) => e.alive); ticks++) {
+      f.step(); f.drainEvents();
+      maxUnits = Math.max(maxUnits, (c as unknown as Inner).units);
+      deadBy.push(es.filter((e) => !e.alive).length);
+      // a pending threshold bit always has its trigger waiting (never stuck)
+      for (const e of es) { const st = stateOf(e); if (e.alive && st && st.pending && !queuedOn(c, e)) stuck++; }
+    }
+    skip(f, 5);
+    return { f, c, es, stuck, maxUnits, ticks, deadBy };
+  }
+
+  test('a chain of deaths and thresholds runs to its end over several ticks: nothing stuck, nothing dropped, deterministic', () => {
+    const a = chain(), b = chain();
+    // the chain runs to the end of the line (each death sets off one enemy further along, up to 0.45 away)
+    expect(a.es[a.es.length - 1].alive).toBe(false);
+    expect(a.c.counts.thresholds).toBe(149);
+    expect(a.c.counts.deaths).toBe(a.c.counts.thresholds + 1);
+    expect(a.stuck).toBe(0);
+    expect(Object.keys(a.f.stats.droppedBy ?? {}).filter((k) => k.startsWith("element"))).toEqual([]);
+    expect(a.c.waiting).toEqual({ enemy: 0, tower: 0, deaths: 0 });
+    expect(a.deadBy).toEqual(b.deadBy);
+    // spread over ticks: no tick does much more than its work units (one item may finish past them)
+    expect(a.maxUnits).toBeLessThanOrEqual(ELEMENT_WORK.work.units + 10);
+  });
+
+  test('with little work a tick, the chain still ends; it only takes more ticks', () => {
+    const was = ELEMENT_WORK.work.units;
+    ELEMENT_WORK.work.units = 5;
+    try {
+      const a = chain();
+      ELEMENT_WORK.work.units = was;
+      const b = chain();
+      // the same enemies die, only later
+      expect(a.es.map((e) => e.alive)).toEqual(b.es.map((e) => e.alive));
+      expect(a.c.counts.deaths).toBe(b.c.counts.deaths);
+      expect(a.stuck).toBe(0);
+      expect(a.ticks).toBeGreaterThan(5);
+      expect(a.c.counts.carried).toBeGreaterThan(0);
+    } finally { ELEMENT_WORK.work.units = was; }
+  });
+
+  test('a full queue drops and counts; the dropped threshold leaves no pending bit, so it can fire again', () => {
+    const was = ELEMENT_WORK.queue.enemy;
+    ELEMENT_WORK.queue.enemy = 5;
+    try {
+      P.thresholdConsume = 0;
+      const { f, t } = bench({ nodes: RUPTURE as never });
+      (f.tower(t.id) as unknown as { pausedUntil: number }).pausedUntil = 1e9;
+      P.dot = false;
+      const es: EnemyView[] = [];
+      for (let i = 0; i < 20; i++) es.push(foe(f, 2 + i * 0.1, { hp: 1e9, speed: 0 }));
+      probe(f, t, (ctx) => { for (const e of es) ctx.apply(e, 1); });     // the statuses start (their triggers queue too)
+      skip(f, 2);
+      const before = f.stats.droppedBy?.['element enemy triggers'] ?? 0;
+      probe(f, t, (ctx) => { for (const e of es) ctx.apply(e, 200); });
+      const pend = es.filter((e) => stateOf(e)!.pending).length;
+      expect(pend).toBe(5);
+      expect((f.stats.droppedBy?.['element enemy triggers'] ?? 0) - before).toBe(15);
+      skip(f, 2);
+      expect(log.filter((x) => x.startsWith('threshold')).length).toBe(5);
+      expect(es.filter((e) => stateOf(e)!.pending).length).toBe(0);
+    } finally { ELEMENT_WORK.queue.enemy = was; }
+  });
+
+  test('a threshold carried past its tick still runs when its enemy dies while it waits (on the enemy as it died)', () => {
+    const was = ELEMENT_WORK.work.units;
+    ELEMENT_WORK.work.units = 1;
+    try {
+      P.thresholdConsume = 0;
+      const { f, t } = bench({ nodes: RUPTURE as never });
+      (f.tower(t.id) as unknown as { pausedUntil: number }).pausedUntil = 1e9;
+      P.dot = false;
+      const es: EnemyView[] = [];
+      for (let i = 0; i < 6; i++) es.push(foe(f, 2 + i * 0.1, { hp: 1e9, speed: 0 }));
+      probe(f, t, (ctx) => { for (const e of es) ctx.apply(e, 1); });
+      skip(f, 10);
+      probe(f, t, (ctx) => { for (const e of es) ctx.apply(e, 200); });
+      skip(f, 1);                                   // one threshold ran, five wait
+      expect(coreOf(f).waiting.enemy).toBe(5);
+      for (const e of es.slice(3)) (e as unknown as { hp: number }).hp = 0.5;
+      probe(f, t, (ctx) => { for (const e of es.slice(3)) ctx.damage(e, 10); });
+      skip(f, 10);
+      expect(log.filter((x) => x.startsWith('threshold')).length).toBe(6);
+    } finally { ELEMENT_WORK.work.units = was; }
+  });
+
+  /** The review's spike: eight towers, one per element (two branches to the keystones), 400 packed enemies all near
+   *  every threshold at once. */
+  function spike() {
+    const f = createTestFight({ seed: 1, mechanics: ALL_MECHANICS, elements: ALL_ELEMENTS });
+    f.addGold(1e13);
+    const PICK: Record<string, number[]> = { fire: [0, 2], frost: [0, 1], poison: [0, 2], corrosion: [1, 2], electricity: [0, 2], gravity: [0, 1], radiation: [0, 2], void: [1, 2] };
+    const W = ['cannon', 'missile', 'arc', 'gunner', 'railgun', 'beam'] as const;
+    const tiles: [number, number, number][] = [];
+    for (let c = 0; c < f.cols; c++) for (let r = 0; r < f.rows; r++) if (f.buildable(c, r)) tiles.push([c, r, Math.hypot(c + 0.5 - 4.5, r + 0.5 - 5.5)]);
+    tiles.sort((a, b) => a[2] - b[2]);
+    const ids = ELEMENT_IDS.map((el, i) => {
+      const w = W[i % 6];
+      const p = f.place(w, tiles[i][0], tiles[i][1]);
+      if (!p.ok) throw new Error(p.reason);
+      f.setLevel(p.tower.id, 40); f.buy(p.tower.id, `p:${w}/${FORM[w]}`); f.pickElement!(p.tower.id, el);
+      for (const bi of PICK[el]) for (const n of ELEMENTS[el].nodes.filter((x) => x.branch === ELEMENTS[el].branches[bi].id)) f.buy(p.tower.id, n.id);
+      return p.tower.id;
+    });
+    const es: EnemyView[] = [];
+    for (let k = 0; k < 400; k++) es.push(f.spawn('mite', { d: 14 + (k / 400) * 4, off: ((k % 9) - 4) * 0.07, hp: 3000, speed: 0.05, wave: 40 }));
+    for (const id of ids) probe(f, f.tower(id)!, (ctx) => { for (const e of es) if (e.alive) ctx.apply(e, ctx.stat(ELEMENTS[ctx.element].status.max) * 0.95); });
+    const times: number[] = [];
+    for (let k = 0; k < 120; k++) { const a = performance.now(); f.step(); times.push(performance.now() - a); f.drainEvents(); }
+    return { f, es, times, counts: { ...coreOf(f).counts }, waiting: coreOf(f).waiting };
+  }
+
+  test('the review\'s spike: no long tick, every death and threshold handled, deterministic', () => {
+    spike();                                       // warms the code up (the first run of a scene is slower)
+    const a = spike(), b = spike();
+    expect(a.counts).toEqual(b.counts);
+    expect(a.es.every((e) => !e.alive)).toBe(true);
+    expect(a.counts.deaths).toBe(400);
+    expect(a.waiting).toEqual({ enemy: 0, tower: 0, deaths: 0 });
+    const worst = Math.max(...a.times.slice(1)), first = a.times[0];
+    console.log(`element spike: worst tick ${worst.toFixed(1)} ms (first ${first.toFixed(1)} ms), ${a.counts.thresholds} thresholds, ${a.counts.carried} carried`);
+    expect(worst).toBeLessThan(25);                // loose: the aim is under 4 ms on a quiet machine
   });
 });

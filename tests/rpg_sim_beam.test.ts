@@ -403,6 +403,26 @@ describe('Beam primary: Sweeping Laser', () => {
     }
   });
 
+  test('armour meets a fan tick as it meets the main beam: once per quarter second (DamageOpts.beamTicks)', () => {
+    const armour = 10;
+    const { f, t } = tower('beam', 12, null, [SWEEPING], { seed: 6 });
+    const a = f.spawn('brute', { d: 12, hp: 1e12, speed: 0, armor: armour });
+    const b = f.spawn('brute', { d: 11.6, hp: 1e12, speed: 0, armor: armour });
+    const evs = collect(f, 60 * 2);
+    const main = plain(evs, a.id);
+    const fan = hitsOn(evs, b.id, (x) => x.type === 'hit' && x.name === 'beam.sweepingLaser');
+    let pairs = 0;
+    for (const x of fan) {
+      const m = main.find((y) => y.time === x.time);
+      if (!m) continue;
+      close(x.amount, m.amount, 1e-6);                         // the same tick lands the same through the same armour
+      pairs++;
+    }
+    expect(pairs).toBeGreaterThan(10);
+    const raw = tick(t);                                       // cold, the first tick
+    expect(fan[0].amount).toBeGreaterThan(Math.max(raw - armour, raw * 0.25) + 0.5);   // not armour on every tick
+  });
+
   test('Afterglow: when the target dies the next starts with beam.focusKeep of the focus; not on a plain switch', () => {
     const { f, t } = tower('beam', 40, null, [SWEEPING, 'p:beam/afterglow']);
     // the root keeps its half (WEAPONS.beam.base), the upgrade adds to it

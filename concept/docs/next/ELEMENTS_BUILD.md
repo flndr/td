@@ -505,3 +505,32 @@ Instruments (`scripts/rpg-balance.ts`, `scripts/rpg-bots.ts`):
 - `bun scripts/rpg-balance.ts pair --build=<carrier with el:> --partner=<build>`: one carrier and partner, all scenarios.
 - `bun scripts/rpg-bots.ts --bench [--element=<id>|all] [--deaths]`: the full board, with an element on every tower,
   and with enemies that die and are replaced (death effects run).
+
+## Third pass of the core (CORE, the review's findings; no strength number changed)
+
+- **A tick's work is bounded and nothing is lost** (findings 4 and 5). Enemy triggers (threshold, status applied,
+  shield broken), tower triggers and deaths run while the tick's work units last (`work.units` 300: one per trigger
+  or death, plus one per enemy an effect reaches), and stop early once a tower has used all but `work.spare` (25%)
+  of its effects a tick; the rest waits, in order, for the next ticks (at least one of each runs every tick). A death
+  that waits is kept as a snapshot; a trigger that waited past its tick still runs if its enemy dies meanwhile (on
+  the enemy as it died). The queues are bounded (`queue.enemy` 4000, `queue.deaths` 2000); past them a trigger or a
+  death is dropped and counted (`FightStats.droppedBy`: 'element enemy triggers', 'element triggers', 'element
+  deaths'); a dropped threshold never leaves its `pending` bit set. These numbers are in `ELEMENT_WORK` (engine.ts)
+  until ENGINE moves them into `ELEMENT_LIMITS`. Status ticks run in 15 slices (`e.id % 15`).
+- **Pulls go along the lane** (finding 10): `ctx.pull` and pulling zones take only enemies at most the radius
+  further along the lane than the anchor (and hold, with the behind slow, those at most the radius behind it); an
+  enemy near in a straight line on another stretch of a winding lane is left alone.
+- **Gravitational Collapse** waits for the enemy's maximum Pressure (section 10); Singularity anchors at the affected
+  enemy for every weapon (section 10 allows it).
+- **The spreadShare rule** (finding 6): the receivers of one spread together get at most `spreadShare` (0.8) of the
+  source's meter: "X% to each of N" is X% each while N x X% <= 80%, 80% / N each beyond it. `burst: true` (Frost's
+  nova, a fixed chill of the tower's own) is not capped.
+- **Every number in a rank text is a stat** (finding 3): write `T('… {stat} …')` (kit.ts `templates`); the lint
+  refuses a bare number that is not one of the rank's own mods, a templated stat or in `TEXT_NUMBER_EXCEPTIONS`.
+  Mechanic texts at most 320 characters and the `line` at most 140 are now hard limits.
+- **Classes**: the core reads the fight's status class (`normal`, `large`, `champion`, `boss`); Elite is a tier and
+  resists as its class (the old `elite` rows of `ELEMENT_LIMITS.resist` and `health.resist` are no longer read).
+- **New enemies**: element meters and the heal and regeneration cuts last `statusTime` as long (Resistant: half);
+  slows, freezes and tags already did through the fight. Chain jumps and spreads never choose a hidden enemy (a
+  Phantom); explosions, zones and its own statuses still reach it.
+- Tests: `tests/rpg_elements_core.test.ts` ("third pass: the work of a tick") and `tests/rpg_elements_pass3.test.ts`.

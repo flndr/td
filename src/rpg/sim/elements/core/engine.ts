@@ -72,16 +72,24 @@ export function heldFocus(t: CoreTower, e: Foe): number {
   if (!(f > 0) || t.target !== e.id) return 1;
   return 1 + f * Math.max(0, t.sheet.stats['beam.focusMax'] ?? 0) / 100;
 }
+/** The enemy's status-time multiplier (Resistant 0.5; the fight's EnemyView.statusTime). Slows, stuns (a freeze) and
+ *  tags (shred, expose) go through the fight, which applies it itself; the core applies it to its own durations: the
+ *  element meters and the healing and regeneration cuts. */
+/** A hidden enemy (a Phantom's cloak): nothing aims at it, area effects still reach it (the fight's rule). */
+const hidden = (e: Foe): boolean => !!(e as { hidden?: number }).hidden;
+const timeOf = (e: Foe): number => (e as { statusTime?: number }).statusTime ?? 1;
 export const TRIGGER_BITS = Object.fromEntries(TRIGGERS.map((t, i) => [t, 1 << i])) as Record<ElementTrigger, number>;
 const TICKS_PER_STATUS = Math.max(1, Math.round(LIM.tick * 60));
 const K_OF = Object.fromEntries(ELEMENT_IDS.map((id, k) => [id, k])) as Record<ElementId, number>;
 /** The element step's work a tick and its queues (finding 5 of the review). TO MOVE into ELEMENT_LIMITS in rules.ts
- *  (ENGINE owns rules.ts in this round): `work: { units: 300 }, queue: { enemy: 4000, deaths: 2000 }`. A unit is
+ *  (ENGINE owns rules.ts in this round): `work: { units: 300, spare: 0.25 }, queue: { enemy: 4000, deaths: 2000 }`. A unit is
  *  one enemy trigger or death run, plus one per enemy its effects reach (an explosion's targets, a spread's, a chain's
  *  jumps, a pull's), plus one per zone or single damage: deterministic, and close to the time it costs.
  *  Read from there as soon as it exists. */
-const LIMX = LIM as unknown as { work?: { units: number }; queue?: { enemy: number; deaths: number } };
-const WORK = LIMX.work ?? { units: 300 };
+const LIMX = LIM as unknown as { work?: { units: number; spare?: number }; queue?: { enemy: number; deaths: number } };
+/** `spare`: once a tower has used all but this share of its effects a tick (actionsPerTower), or the tick all but
+ *  this share of actionsPerTick, no more queued work starts in this tick: it waits instead of being dropped. */
+const WORK = LIMX.work ?? { units: 300, spare: 0.25 };
 const QUEUE = LIMX.queue ?? { enemy: 4000, deaths: 2000 };
 /** The two, for the tests (they may lower them for a case and put them back). */
 export const ELEMENT_WORK = { work: WORK, queue: QUEUE };
@@ -302,7 +310,8 @@ export class ElementCore {
     const was = (st.mask & bit) !== 0;
     if (!was) st.end(k);
     const tMax = info && info.k === k ? info.max : 100;
-    const secs = info && info.k === k ? info.seconds : 4;
+    // Resistant ('status effects last half as long'): the element statuses last statusTime as long, too
+    const secs = (info && info.k === k ? info.seconds : 4) * timeOf(e);
     st.cap[k] = Math.min(LIM.meterMax, Math.max(was ? st.cap[k] : 0, tMax));
     const add = Math.min(Math.max(0, st.cap[k] - st.meter[k]), amount * (resist ? LIM.resist[ElementCore.classOf(e)] : 1));
     st.meter[k] += add;
@@ -371,7 +380,7 @@ export class ElementCore {
   private beginTick(): void {
     if (this.lastTick === this.host.tick) return;
     this.lastTick = this.host.tick;
-    this.actions = 0; this.triggers = 0; this.events = 0;
+    this.actions = 0; this.triggers = 0; this.events = 0; this.full = false;
     this.actsBy.clear();
   }
 
@@ -536,10 +545,12 @@ export class ElementCore {
 
   /** Work units spent in this tick's element step. */
   units = 0;
+  /** A tower (or the tick) is near its effect budget: queued work waits for the next tick (see WORK.spare). */
+  private full = false;
   /** Enemy triggers while units remain (at least one if `one`); returns how many ran. */
   private runEnemyTriggers(one: boolean): number {
     let n = 0;
-    while ((this.units < WORK.units || (one && n === 0)) && this.etrigHead < this.etrigs.length) {
+    while (((this.units < WORK.units && !this.full) || (one && n === 0)) && this.etrigHead < this.etrigs.length) {
       const q = this.etrigs[this.etrigHead++];
       n++;
       this.units++;
@@ -557,7 +568,7 @@ export class ElementCore {
   /** Tower triggers while units remain (at least one if `one`); returns how many ran. */
   private runTriggers(one: boolean): number {
     let n = 0;
-    while ((this.units < WORK.units || (one && n === 0)) && this.trigHead < this.trigs.length) {
+    while (((this.units < WORK.units && !this.full) || (one && n === 0)) && this.trigHead < this.trigs.length) {
       const q = this.trigs[this.trigHead++];
       n++;
       this.units++;
@@ -633,7 +644,7 @@ export class ElementCore {
   /** Deaths while units remain (at least one if `one`); returns how many ran. */
   private runDeaths(one: boolean): number {
     let done = 0;
-    while ((this.units < WORK.units || (one && done === 0)) && this.deathHead < this.deaths.length) {
+    while (((this.units < WORK.units && !this.full) || (one && done === 0)) && this.deathHead < this.deaths.length) {
       done++;
       this.units++;
       const e = this.deaths[this.deathHead];
@@ -661,6 +672,8 @@ export class ElementCore {
     if (this.actions >= LIM.actionsPerTick || n >= LIM.actionsPerTower) { this.host.drop('element effects'); return false; }
     this.actions++;
     this.actsBy.set(t.id, n + 1);
+    const spare = WORK.spare ?? 0.25;
+    if (n + 1 >= LIM.actionsPerTower * (1 - spare) || this.actions >= LIM.actionsPerTick * (1 - spare)) this.full = true;
     return true;
   }
   event(type: FightEventType, x: number, y: number, k: number, t: CoreTower | null, name: string): FightEvent | null {
@@ -760,7 +773,9 @@ export class ElementCore {
           if (room > 0) this.applyCore(e, z.k, t, Math.min(room, z.apply * z.every), z.depth, z.mask, z.pot, true, z.land);
         }
         if (z.slow > 0) this.host.slow(e, z.slow, z.every + 0.1, t, true);
-        if (z.pull > 0 && this.order(e, z.anchorD, z.pull * z.every, z.x, z.y)) pulled++;
+        // pulled only from ahead of the anchor and within the radius ALONG THE LANE (review finding 10: on a winding
+        // lane an enemy near in a straight line can be far along the lane, and the pull would carry it away)
+        if (z.pull > 0 && e.d - z.anchorD <= z.r && this.order(e, z.anchorD, z.pull * z.every, z.x, z.y)) pulled++;
         for (const en of tb.by[first ? T.zoneEnter : T.zoneTick]) {
           if (en.ab.mechanic !== z.mechanic || !(z.mask & en.bit)) continue;
           this.ctx.bind(t, z.k, z.mask, z.pot, z.depth, -1, z.mechanic, z.land);
@@ -1019,20 +1034,29 @@ class Ctx implements ElementCtx {
     const max = Math.min(LIM.spreadTargets, Math.max(0, Math.floor(o?.targets ?? LIM.spreadTargets)));
     const k = this.k, below = o?.below, clean = !!o?.clean, filter = o?.filter;
     // the options choose WHO may receive before the nearest are taken (Fire: not burning yet; Radiation: clean only)
-    const pred = clean || below !== undefined || filter ? (e: CoreEnemy): boolean => {
+    // a spread chooses its receivers: never a hidden enemy (a Phantom keeps what it has, and takes zones and blasts)
+    const pred = (e: CoreEnemy): boolean => {
+      if (hidden(e)) return false;
       const st = e.el, on = !!st && (st.mask & (1 << k)) !== 0;
       if (clean && on) return false;
       if (below !== undefined && on && st!.meter[k] >= below) return false;
       return !filter || filter(e);
-    } : null;
+    };
     const list = this.pick(this.bufS, x, y, r, o?.exclude ?? null, max, pred);
     this.c.units += list.length;
     const now = this.h.time;
+    // the receivers (alive, past their spread guard), then the spreadShare cap on what they get together (types.ts)
+    let w = 0;
+    for (let i = 0; i < list.length; i++) { const e = list[i]; if (e.alive && !(now - this.c.state(e).spreadAt[k] < LIM.spreadGuard)) list[w++] = e; }
+    list.length = w;
+    if (!w) return 0;
+    const src = o?.exclude ? (o.exclude as CoreEnemy).el : null;
+    if (!o?.burst && src && (src.mask & (1 << k))) amount = Math.min(amount, LIM.spreadShare * src.meter[k] / w);
+    if (!(amount > 0)) return 0;
     let n = 0;
     for (const e of list) {
       if (!e.alive) continue;
       const st = this.c.state(e);
-      if (now - st.spreadAt[this.k] < LIM.spreadGuard) continue;
       const got = this.c.applyCore(e, this.k, this.t, amount, this.dep + 1, this.mask, this.pot, true, this.lnd);
       if (got <= 0 && !(st.mask & (1 << this.k))) continue;
       st.spreadAt[this.k] = now;
@@ -1052,7 +1076,7 @@ class Ctx implements ElementCtx {
     for (let j = 0; j < jumps; j++) {
       let best: CoreEnemy | null = null, bd = Infinity;
       for (const e of this.h.query(x, y, o.range, null)) {
-        if (seen.includes(e.id)) continue;
+        if (seen.includes(e.id) || hidden(e)) continue;   // a jump is aimed: never at a hidden enemy (a Phantom)
         const d = Math.hypot(e.x - x, e.y - y);
         if (d < bd) { bd = d; best = e; }
       }
@@ -1095,13 +1119,17 @@ class Ctx implements ElementCtx {
     const isFoe = 'alive' in anchor;
     const ax = anchor.x, ay = anchor.y;
     const to = isFoe ? (anchor as Foe).d : this.h.laneD(ax, ay);
-    const list = this.pick(this.bufP, ax, ay, r, isFoe ? (anchor as Foe) : null, LIM.explosionTargets);
+    const list = this.pick(this.bufP, ax, ay, r, isFoe ? (anchor as Foe) : null, LIM.explosionTargets, (e) => Math.abs(e.d - to) <= r);
     this.c.units += list.length;
     let n = 0;
     for (const e of list) {
       if (!e.alive) continue;
-      if (e.d > to + 1e-6) { if (this.c.order(e, to, tiles, ax, ay)) n++; }
-      else if (e.d < to - 0.05) this.h.slow(e, LIM.pull.behindSlow, 0.5, this.t, true);
+      // along the lane (review finding 10): only enemies at most r ahead of the anchor are pulled, back to it and
+      // never past it; those at most r behind it are held (the behind slow); the rest are near only in a straight
+      // line (another stretch of a winding lane) and are left alone
+      const ahead = e.d - to;
+      if (ahead > 1e-6) { if (ahead <= r && this.c.order(e, to, tiles, ax, ay)) n++; }
+      else if (ahead < -0.05 && -ahead <= r) this.h.slow(e, LIM.pull.behindSlow, 0.5, this.t, true);
     }
     this.c.counts.pulls++;
     const ev = this.c.event('elementPull', ax, ay, this.k, this.t, this.mech);
@@ -1146,7 +1174,7 @@ class Ctx implements ElementCtx {
     const v = Math.min(LIM.healCut, Math.max(0, share));
     const mine = st.healCutBy === this.t.id;
     if (now >= st.healCutUntil || v >= st.healCut || (o?.set && mine)) {
-      st.healCutUntil = Math.max(now >= st.healCutUntil || (o?.set && mine) ? 0 : st.healCutUntil, now + seconds);
+      st.healCutUntil = Math.max(now >= st.healCutUntil || (o?.set && mine) ? 0 : st.healCutUntil, now + seconds * timeOf(e));
       st.healCut = v; st.healCutBy = this.t.id;
     }
   }
@@ -1155,7 +1183,7 @@ class Ctx implements ElementCtx {
     const v = Math.min(LIM.regenCut, Math.max(0, share));
     const mine = st.regenCutBy === this.t.id;
     if (now >= st.regenCutUntil || v >= st.regenCut || (o?.set && mine)) {
-      st.regenCutUntil = Math.max(now >= st.regenCutUntil || (o?.set && mine) ? 0 : st.regenCutUntil, now + seconds);
+      st.regenCutUntil = Math.max(now >= st.regenCutUntil || (o?.set && mine) ? 0 : st.regenCutUntil, now + seconds * timeOf(e));
       st.regenCut = v; st.regenCutBy = this.t.id;
     }
   }

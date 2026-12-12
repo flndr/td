@@ -44,7 +44,7 @@ export const OVERLAY_IDS = ['brood-egg'];
  *  such as overlay frames and points); every other id is baked by bakeunits.js bakeKind from art/rpg/world/army.js. */
 const SS_ = '/art/rpg/world/next/spawner-support.js', BO_ = '/art/rpg/world/next/bosses.js';
 const BAKER: Record<string, [string, string]> = {
-  splitter: [SS_, 'bakeB'], splitling: [SS_, 'bakeB'], carrier: [SS_, 'bakeB'], drone: [SS_, 'bakeB'],
+  splitter: [SS_, 'bakeB'], splitling: [SS_, 'bakeB'], carrier: [SS_, 'bakeB'], drone: ['/art/rpg/world/bakeunits.js', 'bakeKind'],
   broodmother: [SS_, 'bakeB'], hatchling: [SS_, 'bakeB'], guardian: [SS_, 'bakeB'], spark: [SS_, 'bakeB'], 'brood-egg': [SS_, 'bakeB'],
   leviathan: [BO_, 'bakeBoss'], aegis: [BO_, 'bakeBoss'], hive: [BO_, 'bakeBoss'], overlord: [BO_, 'bakeBoss'], colossus: [BO_, 'bakeBoss'],
 };

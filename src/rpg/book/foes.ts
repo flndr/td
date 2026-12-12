@@ -10,6 +10,7 @@ import {
 import { ARMOUR, BOSSES, ENEMIES, MODIFIERS, TIERS } from '../data/enemies';
 import { CAMPAIGN_WAVES, ENDLESS_BOSSES, FORMATION_IDS, FORMATIONS, PHASES, SPEED_SCALE } from '../data/waves';
 import { WORLD_ART } from '../art/world';
+import { bosses as artBosses } from '../../../concept/docs/next/data/art-c.json';
 import { AREA_WEAPONS, ARMOR_FLOOR, BEAM_PACKET, HARD_CAP, OFFSPRING, PROTECT_CAP, REPAIR_CAP, SHIELD, SHIELD_MULT, STATUS_FLOOR, TOUGH, WINDUP_PAUSE } from '../sim/rules';
 import { DEFAULT_TARGETING, TARGET_LABELS, TARGET_MODES, type TargetMode } from '../sim/contract';
 import { campaignWaves, type WaveSpec } from '../sim/waves';
@@ -67,16 +68,13 @@ export const offspringOf = (a: EnemyId): OffspringId[] =>
 /** The concept models beside the book (src/rpg/book/public/img/<id>.webp): every archetype and boss, three of the
  *  four offspring (the Spark has no model: its mark stands in). The test checks each file. */
 export const PORTRAITS: ReadonlySet<EnemyId> = new Set<EnemyId>([...ARCHETYPE_IDS, ...BOSS_IDS, 'splitling', 'drone', 'hatchling']);
-export const portrait = (id: EnemyId): string | null => (PORTRAITS.has(id) ? `img/${id}.webp` : null);
-/** The bosses' state pictures (concept models): boss-<id>-<state>.webp. */
-export const BOSS_STATE_PICS: Record<BossId, { file: string; means: string }[]> = {
-  harvester: [],
-  leviathan: [{ file: 'full', means: 'three plates' }, { file: 'two', means: 'two plates' }, { file: 'last', means: 'one plate' }, { file: 'core', means: 'bare hull' }],
-  aegis: [{ file: 'shielded', means: 'shielded' }, { file: 'warning', means: 'about to change' }, { file: 'exposed', means: 'exposed' }],
-  hive: [{ file: 'full', means: 'full' }, { file: 'half', means: 'below half' }, { file: 'spent', means: 'spent' }],
-  overlord: [{ file: 'aura', means: 'its aura' }],
-  colossus: [{ file: 'armoured', means: 'plated' }, { file: 'shielded', means: 'shielded' }, { file: 'regenerating', means: 'regenerating' }],
-};
+export const portrait = (id: EnemyId): string | null => (!PORTRAITS.has(id) ? null : (BOSS_IDS as readonly string[]).includes(id) ? `img/boss-${id}.webp` : `img/${id}.webp`);
+/** The bosses' state pictures and what each shows: the concept artist's list (concept/docs/next/data/art-c.json),
+ *  the pictures beside the book as img/boss-<id>-<state>.webp. */
+export function bossStates(id: BossId): { pic: string; means: string }[] {
+  const b = (artBosses as { id: string; states?: { still?: string; means?: string }[] }[]).find((x) => x.id === id);
+  return (b?.states ?? []).filter((s) => s.still).map((s) => ({ pic: `img/${String(s.still).replace(/\.png$/, '.webp')}`, means: String(s.means ?? '').replace(' and a healing pulse (both drawn by the renderer)', '') }));
+}
 
 /** Whether the board already draws it with its own art (the baked atlases, src/rpg/art/world.ts), or with a
  *  stand-in sprite until the bake reaches it. */

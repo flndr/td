@@ -7,7 +7,7 @@ import { OWNER_SYNERGIES, RULINGS } from './owner';
 import { wide } from './state';
 import { App } from './ui/app';
 import { ELEMENT_IDS, elStub } from './elements';
-import { PICTURES } from './plan';
+import { ARCHETYPE_IDS, BOSS_IDS, campaign, portrait } from './foes';
 import { RENAMES } from './renames';
 
 document.addEventListener('gesturestart', (e) => e.preventDefault());
@@ -27,5 +27,6 @@ render(<App />, document.getElementById('app')!);
   rulings: () => RULINGS,
   elements: () => ELEMENT_IDS.map((id) => ({ id, stub: elStub(id) })),
   renames: () => RENAMES.length,
-  pictures: () => PICTURES,
+  pictures: () => [...ARCHETYPE_IDS, ...BOSS_IDS].map(portrait),
+  waves: () => campaign().length,
 };

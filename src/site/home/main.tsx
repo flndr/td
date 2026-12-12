@@ -7,7 +7,8 @@
 //   weapons   the six weapons; a tap on a form shows that tower and what it does
 //   growth    how one tower grows: four lanes, a form, its upgrades, a second weapon's one addition, a synergy,
 //             an element with its own tree (counts and levels from the contract's ELEMENT_IDS and ELEMENT_RULES)
-//   run       what a run is like: bosses, the damage meter, copying a build
+//   run       what a run is like: the campaign, the enemies and bosses, the damage meter, copying a build (counts
+//             and boss names from the contract and src/rpg/data/enemies, the campaign's length from src/rpg/data/waves)
 //   status    where the game stands
 import { render } from 'preact';
 import { useState } from 'preact/hooks';
@@ -24,7 +25,10 @@ import panelShot from '../assets/rpg/panel.webp';
 import buildShot from '../assets/rpg/build.webp';
 import formShot from '../assets/rpg/form.webp';
 import logo from '../../rpg/art/logo.webp';
-import { ELEMENT_IDS, ELEMENT_RULES, elementPointsAt } from '../../rpg/contract';
+import { ARCHETYPE_IDS, BOSS_IDS, ELEMENT_IDS, ELEMENT_RULES, elementPointsAt } from '../../rpg/contract';
+import { BOSSES } from '../../rpg/data/enemies';
+import { CAMPAIGN_WAVES } from '../../rpg/data/waves';
+import { TARGET_MODES } from '../../rpg/sim/contract';
 
 const ROOT = './';
 const BOOK = ROOT + 'book/';
@@ -61,7 +65,8 @@ function Hero() {
           </h1>
           <p class="hero-pitch">
             A tower defense for your phone in which towers level up like characters. {cap(words(RPG.weapons.length))} weapons, the same {words(RPG.lanes.length)} lanes
-            to push on every one, a form to choose, a second weapon on top, and one of {words(ELEMENT_IDS.length)} elements. Then you see how many waves it holds.
+            to push on every one, a form to choose, a second weapon on top, and one of {words(ELEMENT_IDS.length)} elements. Then a campaign of {CAMPAIGN_WAVES} waves
+            against {ARCHETYPE_IDS.length} kinds of enemy and {words(BOSS_IDS.length)} bosses.
           </p>
           <div class="hero-cta">
             <a class="s-btn primary big" href={GAME}>Play</a>
@@ -111,8 +116,8 @@ function Weapons() {
         <span class="s-kick">The weapons</span>
         <h2 class="s-h2">{cap(words(RPG.weapons.length))} weapons, {SPECS} forms</h2>
         <p class="s-lead">
-          Every tower carries one weapon for good. At level {R.keystoneLevel} you choose one of its three forms, each best against something
-          else. Tap a form to see the tower it becomes and what it does.
+          Every tower carries one weapon for good, and each gun fires to its own rhythm: a hose of small bullets on one, slow heavy shells or
+          one huge slug on another. At level {R.keystoneLevel} you choose one of its three forms, each best against something else. Tap a form to see the tower it becomes and what it does.
         </p>
         <div class="wp-grid">
           {RPG.weapons.map((w) => <WeaponCard key={w.id} w={w} />)}
@@ -198,7 +203,7 @@ function Growth() {
 function Run() {
   const cards: { src: string; alt: string; h: string; p: string }[] = [
     { src: bossShot, alt: 'A boss, the Harvester, walks the lane under fire with its health bar at the top of the screen.',
-      h: `A boss every ${RPG.boss.every} waves`, p: `It walks the whole lane under every tower's fire. If it gets through, the gate loses ${RPG.boss.gate} of its ${RPG.gate}, less by the health it lost, and the waves after it win that back.` },
+      h: `${cap(words(BOSS_IDS.length))} bosses`, p: `A boss every ${RPG.boss.every} waves, each with its own trick: ${BOSS_IDS.map((b) => `the ${BOSSES[b].name}`).join(', ')}. It walks the whole lane under every tower's fire; if it gets through, the gate loses up to ${RPG.boss.gate} of its ${RPG.gate}.` },
     { src: meterShot, alt: 'The damage meter of an Arc tower: 93 percent from the Arc, 7 percent from its second weapon, and the mechanics that dealt it.',
       h: 'See what a build really does', p: 'Every tower counts the damage it dealt in the fight: its own weapon, its second weapon, its keystones, and which mechanic did the work.' },
     { src: panelShot, alt: 'A selected tower under the board: four lane buttons to spend a point with one tap, and a note that its form is ready.',
@@ -209,7 +214,11 @@ function Run() {
       <div class="s-wrap">
         <span class="s-kick">A run</span>
         <h2 class="s-h2">Get strong. Hold the gate.</h2>
-        <p class="s-lead">One board, one lane, a gate with {RPG.gate} strength. The waves do not end: a run lasts as long as your towers do.</p>
+        <p class="s-lead">
+          One board, one lane, a gate with {RPG.gate} strength. A campaign of {CAMPAIGN_WAVES} designed waves, the same for everyone: {ARCHETYPE_IDS.length} kinds of
+          enemy with armour, shields, repair, cloaks and offspring, stronger versions later, a win at wave {CAMPAIGN_WAVES}, then endless for whoever wants.
+          Every tower picks its target by one of {words(TARGET_MODES.length)} modes.
+        </p>
         <div class="run-grid">
           {cards.map((c) => (
             <article key={c.h} class="run-card">
@@ -233,7 +242,7 @@ function Status() {
           <h2 class="s-h2">Early, and playable</h2>
           <p class="s-lead">
             The whole game runs in the browser and is made for a phone held upright; a run is saved on the device. Every lane, form,
-            pairing, synergy and element is in. The balance is still moving, and more of the second weapons' hardware is being drawn.
+            pairing, synergy and element is in, and so are the enemies, the bosses and the campaign. Nothing is tuned yet: the numbers are the design's. Some enemies and bosses still wear stand-in art.
           </p>
           <div class="st-btns">
             <a class="s-btn primary big" href={GAME}>Play</a>

@@ -80,7 +80,8 @@ describe('Infection', () => {
     probe(f, t, (ctx) => ctx.apply(src, 80));
     probe(f, t, (ctx) => ctx.damage(src, 10));
     skip(f, 1);
-    const want = 80 * base('poison.spreadShare') / 100;
+    // each X%, while the receivers together stay within ELEMENT_LIMITS.spreadShare of the source (review finding 6)
+    const want = Math.min(80 * base('poison.spreadShare') / 100, 80 * LIM.spreadShare / base('poison.spreadTargets'));
     const got = others.map((e) => meterOf(e, 'poison'));
     expect(got.filter((m) => m > 0).length).toBe(base('poison.spreadTargets'));
     for (const m of got.filter((x) => x > 0)) expect(m).toBeCloseTo(want, 9);

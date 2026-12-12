@@ -239,7 +239,8 @@ describe('Contagion', () => {
       expect(share).toBe(base('radiation.deathShare') + (rank > 1 ? modOf('e:radiation/death-contamination', 'radiation.deathShare', 'add', rank) : 0));
       const got = others.map((e) => meterOf(e, 'radiation'));
       expect(got.filter((m) => m > 0).length).toBe(base('radiation.deathTargets'));
-      for (const m of got.filter((x) => x > 0)) expect(m).toBeCloseTo(40 * share / 100, 9);
+      // each X%, while the receivers together stay within ELEMENT_LIMITS.spreadShare of the source (review finding 6)
+      for (const m of got.filter((x) => x > 0)) expect(m).toBeCloseTo(Math.min(40 * share / 100, 40 * LIM.spreadShare / base('radiation.deathTargets')), 9);
     }
   });
 

@@ -19,7 +19,11 @@ choose, a second weapon on top, and an element with its own tree. Then you see h
 BFG: big f***ing guns. The name is shooter players' old shorthand for the biggest gun in the game (it goes back
 to Doom). Here every tower can become one. The name is the only thing borrowed.
 
-- **Six weapons.** Gunner, Cannon, Missile Launcher, Railgun, Arc and Beam. A tower carries one for good.
+- **Six weapons, six rhythms.** Gunner, Cannon, Missile Launcher, Railgun, Arc and Beam. A tower carries one for
+  good. Each gun fires inside its own band of shots a second, from a hose of 12 small bullets a second (Gunner)
+  to one huge slug every two seconds (Railgun), whatever is bought: fire rate beyond the band becomes damage per
+  shot, and the Gunner as a second weapon gives a slow gun salvos, not a faster stream. Guns differ against
+  armour (some ignore part of it) and shields (Arc and Beam double, the Railgun half), and the Railgun winds up.
 - **Four lanes, the same on every tower.** Speed (fire rate), Power (damage), Reach (range) and Spread (hits
   more enemies, each weapon in its own way). Ten steps a lane, one point a step, one tap. A tower earns
   experience by fighting (gold can train it too) up to level 40, with one point per level: enough for about
@@ -40,13 +44,26 @@ to Doom). Here every tower can become one. The name is the only thing borrowed.
   its element depends on its damage, not on how often it fires. The element changes between waves, free.
   Combinations between towers are not written rules: they come from the fight (gravity packs enemies into a
   poison pool, corrosion strips armour for everyone).
-- **A boss every ten waves.** It walks the whole lane under every tower's fire; if it gets through, it costs up
-  to a quarter of the gate.
+- **Thirteen enemies in five families.** Grunt, Swarm and Runner; Juggernaut and Bulwark; Sentinel, Revenant and
+  Phantom; Splitter, Carrier and Broodmother; Medic and Guardian. Each asks one question: armour that takes a
+  flat bite out of every hit (a hit always keeps a quarter), shields that come back a second after the last
+  hit, repair, a cloak, protection for the enemies around, or offspring (Splitlings, Drones, Hatchlings and the
+  Volatile modifier's Sparks). Later waves add eight modifiers and three tiers (Enhanced, Elite, Champion).
+  Enemies never touch your towers, and nothing is immune.
+- **Six bosses.** The Harvester as the mini-boss on waves 10, 30, 50, 70 and 90; the Leviathan (three armour
+  plates), the Aegis (a shield on a clock), the Hive (lays Hatchlings), the Overlord (a guard to kill first)
+  and the Colossus (three phases) on waves 20, 40, 60, 80 and 100.
+- **A campaign of 100 waves.** The same designed waves for everyone, in seven phases and thirteen formations; a
+  new enemy always comes alone first. Clearing wave 100 wins; endless play goes on after it.
+- **Nine targeting modes.** First, Last, Strongest, Weakest, Fastest, Support, Shielded, Armoured, and Crowd for
+  the area guns; each gun starts on a sensible one.
 - **Numbers you can trust.** Every choice shows the tower's numbers before and after, and every tower counts
   the damage it really dealt in the fight: its weapon, its second weapon, its synergy.
 
-**Early and playable.** Every lane, form, pairing, synergy and element is in the game. The balance is still moving, and
-the hardware of the second weapons is still being drawn for some combinations. The direction is written down in
+**Early and playable.** Every lane, form, pairing, synergy and element is in the game, and so are the thirteen
+enemies, the six bosses and the campaign. Nothing is tuned yet: the numbers are the design's. Some enemies and
+bosses are still drawn with stand-in art, and the hardware of the second weapons is still being drawn for some
+combinations. The direction is written down in
 [`concept/docs/VISION.md`](concept/docs/VISION.md), the rules of the lanes in
 [`concept/docs/TOWER_RPG_LANES.md`](concept/docs/TOWER_RPG_LANES.md), the design the owner first asked for in
 [`concept/docs/TOWER_RPG_DESIGN.md`](concept/docs/TOWER_RPG_DESIGN.md).
@@ -63,7 +80,7 @@ the hardware of the second weapons is still being drawn for some combinations. T
 |---|---|
 | https://flndr.github.io/td/ | The landing page: the weapons, how a tower grows, what a run is like. |
 | https://flndr.github.io/td/rpg/ | **The game.** One page, made for a phone held upright; a run is saved on the device. |
-| https://flndr.github.io/td/book/ | The design book: every weapon with its lanes, forms and upgrades, the 30 pairings with their synergies, the eight elements with their trees, the upgrades renamed on 12 December 2026, the rules, and the plan for the next update (marked as planned). It is built from the same data the game fights with. |
+| https://flndr.github.io/td/book/ | The design book: every weapon with its lanes, forms and upgrades, the 30 pairings with their synergies, the eight elements with their trees, the six guns' rhythms, the 13 enemies with their offspring, how they defend themselves, modifiers and tiers, the six bosses, the campaign's 100 waves with every wave listed, the nine targeting modes, the upgrades renamed on 12 December 2026, and what is still open. It is built from the same data the game fights with. |
 
 https://flndr.github.io/td/version.txt names the commit the site was built from.
 
@@ -98,7 +115,8 @@ published build has neither.
 - **Unit tests** (`bun test`) run the real rules and the real fight without a browser: the rules engine and the
   data's lint (`rpg_model`, `rpg_data`), the fight's core (`rpg_sim`), every mechanic of every weapon, its
   second-weapon tree and its pairings (`rpg_sim_<weapon>`), the element core and each element
-  (`rpg_elements_core`, `rpg_element_<element>`), the design book's sources (`rpg_book`), and the sound engine
+  (`rpg_elements_core`, `rpg_element_<element>`), the enemy framework, each enemy and boss (`rpg_enemies_core`,
+  `rpg_enemy_<id>`, `rpg_boss_<id>`), the campaign (`rpg_waves`), the design book's sources (`rpg_book`), and the sound engine
   (`rpg_audio`). Tests read balance numbers from the data, so changing a number does not break them. The earlier games' tests are still
   there and still run.
 - **In the browser** the game is checked with Playwright scripts against a `VITE_QA=1` build at the sizes a
@@ -126,9 +144,9 @@ engine, no server: the whole game is static files.
 | Where | What |
 |---|---|
 | `src/rpg/contract.ts` | The data contract everything shares: weapons, lanes, forms, pairings, stats, a tower's build and its sheet. |
-| `src/rpg/data/` | The game's content: `rules.ts`, one file per weapon (`weapons/<weapon>.ts`) with its lanes, forms and upgrades, what it adds as a second weapon, and the five pairings it leads, and one file per element (`elements/<element>.ts`) with its meter and tree. Texts print their numbers from the stats, and a lint checks it. |
+| `src/rpg/data/` | The game's content: `rules.ts`, one file per weapon (`weapons/<weapon>.ts`) with its lanes, forms and upgrades, what it adds as a second weapon, and the five pairings it leads, one file per element (`elements/<element>.ts`) with its meter and tree, one file per enemy and boss (`enemies/<id>.ts`, the modifiers and tiers in `enemies/modifiers.ts`), and the campaign's formations and phases (`waves/index.ts`). Texts print their numbers from the stats, and a lint checks it. |
 | `src/rpg/model.ts`, `src/rpg/model/` | The rules engine: what a build is allowed to buy, the tower's sheet, and the before/after offer of every node. |
-| `src/rpg/sim/` | The fight: a combat core (deliveries, triggers, effects, events), `rules.ts` and `waves.ts` for the run's curve, and `mechanics/<weapon>/` for every mechanic of the forms, upgrades and pairings. Deterministic, no browser needed. |
+| `src/rpg/sim/` | The fight: a combat core (deliveries, triggers, effects, events), `rules.ts` for the fight's numbers, `waves/` for the campaign's 100 waves (`campaignWave(n)`), `enemies/` for the enemies' abilities, and `mechanics/<weapon>/` for every mechanic of the forms, upgrades and pairings. Deterministic, no browser needed. |
 | `src/rpg/view/` | The board's renderer: sprites drawn down from larger sources at the device's real resolution, attacks, damage numbers, the boss. |
 | `src/rpg/ui/` | The tower's screens: its page and its Build screen (lanes, forms with the tower's picture, upgrades, second weapon, synergy), the damage meter, copying a build. |
 | `src/rpg/game/` | The game around them: title, HUD, placing, the tower panel with its four lane buttons, pause, saving, the end of a run. |
@@ -174,16 +192,17 @@ push, because the branch gets many work-in-progress commits.
 
 **What works:**
 - The whole game: six weapons, four lanes, 18 forms with their upgrades, 30 pairings with two synergies each,
-  eight elements with their trees, levels and training, bosses, saving and continuing a run, the damage meter,
-  copying a build.
+  eight elements with their trees, 13 enemies with 4 kinds of offspring, 8 modifiers and 3 tiers, 6 bosses, a
+  campaign of 100 waves with endless after it, nine targeting modes, levels and training, saving and continuing
+  a run, the damage meter, copying a build.
 - The design book and the website, both generated from the game's data.
 - The earlier games (Age of Defense), unchanged in the repository; the site no longer builds or serves them.
 
 **In progress:**
-- The elements' balance: a pass over all eight follows.
-- Balance. Bots and two playtests shaped the run. On boards played by a bot the 18 forms end between wave 112
-  and 151 and a mixed board reaches about wave 155; no board of the bots kills a late boss outright, and a
-  few pure boss killers cannot hold a lane alone.
+- Balance. Nothing of the new enemies, waves, bosses and gun rhythms is tuned: the numbers are the design's, and
+  the owner's table of guns against enemies is a target that has not been measured. The bot results of the
+  earlier balance passes describe the game before the campaign.
+- Art: some of the new enemies and the bosses are still drawn with stand-ins until their own art is baked.
 - The hardware of the second weapons on the board: drawn for every weapon, rendered so far for some
   combinations.
 

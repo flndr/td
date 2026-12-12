@@ -8,7 +8,12 @@ import { join } from 'node:path';
 import { CORE_STATS, ELEMENT_IDS, ELEMENT_RULES, PATHS, WEAPON_IDS } from '../src/rpg/contract';
 import { ELEMENTS, PAIRS, WEAPONS } from '../src/rpg/data';
 import { COMBOS, KEYSTONES_REACHABLE, POINTS_TOTAL, baseOf, branchesOf, elMechText, elStub, keystoneId, rootOf } from '../src/rpg/book/elements';
-import { BOSSES, ENEMIES, FAMILIES, FORMATIONS, GUNS, MODIFIERS, PHASES, PICTURES, PLAN, TARGET, WAVES, voice } from '../src/rpg/book/plan';
+import { TARGET } from '../src/rpg/book/plan';
+import { ARCHETYPE_IDS, BOSS_IDS, BOSSES, ENEMIES, FAMILIES, FORMATION_IDS, FORMATIONS, MODIFIER_IDS, MODIFIERS, OFFSPRING_IDS, PORTRAITS, TARGET_LABELS, TARGET_MODES, bossStates, bossWaves, campaign, firstWave, parentsOf, portrait } from '../src/rpg/book/foes';
+import { FAIRNESS, SPAWNING_RULES } from '../src/rpg/book/fairness';
+import { level1 } from '../src/rpg/book/ui/guns';
+import { ARMOR_FLOOR, REPAIR_CAP, SHIELD } from '../src/rpg/sim/rules';
+import { FIRST_SEEN } from '../src/rpg/data/waves';
 import { RENAMES, RENAME_MAP, REMOVED } from '../src/rpg/book/renames';
 
 const ROOT = join(import.meta.dir, '..');
@@ -97,40 +102,58 @@ describe('elements', () => {
   });
 });
 
-describe('the next update', () => {
-  test('enemies, guns, waves and bosses are read', () => {
-    expect(ENEMIES.length).toBeGreaterThanOrEqual(13);
-    for (const e of ENEMIES) {
-      expect(FAMILIES.some((f) => f.id === e.family)).toBe(true);
-      expect(TARGET[e.id]?.length).toBeGreaterThanOrEqual(5);
-    }
-    expect(GUNS.map((g) => g.id).sort()).toEqual([...WEAPON_IDS].sort());
-    expect(WAVES.length).toBe(100);
-    expect(WAVES.every((w) => w.lines.length > 0)).toBe(true);
-    expect(PHASES.filter((p) => p.to != null).length).toBe(7);
-    expect(FORMATIONS.length).toBeGreaterThan(0);
-    expect(MODIFIERS.length).toBe(8);
-    expect(BOSSES.some((b) => b.id === 'harvester')).toBe(true);
-    expect(PLAN.decisions.every((d) => d.options.some((o) => o.chosen))).toBe(true);
+describe('enemies, bosses and the campaign', () => {
+  const UI = ['foes.tsx', 'guns.tsx', 'open.tsx'].map((f) => readFileSync(join(ROOT, 'src/rpg/book/ui', f), 'utf8')).join('\n');
+
+  test('every archetype is in a family, every offspring has a parent', () => {
+    expect(FAMILIES.flatMap((f) => f.list).sort()).toEqual([...ARCHETYPE_IDS].sort());
+    for (const o of OFFSPRING_IDS) expect([o, parentsOf(o).length > 0]).toEqual([o, true]);
   });
 
-  test('settled texts replace the report values', () => {
-    const over = JSON.parse(readFileSync(join(ROOT, 'concept/docs/next/data/plan-overrides.json'), 'utf8'));
-    for (const [id, o] of Object.entries<{ special?: string }>(over.archetypes ?? {})) if (o.special) expect(ENEMIES.find((e) => e.id === id)?.special).toBe(o.special);
-    for (const [id, t] of Object.entries<string>(over.modifiers ?? {})) expect(MODIFIERS.find((m) => m.id === id)?.effect).toBe(t);
+  test('the campaign is the game\'s: 100 waves, each with its two panel lines; first waves agree with the data', () => {
+    const ws = campaign();
+    expect(ws.length).toBe(100);
+    for (const w of ws) { expect(w.preview.text.length).toBe(2); expect(w.preview.text[0]).toContain(`Wave ${w.wave}`); }
+    for (const a of ARCHETYPE_IDS) expect([a, firstWave(a)]).toEqual([a, FIRST_SEEN[a]]);
+    for (const b of BOSS_IDS) expect([b, bossWaves(b).length > 0]).toEqual([b, true]);
   });
 
-  test('every picture is beside the book', () => {
+  test('every boss, modifier and formation of the data is shown, with its pictures', () => {
+    expect(Object.keys(BOSSES).sort()).toEqual([...BOSS_IDS].sort());
+    expect(Object.keys(MODIFIERS).sort()).toEqual([...MODIFIER_IDS].sort());
+    expect(Object.keys(FORMATIONS).sort()).toEqual([...FORMATION_IDS].sort());
     const dir = join(ROOT, 'src/rpg/book/public');
-    expect(PICTURES.length).toBeGreaterThan(13);
-    for (const p of PICTURES) expect([p, existsSync(join(dir, p))]).toEqual([p, true]);
+    for (const id of PORTRAITS) expect([id, existsSync(join(dir, portrait(id)!))]).toEqual([id, true]);
+    for (const b of BOSS_IDS) for (const s of bossStates(b)) expect([s.pic, existsSync(join(dir, s.pic))]).toEqual([s.pic, true]);
   });
 
-  test('the texts speak about the owner, not to the owner', () => {
-    const all = JSON.stringify(PLAN);
-    expect(all).not.toMatch(/\b(you decided|You answered|Your table|your table|Your choice|I recommended|I come back)\b/);
-    expect(all).not.toMatch(/\bI\b(?!\w)/);
-    expect(voice('as you decided')).toBe('as the owner decided');
+  test('nine targeting modes with names', () => {
+    expect(TARGET_MODES.length).toBe(9);
+    for (const m of TARGET_MODES) expect(TARGET_LABELS[m].length).toBeGreaterThan(0);
+  });
+
+  test('the guns at level 1 are read from the weapons\' data', () => {
+    for (const w of WEAPON_IDS) { const g = level1(w); expect(g.damage).toBe(WEAPONS[w].base.damage); expect(g.rate).toBe(WEAPONS[w].base.rate); }
+  });
+
+  test('no number about enemies is typed in the components (spot checks)', () => {
+    // numbers the data says must come from it: the components never write them
+    const typed = [
+      `${Math.round(ARMOR_FLOOR * 100)}%`, `${Math.round(REPAIR_CAP * 100)}%`, `${SHIELD.delay} s after`, `${Math.round(SHIELD.regen * 100)}%`,
+      `${ENEMIES.sentinel.shield * 100}%`, `${Math.round(ENEMIES.revenant.repair * 100)}%`, 'Overlord', 'Juggernaut', '14 s', '6 s', '450', '100 waves',
+    ];
+    const strings = (UI.match(/(['"`])(?:(?!\1).)*\1|>[^<>{}]+</g) ?? []).join('\n');
+    for (const t of typed) expect([t, strings.includes(t)]).toEqual([t, false]);
+    for (const m of MODIFIER_IDS) expect([m, strings.includes(MODIFIERS[m].line)]).toEqual([m, false]);
+  });
+
+  test('the owner\'s fairness rules are quoted word for word', () => {
+    const spec = readFileSync(join(ROOT, 'concept/docs/BFG_ENEMY_SYSTEM_OWNER_SPEC.md'), 'utf8');
+    for (const r of [...FAIRNESS, ...SPAWNING_RULES]) expect([r, spec.includes(r)]).toEqual([r, true]);
+  });
+
+  test('the owner\'s table has a row for every archetype', () => {
+    for (const a of ARCHETYPE_IDS) expect([a, (TARGET[a] ?? []).length >= 5]).toEqual([a, true]);
   });
 });
 
@@ -139,5 +162,5 @@ test('the book never says Tesla', () => {
   const walk = (d: string): void => { for (const f of readdirSync(d, { withFileTypes: true })) { if (f.isDirectory()) walk(join(d, f.name)); else if (/\.(ts|tsx|css)$/.test(f.name)) files.push(join(d, f.name)); } };
   walk(join(ROOT, 'src/rpg/book'));
   for (const f of files) expect([f, /tesla/i.test(readFileSync(f, 'utf8'))]).toEqual([f, false]);
-  expect(/tesla/i.test(JSON.stringify([PLAN, ENEMIES, BOSSES, FORMATIONS, MODIFIERS, GUNS, WAVES]))).toBe(false);
+  expect(/tesla/i.test(JSON.stringify([ENEMIES, BOSSES, FORMATIONS, MODIFIERS, campaign().map((w) => w.preview.text)]))).toBe(false);
 });

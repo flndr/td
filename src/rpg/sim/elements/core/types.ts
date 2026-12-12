@@ -182,7 +182,15 @@ export interface SpreadOpts {
   filter?: (e: Foe) => boolean;
   /** Show an 'elementSpread' event per enemy reached (default true). */
   show?: boolean;
+  /** A burst of the tower's own (Frost's nova: a fixed chill), not a share of the source's meter: the spreadShare
+   *  cap below does not apply. Default false. */
+  burst?: boolean;
 }
+// The spreadShare rule (review finding 6): a spread passes on a share of the SOURCE's meter (the source is
+// `exclude`: the enemy it spreads from). However many it reaches, the receivers together get at most
+// ELEMENT_LIMITS.spreadShare of that meter: "X% to each of N" is X% each while N x X% stays within spreadShare, and
+// spreadShare / N each beyond it. So one generation never creates more than it took, and every generation passes on
+// at most spreadShare of the one before (attenuation).
 /** For shred, expose, healCut, regenCut: `set` gives the acting tower's value exactly, so it may go DOWN while renewed
  *  ("in proportion to the meter"); without it the largest value of the tower holds until it runs out. Other towers'
  *  values are untouched (shred and expose are per tower and summed under the game's caps; a cut is the strongest one

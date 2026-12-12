@@ -698,9 +698,13 @@ if (import.meta.main) {
   const rows: BotResult[] = [];
   if (process.argv.includes('--bench')) {
     // --element=<id>|all: that element on every tower; --deaths: enemies die and are replaced (death effects run)
+    // ('none' or nothing: no element; an unknown id is refused instead of crashing in the board)
     const which = arg('element', '');
     const deaths = process.argv.includes('--deaths');
-    for (const el of (which === 'all' ? [...ELEMENT_IDS] : [which]) as (ElementId | '')[]) {
+    const els = which === 'all' ? [...ELEMENT_IDS] : which === '' || which === 'none' ? [''] : which.split(',');
+    const bad = els.filter((x) => x && !(ELEMENT_IDS as readonly string[]).includes(x));
+    if (bad.length) { console.error(`--element: unknown ${bad.join(', ')} (none, all or ${ELEMENT_IDS.join(', ')})`); process.exit(1); }
+    for (const el of els as (ElementId | '')[]) {
       const b = benchFullLoad(600, el || null, deaths);
       console.log(`full load${el ? ` with ${el} on every tower` : ''}${deaths ? `, enemies dying (${b.deaths} deaths)` : ''}: ${b.towers} towers at level 40, ${b.enemies} enemies: ${b.msPerTick.toFixed(3)} ms per tick (p99 ${b.p99.toFixed(3)})`);
     }

@@ -9,6 +9,7 @@ import { gatewayOf, pairShape, shapeOf } from '../../ui/shape';
 import { RULES, W, mechText, MECHS, wname } from '../derive';
 import { ELEMENT_IDS, ELEMENT_RULES, POINTS_TOTAL, STEPS_PER_TREE } from '../elements';
 import { jump } from '../state';
+import { bandText, level1 } from './guns';
 import { Pending } from './common';
 
 const steps = (n: NodeDef): string => n.ranks.map((r) => r.text).filter((t, i, a) => i === 0 || i === a.length - 1).join(' … ');
@@ -49,6 +50,7 @@ export function LaneWeapon({ w }: { w: WeaponId }): JSX.Element {
           <Portrait weapon={w} spec={f.path ?? null} secondary={null} class="bk-form-pic" frame={0.8} label={f.name} />
           <div>
             <p class="bk-form-n">{f.name} {f.best ? <span class="bk-best">{f.best}</span> : null} <span class="bk-small">{f.cost[0]} points</span></p>
+            {f.band ? <p class="bk-small">Its own rhythm: {bandText(f.band, level1(w).salvo > 1)}.</p> : null}
             <p>{f.ranks[0]?.text}</p>
             {f.tradeoff ? <p class="bk-price">Price: {f.tradeoff}</p> : null}
             {f.grants?.map((g) => { const m = MECHS.get(g); return m ? <p key={g} class="bk-small"><b>{m.name}:</b> {mechText(m, f.ranks[0]?.mods)}</p> : null; })}

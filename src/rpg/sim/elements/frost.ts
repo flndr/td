@@ -26,7 +26,7 @@ const pct = (v: number): number => v / 100;
 
 function nova(ctx: ElementCtx, e: Foe): void {
   const r = units(ctx.stat('frost.novaRadius'));
-  ctx.spread(e.x, e.y, r, ctx.stat('frost.novaChill'), { targets: ctx.stat('frost.novaTargets'), exclude: e, show: false });
+  ctx.spread(e.x, e.y, r, ctx.stat('frost.novaChill'), { targets: ctx.stat('frost.novaTargets'), exclude: e, show: false, burst: true });
   ctx.show(e, e.x, e.y, r);
 }
 

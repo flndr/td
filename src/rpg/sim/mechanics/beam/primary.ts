@@ -92,13 +92,7 @@ export const focus = defineMechanic<FocusSt>({
  *  focus." The root grants it (half, since 12 December 2026). Not on a plain switch (the targeting mode choosing
  *  another enemy). A target that hides (a Phantom's cloak) is lost like one that leaves: the core reports that switch
  *  as 'switched' from a living target that now carries ST_HIDDEN. */
-export function hid(from: Foe | null): boolean {
-  if (!from || !from.alive) return false;
-  // EnemyView.status is refreshed while enemies move, before their abilities run: on the very tick a cloak starts the
-  // bit is not set yet, so the fight's own flag is read too (the core's enemy objects carry `hidden`; asked of ENGINE:
-  // set ST_HIDDEN when the cloak changes, then this second read can go).
-  return (from.status & ST_HIDDEN) !== 0 || !!(from as { readonly hidden?: number }).hidden;
-}
+export function hid(from: Foe | null): boolean { return !!from && from.alive && (from.status & ST_HIDDEN) !== 0; }
 export const afterglow = defineMechanic({
   id: 'beam.afterglow',
   order: -9,
@@ -165,11 +159,12 @@ export const spill = defineMechanic({
   hooks: {
     hit(ctx, hit) {
       if (!isMainTick(ctx, hit)) return;
+      // beam contact: armour meets it once per quarter second like the beam's own ticks (DamageOpts.beamTicks)
       const amount = hit.shot!.damage * ctx.stat('beam.spillShare') / 100;
       const cap = Math.floor(ctx.stat('beam.spillTargets'));
       if (amount <= 0 || cap <= 0) return;
       const near = ctx.near(hit.x, hit.y, units(ctx.stat('beam.spillRadius')), hit.enemy);
-      for (const o of near.length > cap ? nearestN(near, hit.x, hit.y, cap) : near) ctx.damage(o, amount, { cause: 'effect', name: 'beam.spill' });
+      for (const o of near.length > cap ? nearestN(near, hit.x, hit.y, cap) : near) ctx.damage(o, amount, { cause: 'effect', name: 'beam.spill', beamTicks: beamRate(ctx) });
     },
   },
 });
@@ -210,7 +205,7 @@ export const sweepingLaser = defineMechanic<{ links: Map<number, Link> }>({
       const links = ctx.state.links;
       for (const [id, l] of links) if (l.until < ctx.time) links.delete(id);
       for (const o of pick) {
-        ctx.damage(o, hit.shot!.damage, { cause: 'effect', crit: 'roll', name: 'beam.sweepingLaser' });
+        ctx.damage(o, hit.shot!.damage, { cause: 'effect', crit: 'roll', name: 'beam.sweepingLaser', beamTicks: beamRate(ctx) });
         const l = links.get(o.id);
         if (l && l.until >= ctx.time) { l.until = ctx.time + 0.2; l.power = focusFrac(ctx); }
         else links.set(o.id, ctx.link({ kind: 'beam', look: 'beam.sweepingLaser', a: null, b: o, seconds: 0.2, width: 0.08 }));

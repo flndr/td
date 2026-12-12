@@ -15,7 +15,11 @@
 //                                  struck one back towards it (once per enemy per {gravity.waveGuard}).
 //  gravity.singularity (keystone)  'apply': the same hit leaves a pulling field (a zone with `pull`) on the lane.
 //  gravity.implode     (mechanic)  'threshold': the implosion (Gravitational Collapse, read with ctx.has, makes it
-//                                  use all the Pressure, scale with it and pull the enemies around in).
+//                                  wait for the enemy's maximum Pressure, use all of it, scale with it and pull the
+//                                  enemies around in). Every pull is along the lane: only enemies at most the radius
+//                                  further along the lane than the anchor (the core's rule, review finding 10).
+//  Singularity anchors at the affected enemy for every weapon (section 10 allows an impact, an affected enemy or a
+//  weapon's area "depending on the delivery profile"; a shell's impact is where its target stands).
 //  gravity.reverse     (mechanic)  'apply': a hit leaving {gravity.pushAt} Pressure displaces the enemy back.
 //  gravity.well        (keystone)  'apply': the same hit leaves a well (a zone with a severe `slow` and a weak `pull`).
 import { defineElement, units, type ElementCtx } from './core';
@@ -73,9 +77,12 @@ export const ELEMENT = defineElement({
     {
       mechanic: 'gravity.implode', on: 'threshold',
       run(ctx, e) {
-        if (!ctx.readyOn(e, 4, ctx.stat('gravity.implodeGuard'))) return;
         const full = ctx.has('gravity.collapse');
         const meter = ctx.meter(e);
+        // Gravitational Collapse (specification section 10): "enemies reaching MAXIMUM gravitational pressure implode"
+        // (the enemy's meter cap, not implodeAt); below it the implosion waits for a later threshold
+        if (full && meter < ctx.cap(e) - 1e-6) return;
+        if (!ctx.readyOn(e, 4, ctx.stat('gravity.implodeGuard'))) return;
         const used = ctx.consume(e, full ? meter : meter * pct(ctx.stat('gravity.implodeCost')));
         if (!(used > 0)) return;
         const per = ctx.stat('dps') * pct(ctx.stat('gravity.implodeDamage'));

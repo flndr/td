@@ -5,8 +5,11 @@ import { LATER_WEAPONS, type WeaponId } from '../../contract';
 import { baseDps, DELIVERY_WORDS, PATHS, RULES, W, WEAPON_IDS, fmt, isStub, mechText, modText, STATS, wname } from '../derive';
 import { OWNER_ROSTER, PILLARS, VISION_LINE, ruling } from '../owner';
 import { Chip, Pending } from './common';
+import { formatStat } from '../../model/format';
 import { LaneRules, LaneWeapon } from './lanes';
 import { RenameNote } from './renames';
+import { jump } from '../state';
+import { bandText, level1 } from './guns';
 
 /* ---------- 1. idea and rules ---------- */
 
@@ -131,7 +134,8 @@ export function WeaponChapter({ w, index }: { w: WeaponId; index: number }): JSX
         <>
           <p class="bk-lead">{d.line}</p>
           <RenameNote w={w} />
-          <p class="bk-small">{DELIVERY_WORDS[d.delivery] ?? d.delivery}.{d.directDps?.note ? ` ${d.directDps.note}` : ''} Base: {Object.entries(d.base ?? {}).map(([k, v]) => `${STATS.get(k)?.label ?? k} ${fmt(STATS.get(k), v)}`).join(', ')}.</p>
+          <p class="bk-small"><b>Rhythm:</b> {d.band ? `${bandText(d.band, level1(w).salvo > 1)}, whatever is bought; fire rate beyond it becomes damage per shot.` : 'a steady beam, no band.'} <button class="bk-link-btn" onClick={() => jump('guns-rhythm')}>Six guns, six rhythms</button></p>
+          <p class="bk-small">{DELIVERY_WORDS[d.delivery] ?? d.delivery}.{d.directDps?.note ? ` ${d.directDps.note}` : ''} Base: {Object.entries(d.base ?? {}).filter(([, v]) => v !== 0).map(([k, v]) => `${STATS.get(k)?.label ?? k} ${STATS.get(k) ? (k === 'armourPen' ? `${Math.round(v * 100)}%` : formatStat(STATS.get(k)!, v)) : v}`).join(', ')}.</p>
           {d.mechanics?.length ? (
             <details class="bk-fold">
               <summary>The {wname(w)}'s mechanics ({d.mechanics.length})</summary>

@@ -1,4 +1,4 @@
-// Chapter 6: every upgrade renamed on 12 December 2026, in one place (data: ../renames.ts), and the short note each
+// Chapter 12: every upgrade renamed on 12 December 2026, in one place (data: ../renames.ts), and the short note each
 // weapon's chapter carries.
 import type { JSX } from 'preact';
 import type { WeaponId } from '../../contract';
@@ -8,7 +8,7 @@ import { jump } from '../state';
 export function RenamesChapter(): JSX.Element {
   return (
     <section id="renamed" class="bk-chapter">
-      <p class="bk-kicker">Chapter 6</p>
+      <p class="bk-kicker">Chapter 12</p>
       <h2>Renamed on {RENAMED_ON}</h2>
       <p>The elements brought words of their own (Heat, Voltage, Overload, Pressure and more). The owner decided that one word means one thing in the whole game, so these older upgrades got new names. Only the names changed: no number, no rule. If you miss an upgrade, it is here.</p>
       <ul class="bk-renames">

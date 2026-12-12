@@ -50,7 +50,7 @@ lead's own settlement wherever they differ. Questions and options as the owner s
 
 ## What follows from the answers (the lead's reading)
 
-- Offspring names, one per parent, since "young" for all was not accepted: Splitter: **Fragments**; Carrier:
+- Offspring names, one per parent, since "young" for all was not accepted: Splitter: **Splitlings** ("Fragments" would collide with an old Gunner synergy's fragments); Carrier:
   **Drones**; Broodmother and the Hive: **Hatchlings**; the Volatile modifier: **Sparks**.
 - "The owner's table is the target" replaces the review's settlement A2/owner question 10: in the step "Sharper
   guns", each cell of the owner's table is a test with bots (one tower of the weapon and its forms against a lane

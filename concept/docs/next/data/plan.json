@@ -56,7 +56,7 @@
    "group": "archetypes",
    "id": "broodmother",
    "name": "Offspring",
-   "text": "Splitters break into 3 Fragments, Carriers release 10 Drones on death, Broodmothers lay 2 Hatchlings every 4 seconds (12 at most). Offspring are slow, appear behind the parent, never spawn themselves, and the blast that killed the parent does not hit them."
+   "text": "Splitters break into 3 Splitlings, Carriers release 10 Drones on death, Broodmothers lay 2 Hatchlings every 4 seconds (12 at most). Offspring are slow, appear behind the parent, never spawn themselves, and the blast that killed the parent does not hit them."
   }
  ],
  "fairness": "Fixed for all of them: enemies never disable, damage, weaken or re-aim a tower; every defence leaves at least 12.5% of a hit; every repair has a cap; status effects on tough enemies get shorter, never zero.",
@@ -197,7 +197,7 @@
   ],
   [
    "Offspring",
-   "Splitter: 3 Fragments at 30% health; Carrier: 10 Drones at 10%; Broodmother: 2 Hatchlings every 4 s, 12 at most, at 10%; all walk at 80% of a Grunt; they pay nothing, the parent pays for all"
+   "Splitter: 3 Splitlings at 30% health; Carrier: 10 Drones at 10%; Broodmother: 2 Hatchlings every 4 s, 12 at most, at 10%; all walk at 80% of a Grunt; they pay nothing, the parent pays for all"
   ],
   [
    "Phantom",

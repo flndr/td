@@ -22,7 +22,7 @@ Where the reports disagreed, these values now hold. They are mine to set; say so
 | Shields | back 1 s after the last hit, 50% a second; Sentinel's shield as large as its health, Guardian's half |
 | Repair | Revenant 8% a second; Medic 10% a second to the 4 most hurt within 1.5 tiles; all repair capped at 10% a second; Medics never heal bosses |
 | Protection | Guardian and Overlord 30%, never added up |
-| Offspring | Splitter: 3 Fragments at 30% health; Carrier: 10 Drones at 10%; Broodmother: 2 Hatchlings every 4 s, 12 at most, at 10%; all walk at 80% of a Grunt; they pay nothing, the parent pays for all |
+| Offspring | Splitter: 3 Splitlings at 30% health; Carrier: 10 Drones at 10%; Broodmother: 2 Hatchlings every 4 s, 12 at most, at 10%; all walk at 80% of a Grunt; they pay nothing, the parent pays for all |
 | Phantom | 3 s visible, 2 s hidden, the whole group in one rhythm |
 | Railgun | its rails glow for half a second only after a pause; a Railgun that keeps finding targets fires every two seconds |
 | Stronger versions | Reinforced from wave 19 (replaces today's random elites), the other modifiers from 52, Elite (two modifiers) from 71, Champion (three) from 90; shown by marks, not by new bodies |
@@ -38,7 +38,7 @@ Everything else the review lists under "What the lead can decide alone" is taken
 - **Repair.** Revenants repair themselves, Medics repair four others. All repair together is capped at 10% of an enemy's health a second, so it can always be out-damaged.
 - **Cloak.** Phantoms are visible 3 seconds (the last 0.6 as a warning) and hidden 2. Nothing aims at a hidden enemy; blasts, fire, pools and shots already flying still hit.
 - **Protection.** A Guardian takes 30% off the damage of the enemies around it. Two Guardians do not add up: the strongest counts.
-- **Offspring.** Splitters break into 3 Fragments, Carriers release 10 Drones on death, Broodmothers lay 2 Hatchlings every 4 seconds (12 at most). Offspring are slow, appear behind the parent, never spawn themselves, and the blast that killed the parent does not hit them.
+- **Offspring.** Splitters break into 3 Splitlings, Carriers release 10 Drones on death, Broodmothers lay 2 Hatchlings every 4 seconds (12 at most). Offspring are slow, appear behind the parent, never spawn themselves, and the blast that killed the parent does not hit them.
 
 Fixed for all of them: enemies never disable, damage, weaken or re-aim a tower; every defence leaves at least 12.5% of a hit; every repair has a cap; status effects on tough enemies get shorter, never zero.
 

@@ -14,7 +14,7 @@
    "special": "Visible 3 s (the last 0.6 s as a warning), hidden 2 s, the whole group in one rhythm. Nothing aims at a hidden Phantom; blasts, fire, pools and shots already flying still hit."
   },
   "splitter": {
-   "special": "Breaks into 3 Fragments (30% of a Grunt's health each, slower than a Grunt) at and behind the place it dies."
+   "special": "Breaks into 3 Splitlings (30% of a Grunt's health each, slower than a Grunt) at and behind the place it dies."
   },
   "carrier": {
    "special": "Releases 10 Drones (10% of a Grunt's health each, slow) at and behind the place it dies."

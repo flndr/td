@@ -1,8 +1,8 @@
 // The Gunner's own tree p:gunner: Bounce (the Spread lane), Spin-Up, Ricochet, Glancing Fire (Gatling), Armour-Piercing Rounds
 // and its Hard Core, Stun Rounds, Shredder, Weak Point, Kill Order, Steady Shot. Owner: the Gunner mechanic implementer.
-import { CORE_STATS } from '../../../contract';
 import { ST_STUNNED, type Foe } from '../../contract';
 import { defineMechanic, units } from '../../registry';
+import { campaignWave } from '../../waves/index';
 import { SHRED, SHRED_EXPOSED, WEAK_HITS, counts, pct } from './shared';
 
 /**
@@ -31,23 +31,17 @@ export const spinUp = defineMechanic<{ idle: number }>({
   },
 });
 
-/** The core's fire-rate cap (CORE_STATS rate max: 40 shots a second). */
-const RATE_CAP = CORE_STATS.find((d) => d.id === 'rate')?.max ?? 40;
-
 /**
- * Overflow (Coolant, a Gatling upgrade): "At the fire-rate cap, {gunner.overflow} of the fire rate beyond it turns into damage."
- * The live fire rate is the sheet's times every live multiplier (spin-up, wind-up, Lock ...); this modify runs
- * after all of them (orders.modify). Above the cap the core fires at the cap; the share beyond it raises the
- * damage instead: x (1 + overflow x (rate / cap - 1)).
+ * Overflow (Coolant, a Gatling upgrade): "Bullets deal up to +{gunner.overflow} damage, growing with the spin to its
+ * full amount at full spin."
+ * Until 12 December 2026 it turned fire rate over the old cap (40 a second) into damage; the rhythm band now does
+ * that for every Gunner (src/rpg/model/band.ts, the fight's liveRhythm), so Coolant's share became damage per bullet
+ * at full spin: live damage x (1 + overflow x spin), the spin meter Spin-Up keeps (ctx.tower.spin).
  */
 export const overflow = defineMechanic({
   id: 'gunner.overflow',
-  orders: { modify: 100 },
   hooks: {
-    modify(ctx, live) {
-      const rate = ctx.stat('rate') * live.rate;
-      if (rate > RATE_CAP) live.damage *= 1 + pct(ctx.stat('gunner.overflow')) * (rate / RATE_CAP - 1);
-    },
+    modify(ctx, live) { live.damage *= 1 + pct(ctx.stat('gunner.overflow')) * ctx.tower.spin; },
   },
 });
 
@@ -266,14 +260,22 @@ export const steadyShot = defineMechanic<{ last: number }>({
   },
 });
 
-/** Big Game (Sniper): "Hits on champions and bosses deal +{gunner.bossDamage} damage." By the enemy's rank; every hit
- *  of the tower's attacks and repeats; the hit's amp, under the core's one cap on extra damage taken. */
+/** A Grunt's health in wave w, as the fight makes its Grunts (the campaign's wave, cached; difficulty 1). */
+export function gruntHpOf(w: number): number { return campaignWave(Math.max(1, Math.floor(w))).gruntHp; }
+
+/** Big Game (Sniper): "Hits on an enemy with a lot of health, at least {gunner.bigHp} Grunts of its wave, deal
+ *  +{gunner.bossDamage} damage." The owner's rule of 12 December 2026 (champion is now a tier any enemy can have):
+ *  by health, not by rank. An enemy qualifies when its MAXIMUM health (not its shield) is at least bigHp times a
+ *  Grunt's of the wave it walks in: bosses, Juggernauts, and heavies made big by their tier or Reinforced. Every hit
+ *  of the tower's attacks and repeats; the hit's amp, under the core's one cap on extra damage taken.
+ *  The fight's difficulty setting (bots only; the game plays at 1) is not seen here: the mechanic API has no Grunt
+ *  health, so the Grunt is the campaign wave's. */
 export const bigGame = defineMechanic({
   id: 'gunner.bigGame',
   hooks: {
     preHit(ctx, hit) {
-      const r = hit.enemy.rank;
-      if (r === 'champion' || r === 'boss') hit.amp += pct(ctx.stat('gunner.bossDamage'));
+      const e = hit.enemy;
+      if (e.maxHp >= ctx.stat('gunner.bigHp') * gruntHpOf(e.wave)) hit.amp += pct(ctx.stat('gunner.bossDamage'));
     },
   },
 });

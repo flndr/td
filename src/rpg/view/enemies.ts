@@ -108,7 +108,7 @@ export class EnemyLayer {
       if (!e.alive) continue;
       const st = e.status;
       if (e.maxShield > 0) n |= N_SHIELD;
-      if (st & (ST_HIDDEN | ST_WARN) || (e.cloakIn !== undefined && e.cloakIn < 1e6)) n |= N_CLOAK;
+      if (st & (ST_HIDDEN | ST_WARN) || (e.cloakIn ?? Infinity) < 1e6 || (e.changeIn ?? Infinity) < 1e6) n |= N_CLOAK;
       if (st & ST_PROTECTED || (e.protectGives ?? 0) > 0) n |= N_PROTECT;
       if (st & ST_REPAIRING || e.arch === 'revenant') n |= N_REPAIR;
       if (e.tier && e.tier !== 'normal') n |= N_TIER;
@@ -214,6 +214,15 @@ export class EnemyLayer {
     }
   }
 
+  /** Seconds to an enemy's next change by time (its cloak, a boss's cycle), Infinity for none. */
+  private changeIn(e: EnemyView): number { const c = e.changeIn ?? e.cloakIn ?? Infinity; return c >= 0 ? c : Infinity; }
+  /** The length of the state it is counting down (learned from the countdown itself: it jumps up at each change). */
+  private stateLen(e: EnemyView, c: number, fallback: number): number {
+    let L = this.cloakLen.get(e.id);
+    if (L === undefined || c > L + 0.05) { L = Math.max(c, fallback * 0.5); this.cloakLen.set(e.id, L); }
+    return L;
+  }
+
   /** A hit on an enemy whose shield is down restarts its recharge clock (the shield returns 1 s after the last hit). */
   hit(enemy: number): void { if (this.downAt.has(enemy)) this.downAt.set(enemy, this.v.now); }
 
@@ -280,7 +289,8 @@ export class EnemyLayer {
         const e = es[i];
         if (!e.alive || !((e.protectGives ?? 0) > 0) || !((e.protectRadius ?? 0) > 0)) continue;
         const X = v.ox + e.x * S, Y = v.oy + e.y * S, R = (e.protectRadius ?? 1.5) * S;
-        if (givers < 6) { g.moveTo(X + R, Y); g.arc(X, Y, R, 0, TAU); } else poly(g, X, Y, R, R, 24);
+        // an ellipse on the ground: the radius times sin 50 degrees from top to bottom (the board camera's elevation)
+        if (givers < 6) { g.moveTo(X + R, Y); g.ellipse(X, Y, R, R * 0.766, 0, 0, TAU); } else poly(g, X, Y, R, R * 0.766, 24);
         givers++;
       }
       if (givers) {
@@ -293,7 +303,7 @@ export class EnemyLayer {
           if (!e.alive || e.arch !== 'overlord') continue;
           const X = v.ox + e.x * S, Y = v.oy + e.y * S, R = (e.protectRadius ?? 2.5) * S;
           g.globalAlpha = 0.9; g.lineWidth = Math.max(2, S * 0.04);
-          for (let k = 0; k < 4; k++) { const a = now * 0.5 + (k * TAU) / 4; g.beginPath(); g.arc(X, Y, R * 1.04, a, a + 0.35); g.stroke(); }
+          for (let k = 0; k < 4; k++) { const a = now * 0.5 + (k * TAU) / 4; g.beginPath(); g.ellipse(X, Y, R * 1.04, R * 0.8, 0, a, a + 0.35); g.stroke(); }
         }
       }
       // protected enemies: a short red bracket under the feet (one path)
@@ -314,11 +324,12 @@ export class EnemyLayer {
         let any = 0;
         for (let i = 0; i < es.length; i++) {
           const e = es[i];
-          const ci = e.cloakIn ?? Infinity;
-          if (!e.alive || !(ci < 1e6 && ci >= 0) || (e.arch && BOSS.has(e.arch))) continue;
+          if (!e.alive || (e.arch && BOSS.has(e.arch))) continue;
+          const ci = this.changeIn(e);
+          if (!(ci < 1e6)) continue;
           const hid = e.status & ST_HIDDEN || e.hidden === 1 ? 1 : 0;
           if (hid !== pass) continue;
-          const len = this.cloakLen.get(e.id) ?? (hid ? 2 : 3);
+          const len = this.stateLen(e, ci, hid ? 2 : 3);
           const q = clamp01(ci / Math.max(0.1, len));
           const X = v.ox + e.x * S, Y = v.oy + e.y * S, R = Math.max(0.2, e.r * 1.2) * S * v.unitGrow(e);
           const a0 = -Math.PI / 2;
@@ -329,20 +340,24 @@ export class EnemyLayer {
         g.globalAlpha = pass ? 0.5 : 0.8; g.strokeStyle = CLOAK; g.lineWidth = Math.max(1.5, S * 0.024); g.stroke();
       }
     }
-    if (n & N_WARN) for (let i = 0; i < es.length; i++) {
-      // a boss's warning (the Aegis' shield about to change, a phase coming): a ring on the ground that empties
+    if (n & (N_WARN | N_BOSS)) for (let i = 0; i < es.length; i++) {
+      // a boss's clock (the Aegis' shield cycle, any change by time): a ring on the ground that empties until the next
+      // change, bright through the warning; a boss without a clock gets the ring only while it warns (1.5 s)
       const e = es[i];
       if (!e.alive || !e.arch || !BOSS.has(e.arch)) continue;
-      if (!(e.status & ST_WARN)) { if (this.warnAt.has(e.id)) this.warnAt.delete(e.id); continue; }
-      let w0 = this.warnAt.get(e.id);
-      if (w0 === undefined) { w0 = now; this.warnAt.set(e.id, now); }
-      const ci = e.cloakIn ?? Infinity;
-      const len = ci < 1e6 && ci > 0 ? ci + (now - w0) : 1.5;
-      const q = clamp01(1 - (now - w0) / Math.max(0.2, len));
+      const warn = !!(e.status & ST_WARN);
+      const ci = this.changeIn(e);
+      let q: number;
+      if (ci < 1e6) q = clamp01(ci / this.stateLen(e, ci, 3));
+      else if (warn) {
+        let w0 = this.warnAt.get(e.id);
+        if (w0 === undefined) { w0 = now; this.warnAt.set(e.id, now); }
+        q = clamp01(1 - (now - w0) / 1.5);
+      } else { if (this.warnAt.has(e.id)) this.warnAt.delete(e.id); continue; }
       const X = v.ox + e.x * S, Y = v.oy + e.y * S, R = Math.max(0.6, e.r * 1.6) * S * v.unitGrow(e);
-      g.globalAlpha = 0.35; g.strokeStyle = '#FFFFFF'; g.lineWidth = Math.max(2, S * 0.05);
+      g.globalAlpha = warn ? 0.35 : 0.18; g.strokeStyle = '#FFFFFF'; g.lineWidth = Math.max(2, S * (warn ? 0.05 : 0.03));
       g.beginPath(); g.ellipse(X, Y, R, R * 0.62, 0, 0, TAU); g.stroke();
-      g.globalAlpha = 0.95; g.lineWidth = Math.max(2, S * 0.04);
+      g.globalAlpha = warn ? 0.95 : 0.5; g.lineWidth = Math.max(2, S * (warn ? 0.04 : 0.025));
       g.beginPath(); g.ellipse(X, Y, R, R * 0.62, 0, -Math.PI / 2, -Math.PI / 2 + q * TAU); g.stroke();
     }
     g.globalAlpha = 1;

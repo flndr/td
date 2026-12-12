@@ -263,7 +263,8 @@ describe('Beam primary: Sweeping Laser', () => {
 
   test('Afterglow: when the target dies the next starts with beam.focusKeep of the focus; not on a plain switch', () => {
     const { f, t } = tower('beam', 40, null, [SWEEPING, 'p:beam/afterglow']);
-    expect(S(t, 'beam.focusKeep')).toBe(modOf('p:beam/afterglow', 'beam.focusKeep', 'add', 1));
+    // the root keeps its half (WEAPONS.beam.base), the upgrade adds to it
+    expect(S(t, 'beam.focusKeep')).toBe(WEAPONS.beam.base['beam.focusKeep'] + modOf('p:beam/afterglow', 'beam.focusKeep', 'add', 1));
     const a = still(f, 12.6);
     still(f, 12);
     f.run(60 * Math.ceil(S(t, 'beam.focusMax') / S(t, 'beam.focusRate') + 1));
@@ -434,6 +435,14 @@ describe('pairings: lanes and bars', () => {
   }
 });
 
+/** The first tick on a new target after a plain switch: full wind-up, focus from zero (it grows +beam.focusRate a
+ *  second, so up to the first tick's 0.1 s of it may be in). */
+function windUpHit(t: TowerView, amount: number): void {
+  const want = tick(t) * (1 + S(t, 'gunner.windUp') / 100);
+  expect(amount).toBeGreaterThan(want * 0.999);
+  expect(amount).toBeLessThan(want * (1 + S(t, 'beam.focusRate') / 100 * 0.12));
+}
+
 describe('beam+gunner: Rapid Beam', () => {
   test('wind-up: damage climbs over gunner.windTime to +gunner.windUp and survives a switch (focus does not)', () => {
     const { f, t } = tower('beam', 8, 'gunner', []);
@@ -444,7 +453,7 @@ describe('beam+gunner: Rapid Beam', () => {
     const b = still(f, 12.6);
     const evs = collect(f, 13);
     expect(t.target).toBe(b.id);
-    close(plain(evs, b.id)[0].amount, tick(t) * (1 + S(t, 'gunner.windUp') / 100));
+    windUpHit(t, plain(evs, b.id)[0].amount);
     f.spawn('mite', { d: 50, speed: 0 });
     (b as { hp: number }).hp = 0.5;
     f.run(3);
@@ -460,7 +469,7 @@ describe('beam+gunner: Rapid Beam', () => {
     f.run(60 * (S(t, 'gunner.windTime') + 0.5));
     const b = still(f, 12.6);
     const evs = collect(f, 13);
-    close(plain(evs, b.id)[0].amount, tick(t) * (1 + S(t, 'gunner.windUp') / 100));
+    windUpHit(t, plain(evs, b.id)[0].amount);
   });
 
   test('Bolt Storm (synergy): at full wind-up every gunner.nth tick a bolt hits another enemy for beam+gunner.boltShare of the beam; the focus cap is halved, focus still builds', () => {
@@ -642,7 +651,8 @@ describe('beam+railgun: Piercing Beam', () => {
     const { f, t } = tower('beam', 30, 'railgun', ['x:beam+railgun/core-drill']);
     const e = still(f, 12);
     const [c, r] = tileNear(f, 13);
-    const o = f.place('railgun', c, r);
+    // another tower that hits often (a Railgun fires once in two seconds since 12 December: too slow to sample)
+    const o = f.place('gunner', c, r);
     if (!o.ok) throw new Error(o.reason);
     collect(f, 60 * Math.ceil(S(t, 'beam.focusMax') / S(t, 'beam.focusRate')) + 10);
     const max = S(t, 'beam+railgun.breachMax');

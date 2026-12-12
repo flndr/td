@@ -102,6 +102,9 @@ export interface WorldArt {
   bosses: Partial<Record<WorldBossId, WorldUnit>> & { harvester: WorldUnit };
   /** The Harvester (alias of bosses.harvester, for the old renderer). */
   boss: WorldUnit;
+  /** Sprites that are not units, drawn over one ('brood-egg' at the Broodmother's points cradle0..5): 1 facing,
+   *  sprites[0], no shadow (shadow null). */
+  overlays: Partial<Record<"brood-egg", Omit<WorldUnit, 'shadow' | 'shadowImage'> & { shadow: null; shadowImage: null }>>;
   /** Total bytes of every image above (each image once). */
   bytes: number;
 }
@@ -148,5 +151,8 @@ export const WORLD_ART: WorldArt | null = {
     harvester: B_harvester,
   },
   boss: B_harvester,
+  overlays: {
+
+  },
   bytes: 1589116,
 };

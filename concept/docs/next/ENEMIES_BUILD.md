@@ -373,6 +373,15 @@ Pausing: a stun or a freeze pauses every non-`passive` ability (its timer waits)
   the most shield; Armoured the most armour; all three fall back to First. Re-judged 4 times a second (`REJUDGE`;
   First every tick); a valid target is kept between. A tower's `windUp` (seconds) delays its first shot after a pause
   of `WINDUP_PAUSE` without a target (activity 'charging').
+- **The guns' rhythm band** (GUNS, `src/rpg/model/band.ts`): where a tower fires, `liveRhythm(stats, live.rate)` clamps
+  its live fire rate to its gun's band and turns the rest into that shot's damage. No gun leaves its rhythm, whatever
+  is bought or active; anything that moves the fire code keeps this one call.
+- **Tough** (`EnemyView.tough`, rules.ts `TOUGH` = 4): the one meaning of "a big enemy" for the guns: a boss, or an
+  enemy whose maximum health is at least 4 times its wave's Grunt health. Elite and Champion are tiers, never sizes.
+- **Status classes** (the boss rule `STATUS_RULE`): 'boss' for bosses, 'champion' for the Champion tier, 'large' for an
+  archetype whose body (`radius` in its data, not the tier's drawn size) is 0.2 tiles or more, 'normal' otherwise.
+- **Choosing among enemies in a mechanic**: `ctx.near(x, y, r, exclude, true)` leaves hidden enemies out (pass it
+  when the list picks a target: a jump, a seek, a launch); without it `ctx.near` is geometry (areas) and keeps them.
 
 ### How to test (`src/rpg/sim/enemies/core/testkit.ts`)
 
@@ -427,13 +436,27 @@ The worked example is `src/rpg/data/enemies/boss-harvester.ts`. A `BossDef` is a
   `armour`, `shield` (a share of max health, refilled at the change), `repair`, `protect` (at most 0.5) and `speed`
   replace the boss's own; its `abilities` run in that phase only (with the boss's own). One hit that crosses two lines
   runs both changes in order, one `phase` event each. Phases **never heal back**: repair stops at the line passed.
-- **Stagger**: `stagger` seconds after each change the boss walks at half speed (`ST_STAGGERED`, `ST_WARN`); it is never
-  invulnerable.
+- **Stagger**: `stagger` seconds after each health phase change the boss walks at `staggerSpeed` of its speed (0 stands
+  still; default 0.5) with `ST_STAGGERED` and `ST_WARN`; it is never invulnerable.
+- **Its own shield rule**: a phase (or cycle step) may give `shieldDelay` (seconds without a hit before it regrows) and
+  `shieldRegen` (share of the full shield a second): a boss keeps its own numbers, not the ordinary 1 s and 50%.
+  `takes` (0.25 = +25%) is extra damage taken in that phase, under the one cap on extra damage taken.
+- **Phases by time** (the Aegis): `cycle: { steps: [{ name, line, seconds, shield, shieldDelay, shieldRegen, takes,
+  armour, repair, protect, speed, abilities }], warn }`. The steps repeat in order from its spawn; a step's fields
+  override the current health phase's; each change emits `phase` (amount = the step index, name = its name, r = 1)
+  and `warn` seconds before it the warning bit is set. `EnemyView.cycle`, `changeIn`, and the bar's `cycle`,
+  `changeIn`, `phaseName`, `phaseLine` (the step's) follow it. A phase that repairs (the Colossus' last, 2% a second)
+  is capped by REPAIR_CAP and never heals above the line it passed.
+- **The module's damage-taken multiplier** (the Overlord): `x.takes(boss, mult)` from an ability of the boss, every
+  pulse (it holds until set again): kept between 0.5 and 2; below 1 it counts as protection (the strongest counts,
+  at most 50%), above 1 as extra damage taken. Ignored on anything but a boss. `x.guards(boss)` counts its living
+  guard: `pulse(x, e) { x.takes(e, x.guards(e) >= 3 ? 0.5 : 1); }`.
 - **Guards** (the Overlord): WAVES spawns them with the boss (`WaveBoss.guards`); the fight ties each to the boss
   (`guardOf`) and the bar counts the living ones. The Overlord's "half damage while 3 or more guards live" is an
   ability of the boss: count `x.near(...)` guards or read them through your own module, and give protection with
   `x.protect(guard, boss, 0.5, 0.3)` from a guard (the core never lets an enemy protect itself).
-- **Spawner boss** (the Hive): the core `lay` ability with `max` and `half`.
+- **Spawner boss** (the Hive): the core `lay` ability with `max` and `half`. Its `lay.max` in the data is the ONE
+  source of the most Hatchlings; WAVES' `WaveBoss.maxOffspring` is for its budget and must agree (a test checks it).
 - **Modifiers on a boss**: the generator gives the Harvester tiers from wave 50; they compose like any enemy's.
 - **The bar** (`FightView.bossBar`) reads `name`, phase `name` and `line`, the thresholds, the guards. Test with
   `enemy(f, '<id>', 7, { hp: 1000 })`, `strike` past each line, and check `phase`, the numbers, the event, the line.
@@ -450,11 +473,14 @@ size), `hp`, `maxHp`, `shield`, `maxShield`, `armourHits` (armour in reference h
 cloak's change; Infinity never), `offspringLeft` (-1 none), `protectGives` and `protectRadius` (draw one ring per
 giver), `protectGets` (what protects it now), `phase` and `nextPhaseAt` (bosses), `speed`, `status` bits: the old
 ones plus `ST_HIDDEN`, `ST_WARN` (about to hide, or a boss about to change), `ST_PROTECTED`, `ST_REPAIRING`,
-`ST_STAGGERED`. `FightView.enemyAt(x, y)` finds the enemy under a tap.
+`ST_STAGGERED`; `cycle` (a boss's step of its cycle by time, -1 none), `changeIn` (seconds to its next change by
+time: its cloak or its boss cycle; Infinity none: for the ring around it), `takes` (extra damage taken from its
+phase), `tough` (a boss, or at least TOUGH = 4 x its wave's Grunt health: "an enemy with a lot of health").
+`FightView.enemyAt(x, y)` finds the enemy under a tap.
 
 **The boss bar** (`FightView.bossBar`, null while no boss walks): `enemy`, `id`, `name`, `tier`, `hp`, `maxHp`,
 `shield`, `maxShield`, `phase`, `phaseName`, `phaseLine`, `thresholds` (health shares for the marks, first 1),
-`guards`, `staggered`.
+`guards`, `staggered`, `cycle`, `changeIn` (seconds to its next step; Infinity for a boss without a cycle).
 
 **The wave preview** (`FightView.nextWave()`): WAVES' preview passed through: `word` (the one defence for the bar:
 ARMOUR, SHIELD, CROWD ...), `lines` (per archetype: `id`, `count`, `enhanced`, `elite`, `champion`, `mods`, `word`),

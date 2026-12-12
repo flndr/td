@@ -9,8 +9,9 @@ import { pct } from './shared';
 
 /**
  * Lock-on Rounds (gateway): "Fire rate climbs as Lock fills, up to +{gunner+beam.lockRate} at full Lock, scaled by Lock
- * strength ({beam.lockPower})." The data's formula: rate x (1 + lockRate/100 x lockPower/100 x Lock). The core caps
- * the rate at 40/s.
+ * strength ({beam.lockPower}). Beyond the gun's fastest it adds damage per bullet instead." The data's formula: rate
+ * x (1 + lockRate/100 x lockPower/100 x Lock). The fight clamps it to the Gunner's band (30 a second; liveRhythm) and
+ * turns the rest into this tick's damage.
  */
 export const targetLock = defineMechanic({
   id: 'gunner+beam.targetLock',

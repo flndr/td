@@ -194,7 +194,7 @@ const PRIMARY: NodeDef[] = [
     // COMBAT 2.3: 1.75 bolts a second of 600, 2 jumps at 80%; its own band, slower than the gun's (1.75 to 2.8).
     id: VOLTAGE, kind: 'keystone', name: 'Heavy Arc', glyph: 'overload', path: 'voltage', col: 3, row: 2,
     ranks: [{
-      text: 'Fewer, heavier bolts: damage x4.6, 2 jumps at 80%; 20% of hits stun 0.3 s, and stunned enemies take +100%',
+      text: 'Heavy bolts: damage x4.6, 2 jumps at 80%; 20% of hits stun 0.3 s, stunned enemies take +100%',
       mods: [
         { stat: 'damage', op: 'mul', value: 4.6 },
         { stat: 'arc.chainShare', op: 'add', value: 30 },
@@ -521,7 +521,7 @@ const ARC_GUNNER: PairDef = {
   role: 'More bolts at once, harder in long fights; the growth is lost when the tower pauses.',
   bullets: [],
   gateway: {
-    text: 'Salvos of 2 bolts at 50%, each with its own jumps; over 4 s of firing bolts grow +25%; a pause resets it',
+    text: 'Salvos of 2 bolts at 50%; over 4 s of firing, bolts grow +25%; a pause resets it',
     mods: [{ stat: 'arc+gunner.salvo', op: 'add', value: 1 }, { stat: 'arc+gunner.salvoDamage', op: 'mul', value: 0.5 }],
     grants: ['arc+gunner.salvo'],
   },

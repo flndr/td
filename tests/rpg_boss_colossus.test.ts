@@ -290,6 +290,8 @@ describe('the Colossus: fairness', () => {
       expect(b.phaseLine).toBe(B.phases[e.phase!].line);
       expect(b.staggered).toBe(has(e, ST_STAGGERED));
       expect(b.guards).toBe(0);
+      expect(b.cycle).toBe(-1);                              // phases by health only, no cycle by time
+      expect(b.changeIn).toBe(Infinity);
       expect(e.hp).toBeLessThanOrEqual(B.phases[e.phase!].at * HP + 1e-6);
       seen |= 1 << e.phase!;
     }

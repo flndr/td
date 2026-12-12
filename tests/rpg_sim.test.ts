@@ -124,14 +124,15 @@ describe('the end-to-end path', () => {
     const [c, r] = tileNear(f, 12);
     const p = f.place('railgun', c, r);   // instant line: the first hit lands at once
     if (!p.ok) throw new Error(p.reason);
-    const e = f.spawn('mite', { d: 12, hp: 1000, speed: 0, armor: 0 });
+    // a mite with more health than one slug (GUNS' ladder: the Railgun hits for 1,430) so the first hit is a whole one
+    const e = f.spawn('mite', { d: 12, hp: 3 * p.tower.sheet.stats.damage * p.tower.sheet.stats.critMult, speed: 0, armor: 0 });
     const gold0 = f.gold;
-    const evs = collect(f, 60 * 4);
+    const evs = collect(f, 60 * 12);
     const hits = evs.filter((x) => (x.type === 'hit' || x.type === 'crit') && x.enemy === e.id);
     expect(hits.length).toBeGreaterThan(0);
     const dmg = p.tower.sheet.stats.damage;
     for (const h of hits) expect([dmg, dmg * p.tower.sheet.stats.critMult].some((v) => Math.abs(v - h.amount) < 1e-6 || h.amount < v)).toBe(true);
-    expect(hits[0].amount === dmg || hits[0].amount === dmg * 2).toBe(true);
+    expect(Math.abs(hits[0].amount - dmg) < 1e-6 || Math.abs(hits[0].amount - dmg * p.tower.sheet.stats.critMult) < 1e-6).toBe(true);
     const kill = evs.find((x) => x.type === 'kill' && x.enemy === e.id);
     expect(kill).toBeDefined();
     expect(f.gold).toBeGreaterThan(gold0);
@@ -176,9 +177,10 @@ describe('the damage pipeline', () => {
     const [c, r] = tileNear(f, 12);
     const p = f.place('railgun', c, r);
     if (!p.ok) throw new Error(p.reason);
-    const dmg = p.tower.sheet.stats.damage;                // 160, railgun ignores no armour without its mechanic
-    const e = f.spawn('brute', { d: 12, hp: 1e9, speed: 0, armor: dmg - 10 });
-    const evs = collect(f, 30).filter((x) => x.type === 'hit' && x.enemy === e.id);
+    // changed with the enemy framework: the weapon stat armourPen (the Railgun ignores 40%) lowers the armour
+    const dmg = p.tower.sheet.stats.damage, pen = p.tower.sheet.stats.armourPen ?? 0;
+    const e = f.spawn('brute', { d: 12, hp: 1e9, speed: 0, armor: (dmg - 10) / (1 - pen) });
+    const evs = collect(f, 60 * 3).filter((x) => x.type === 'hit' && x.enemy === e.id);
     expect(evs.length).toBeGreaterThan(0);
     expect(evs[0].amount).toBeCloseTo(dmg * ARMOR_FLOOR, 6);   // 10 left after armour is below the floor
   });
@@ -194,7 +196,7 @@ describe('the damage pipeline', () => {
     const p = f.place('railgun', c, r);
     if (!p.ok) throw new Error(p.reason);
     const e = f.spawn('mite', { d: 12, hp: 1e9, speed: 0, armor: 0 });
-    const evs = collect(f, 80).filter((x) => x.type === 'hit' && x.enemy === e.id);
+    const evs = collect(f, 60 * 6).filter((x) => x.type === 'hit' && x.enemy === e.id);
     expect(evs.length).toBeGreaterThan(1);
     expect(evs[1].amount).toBeCloseTo(p.tower.sheet.stats.damage * 2, 6);
   });
@@ -1214,7 +1216,7 @@ describe('phase 4: independent readers, shot damage on fire, hit sources, the da
     f.setLevel(p.tower.id, 8);
     expect(f.pickSecondary(p.tower.id, 'arc').ok).toBe(true);
     f.spawn('brute', { d: 12, hp: 1e9, speed: 0, armor: 0 });
-    const evs = collect(f, 400);
+    const evs = collect(f, 60 * 16);
     const fires = evs.filter((x) => x.type === 'fire');
     expect(fires.length).toBeGreaterThan(5);
     const base = p.tower.sheet.stats.damage;

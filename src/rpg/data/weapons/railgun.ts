@@ -103,12 +103,12 @@ const PRIMARY: NodeDef[] = [
     // COMBAT 2.3: one line a second through the whole lane (1 a second of 530, 6.9 tiles, 13 enemies at full
     // damage), not machine-gun fire; its own band, faster than the gun's (1 to 1.5 a second).
     id: HYPER, kind: 'keystone', name: 'Hypervelocity', glyph: 'speed', path: 'velocity', col: 1, row: 2,
-    ranks: [rk('One instant line a second through the whole lane: 1 slug a second, slug damage x0.37, range +25%, 10 more enemies hit, no loss per enemy',
+    ranks: [rk('One instant line through the whole lane: 1 a second, range +25%, hits 10 more enemies, no loss per enemy',
       add('railgun.pierce', 10), mul('railgun.falloff', 0), mul('rate', 2), pct('range', 25), mul('damage', 0.37))],
     band: { min: 1, max: 1.5 },
     cost: [3], requires: [{ level: RULES.keystoneLevel }], exclusive: `${P}/spec`, best: 'Crowds',
     grants: ['railgun.hypervelocity'],
-    tradeoff: 'Damage per slug -63%',
+    tradeoff: 'Damage per slug x0.37',
   },
   {
     // COMBAT 2.3: the slow end, one slug in two seconds of 3,600 (x2.52), ignores all armour, a 0.8 s glow; the
@@ -123,12 +123,12 @@ const PRIMARY: NodeDef[] = [
   {
     // COMBAT 2.3: three rails cross at the target, 0.8 a second of 530 a rail; its own band (0.8 to 1.2 a second).
     id: MULTI, kind: 'keystone', name: 'Multi-Rail', glyph: 'multi', path: 'multi', col: 5, row: 2,
-    ranks: [rk('3 rails cross at the target: it takes all 3, enemies before and behind it one each; 0.8 shots a second, damage per rail x0.37',
+    ranks: [rk('0.8 shots a second of 3 rails that cross at the target: it takes all 3, the others one each',
       add('railgun.lines', 2), add('railgun.volley', 3), add('railgun.pierce', -1), mul('rate', 1.6), mul('damage', 0.37))],
     band: { min: 0.8, max: 1.2 },
     cost: [3], requires: [{ level: RULES.keystoneLevel }], exclusive: `${P}/spec`, best: 'Bosses',
     grants: ['railgun.multiRail'],
-    tradeoff: 'Each rail pierces 1 enemy fewer',
+    tradeoff: 'Damage per rail x0.37; each rail pierces 1 enemy fewer',
   },
 
   /* ---------- Hypervelocity upgrades ---------- */
@@ -340,7 +340,7 @@ const MISSILE: PairDef = {
  * full wind-up is +65% slug damage at full wind-up. */
 const STITCH = synergy('railgun+gunner', 'stitch-line', 'Stitch Line', 'split', 1.5, 'Crowds',
   // the guns of 12 December 2026: 3 slugs x 30% at the band's rate = the old fire rate x3 with slugs of x0.3
-  rk('Salvos of 3 slugs (+1) fan out across a band, slug damage x0.6 (30% each); each slug pierces 3 more enemies',
+  rk('Salvos of 3 slugs (+1, x0.6: 30% each) fan out across a band; slugs pierce 3 more',
     add('railgun+gunner.burst', 1), mul('railgun+gunner.slugDamage', 0.6), add('railgun.pierce', 3)),
   ['railgun+gunner.stitch'], 'A lone enemy takes one slug of each salvo');
 const RAIL_GATLING = synergy('railgun+gunner', 'rail-gatling', 'Rail Gatling', 'spin', 3.5, 'One big enemy',

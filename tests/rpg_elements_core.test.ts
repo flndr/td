@@ -377,6 +377,7 @@ describe('triggered effects', () => {
     skip(f, 30);
     expect(meterOf(e, 'poison')).toBeGreaterThan(0);
     (f.tower(t.id) as { pausedUntil: number }).pausedUntil = 1e9;
+    skip(f, 30);                                          // its bullets in flight land first
     (e as { hp: number }).hp = 1;                         // the plain tower's next bullet kills it
     skip(f, 30);
     expect(e.alive).toBe(false);

@@ -8,7 +8,7 @@
 //          build (phase => Group) or mod + fn (+ args): a module under art/rpg/world/ and its export }.
 // Budget (ENEMIES_BUILD.md, "Art memory"): 8 facings for every unit and offspring, 16 only for juggernaut,
 // carrier and broodmother; bosses 8 facings, about 35 MB decoded each at most.
-import { trooper, drone, hoverBike, carrier, walker, harvester } from './units.js';
+import { trooper, drone, hoverBike, walker, harvester } from './units.js';
 
 export const ARCHETYPES = ['grunt', 'swarm', 'runner', 'juggernaut', 'bulwark', 'sentinel', 'revenant', 'phantom', 'splitter', 'carrier', 'broodmother', 'medic', 'guardian'];
 export const OFFSPRING = ['splitling', 'drone', 'hatchling', 'spark'];
@@ -31,8 +31,9 @@ export const ARMY = {
   sentinel: { name: 'Sentinel', mod: HE, fn: 'sentinel', args: [{ pane: 'blue' }], frames: 4, stride: 0.4, size: 0.3, facings: 8 },
   revenant: { name: 'Revenant', mod: HE, fn: 'revenant', frames: 4, stride: 0.42, size: 0.3, facings: 8 },
   phantom: { name: 'Phantom', mod: HE, fn: 'phantom', frames: 4, stride: 0.6, size: 0.3, facings: 8 },
-  // spawners: until ART-B's models are bake-ready, `splitter` is the old Hover Carrier (its baked atlas stays)
-  splitter: { name: 'Splitter', build: carrier, frames: 1, stride: 1, size: 0.46, facings: 8, legacy: true },
+  // spawners, supports and offspring: ART-B's registry ART_B (baked by its own bakeB, see bake.ts BAKER)
+  ...Object.fromEntries(['splitter', 'splitling', 'carrier', 'drone', 'broodmother', 'hatchling', 'guardian', 'spark', 'brood-egg']
+    .map((id) => [id, { mod: './next/spawner-support.js', reg: 'ART_B', key: id }])),
   // support
   medic: { name: 'Medic', mod: HE, fn: 'medicNext', frames: 4, stride: 0.42, size: 0.27, facings: 8 },
   // the old champion kind (a tier now): the Walker, kept for the renderer until it draws tiers
@@ -48,6 +49,7 @@ export async function spec(id) {
   if (!e) throw new Error(`no model for "${id}": ids with models: ${Object.keys(ARMY).join(' ')}`);
   if (e.build) return { id: key, ...e };
   const m = await import(new URL(e.mod, import.meta.url).href);
+  if (e.reg) { const r = m[e.reg]?.[e.key]; if (!r) throw new Error(`${e.mod} ${e.reg} has no ${e.key}`); return { id: key, ...r }; }
   const f = m[e.fn];
   if (typeof f !== 'function') throw new Error(`${e.mod} has no export ${e.fn}`);
   const args = e.args ?? [];

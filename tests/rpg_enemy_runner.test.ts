@@ -34,7 +34,7 @@ function realWave(w: number): { arch: string; d: number; speed: number }[] {
     f.step();
     f.drainEvents();
     if (f.wave !== w) continue;
-    for (const e of f.enemies) if (e.alive && !seen.has(e.id)) seen.set(e.id, { arch: e.arch, d: e.d, speed: e.speed });
+    for (const e of f.enemies) if (e.alive && !seen.has(e.id)) seen.set(e.id, { arch: e.arch ?? '', d: e.d, speed: e.speed ?? 0 });
   }
   return [...seen.values()];
 }
@@ -83,7 +83,7 @@ describe('the Runner in the fight', () => {
     for (const w of [1, 40, 100]) {
       const e = f.spawn('runner', { d: 3, wave: w });
       close(e.maxHp, 0.5 * campaignWave(w).gruntHp);
-      close(e.speed, 2.5 * GRUNT_SPEED * campaignWave(w).speedScale);
+      close(e.speed!, 2.5 * GRUNT_SPEED * campaignWave(w).speedScale);
     }
     close(campaignWave(100).speedScale, 1.2);
     const e = f.spawn('runner', { d: 1, wave: 1 });
@@ -110,9 +110,9 @@ describe('the Runner in the fight', () => {
     const fx = f as unknown as Fx;
     fx.slowE(e, 0.5, 1, null);
     run(f, 0.1);
-    close(vNow(e), e.speed * 0.5);
+    close(vNow(e), e.speed! * 0.5);
     run(f, 1);
-    close(vNow(e), e.speed);
+    close(vNow(e), e.speed!);
     expect(fx.stunE(e, 0.5, null)).toBe(0.5);
     const d0 = e.d;
     run(f, 0.4);
@@ -139,7 +139,7 @@ describe('the Runner and the nine targeting modes', () => {
     const s = f.spawn('swarm', { d: 6, hp: 1e9 });
     expect(pick(f, t.id, 'fast')).toBe(r.id);
     (f as unknown as Fx).slowE(r, CAPS.slow, 5, null);
-    expect(r.speed * (1 - CAPS.slow)).toBeLessThan(s.speed);   // the strongest slow brings it under a Swarm
+    expect(r.speed! * (1 - CAPS.slow)).toBeLessThan(s.speed!);   // the strongest slow brings it under a Swarm
     expect(pick(f, t.id, 'fast')).toBe(s.id);
   });
 });

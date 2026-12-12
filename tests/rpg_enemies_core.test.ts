@@ -5,7 +5,7 @@ import { ARCHETYPE_IDS, BOSS_IDS, ENEMY_IDS, OFFSPRING_IDS } from '../src/rpg/co
 import { BOSSES, ENEMIES } from '../src/rpg/data/enemies';
 import { createFight, createTestFight, loadFight } from '../src/rpg/sim/fight';
 import { ST_HIDDEN, ST_PROTECTED, type FightSave } from '../src/rpg/sim/contract';
-import { ARMOR_FLOOR, OFFSPRING, REPAIR_CAP, SHIELD, speedScale } from '../src/rpg/sim/rules';
+import { ARMOR_FLOOR, OFFSPRING, REPAIR_CAP, SHIELD, TOUGH, speedScale } from '../src/rpg/sim/rules';
 import { alive, enemy, enemyBench, ofType, run, strike, tower } from '../src/rpg/sim/enemies/core/testkit';
 import { scoreFor } from '../src/rpg/sim/enemies/core/targeting';
 import { clearComposeCache, compose } from '../src/rpg/sim/enemies/core/compose';
@@ -372,6 +372,7 @@ describe('bosses, batch 1: still stagger, cycles by time, the module\'s damage-t
       expect(b.status & ST_WARN).toBeTruthy();
       const evs = run(f, 0.5);
       expect(ofType(evs, 'phase').map((e) => e.name)).toEqual(['Exposed']);
+      close(b.changeIn ?? 0, 1 - (f.time - evs.find((e) => e.type === 'phase')!.time), 0.05);
       expect(b.cycle).toBe(1);
       expect(b.maxShield).toBe(0);
       close(strike(f, b, 100, { armorIgnore: 1 }).dealt, 125);  // +25% while exposed
@@ -397,5 +398,23 @@ describe('bosses, batch 1: still stagger, cycles by time, the module\'s damage-t
     const lay = BOSSES.hive.abilities.find((a) => a.id === 'lay') ?? BOSSES.hive.phases.flatMap((p) => p.abilities ?? []).find((a) => a.id === 'lay');
     const w = campaignWave(60).boss;
     if (lay && w && w.id === 'hive') expect(lay.max).toBe(w.maxOffspring);
+  });
+});
+
+describe('batch 2: tough, a test spawn keeps its speed through phases, changeIn on the tick of a change', () => {
+  test('tough: a boss, or at least TOUGH x its wave\'s Grunt health', () => {
+    const { f } = enemyBench();
+    const g = campaignWave(1).gruntHp;
+    expect(enemy(f, 'grunt', 7, { hp: g }).tough).toBe(false);
+    expect(enemy(f, 'grunt', 7, { hp: g * TOUGH }).tough).toBe(true);
+    expect(enemy(f, 'harvester', 7, { hp: 1 }).tough).toBe(true);
+  });
+  test('a test spawn standing still stays still through a phase change', () => {
+    const { f } = enemyBench();
+    const b = enemy(f, 'leviathan', 7, { hp: 1000 });
+    run(f, 0.1);
+    strike(f, b, 900, { armorIgnore: 1 });
+    run(f, 3);
+    expect(b.d).toBe(7);
   });
 });

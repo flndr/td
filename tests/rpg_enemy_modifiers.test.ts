@@ -10,7 +10,7 @@ import { modsValid } from '../src/rpg/sim/waves/generate';
 import { campaignWave } from '../src/rpg/sim/waves/index';
 import { compose, modMask } from '../src/rpg/sim/enemies/core/compose';
 import { alive, enemy, enemyBench, ofType, run, strike, tower } from '../src/rpg/sim/enemies/core/testkit';
-import { ARMOR_FLOOR, GRUNT_SPEED, REPAIR_CAP, SHIELD, STATUS_FLOOR, STATUS_RULE, gruntHp, speedScale } from '../src/rpg/sim/rules';
+import { ARMOR_FLOOR, GRUNT_SPEED, REPAIR_CAP, SHIELD, STATUS_FLOOR, STATUS_RULE, speedScale } from '../src/rpg/sim/rules';
 import { ARMOUR_CAP } from '../src/rpg/data/enemies/kit';
 import type { EnemyView, FightTest } from '../src/rpg/sim/contract';
 
@@ -157,7 +157,7 @@ describe('the data', () => {
       }
       if (s.boss) {
         const mask = modMask(s.boss.modifiers);
-        expect(compose(ENEMIES[s.boss.id], s.boss.tier, mask).mods).toBe(mask);
+        expect(compose(ENEMIES[s.boss.id], s.boss.tier === 'boss' ? 'normal' : s.boss.tier, mask).mods).toBe(mask);
       }
     }
     expect(seen).toBeGreaterThan(0);
@@ -200,7 +200,8 @@ describe('what each modifier does in the fight', () => {
     run(f, 2);
     expect(e.shield).toBe(full);
     // composition adds shares: on a shielded body it adds to the shield (the generator never offers that pair)
-    close(compose({ ...ENEMIES.grunt, id: 'revenant', shield: 1 }, 'enhanced', modMask(['energized'])).shield, 1.5);
+    // (an id and tier nothing else composes: the core caches by id, tier and modifiers)
+    close(compose({ ...ENEMIES.grunt, id: 'colossus', family: 'energy', shield: 1 }, 'elite', modMask(['energized'])).shield, 1.5);
   });
   test('Regenerative: 1.5% of its health a second, never above full, under the one repair cap', () => {
     const { f } = enemyBench();
@@ -212,15 +213,15 @@ describe('what each modifier does in the fight', () => {
     close(e.hp - h0, 1000 * 0.015 * 2, 0.15);
     run(f, 60);
     expect(e.hp).toBe(1000);
-    // with three Medics beside it: still under 10% a second together
+    // with three Medics beside it: still under 10% a second together (the cap is a bucket that holds one second)
     const { f: g } = enemyBench();
-    const r = enemy(g, 'grunt', 7, { hp: 1000, tier: 'enhanced', mods: ['regenerative'] });
+    const r = enemy(g, 'grunt', 7, { hp: 10000, tier: 'enhanced', mods: ['regenerative'] });
     for (let k = 0; k < 3; k++) enemy(g, 'medic', 7.2 + k * 0.1, { hp: 1e9 });
-    strike(g, r, 900);
-    run(g, 0.05);
+    strike(g, r, 9000);
     const r0 = r.hp;
-    run(g, 2);
-    expect(r.hp - r0).toBeLessThanOrEqual(REPAIR_CAP * 1000 * 2.06 + 1e-6);
+    run(g, 5);
+    expect(r.hp - r0).toBeLessThanOrEqual(REPAIR_CAP * 10000 * (5 + 1) + 1e-6);
+    expect(r.hp - r0).toBeGreaterThan(REPAIR_CAP * 10000 * 3);
   });
   test('Accelerated: 30% faster than the same enemy without it', () => {
     const { f } = enemyBench();
@@ -229,7 +230,7 @@ describe('what each modifier does in the fight', () => {
     close(fast.speed!, plain.speed! * 1.3);
     const runner = f.spawn('runner', { d: 8, hp: 100, wave: 60, tier: 'enhanced', mods: ['accelerated'] });
     expect(runner.mods).toBe(0);
-    close(runner.speed!, ENEMIES.runner.speed * GRUNT_SPEED * speedScale(60));
+    close(runner.speed!, f.spawn('runner', { d: 8, hp: 100, wave: 60 }).speed!);
   });
   test('Resistant: stuns, slows and burning last half as long, never zero; Unstoppable: slows half as strong', () => {
     const { f } = enemyBench();
@@ -270,7 +271,7 @@ describe('what each modifier does in the fight', () => {
       expect(k.d).toBeLessThanOrEqual(d0 + 1e-9);
       expect(k.child).toBe(true);
       expect(k.mods).toBe(0);
-      close(k.maxHp, 0.2 * gruntHp(1));
+      close(k.maxHp, 0.2 * campaignWave(1).gruntHp);
       expect(k.speed!).toBeLessThanOrEqual(GRUNT_SPEED * speedScale(1) * 0.8 + 1e-9);
     }
     // a Spark pays no gold and releases nothing
@@ -333,17 +334,16 @@ describe('compositions: no combination the generator can make is invulnerable, i
         expect(unit).toBeGreaterThan(0);
         const took = (): number => { const h = e.hp + e.shield; strike(f, e, unit); return h - (e.hp + e.shield); };
         expect([tag, took() >= unit * HIT_FLOOR - 1e-9]).toEqual([tag, true]);
-        if (e.shield > 0) strike(f, e, e.shield);       // the shield gone: the hit on health
+        for (let k = 0; k < 6 && e.shield > 0; k++) strike(f, e, e.shield * 2);   // the shield gone (through protection): the hit on health
         expect(e.shield).toBe(0);
         expect([tag, took() >= unit * HIT_FLOOR - 1e-9]).toEqual([tag, true]);
 
         // repair stays under its cap, with three Medics beside it
         for (let k = 0; k < 3; k++) enemy(f, 'medic', 6.6 + k * 0.1, { hp: 1e9, wave: W });
-        strike(f, e, e.hp * 0.5, { cause: 'dot' });
-        run(f, 0.05);
+        strike(f, e, e.hp, { cause: 'dot' });          // half its health (through the protection)
         const h0 = e.hp;
-        run(f, 1);
-        expect([tag, e.hp - h0 <= REPAIR_CAP * e.maxHp * 1.06 + 1e-6]).toEqual([tag, true]);
+        run(f, 3);
+        expect([tag, e.hp - h0 <= REPAIR_CAP * e.maxHp * (3 + 1) + 1e-6]).toEqual([tag, true]);
 
         // speed: within 3 Grunts; status effects shortened by Resistant, never zero
         expect(fields(e).speed).toBeLessThanOrEqual(3 * GRUNT_SPEED * speedScale(W) + 1e-9);

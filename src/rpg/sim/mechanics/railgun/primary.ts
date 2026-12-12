@@ -11,10 +11,14 @@ import {
 
 /* ---------------------------------------------------------------- the slug */
 
-/** Piercing Slug (the root, Rail Coil): "Each shot pierces up to {railgun.pierce} enemies in a line, losing
- *  {railgun.falloff}% damage per enemy pierced, and ignores {railgun.armorPen}% of armour."
+/** Piercing Slug (the root, Rail Coil): "Shots hit up to {railgun.pierce} enemies in a line, losing
+ *  {railgun.falloff}% and gaining {railgun.momentum} damage per enemy pierced. They ignore a share of armour
+ *  ({armourPen}) and deal {shieldMult} damage to shields. After a pause the rails glow for {windUp} before the first
+ *  shot; while they keep finding targets they fire on their rhythm."
  *  Every attack of the tower (its own and repeats) becomes a slug: Shot.pierce = railgun.pierce - 1 (shared.ts,
- *  reading 1), the loss per enemy, and the armour ignored. Runs first (order -10) so that every later fire hook
+ *  reading 1), the loss and the gain per enemy. The armour ignored (armourPen), the shield multiplier (shieldMult)
+ *  and the glow (windUp) are the damage pipeline's: the core reads them from the sheet for every hit and every
+ *  first shot after a pause (fight.ts), so nothing here adds them. Runs first (order -10) so that every later fire hook
  *  (Hypervelocity, Homing Slugs, the side lines) starts from the slug's own numbers. */
 export const pierce = defineMechanic({
   id: 'railgun.pierce',
@@ -26,13 +30,12 @@ export const pierce = defineMechanic({
       shot.pierceLoss = pct(ctx.stat('railgun.falloff'));
       // the gain per enemy pierced: the Spread lane's, and the Mass Driver's on top (both are the one stat)
       shot.pierceGain += pct(ctx.stat('railgun.momentum'));
-      shot.armorIgnore += pct(ctx.stat('railgun.armorPen'));
     },
   },
 });
 
-/** Hypervelocity: "Shots arrive instantly and lose no damage along the line: up to {railgun.pierce} enemies take the
- *  full hit." The keystone's numbers (pierce +10, falloff x0, rate, range, damage) are in the sheet; the line is
+/** Hypervelocity: "One instant line at a time through the whole lane: no damage is lost along it, up to
+ *  {railgun.pierce} enemies take the full hit." The keystone's numbers (pierce +10, falloff x0, rate, range, damage) are in the sheet; the line is
  *  already instant. The mechanic makes the promise hold whatever else touched the shot: no loss per enemy, an
  *  instant line (a pairing may not turn it into a flying slug). */
 export const hypervelocity = defineMechanic({
@@ -50,8 +53,8 @@ export const hypervelocity = defineMechanic({
 });
 
 /** Mass Driver: "One enormous slug that ignores all armour and gains {railgun.momentum}% damage for each enemy it
- *  passes." The sheet holds the damage multiplier, armour ignored +100 (capped at 100) and no loss; the gain per enemy is the
- *  core's Shot.pierceGain (side lines get it from the shot: rails() passes pierceGain on). */
+ *  pierces. After a pause its rails glow for {windUp} before the first slug." The sheet holds the damage multiplier,
+ *  armourPen 1, the longer glow (windUp, the core's) and no loss; the gain per enemy is the core's Shot.pierceGain (side lines get it from the shot: rails() passes pierceGain on). */
 export const massDriver = defineMechanic({
   id: 'railgun.massDriver',
   order: -5,

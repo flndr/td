@@ -28,17 +28,19 @@ export function modMask(mods: readonly ModifierId[] | undefined): number {
   return m;
 }
 
-const cache = new Map<string, Composed>();
+let cache = new WeakMap<EnemyDef, Map<string, Composed>>();
 /** Forgets every composition (tests that change an enemy's data in place call it). */
-export function clearComposeCache(): void { cache.clear(); }
+export function clearComposeCache(): void { cache = new WeakMap(); }
 
 /** The numbers of `def` with tier and modifiers. A stub enemy walks as a Grunt (no abilities); a stub modifier
  *  changes nothing; modifiers that may not go on this enemy are left out. */
 export function compose(def: EnemyDef, tier: TierId, mask: number): Composed {
   const child = def.family === 'offspring';
   if (child) { tier = 'normal'; mask = 0; }
-  const key = `${def.id}|${tier}|${mask}`;
-  const had = cache.get(key);
+  const key = `${tier}|${mask}`;
+  let byDef = cache.get(def);
+  if (!byDef) { byDef = new Map(); cache.set(def, byDef); }
+  const had = byDef.get(key);
   if (had) return had;
   let hp = TIERS[tier]?.hp ?? 1, speed = def.speed, armour = def.armour, shield = def.shield, repair = def.repair;
   let statusTime = 1, slowPower = 1, used = 0;
@@ -59,6 +61,6 @@ export function compose(def: EnemyDef, tier: TierId, mask: number): Composed {
     repair: Math.max(0, repair), statusTime: Math.max(STATUS_FLOOR, Math.min(1, statusTime)),
     slowPower: Math.max(STATUS_FLOOR, Math.min(1, slowPower)), abilities, mods: used,
   };
-  cache.set(key, c);
+  byDef.set(key, c);
   return c;
 }

@@ -1,68 +1,85 @@
-// railgun+gunner, Rapid Slugs: the gateway's wind-up is the Gunner mastery's own mechanic (gunner.windUp, in
-// mechanics/gunner), as is Rail Gatling's. 2 mechanics here, both of the synergy Stitch Line: the burst and the stitch.
+// railgun+gunner, Rapid Slugs: the Gunner on a slow gun adds salvos, not a faster stream (ENEMIES_BUILD.md "The six
+// guns"; the Cannon's Rapid Shells is the pattern). 2 mechanics: the salvo with its wind-up (the gateway) and the
+// stitch (the synergy Stitch Line). Rail Gatling is the gateway's wind-up made bigger (data only).
 //
-// The burst: Stitch Line's fire rate x3 and damage x0.3 are the sheet's, so the tower attacks three times as often
-// with light slugs. Rail Burst groups them: the first attack of a burst fires and brings the rest of the burst with
-// it as repeats that count as attacks (ctx.repeat asAttack, a short delay apart), and the tower's next attacks, whose
-// slugs those are, are cancelled. Same slugs per second, same damage; they come in a quick group with a pause.
+// The salvo: the tower's attack leaves at the gun's own rate, inside its band, and brings railgun+gunner.burst - 1
+// more slugs as repeats SALVO_GAP s apart down the same line (cause 'repeat': they are the attack's slugs, not
+// attacks of their own; Piercing Slug makes each a slug). Every slug carries railgun+gunner.slugDamage of the damage.
+// The wind-up is the Gunner's meter (ctx.tower.spin), grown here: it multiplies the damage of every slug
+// (live.damage), never the fire rate.
 import type { Ctx, Shot } from '../../contract';
 import { defineMechanic, shotFlag, units } from '../../registry';
-import { count, perTower } from './shared';
+import { count, pct } from './shared';
 
-interface Burst { serial: number; skip: number }
-/** The tower's bursts: the serial number of the current one, and the tower's own attacks still to cancel (their
- *  slugs came with the burst). */
-const bursts = perTower<Burst>(() => ({ serial: 0, skip: 0 }));
-const size = (ctx: { stat(id: string): number }): number => Math.max(1, count(ctx.stat('railgun+gunner.burst')));
-/** A slug that came with a burst, and its place in it (1..3, two bits); the first slug carries none. */
+/** A slug of a salvo after the first, and its place in it (1..3, two bits); the first slug carries none. */
 const SLUG = shotFlag('railgun+gunner.slug');
 const SLUG_B0 = shotFlag('railgun+gunner.slug.b0');
 const SLUG_B1 = shotFlag('railgun+gunner.slug.b1');
-/** Time between two slugs of a burst, as a share of the time between two of the tower's own attacks. Not a design
- *  number: it only sets the rhythm (slugs per second and damage are the sheet's); half the interval makes a quick
- *  group with a pause before the next burst. */
-const BURST_GAP = 0.5;
+/** Seconds between two slugs of a salvo. Not a design number: it only draws the salvo as a quick group (the
+ *  Cannon's salvos use the same gap). */
+const SALVO_GAP = 0.12;
+const size = (ctx: { stat(id: string): number }): number => Math.max(1, count(ctx.stat('railgun+gunner.burst')));
 
-/** The slug's place in its burst (0 for the first). */
+/** The slug's place in its salvo (0 for the first). */
 function slugIndex(ctx: Ctx<any>, shot: Shot): number {
   if (!ctx.flagged(shot, SLUG)) return 0;
   return (ctx.flagged(shot, SLUG_B0) ? 1 : 0) + (ctx.flagged(shot, SLUG_B1) ? 2 : 0);
 }
-/** Rail Burst (Stitch Line): "Each shot is a burst of {railgun+gunner.burst} lighter slugs down the same line."
- *  The slugs are attacks, aimed at the burst's target (the tower's next target if it died). */
-export const burst = defineMechanic({
+
+/** Rapid Slugs (the gateway): "Every attack is a salvo of {railgun+gunner.burst} slugs down the same line, each with
+ *  {railgun+gunner.slugDamage} of the damage, then the rails' normal pause. While the rails keep firing, their slugs
+ *  grow over {gunner.windTime} by up to +{gunner.windUp}; a pause longer than {gunner.windHold} resets it."
+ *  A pause is time without a target. Runs before every other fire hook (order -20), so the slugs of the salvo are
+ *  slugs like the first; the repeats never make salvos (makes 'repeat'). */
+export const burst = defineMechanic<{ pause: number }>({
   id: 'railgun+gunner.burst',
-  order: -4,
+  order: -20,
+  makes: 'repeat',
+  state: () => ({ pause: 0 }),
   hooks: {
+    tick(ctx) {
+      const st = ctx.state;
+      let v = ctx.tower.spin;
+      if (ctx.tower.activity !== 'idle') {
+        st.pause = 0;
+        v = Math.min(1, v + ctx.dt / Math.max(ctx.dt, ctx.stat('gunner.windTime')));
+      } else {
+        st.pause += ctx.dt;
+        if (st.pause > ctx.stat('gunner.windHold')) v = 0;
+      }
+      ctx.meter('spin', v);
+    },
+    modify(ctx, lv) { lv.damage *= 1 + pct(ctx.stat('gunner.windUp')) * ctx.tower.spin; },
     fire(ctx, shot) {
-      if (shot.cause !== 'attack' || ctx.flagged(shot, SLUG)) return;
-      const b = bursts(ctx.tower), n = size(ctx);
-      if (b.skip > 0) { b.skip--; shot.cancel = true; return; }
-      b.serial++;
-      b.skip = n - 1;
+      if (shot.cause !== 'attack') return;
+      const share = pct(ctx.stat('railgun+gunner.slugDamage'));
+      shot.damage *= share;
+      const n = size(ctx);
+      if (n <= 1) return;
       shot.look = shot.look || 'railgun+gunner.burst';
-      const gap = BURST_GAP / Math.max(0.1, ctx.stat('rate'));
       for (let k = 1; k < n; k++) {
         const flags = [SLUG];
         if (k & 1) flags.push(SLUG_B0);
         if (k & 2) flags.push(SLUG_B1);
-        ctx.repeat({ asAttack: true, delay: k * gap, target: shot.target, flags, look: 'railgun+gunner.burst' });
+        ctx.repeat({ delay: k * SALVO_GAP, target: shot.target, flags, look: 'railgun+gunner.burst', damage: share });
       }
     },
+    off(ctx) { ctx.meter('spin', 0); },
   },
 });
 
-/** Stitch Line: "The slugs of a burst step sideways, so one burst covers a band {railgun+gunner.stitchBand} wide, and each
- *  slug hits up to {railgun.pierce} enemies." (the 3 more enemies are the sheet's railgun.pierce, read by Piercing Slug)
- *  The slugs of a burst are spread evenly across a band of stitchBand range units at the target's distance: the
- *  first on one side, the last on the other. A rail starts at the tower, so a step is a small turn of the line
- *  through a point beside the target (the slug aims at that point, not at the target: a lone target is hit by one
- *  slug of each burst, as the trade-off says). */
+/** Stitch Line: "The slugs of a salvo step sideways, so one salvo covers a band {railgun+gunner.stitchBand} wide, and
+ *  each slug hits up to {railgun.pierce} enemies." (the 3 more enemies are the sheet's railgun.pierce, read by
+ *  Piercing Slug.) The slugs of a salvo are spread evenly across a band of stitchBand range units at the target's
+ *  distance: the first on one side, the last on the other. A rail starts at the tower, so a step is a small turn of
+ *  the line through a point beside the target (the slug aims at that point, not at the target: a lone target is hit
+ *  by one slug of each salvo, as the trade-off says). */
 export const stitch = defineMechanic({
   id: 'railgun+gunner.stitch',
   order: -3,
   hooks: {
     fire(ctx, shot) {
+      if (shot.cause !== 'attack' && !ctx.flagged(shot, SLUG)) return;
       const n = size(ctx), tg = shot.target;
       if (n < 2 || !tg) return;
       const off = (slugIndex(ctx, shot) / (n - 1) - 0.5) * units(ctx.stat('railgun+gunner.stitchBand'));

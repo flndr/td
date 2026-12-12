@@ -3,19 +3,24 @@
 // weapon with one lane, two synergies with one bar each). Numbers of the lanes and bars are placeholders until the
 // lead's balance pass; the forms and synergies keep their round-2 numbers.
 //
-// The weapon: guided explosive missiles that follow their target, cannot miss and explode on impact.
-// Direct DPS on one target sits a little under the Gunner (150 x 3/s = 450 against 480); the missile pays for its
-// blast and for never missing. Spread on the Missile Launcher: pod missiles at other enemies.
+// The weapon: guided explosive missiles that follow their target, cannot miss and explode on impact. It fires in
+// SALVOS (COMBAT.md 2.1, the gun ladders of 12 December 2026, the lead's decision): one salvo of 2 missiles every
+// 2 s (0.5 salvos a second), 340 damage a missile, range 5 tiles, missiles 3.5 tiles a second, a blast of 0.6 tile
+// at 40%. Its rhythm band is 0.5 to 0.8 salvos a second (src/rpg/model/band.ts): fire rate bought beyond it becomes
+// damage per missile. Its Speed lane is half fire rate, half damage. Direct DPS on one target: 340 a second at
+// level 1 (2 x 340 / 2 s), under the Gunner's 480; the missile pays for its blast, its reach and never missing.
+// Spread on the Missile Launcher: pod missiles at other enemies.
 //
-// The three forms (round 2: each is best at one thing the profile shows):
-// - Swarm Launcher: many small missiles spread over many enemies. Best at crowds.
-// - Cruise Missile: one heavy, slow warhead at the toughest enemy, from far away. Best at armour and range.
-// - Seeker Battery: smart missiles with no blast that mark and fly on after a kill. Best at bosses.
+// The three forms (COMBAT.md 2.3; each is best at one thing the profile shows):
+// - Swarm Launcher: salvos of 4 small missiles, one every 0.7 s, spread over many enemies. Best at crowds.
+// - Cruise Missile: one heavy, slow warhead at the toughest enemy, from the longest reach. Best at armour and range.
+// - Seeker Battery: salvos of 3 smart missiles with no blast that mark and fly on after a kill. Best at bosses.
 //
 // As a second weapon the Missile adds HOMING: attacks steer, and turn to a new target when theirs dies.
 //
 // Caps the model or the fight needs:
-// - Fire rate: a Swarm Launcher with Speed, Deep Magazines, Barrage and Rapid Missiles can pass 40/s: cap at 40/s.
+// - Fire rate never leaves the band; the Gunner as second weapon, Barrage and Deep Magazines add missiles to the
+//   salvo, not salvos.
 // - missile.splash (blast damage to others) is capped at 100% in its StatDef.
 // - Stuns of the second explosion (cannon.concussion) on a fast launcher: the fight does not stun the same enemy
 //   again within 1 s of a stun ending.
@@ -39,6 +44,8 @@ const r2 = (v: number): number => Math.round(v * 100) / 100;
 
 const STATS: StatDef[] = [
   { id: 'missile.speed', label: 'Missile speed' },
+  // Every attack is a salvo of this many missiles (each with the tower's Damage), then the launcher's pause.
+  { id: 'missile.salvo', label: 'Missiles per salvo', base: 2, integer: true, min: 1 },
   // Blast radius is in range units, like range (4 per tile).
   { id: 'missile.blast', label: 'Blast radius', digits: 1, conditional: true },
   { id: 'missile.splash', label: 'Blast damage to others', unit: '%', min: 0, max: 100, conditional: true },
@@ -46,7 +53,9 @@ const STATS: StatDef[] = [
   { id: 'missile.pods', label: 'Pod missiles per launch', base: 0, integer: true, min: 0, conditional: true },
   { id: 'missile.podDamage', label: 'Pod missile damage', unit: '%', base: 30, conditional: true },
   { id: 'missile.spreadTargets', label: 'Spread over enemies', base: 3, integer: true, min: 1, conditional: true },
-  { id: 'missile.barrageRate', label: 'Fire rate with a crowd in range', unit: '%', base: 0, min: 0, conditional: true },
+  // Barrage: more missiles in each salvo while a crowd is in range, as a share of the salvo (fire rate until the
+  // guns of 12 December; the same worth). A part of a missile carries over to the next salvo.
+  { id: 'missile.barrageMissiles', label: 'Salvo missiles added with a crowd in range', unit: '%', base: 0, min: 0, conditional: true },
   { id: 'missile.rippleEvery', label: 'Ripple every Nth launch', base: 6, lowerIsBetter: true, integer: true, min: 2, conditional: true },
   { id: 'missile.rippleCount', label: 'Ripple missiles', base: 4, integer: true, min: 0, conditional: true },
   { id: 'missile.rippleDamage', label: 'Ripple missile damage', unit: '%', base: 50, conditional: true },
@@ -70,6 +79,11 @@ const MECHANICS: MechanicDef[] = [
     stats: ['missile.speed'],
   },
   {
+    id: 'missile.salvo', name: 'Salvos',
+    text: 'Every attack is a salvo of {missile.salvo} missiles that leave one after another, then the launcher pauses. A missile whose target died or hid before it left goes to the tower\'s new target.',
+    stats: ['missile.salvo'],
+  },
+  {
     // Forms that remove the blast revoke this mechanic (Seeker Battery, and Thermal Execution of missile+beam).
     id: 'missile.warhead', name: 'Warhead',
     text: 'Missiles explode on impact: every other enemy within {missile.blast} takes {missile.splash} of the hit.',
@@ -87,8 +101,8 @@ const MECHANICS: MechanicDef[] = [
   },
   {
     id: 'missile.barrage', name: 'Barrage',
-    text: 'While at least {missile.spreadTargets} enemies are in range (enough to spread over), fire rate +{missile.barrageRate}.',
-    stats: ['missile.barrageRate', 'missile.spreadTargets'],
+    text: 'While at least {missile.spreadTargets} enemies are in range (enough to spread over), every salvo carries {missile.barrageMissiles} more missiles; a part of a missile carries over to the next salvo.',
+    stats: ['missile.barrageMissiles', 'missile.spreadTargets'],
   },
   {
     id: 'missile.ripple', name: 'Ripple Fire',
@@ -97,8 +111,8 @@ const MECHANICS: MechanicDef[] = [
   },
   {
     id: 'missile.swarm', name: 'Swarm Launcher',
-    text: 'Fires swarms of small missiles: many launches with little damage each, spread over up to {missile.spreadTargets} enemies.',
-    stats: ['missile.spreadTargets'],
+    text: 'Fires quick salvos of {missile.salvo} small missiles with little damage each, spread over up to {missile.spreadTargets} enemies.',
+    stats: ['missile.salvo', 'missile.spreadTargets'],
   },
   {
     id: 'missile.longFlight', name: 'Long Flight',
@@ -163,12 +177,13 @@ const podsAt = (r: number): number => (r >= 8 ? 3 : r >= 4 ? 2 : 1);
 const PRIMARY: NodeDef[] = [
   {
     id: ROOT, kind: 'attribute', name: 'Missile Launcher', glyph: 'missile', col: 2.5, row: 0,
-    ranks: [{ text: 'Guided missiles that cannot miss and explode on impact: 150 damage, 3 per second, range 14' }],
-    cost: [1], grants: ['missile.homing', 'missile.warhead'],
+    ranks: [{ text: 'Guided missiles that cannot miss and explode on impact: a salvo of 2 every 2 s, 340 damage each, range 20' }],
+    cost: [1], grants: ['missile.homing', 'missile.warhead', 'missile.salvo'],
   },
 
   /* ---------- lanes ---------- */
-  lane('speed', 'Speed', 'rate', 1, (r) => ({ text: `Fire rate +${10 * r}%`, mods: [{ stat: 'rate', op: 'pct', value: 10 * r }] })),
+  // Speed on a slow gun: half fire rate, half damage per missile (ENEMIES_BUILD.md "The six guns"); full, 0.5 -> 0.75.
+  lane('speed', 'Speed', 'rate', 1, (r) => ({ text: `Fire rate +${5 * r}%, damage +${5 * r}%`, mods: [{ stat: 'rate', op: 'pct', value: 5 * r }, { stat: 'damage', op: 'pct', value: 5 * r }] })),
   lane('power', 'Power', 'damage', 2, (r) => ({ text: `Damage +${14 * r}%`, mods: [{ stat: 'damage', op: 'pct', value: 14 * r }] })),
   lane('reach', 'Reach', 'range', 3, (r) => ({ text: `Range +${4 * r}%`, mods: [{ stat: 'range', op: 'pct', value: 4 * r }] })),
   // Spread: from today's Pod Missiles. Every step raises the pods' damage; steps 4 and 8 add a pod.
@@ -182,58 +197,71 @@ const PRIMARY: NodeDef[] = [
 
   /* ---------- forms: cost 3, level 12, nothing else; each works on a tower that bought nothing else ---------- */
   {
-    // Grants Spread Fire itself (the spreading over enemies); Barrage, the fire rate it earns, is an upgrade.
+    // Grants Spread Fire itself (the spreading over enemies); Barrage, the missiles it adds to a crowded salvo, is an
+    // upgrade. COMBAT 2.3: salvos of 4 at 150, one every 0.7 s. Its own band, faster than the gun's: 1 to 1.6
+    // salvos a second (the guide's "gun's" band was written when the gun's band was 1 to 1.6; at the gun's 0.5 to
+    // 0.8 the Swarm's own 1.43 a second could not be).
     id: SWARM, kind: 'keystone', name: 'Swarm Launcher', glyph: 'multi', path: 'swarm', col: 1, row: 2,
     ranks: [{
-      text: 'Swarms of small missiles: fire rate x3.5, spread over 6 enemies, blasts +30% to others',
+      text: 'Quick salvos of 4 small missiles, 1.43 a second (one every 0.7 s), 150 damage each, spread over 6 enemies, blasts 70% to others',
       mods: [
-        { stat: 'rate', op: 'mul', value: 3.5 }, { stat: 'damage', op: 'mul', value: 0.8 },
+        { stat: 'rate', op: 'mul', value: 2.86 }, { stat: 'damage', op: 'mul', value: 15 / 34 }, { stat: 'missile.salvo', op: 'add', value: 2 },
         { stat: 'missile.spreadTargets', op: 'add', value: 3 }, { stat: 'missile.splash', op: 'add', value: 30 },
       ],
     }],
+    band: { min: 1, max: 1.6 },
     cost: [3], requires: [{ level: FORM_LEVEL }], exclusive: 'p:missile/spec', best: 'Crowds',
     grants: ['missile.swarm', 'missile.spread'],
-    tradeoff: 'Damage per missile -20%',
+    tradeoff: 'Small missiles: 150 damage each',
   },
   {
+    // COMBAT 2.3: one slow missile every two seconds or so, from the longest reach in the game (7 tiles), at the
+    // toughest enemy. Its own band, slower than the gun's: 0.45 to 0.72 missiles a second.
     id: CRUISE, kind: 'keystone', name: 'Cruise Missile', glyph: 'missile', path: 'cruise', col: 3, row: 2,
     ranks: [{
-      text: 'One heavy missile at the toughest enemy: damage x8, range +40%, missiles 40% slower',
+      text: 'One heavy missile at a time at the toughest enemy: 0.45 a second, 1900 damage, range +40%, missiles 40% slower',
       mods: [
-        { stat: 'damage', op: 'mul', value: 8 }, { stat: 'rate', op: 'mul', value: 0.3 },
+        { stat: 'damage', op: 'mul', value: 95 / 17 }, { stat: 'rate', op: 'mul', value: 0.9 }, { stat: 'missile.salvo', op: 'add', value: -1 },
         { stat: 'range', op: 'pct', value: 40 }, { stat: 'missile.speed', op: 'mul', value: 0.6 },
       ],
     }],
+    band: { min: 0.45, max: 0.72 },
     cost: [3], requires: [{ level: FORM_LEVEL }], exclusive: 'p:missile/spec', best: 'Armour',
     grants: ['missile.cruise'],
-    tradeoff: 'Fire rate -70%',
+    tradeoff: 'One missile, no salvo',
   },
   {
-    // Grants its marking itself (+20% damage taken); Target Marking raises it.
+    // Grants its marking itself (+20% damage taken); Target Marking raises it. COMBAT 2.3: salvos of 3 at 1,560,
+    // one every 1.7 s. Its own band: 0.6 to 0.96 salvos a second.
     id: SEEKER, kind: 'keystone', name: 'Seeker Battery', glyph: 'target', path: 'seeker', col: 5, row: 2,
     ranks: [{
-      text: 'Seekers: damage x16, crit +15% and +0.5x, hits mark (+20%), kills fly on 2 times',
+      text: 'Salvos of 3 seekers, 0.6 a second, 1560 damage each: crit +15% and +0.5x, hits mark (+20%), kills fly on 2 times',
       mods: [
-        { stat: 'damage', op: 'mul', value: 16 }, { stat: 'rate', op: 'mul', value: 0.75 }, { stat: 'crit', op: 'add', value: 15 },
-        { stat: 'critMult', op: 'add', value: 0.5 }, { stat: 'missile.markDamage', op: 'add', value: 20 },
+        { stat: 'damage', op: 'mul', value: 78 / 17 }, { stat: 'rate', op: 'mul', value: 1.2 }, { stat: 'missile.salvo', op: 'add', value: 1 },
+        { stat: 'crit', op: 'add', value: 15 }, { stat: 'critMult', op: 'add', value: 0.5 }, { stat: 'missile.markDamage', op: 'add', value: 20 },
         { stat: 'missile.hunts', op: 'add', value: 2 },
       ],
     }],
+    band: { min: 0.6, max: 0.96 },
     cost: [3], requires: [{ level: FORM_LEVEL }], exclusive: 'p:missile/spec', best: 'Bosses',
     grants: ['missile.hunt', 'missile.mark'], revokes: ['missile.warhead'],
-    tradeoff: 'No blast; fire rate -25%',
+    tradeoff: 'No blast',
   },
 
   /* ---------- Swarm Launcher upgrades ---------- */
-  // Barrage was the second half of today's Spread Fire node (+20% at one rank).
-  upgrade('barrage', SWARM, 'swarm', 'Barrage', 'rate', 0.5,
-    (r) => ({ text: `Fire rate +${15 * r}% while 6 enemies are in range`, mods: [{ stat: 'missile.barrageRate', op: 'add', value: 15 * r }] }), ['missile.barrage']),
+  // Barrage was the second half of today's Spread Fire node (+20% at one rank). Until the guns of 12 December it was
+  // fire rate +15% a rank; now the same share of missiles more in each salvo (the band holds the rhythm).
+  upgrade('barrage', SWARM, 'swarm', 'Barrage', 'multi', 0.5,
+    (r) => ({ text: `Salvos +${15 * r}% missiles while 6 enemies are in range`, mods: [{ stat: 'missile.barrageMissiles', op: 'add', value: 15 * r }] }), ['missile.barrage']),
   upgrade('ripple-fire', SWARM, 'swarm', 'Ripple Fire', 'multi', 1, (r) => (r === 1
     ? { text: 'Every 6th launch: 4 extra missiles, 50% damage' }
     : { text: `Every ${7 - r}th launch: 4 extra missiles, 50% damage`, mods: [{ stat: 'missile.rippleEvery', op: 'add', value: 1 - r }] }),
   ['missile.ripple']),
-  upgrade('deep-magazines', SWARM, 'swarm', 'Deep Magazines', 'ammo', 1.5,
-    (r) => ({ text: `Fire rate +${8 * r}%`, mods: [{ stat: 'rate', op: 'pct', value: 8 * r }] })),
+  // Fire rate +8% a rank until the guns of 12 December: now damage, and at rank 3 one missile more in each salvo
+  // (4 -> 5 on the Swarm, +25% against the +24% it was).
+  upgrade('deep-magazines', SWARM, 'swarm', 'Deep Magazines', 'ammo', 1.5, (r) => (r < 3
+    ? { text: `Damage +${8 * r}%`, mods: [{ stat: 'damage', op: 'pct', value: 8 * r }] }
+    : { text: '1 missile more in each salvo', mods: [{ stat: 'missile.salvo', op: 'add', value: 1 }] })),
 
   /* ---------- Cruise Missile upgrades ---------- */
   upgrade('long-flight', CRUISE, 'cruise', 'Long Flight', 'speed', 2.5,
@@ -330,12 +358,15 @@ export const WEAPON: WeaponDef = {
   id: 'missile',
   name: 'Missile Launcher',
   noun: 'Missiles',
-  line: 'Guided missiles that never miss. They grow into a crowd-filling Swarm Launcher, an armour-cracking Cruise Missile or a boss-hunting Seeker Battery.',
+  line: 'Slow salvos of guided missiles that never miss, from far away. They grow into a crowd-filling Swarm Launcher, an armour-cracking Cruise Missile or a boss-hunting Seeker Battery.',
   delivery: 'homing',
-  base: { damage: 150, rate: 3, range: 14, crit: 5, critMult: 2, 'missile.speed': 16, 'missile.blast': 2, 'missile.splash': 50 },
+  // COMBAT 2.1: 340 a missile, 0.5 salvos a second of 2, 5 tiles, 3.5 tiles a second, a blast of 0.6 tile at 40%.
+  base: { damage: 340, rate: 0.5, range: 20, crit: 5, critMult: 2, 'missile.speed': 14, 'missile.blast': 2.4, 'missile.splash': 40 },
+  // ENEMIES_BUILD.md "The six guns" and the lead's decision: 0.5 to 0.8 salvos a second, whatever is bought.
+  band: { min: 0.5, max: 0.8 },
   stats: STATS,
   mechanics: MECHANICS,
-  directDps: { formula: 'shots', note: 'Missile damage x fire rate on one target. Blasts, pod missiles, ripples and fly-ons are shown apart.' },
+  directDps: { formula: 'shots', times: ['missile.salvo'], note: 'Missile damage x missiles per salvo x salvos a second on one target. Blasts, pod missiles, ripples and fly-ons are shown apart.' },
   primary: PRIMARY,
   secondary: {
     adds: 'Homing',

@@ -35,7 +35,7 @@ function realWave(w: number): { arch: string; kind: string; d: number; hp: numbe
     if (f.wave !== w) continue;
     for (const e of f.enemies) {
       if (!e.alive || seen.has(e.id)) continue;
-      seen.set(e.id, { arch: e.arch, kind: e.kind, d: e.d, hp: e.hp, maxHp: e.maxHp, cls: (e as unknown as { statusClass(): string }).statusClass() });
+      seen.set(e.id, { arch: e.arch ?? '', kind: e.kind ?? '', d: e.d, hp: e.hp, maxHp: e.maxHp, cls: (e as unknown as { statusClass(): string }).statusClass() });
     }
   }
   return [...seen.values()];
@@ -82,7 +82,7 @@ describe('the Swarm in the fight', () => {
     for (const w of [1, 40, 100]) {
       const e = f.spawn('swarm', { d: 5, wave: w });
       close(e.maxHp, 0.1 * campaignWave(w).gruntHp);
-      close(e.speed, 1.2 * GRUNT_SPEED * campaignWave(w).speedScale);
+      close(e.speed!, 1.2 * GRUNT_SPEED * campaignWave(w).speedScale);
     }
     close(campaignWave(100).speedScale, speedScale(100));
     const e = f.spawn('swarm', { d: 2, wave: 1 });
@@ -122,7 +122,7 @@ describe('the Swarm in the fight', () => {
     run(f, 1.5);
     fx.slowE(e, 0.5, 2, null);
     run(f, 0.1);
-    close(e.speed * 0.5, (e as unknown as { vNow: number }).vNow, 1e-9);
+    close(e.speed! * 0.5, (e as unknown as { vNow: number }).vNow, 1e-9);
   });
 });
 

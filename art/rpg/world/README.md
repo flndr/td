@@ -215,3 +215,36 @@ and the header lists the decoded memory of every atlas (w x h x 4, colour + shad
 **New looks baked from ART-A** (`next/heavy-energy.js`): juggernaut (new, 16 facings), revenant, phantom (new),
 bulwark (the plated Exo-Suit), sentinel (pane in the shield blue), medic (beacon, ring and cross in the heal green).
 Shield down, cloak, repair pulse and heal beams are the renderer's (see `concept/docs/next/ART_A.md`).
+
+**ART-B and ART-C models** are baked by their owners' own bake functions (`bake.ts` `BAKER`): `bakeB` in
+`next/spawner-support.js` (adds `points`: overlay points per sprite) and `bakeBoss` in `next/bosses.js` (body atlas
+plus `overlays` with one frame per facing, `rule`, the Hive's `cellOrder`). Exception: `drone` touched its window's
+bottom edge in `bakeB` at size 0.13, so it is baked with `bakeKind` at size 0.17 (`army.js`). `brood-egg` is an
+overlay sprite, not a unit: cache `overlay-brood-egg`, `WORLD_ART.overlays['brood-egg']`, no shadow. `bakeKind`
+now reports a frame that touches its window edge as an error.
+
+Numbers of the round-4 bake (decoded = width x height x 4 of colour + shadow atlas; bake time inside the lock,
+under load):
+
+| id | facings x frames | file (colour + shadow) | decoded | bake |
+|---|---|---|---|---|
+| grunt / swarm / runner | 8 x 4 / 8 x 4 / 8 x 1 | 48 / 27 / 21 KB | 1.1 / 0.4 / 0.5 MB | not re-baked |
+| juggernaut | 16 x 4 | 202 KB | 5.9 MB | 106 s |
+| bulwark | 8 x 4 | 91 KB | 2.1 MB | 38 s |
+| sentinel | 8 x 4 | 77 KB | 1.3 MB | 31 s |
+| revenant | 8 x 4 | 72 KB | 1.2 MB | 22 s |
+| phantom | 8 x 4 | 90 KB | 1.3 MB | 18 s |
+| medic | 8 x 4 | 63 KB | 1.0 MB | 30 s |
+| splitter / splitling | 8 x 4 / 8 x 2 | 82 / 17 KB | 1.3 / 0.3 MB | 40 s / 8 s |
+| carrier / drone | 16 x 1 / 8 x 2 | 57 / 15 KB | 1.7 / 0.2 MB | 20 s / 5 s |
+| broodmother / hatchling / brood-egg | 16 x 4 / 8 x 2 / 1 x 1 | 320 / 30 / 1 KB | 9.7 / 0.3 / 0.0 MB | 140 s / 8 s / 2 s |
+| guardian / spark | 8 x 4 / 8 x 2 | 141 / 17 KB | 2.1 / 0.2 MB | 25 s / 5 s |
+| champion (old Walker, legacy) | 16 x 4 | 302 KB | 8.8 MB | not re-baked |
+| harvester | 8 x 4 (was 16) | 436 KB | 19.3 MB (was 35.9) | 150 s |
+| leviathan | 8 x 4 + 3 overlays | 306 KB | 21.5 MB | 187 s |
+| aegis | 8 x 4 + 3 overlays | 386 KB | 21.0 MB | 116 s |
+| hive | 8 x 4 + 7 overlays | 359 KB | 11.5 MB | 235 s |
+| overlord | 8 x 1 + 1 overlay | 153 KB | 5.5 MB | 50 s |
+| colossus | 8 x 4 + 3 overlays | 387 KB | 17.6 MB | 146 s |
+
+All world images together (board included): about 3.8 MB of files (`WORLD_ART.bytes`).

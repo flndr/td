@@ -8,7 +8,7 @@
 import { RANGE_UNITS_PER_TILE, type WeaponId } from '../contract';
 import {
   ST_BURNING, ST_CHARGED, ST_EXPOSED, ST_FROZEN, ST_LOCKED, ST_MARKED, ST_PULLED, ST_RESISTING, ST_SHIELDED, ST_SHREDDED, ST_SLOWED, ST_STAGGERED, ST_STUNNED,
-  type EnemyKind, type EnemyView, type EventReader, type FieldView, type FightEvent, type FightView, type LinkView, type ProjectileView, type TowerView,
+  KIND_TO_ENEMY, type EnemyKind, type EnemyView, type EventReader, type FieldView, type FightEvent, type FightView, type LinkView, type ProjectileView, type TowerView,
 } from '../sim';
 import { blit, Images, makeCanvas, Sheet, type PF } from './atlas';
 import { Fx, FX_LEVEL, gput, Particles, P_EMBER, P_SMOKE, P_SMOKE_DARK, P_SPARK, type Cam } from './fx';
@@ -16,7 +16,7 @@ import { Numbers } from './numbers';
 import { styleOf, TINTS, type Tint } from './palette';
 import { put, Sprites } from './sprites';
 import { TowerArt, type TowerLook } from './towers';
-import { artOf, WORLD, type ArtRef, type WUnit } from './world';
+import { artOf, overlayArt, WORLD, type ArtRef, type WUnit } from './world';
 import { EnemyLayer, TIER_SCALE, tierOf } from './enemies';
 import { route } from './events';
 import { elIndex, ElementLayer, type EffectsQuality } from './elements';
@@ -66,7 +66,12 @@ class Trail {
   xs = new Float32Array(14); ys = new Float32Array(14); zs = new Float32Array(14); n = 0; seen = 0; lx = 0; ly = 0; smokeD = 0;
 }
 
-interface UnitGfx { u: WUnit; art: ArtRef; spr: Sheet | null; sh: Sheet | null; h: number; /** drawing scale, device px per source px */ k: number; tier: number }
+export interface UnitGfx {
+  u: WUnit; art: ArtRef; spr: Sheet | null; sh: Sheet | null; h: number; /** drawing scale, device px per source px */ k: number; tier: number;
+  /** A boss's overlays (one sheet each, frames index = facing; body and overlays keep their outline apart), the
+   *  index of each overlay id, and the Broodmother's egg sprite. */
+  ovs: Sheet[] | null; ovIx: Record<string, number> | null; egg: Sheet | null;
+}
 
 export class View implements Cam {
   readonly g: CanvasRenderingContext2D;
@@ -355,12 +360,22 @@ export class View implements Cam {
   };
 
   /** The art id of an enemy: its archetype, offspring or boss id; its old kind name while the fight gives none. */
-  artId(e: EnemyView): string { return e.arch ?? e.kind; }
-  /** Its tier index (0 normal .. 3 champion); the old Walker art ('champion' kind without an archetype) is normal. */
-  private tierIx(e: EnemyView): number { return e.arch ? tierOf(e) : e.kind === 'champion' ? 0 : tierOf(e); }
+  artId(e: EnemyView): string { return e.arch ?? KIND_TO_ENEMY[e.kind] ?? e.kind; }
+  /** Its tier index (0 normal .. 3 champion). The old 'champion' kind is a Bulwark of the Champion tier (the old Walker
+   *  art, units.champion, is no longer drawn). */
+  private tierIx(e: EnemyView): number { return e.arch ? tierOf(e) : e.kind === 'champion' ? 3 : tierOf(e); }
 
   /** How much larger an enemy is drawn than its art's own scale (for rings and marks sized by the body). */
   unitGrow(e: EnemyView): number { const u = this.unitOf(e); return (u.k * u.u.ppt) / this.S; }
+  /** A named point of an enemy's current sprite ('hold', 'halo', 'cradle0' ...) as an offset in tiles from its feet,
+   *  null when its art has none. */
+  point(e: EnemyView, name: string): [number, number] | null {
+    const u = this.unitOf(e), pts = u.u.points;
+    if (!pts) return null;
+    const f = facing(e.hx, e.hy, u.u.facings), p = pts[f * u.u.frames]?.[name];
+    return p ? [(p[0] * u.k) / this.S, (p[1] * u.k) / this.S] : null;
+  }
+
   /** True while the enemy's own art is missing and a stand-in is drawn (the layer then draws its phase looks). */
   artStand(e: EnemyView): boolean { return this.unitOf(e).art.stand; }
 
@@ -378,7 +393,7 @@ export class View implements Cam {
       const ts = TIER_SCALE[tier];
       // never drawn larger than the source (a tier's extra size may go over it: that softness is accepted)
       const k = this.S / w.ppt, ke = Math.min(ts, k * (View.UNIT_SCALE[id] ?? (art.boss ? 1.7 : 1.6)) * art.scale * ts);
-      u = { u: w, art, spr: null, sh: null, h: Math.max(0.12, (top / w.ppt) * 0.5 * (ke / k)), k: ke, tier };
+      u = { u: w, art, spr: null, sh: null, h: Math.max(0.12, (top / w.ppt) * 0.5 * (ke / k)), k: ke, tier, ovs: null, ovIx: null, egg: null };
       list[tier] = u;
     }
     if (!u.spr) {
@@ -390,9 +405,19 @@ export class View implements Cam {
           : tier === 2 ? [{ w: o + 3.6, color: light }, { w: o + 2.4, color: dark }, { w: o + 1.4, color: light }, { w: o, color: dark }]
           : tier === 3 ? [{ w: o + 4, color: gold }, { w: o + 2.6, color: dark }, { w: o + 1.5, color: gold }, { w: o, color: dark }]
           : [{ w: o, color: dark }];
-        u.spr = new Sheet(img, u.u.sprites, u.k, { white: true, rings, tint: u.art.tint ? { color: u.art.tint, a: u.art.tintA } : undefined });
+        const ov = u.u.overlays;
+        // a boss with overlays: every piece keeps its outline apart (drawn for the whole stack first, then the colour)
+        u.spr = new Sheet(img, u.u.sprites, u.k, { white: true, rings, split: !!ov, tint: u.art.tint ? { color: u.art.tint, a: u.art.tintA } : undefined });
         u.sh = new Sheet(simg, u.u.shadows, u.k * u.u.shadowScale);
+        if (ov && !u.art.stand) {
+          u.ovs = ov.map((o) => new Sheet(img, o.frames, u!.k, { rings, split: true }));
+          u.ovIx = {}; ov.forEach((o, i) => { u!.ovIx![o.id] = i; });
+        }
       }
+    }
+    if (u.u.points && !u.egg && id === 'broodmother') {
+      const eg = overlayArt('brood-egg'), im = eg ? this.images.get(eg.image) : null;
+      if (eg && im) u.egg = new Sheet(im, eg.sprites, u.k, { outline: { w: Math.max(1, this.S * 0.01), color: 'rgba(3,5,9,0.85)' } });
     }
     return u;
   }
@@ -1027,7 +1052,9 @@ export class View implements Cam {
     // hidden (cloak), about to hide, or an offspring fading in: a fainter body
     const al = this.en.need ? this.en.alpha(e) : 1;
     if (al < 1) g.globalAlpha = al;
-    blit(g, u.spr.frames[idx], X, Y);
+    // a boss with overlays, a Broodmother's eggs, a Guardian's halo: the enemy layer draws the body with them
+    if (u.ovs || u.egg || u.art.id === 'guardian') this.en.drawBody(g, e, u, X, Y, idx, f);
+    else blit(g, u.spr.frames[idx], X, Y);
     if (al < 1) { g.globalAlpha = 1; this.en.afterBody(g, e, X, Y, u.spr.white ? u.spr.white[idx] : null); }
     if (e.status & ST_FROZEN) this.el.frozen(g, e, X, Y, u.spr.white ? u.spr.white[idx] : null);
     else if (e.flash > 0.05 && u.spr.white && !this.low && this.crowd < 120) {

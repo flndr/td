@@ -32,6 +32,12 @@ export interface WUnit {
   /** Top of the sprite above the anchor, px at ppt, per facing. */
   tops: number[];
   radius: number;
+  /** Bosses with states: pieces drawn over the body at its anchor (frames index = facing), in order. */
+  overlays?: { id: string; order: number; frames: Frame[]; show: string }[];
+  /** Named points per sprite (sprite index -> name -> [dx, dy] px from the anchor at ppt). */
+  points?: Record<string, Offset>[];
+  /** The Hive: the order its cells empty in. */
+  cellOrder?: number[];
 }
 
 export interface WorldSource {
@@ -43,7 +49,7 @@ export interface WorldSource {
   fallback?: string[];
 }
 
-type NewUnit = { name?: string; image: string; shadowImage: string; ppt: number; facings: number; frames: number; stride: number; sprites: Frame[]; shadow: { scale: number; frames: Frame[] }; tops?: number[]; top: number; radius: number };
+type NewUnit = { overlays?: WUnit['overlays']; points?: WUnit['points']; cellOrder?: number[]; name?: string; image: string; shadowImage: string; ppt: number; facings: number; frames: number; stride: number; sprites: Frame[]; shadow: { scale: number; frames: Frame[] }; tops?: number[]; top: number; radius: number };
 
 function newUnit(u: NewUnit | null | undefined): WUnit | null {
   if (!u || !u.image || !u.sprites || u.sprites.length < u.facings * u.frames || !u.shadow || u.shadow.frames.length < u.facings) return null;
@@ -51,7 +57,15 @@ function newUnit(u: NewUnit | null | undefined): WUnit | null {
     name: u.name ?? '', image: u.image, shadowImage: u.shadowImage || u.image, ppt: u.ppt || 234, facings: u.facings, frames: u.frames, stride: u.stride,
     sprites: u.sprites, shadowScale: u.shadow.scale, shadows: u.shadow.frames,
     tops: u.tops ?? new Array(u.facings).fill(u.top), radius: u.radius,
+    overlays: u.overlays ? [...u.overlays].sort((a, b) => a.order - b.order) : undefined, points: u.points, cellOrder: u.cellOrder,
   };
+}
+
+/** An overlay sprite of the world art ('brood-egg'): its image and frames, null until baked. */
+export function overlayArt(id: string): { image: string; sprites: Frame[]; ppt: number } | null {
+  const W = WORLD_ART as unknown as { overlays?: Record<string, { image: string; sprites: Frame[]; ppt: number }> } | null;
+  const o = W?.overlays?.[id];
+  return o && o.image ? { image: o.image, sprites: o.sprites, ppt: o.ppt || 234 } : null;
 }
 
 const KINDS: readonly EnemyKind[] = ['mite', 'runner', 'swarmling', 'brute', 'shield', 'splitter', 'healer', 'champion', 'boss'];

@@ -32,7 +32,9 @@ export interface EnHelpers {
 interface Is {
   arch: EnemyId; tier?: TierId; mods?: ModifierId[]; child?: boolean; status?: number; hidden?: number; cloakIn?: number;
   offspringLeft?: number; protectGives?: number; protectRadius?: number; protectGets?: number; phase?: number;
-  shield?: number; maxShield?: number; hp?: number; rank?: string; repair?: number;
+  shield?: number; maxShield?: number; hp?: number; rank?: string; repair?: number; guardOf?: number; cycle?: number;
+  /** Stands here facing this way (x, y in tiles, heading angle). */
+  at?: [number, number, number];
 }
 const synth = new Map<number, Is>();
 const ART: Record<string, EnemyKind> = {
@@ -47,7 +49,9 @@ function put(e: EnemyView, k: string, v: unknown): void { Object.defineProperty(
 
 /** Spawns an enemy (standing still unless speed) that is `is`. */
 function spawnAs(f: FightTest, is: Is, d: number, off = 0, speed = 0): EnemyView {
-  const e = f.spawn(BOSS.has(is.arch) ? 'boss' : ART[is.arch] ?? 'mite', { d, off, hp: 1e9, speed });
+  // the fight spawns the real archetype (its own art key, radius and defences); the synthetic fields go over it
+  let e: EnemyView;
+  try { e = f.spawn(is.arch, { d, off, hp: 1e9, speed, noAbilities: true }); } catch { e = f.spawn(BOSS.has(is.arch) ? 'boss' : ART[is.arch] ?? 'mite', { d, off, hp: 1e9, speed }); }
   synth.set(e.id, is);
   return e;
 }
@@ -61,12 +65,13 @@ function assert(f: FightTest): void {
     put(e, 'arch', is.arch); put(e, 'tier', is.tier ?? 'normal'); put(e, 'mods', MOD_BIT(is.mods)); put(e, 'child', !!is.child);
     put(e, 'hidden', is.hidden ?? 0); put(e, 'cloakIn', is.cloakIn ?? Infinity); put(e, 'offspringLeft', is.offspringLeft ?? -1);
     put(e, 'protectGives', is.protectGives ?? 0); put(e, 'protectRadius', is.protectRadius ?? 0); put(e, 'protectGets', is.protectGets ?? 0);
-    put(e, 'phase', is.phase ?? 0); put(e, 'repair', is.repair ?? 0);
+    put(e, 'phase', is.phase ?? 0); put(e, 'repair', is.repair ?? 0); put(e, 'guardOf', is.guardOf ?? -1);
     const tierRank = is.tier === 'champion' ? 'champion' : is.tier === 'elite' ? 'elite' : 'normal';
     put(e, 'rank', is.rank ?? (BOSS.has(is.arch) ? 'boss' : tierRank));
     if (is.maxShield !== undefined) { put(e, 'maxShield', is.maxShield); put(e, 'shield', is.shield ?? is.maxShield); }
     if (is.hp !== undefined) put(e, 'hp', e.maxHp * is.hp);
     put(e, 'status', (is.status ?? 0) | ((is.shield ?? 0) > 0 ? ST_SHIELDED : 0));
+    if (is.at) { put(e, 'x', is.at[0]); put(e, 'y', is.at[1]); put(e, 'hx', Math.cos(is.at[2])); put(e, 'hy', Math.sin(is.at[2])); }
   }
 }
 
@@ -80,6 +85,18 @@ export function enemyScenes(H: EnHelpers): EnScene[] {
 
   scenes.push(base('en-arch', (f) => {
     ROW.forEach((id, i) => spawnAs(f, { arch: id, hp: 0.7 }, 3 + i * 2.05, ((i % 2) - 0.5) * 0.3));
+  }));
+
+  // every archetype and offspring in its 8 facings (one row each; &part=1 the second half), bosses 4 by 2
+  scenes.push(base('en-facings', (f) => {
+    const part = Number(H.params.get('part') ?? 0), ids = part ? ROW.slice(9) : ROW.slice(0, 9);
+    ids.forEach((id, row) => {
+      for (let k = 0; k < 8; k++) spawnAs(f, { arch: id, hp: 1, offspringLeft: id === 'broodmother' ? 12 - row % 3 * 4 : undefined, at: [0.75 + k * 1.2, 1.2 + row * 1.5, (k * Math.PI) / 4] }, 5);
+    });
+  }));
+  scenes.push(base('en-boss-facings', (f) => {
+    const id = (H.params.get('boss') ?? 'leviathan') as EnemyId;
+    for (let k = 0; k < 8; k++) spawnAs(f, { arch: id, hp: 0.9, offspringLeft: 80, maxShield: id === 'aegis' ? 400 : undefined, shield: 400, at: [1.6 + (k % 4) * 2.3, 3 + Math.floor(k / 4) * 5, (k * Math.PI) / 4] }, 10);
   }));
 
   scenes.push(base('en-tiers', (f) => {
@@ -161,7 +178,7 @@ export function enemyScenes(H: EnHelpers): EnScene[] {
     if (boss === 'colossus') { is.maxShield = 300; is.shield = 0; }
     const b = spawnAs(f, is, 12);
     s.ids = [b.id];
-    if (boss === 'overlord') for (let k = 0; k < 5; k++) spawnAs(f, { arch: k % 2 ? 'grunt' : 'bulwark', status: ST_PROTECTED, protectGets: 0.3, hp: 0.8 }, 10.4 + k * 0.8, ((k % 3) - 1) * 0.4);
+    if (boss === 'overlord') for (let k = 0; k < 5; k++) spawnAs(f, { arch: k % 2 ? 'grunt' : 'bulwark', status: ST_PROTECTED, protectGets: 0.3, hp: 0.8, guardOf: b.id }, 10.4 + k * 0.8, ((k % 3) - 1) * 0.4);
     if (boss === 'harvester') for (let k = 0; k < 3; k++) spawnAs(f, { arch: 'grunt', hp: 0.8 }, 8 + k, 0);
   }, (f, inj, s, dt) => {
     const b = f.enemies.find((e) => e.id === s.ids[0] && e.alive);
@@ -174,7 +191,8 @@ export function enemyScenes(H: EnHelpers): EnScene[] {
     is.cloakIn = T > 2.5 ? 3.5 - T : Infinity;
     if (H.every(s, 'ph', 3.5, dt)) {
       is.phase = ((is.phase ?? 0) + 1) % n;
-      if (boss === 'aegis') is.shield = is.phase === 0 ? 400 : 0;
+      if (boss === 'aegis') { is.shield = is.phase === 0 ? 400 : 0; is.cycle = is.phase; }
+      if (boss === 'overlord') { const gs = f.enemies.filter((x) => x.alive && synth.get(x.id)?.guardOf === b.id); const n2 = is.phase ? 2 : 5; gs.forEach((x, i) => { synth.get(x.id)!.guardOf = i < n2 ? b.id : -1; }); }
       if (boss === 'colossus') is.shield = is.phase === 1 ? 300 : 0;
       if (boss === 'aegis') inj.ev(is.phase === 0 ? 'shieldUp' : 'shieldDown', { enemy: b.id, x: b.x, y: b.y });
       else inj.ev('phase', { enemy: b.id, x: b.x, y: b.y, amount: is.phase, name: 'phase ' + is.phase });

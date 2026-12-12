@@ -83,6 +83,9 @@ export interface SheetOpts {
   outline?: { w: number; color: string };
   /** Outlines from the outermost in, each `w` device px from the body (tiers: a light line, two light lines). */
   rings?: { w: number; color: string }[];
+  /** Keep the outline apart (Sheet.outline) instead of under each frame: a stack of sheets drawn over each other
+   *  (a boss and its overlays) gets all its outlines first, then all its colour. */
+  split?: boolean;
   /** A colour laid over the body at strength `a` (stand-ins borrowing another unit's art). */
   tint?: { color: string; a: number };
 }
@@ -91,6 +94,8 @@ export interface SheetOpts {
 export class Sheet {
   frames: PF[] = [];
   white: PF[] | null = null;
+  /** The outline alone (with `split`), else null. */
+  outline: PF[] | null = null;
   constructor(img: Src, list: readonly Frame[], k: number, opts: SheetOpts | boolean = {}) {
     const o: SheetOpts = typeof opts === 'boolean' ? { white: opts } : opts;
     const pad = Math.max(o.outline ? Math.ceil(o.outline.w) + 1 : 0, o.rings ? Math.ceil(Math.max(...o.rings.map((r) => r.w))) + 1 : 0);
@@ -127,7 +132,7 @@ export class Sheet {
     }
     const rings = o.rings ?? (o.outline ? [o.outline] : null);
     if (rings) {
-      canv = canv.map((c) => {
+      const outl = canv.map((c) => {
         const n = makeCanvas(c.width, c.height, true), g = n.getContext('2d')!;
         const sil = makeCanvas(c.width, c.height, true), sg = sil.getContext('2d')!;
         for (const r of rings) {
@@ -136,9 +141,11 @@ export class Sheet {
           const steps = r.w > 2.5 ? 16 : 12;
           for (let i = 0; i < steps; i++) { const a = (i / steps) * Math.PI * 2; g.drawImage(sil, Math.cos(a) * r.w, Math.sin(a) * r.w); }
         }
-        g.drawImage(c, 0, 0);
+        if (!o.split) g.drawImage(c, 0, 0);
         return n;
       });
+      if (o.split) this.outline = cells.map((c) => ({ c: outl[c.page], x: c.x, y: c.y, w: c.cw, h: c.ch, ax: c.A, ay: c.B }));
+      else canv = outl;
     }
     for (const c of cells) this.frames.push({ c: canv[c.page], x: c.x, y: c.y, w: c.cw, h: c.ch, ax: c.A, ay: c.B });
   }

@@ -24,7 +24,7 @@ import { blit, makeCanvas, type PF } from './atlas';
 import { FX_BLAST, FX_RING, gput, P_DEBRIS, P_EMBER } from './fx';
 import { TINTS } from './palette';
 import { put } from './sprites';
-import type { View } from './view';
+import type { UnitGfx, View } from './view';
 
 const TAU = Math.PI * 2;
 const SHIELD_FILL = '#5CB8FF', SHIELD_RIM = '#BDEBFF', REPAIR = '#5CF08A', REPAIR_CORE = '#E8FFEE', PROTECT = '#FF5A4A', CLOAK = '#DCE8F4';
@@ -64,8 +64,8 @@ function markImage(key: string, svg: string): HTMLImageElement | null {
 
 /* ------------------------------------------------------------------ pooled event effects */
 
-const X_SPAWN = 1, X_HEAL = 2, X_BREAK = 3, X_RETURN = 4, X_CLOAK = 5, X_PHASE = 6, X_PULSE = 7;
-const LIVE = [0, 24, 24, 10, 10, 12, 4, 8];
+const X_SPAWN = 1, X_HEAL = 2, X_BREAK = 3, X_RETURN = 4, X_CLOAK = 5, X_PHASE = 6, X_PULSE = 7, X_BAY = 8;
+const LIVE = [0, 24, 24, 10, 10, 12, 4, 8, 6];
 
 class XFx { type = 0; t0 = 0; life = 0; x = 0; y = 0; x1 = 0; y1 = 0; r = 0; enemy = -1; kind = 0; seed = 0; }
 
@@ -75,7 +75,7 @@ const N_SHIELD = 1, N_CLOAK = 2, N_PROTECT = 4, N_REPAIR = 8, N_TIER = 16, N_BOS
 export class EnemyLayer {
   private act: XFx[] = [];
   private free: XFx[] = [];
-  private live = new Int16Array(8);
+  private live = new Int16Array(9);
   private seedN = 11;
   /** Per enemy, bounded by the enemies alive (swept): when its shield broke (or was last hit while down), when it was
    *  born as offspring, when its warning began, the length of its cloak's current state. */
@@ -83,6 +83,14 @@ export class EnemyLayer {
   private bornAt = new Map<number, number>();
   private warnAt = new Map<number, number>();
   private cloakLen = new Map<number, number>();
+  /** A Broodmother's last laying (the egg's slide down the chute), a Guardian's last reduced hit (its halo flashes),
+   *  a Leviathan's casings: how many it had and when the last one fell. */
+  private layAt = new Map<number, number>();
+  private haloAt = new Map<number, number>();
+  private casings = new Map<number, { left: number; at: number; lost: number }>();
+  private ovI = new Int8Array(8);
+  private ovA = new Float32Array(8);
+  private ovDy = new Float32Array(8);
   need = 0;
   private chipS = 0;
   private chipN = -1;
@@ -128,7 +136,7 @@ export class EnemyLayer {
 
   private sweepMaps(): void {
     const by = this.v.enemyById, now = this.v.now;
-    for (const m of [this.downAt, this.warnAt, this.cloakLen]) for (const id of m.keys()) if (!by.has(id)) m.delete(id);
+    for (const m of [this.downAt, this.warnAt, this.cloakLen, this.layAt, this.haloAt, this.casings]) for (const id of m.keys()) if (!by.has(id)) m.delete(id);
     for (const [id, t] of this.bornAt) if (!by.has(id) || now - t > 1) this.bornAt.delete(id);
   }
 
@@ -164,6 +172,14 @@ export class EnemyLayer {
         it.x1 = e ? e.x : ev.x; it.y1 = e ? e.y : ev.y; it.enemy = ev.enemy;
         const k = e?.arch ?? ev.name;
         it.kind = k === 'splitling' ? 1 : k === 'drone' ? 2 : k === 'hatchling' ? 3 : k === 'spark' ? 4 : 0;
+        // from the parent's own place on its body: the Carrier's hold; a Broodmother's egg slides down her chute; the
+        // Hive's stern bay flashes red
+        const pa = v.enemyById.get(ev.amount);
+        if (pa) {
+          if (pa.arch === 'carrier') { const p = v.point(pa, 'hold'); if (p) { it.x = pa.x + p[0]; it.y = pa.y + p[1]; } }
+          else if (pa.arch === 'broodmother') this.layAt.set(pa.id, now);
+          else if (pa.arch === 'hive') { const b = this.add(X_BAY, 0.3, pa.x - pa.hx * 0.45, pa.y - pa.hy * 0.45); if (b) b.enemy = pa.id; }
+        }
         if (!v.low && it.kind === 2) for (let i = 0; i < 3; i++) v.parts.emit(P_DEBRIS, 0, ev.x1, ev.y1, 0.15, (v.rnd() - 0.5) * 2, (v.rnd() - 0.5) * 2, 1 + v.rnd(), 0.6, 0.9);
         if (!v.low && it.kind === 4) v.sparks(5, TINTS.gold, ev.x1, ev.y1, 0.2, 2.5, 0, Math.PI, 0.3);
         return;
@@ -224,7 +240,11 @@ export class EnemyLayer {
   }
 
   /** A hit on an enemy whose shield is down restarts its recharge clock (the shield returns 1 s after the last hit). */
-  hit(enemy: number): void { if (this.downAt.has(enemy)) this.downAt.set(enemy, this.v.now); }
+  hit(enemy: number): void {
+    if (this.downAt.has(enemy)) this.downAt.set(enemy, this.v.now);
+    // a hit reduced by protection: the giver's halo flashes (a Guardian's projector)
+    if (this.need & N_PROTECT) { const e = this.v.enemyById.get(enemy); const from = e?.protectFrom ?? -1; if (from >= 0) this.haloAt.set(from, this.v.now); }
+  }
 
   private add(type: number, life: number, x: number, y: number): XFx | null {
     let it: XFx | undefined;
@@ -271,6 +291,96 @@ export class EnemyLayer {
     g.stroke();
     if (!many) g.setLineDash(EMPTY);
     g.globalAlpha = 1;
+  }
+
+  /** The body of an enemy with pieces of its own (view.drawEnemy): a boss and its overlays by the modellers' rules,
+   *  in two passes (every outline of the stack first, then all the colour); a Broodmother's eggs in her cradles and
+   *  the egg sliding down her chute; a Guardian's halo flashing when a protected hit is reduced. */
+  drawBody(g: CanvasRenderingContext2D, e: EnemyView, u: UnitGfx, X: number, Y: number, idx: number, f: number): void {
+    const v = this.v, S = v.S, now = v.now, spr = u.spr!;
+    const a0 = g.globalAlpha;
+    let dy = 0;
+    if (e.arch === 'overlord') dy = Math.sin(now * 2) * 0.012 * S; // it floats: the whole stack
+    const n = u.ovs ? this.pickOverlays(e, u) : 0;
+    const Yb = Y + dy;
+    if (spr.outline) {
+      blit(g, spr.outline[idx], X, Yb);
+      for (let k = 0; k < n; k++) { const sh = u.ovs![this.ovI[k]]; if (sh.outline) { g.globalAlpha = a0 * this.ovA[k]; blit(g, sh.outline[f], X, Yb + this.ovDy[k]); } }
+      g.globalAlpha = a0;
+    }
+    blit(g, spr.frames[idx], X, Yb);
+    for (let k = 0; k < n; k++) { g.globalAlpha = a0 * this.ovA[k]; blit(g, u.ovs![this.ovI[k]].frames[f], X, Yb + this.ovDy[k]); }
+    g.globalAlpha = a0;
+    const pts = u.u.points?.[idx];
+    if (e.arch === 'broodmother' && u.egg && pts) {
+      // eggs: each cradle holds 2 Hatchlings, cradle 0 empties first; cradle c shows while c >= 6 - ceil(held / 2)
+      const held = Math.max(0, e.offspringLeft ?? 0), from = 6 - Math.ceil(held / 2), egg = u.egg.frames[0];
+      for (let c = Math.max(0, from); c < 6; c++) { const p = pts['cradle' + c]; if (p) blit(g, egg, X + p[0] * u.k, Y + p[1] * u.k); }
+      const la = this.layAt.get(e.id);
+      if (la !== undefined && now - la < 0.5 && pts.chuteTop && pts.chuteEnd) {
+        const q = (now - la) / 0.5, t = pts.chuteTop, b = pts.chuteEnd;
+        blit(g, egg, X + (t[0] + (b[0] - t[0]) * q) * u.k, Y + (t[1] + (b[1] - t[1]) * q) * u.k);
+      }
+    }
+    if (e.arch === 'guardian' && pts?.halo) {
+      const h = this.haloAt.get(e.id);
+      if (h !== undefined && now - h < 0.12) {
+        g.globalCompositeOperation = 'lighter'; g.globalAlpha = 1 - (now - h) / 0.12;
+        gput(g, v, v.sp!.glow[TINTS.red.g], X + pts.halo[0] * u.k, Y + pts.halo[1] * u.k, S * 0.3);
+        g.globalCompositeOperation = 'source-over'; g.globalAlpha = a0;
+      }
+    }
+  }
+
+  /** Which of a boss's overlays to draw (into ovI, with alpha ovA and drop ovDy), by the modellers' rules. */
+  private pickOverlays(e: EnemyView, u: UnitGfx): number {
+    const ix = u.ovIx!, S = this.v.S, now = this.v.now;
+    let n = 0;
+    const push = (id: string, a = 1, dy = 0) => { const i = ix[id]; if (i === undefined || n >= 8) return; this.ovI[n] = i; this.ovA[n] = a; this.ovDy[n] = dy; n++; };
+    switch (e.arch) {
+      case 'leviathan': {
+        // casing 1 .. N, N = plates left; a plate that falls slides 0.08 tile down and fades over 0.4 s
+        const left = Math.max(0, Math.min(3, 3 - (e.phase ?? 0)));
+        let c = this.casings.get(e.id);
+        if (!c) { c = { left, at: -9, lost: 0 }; this.casings.set(e.id, c); }
+        if (left < c.left) { c.lost = c.left; c.at = now; }
+        c.left = left;
+        for (let k = 1; k <= left; k++) push('casing' + k);
+        const t = now - c.at;
+        if (t < 0.4 && c.lost > left) push('casing' + c.lost, 1 - t / 0.4, 0.08 * S * (t / 0.4));
+        break;
+      }
+      case 'aegis': {
+        // one pose: warn during the warning, else up while shielded (cycle step 0), down while exposed
+        const warn = !!(e.status & ST_WARN);
+        const up = e.cycle !== undefined && e.cycle >= 0 ? e.cycle === 0 : e.shield > 0;
+        push(warn ? 'warn' : up ? 'up' : 'down');
+        break;
+      }
+      case 'hive': {
+        // full cells = ceil(7 x left / 80), the last `full` entries of cellOrder
+        const order = u.u.cellOrder ?? [4, 3, 5, 2, 6, 1, 0];
+        const left = Math.max(0, e.offspringLeft ?? 0), full = Math.min(order.length, Math.ceil((7 * left) / 80));
+        for (let k = order.length - full; k < order.length; k++) push('cell' + order[k]);
+        break;
+      }
+      case 'overlord': {
+        // the lit halo while 3 or more of its guard live
+        let gd = 0;
+        const es = this.v.fight.enemies;
+        for (let i = 0; i < es.length && gd < 3; i++) { const x = es[i]; if (x.alive && x.guardOf === e.id) gd++; }
+        if (gd >= 3) push('halo');
+        break;
+      }
+      case 'colossus': {
+        // one upper body by phase, bobbing with the stride
+        const ph = Math.max(0, Math.min(2, e.phase ?? 0));
+        const w = (e.walk / Math.max(0.01, u.u.stride)) % 1;
+        push(ph === 0 ? 'plated' : ph === 1 ? 'shielded' : 'regenerating', 1, -Math.abs(Math.sin(Math.PI * w)) * 0.012 * S);
+        break;
+      }
+    }
+    return n;
   }
 
   /* ---------------------------------------------------------------- ground (under the units) */
@@ -390,8 +500,12 @@ export class EnemyLayer {
       let k = 0;
       for (let j = 0; j < es.length && k < 16; j++) {
         const e = es[j];
-        if (!e.alive || e === o || !(e.status & ST_PROTECTED) || (e.x - o.x) ** 2 + (e.y - o.y) ** 2 > R * R) continue;
-        g.moveTo(X, Y); g.lineTo(v.ox + e.x * S, v.oy + (e.y - v.hitH(e)) * S); k++;
+        // its guard (guardOf), else anything it protects within its ring
+        const guard = e.guardOf !== undefined && e.guardOf >= 0 ? e.guardOf === o.id : !!(e.status & ST_PROTECTED) && (e.x - o.x) ** 2 + (e.y - o.y) ** 2 <= R * R;
+        if (!e.alive || e === o || !guard) continue;
+        // from the arm emitter on its side
+        const side = (e.x - o.x) * -o.hy + (e.y - o.y) * o.hx >= 0 ? 1 : -1, arm = Math.max(0.3, o.r * 0.9) * S;
+        g.moveTo(X - o.hy * arm * side, Y + o.hx * arm * side * 0.6); g.lineTo(v.ox + e.x * S, v.oy + (e.y - v.hitH(e)) * S); k++;
       }
       g.stroke();
       g.globalCompositeOperation = 'source-over';
@@ -422,8 +536,8 @@ export class EnemyLayer {
         const rx = big ? Math.max(R * 2, S * 0.95) : R * 1.05, ry = big ? rx * 0.8 : H * 0.62, cy = big ? Y - ry * 0.55 : Y - H * 0.48;
         // a hexagonal dome (the shield's own mark is a hexagon): far cheaper than a curve for dozens of them
         if (pass === 0 && q > 0) { poly(g, X, cy, rx, ry, 6, Math.PI / 6); any++; }
-        else if (pass === 1 && q <= 0) { poly(g, X, cy, rx, ry, 6, Math.PI / 6); any++; }
-        else if (pass === 2 && q < 0.999) {
+        else if (pass === 1 && q <= 0 && !big) { poly(g, X, cy, rx, ry, 6, Math.PI / 6); any++; }
+        else if (pass === 2 && q < 0.999 && !big) {
           const d = this.downAt.get(e.id);
           const fr = q > 0 ? q : d !== undefined ? clamp01((now - d) / 1) : 0;
           if (fr <= 0) continue;
@@ -494,8 +608,8 @@ export class EnemyLayer {
       }
       g.globalCompositeOperation = 'source-over';
     }
-    if (q < 0.999) {
-      // the recharge arc at the feet: the 1 s wait after the last hit (dashed), then the refill (solid)
+    if (q < 0.999 && !big) {
+      // the recharge arc at the feet (not for a boss: its shield comes by its cycle or phase, the timer ring says when): the 1 s wait after the last hit (dashed), then the refill (solid)
       const d = this.downAt.get(e.id);
       const wait = q <= 0 && d !== undefined ? clamp01((now - d) / 1) : -1;
       if (q <= 0) {
@@ -547,7 +661,8 @@ export class EnemyLayer {
       for (let i = 0; i < es.length; i++) {
         const e = es[i];
         const left = e.offspringLeft ?? -1;
-        if (!e.alive || left <= 0 || !(e.arch === 'broodmother' || e.arch === 'hive' || e.arch === 'carrier')) continue;
+        // only while a stand-in is drawn: the real art counts them itself (the Broodmother's eggs, the Hive's cells)
+        if (!e.alive || left <= 0 || !(e.arch === 'broodmother' || e.arch === 'hive' || e.arch === 'carrier') || !v.artStand(e)) continue;
         const X = v.ox + e.x * S, Y = v.oy + e.y * S, y0 = Y - v.hitH(e) * 2 * S * 0.55;
         const k = Math.min(12, left), cols = Math.min(6, k), x0 = X - (cols * sp) / 2;
         if (pass === 0) g.rect(x0 - r, y0 - r * 1.6, cols * sp + r * 2 + (left > 12 ? r * 2 : 0), (k > 6 ? 2 : 1) * sp + r * 1.2);
@@ -635,7 +750,7 @@ export class EnemyLayer {
       const age = now - it.t0;
       if (age < 0 || age >= it.life) continue;
       const q = age / it.life, f = 1 - q;
-      const ground = it.type === X_PULSE || it.type === X_SPAWN || it.type === X_PHASE;
+      const ground = it.type === X_PULSE || it.type === X_SPAWN || it.type === X_PHASE || it.type === X_BAY;
       if (ground !== (layer === 0)) continue;
       const X = v.ox + it.x * S, Y = v.oy + it.y * S;
       switch (it.type) {
@@ -668,6 +783,12 @@ export class EnemyLayer {
             g.globalCompositeOperation = 'lighter'; gput(g, v, v.sp!.glow[TINTS.gold.g], X, Y - S * 0.1, rr); g.globalCompositeOperation = 'source-over';
           }
           if (it.enemy >= 0 && q < 0.6) { const e = v.enemyById.get(it.enemy); if (e && e.alive) { g.globalAlpha = (1 - q / 0.6) * 0.9; g.strokeStyle = '#FFE0B0'; g.lineWidth = Math.max(1, S * 0.018); g.beginPath(); g.ellipse(v.ox + e.x * S, v.oy + e.y * S, S * 0.2, S * 0.12, 0, 0, TAU); g.stroke(); } }
+          break;
+        }
+        case X_BAY: {
+          g.globalCompositeOperation = 'lighter'; g.globalAlpha = f;
+          gput(g, v, v.sp!.glow[TINTS.red.g], X, Y - S * 0.25, S * 0.45 * (0.7 + 0.5 * q));
+          g.globalCompositeOperation = 'source-over';
           break;
         }
         case X_PHASE: {

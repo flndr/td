@@ -596,7 +596,7 @@ function frame(now: number): void {
   if (!warmed && warm > 0) {
     // the warm-up waits for the art (up to 4 s), so that what it builds up is drawn with the real sprites
     const im = (view.raw() as { images: { pending: number } }).images;
-    if ((im.pending > 0 || warmWait++ < 4) && now < 10000) { last = now; requestAnimationFrame(frame); return; }
+    if ((im.pending > 0 || warmWait < 4) && warmWait++ < 1800) { last = now; requestAnimationFrame(frame); return; }
     warmed = true;
     // play `warm` seconds in sixtieths, drawing (so effects and trails build up) without presenting
     for (let i = 0; i < warm * 60; i++) { scene.tick?.(fight, inj, st, 1 / 60); st.t += 1 / 60; fight.frame(1 / 60); scene.post?.(fight, inj, st); view.draw(1 / 60); }

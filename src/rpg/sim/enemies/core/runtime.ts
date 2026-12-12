@@ -19,12 +19,12 @@ export interface REnemy extends Foe {
   armor: number; wave: number; off: number; pushed: number; speed: number; r: number;
   // the framework's own fields (EnemyView's optional ones, written here)
   arch: EnemyId; child: boolean; hidden: number; cloakNext: number; warnUntil: number;
-  protGets: number; protUntil: number; protGive: number; protRadius: number;
+  protGets: number; protUntil: number; protGive: number; protRadius: number; protectFrom: number;
   repBucket: number; repAt: number; repairedAt: number; repairRate: number; ownRepair: number; repTick: number;
   phase: number; phaseFloor: number; staggerUntil: number; armourHits: number; armorUnit: number;
   abN: number; readonly abSpec: (AbilitySpec | null)[]; readonly abImpl: (EnemyAbilityImpl<any> | null)[];
   readonly abS: Float64Array; readonly abNext: Float64Array;
-  childXp: number; vNow: number; stunUntil: number; bossMul: number; family?: import('../../../contract').FamilyId;
+  childXp: number; vNow: number; stunUntil: number; healGot: number; healAt: number; healRate: number; bossMul: number; family?: import('../../../contract').FamilyId;
   /** The wave run it belongs to (opaque here). */
   run: unknown;
 }
@@ -53,6 +53,8 @@ export interface EnemyHost {
   stunned(e: REnemy): boolean;
   /** The elements' cut on healing (Burn stops repair): x this. */
   healMul(e: REnemy): number;
+  /** The elements' cut on its own regeneration: x this. */
+  regenMul(e: REnemy): number;
   /** Alive enemies tied to boss b (its guard). */
   guards(b: REnemy): number;
 }
@@ -60,6 +62,8 @@ export interface EnemyHost {
 export class EnemyRuntime {
   private readonly impls = new Map<string, EnemyAbilityImpl<any>>();
   private readonly pending: ChildSpec[] = [];
+  /** Enemies that gave protection, by id (to end it when the giver dies or the enemy walks out of its reach). */
+  private readonly givers = new Map<number, REnemy>();
   private readonly ctx: Ctx;
   /** Counters for tests and tools. */
   readonly counts = { released: 0, dropped: 0, repaired: 0, refused: 0 };
@@ -119,6 +123,9 @@ export class EnemyRuntime {
       const e = enemies[i];
       if (!e.alive) continue;
       if (e.protUntil <= time) e.protGets = 0;
+      else if (e.protectFrom >= 0 && !this.giverHolds(e)) { e.protGets = 0; e.protUntil = time; e.protectFrom = -1; }
+      // healing by others received in the last second (EnemyView.repair: what it really gets a second)
+      if (time - e.healAt >= 1) { e.healRate = e.healGot; e.healGot = 0; e.healAt = time; }
       // its own regeneration, 4 times a second, through the cap
       if (e.ownRepair > 0 && ++e.repTick >= 15) {
         e.repTick = 0;
@@ -151,6 +158,22 @@ export class EnemyRuntime {
     for (let k = 0; k < e.abN; k++) { const f = e.abImpl[k]!.death; if (f) { this.ctx.dt = 0; f(this.ctx, e, e.abSpec[k]!, this.slot(e, k), killer); } }
   }
 
+  /** Whether e's protection still holds: its giver alive (the same enemy) and e within its radius. */
+  private giverHolds(e: REnemy): boolean {
+    const g = this.givers.get(e.protectFrom);
+    if (!g || !g.alive || g.id !== e.protectFrom) { this.givers.delete(e.protectFrom); return false; }
+    if (g.protRadius > 0) { const r = g.protRadius + e.r; if ((g.x - e.x) ** 2 + (g.y - e.y) ** 2 > r * r) return false; }
+    return true;
+  }
+
+  /** What e really receives a second now (EnemyView.repair): its own regeneration (after the elements' cut, while
+   *  hurt) plus the healing it got in the last second, never above the cap. */
+  repairNow(e: REnemy): number {
+    if (!e.alive || e.hp >= e.maxHp * Math.min(1, e.phaseFloor)) return e.healRate > 0 ? Math.min(REPAIR_CAP, e.healRate / Math.max(1e-9, e.maxHp)) : 0;
+    const own = e.ownRepair > 0 ? e.ownRepair * this.host.regenMul(e) : 0;
+    return Math.min(REPAIR_CAP, own + e.healRate / Math.max(1e-9, e.maxHp));
+  }
+
   /** Repair through the one cap: all repair an enemy receives is at most REPAIR_CAP of its health a second (a bucket
    *  that refills at that rate and holds one second's worth); never above its maximum or its boss phase's line. */
   repair(e: REnemy, amount: number, from: REnemy | null): number {
@@ -160,12 +183,13 @@ export class EnemyRuntime {
     e.repBucket = Math.min(cap, e.repBucket + (time - e.repAt) * cap);
     e.repAt = time;
     const top = e.maxHp * Math.min(1, e.phaseFloor);
-    const give = Math.max(0, Math.min(amount * this.host.healMul(e), e.repBucket, top - e.hp));
+    // own regeneration reads the elements' regeneration cut, healing by another the healing cut
+    const give = Math.max(0, Math.min(amount * (from ? this.host.healMul(e) : this.host.regenMul(e)), e.repBucket, top - e.hp));
     if (!(give > 0)) return 0;
     e.repBucket -= give;
     e.hp += give;
     e.repairedAt = time;
-    e.repairRate = Math.max(give, e.repairRate * 0.5);
+    if (from) e.healGot += give;
     this.counts.repaired += give;
     if (from) {
       const ev = this.host.emit('heal', e.x, e.y);
@@ -179,7 +203,10 @@ export class EnemyRuntime {
     if (giver === e || !e.alive || !(share > 0)) return;
     const s = Math.min(PROTECT_CAP, share);
     const time = this.host.time;
-    if (e.protUntil <= time || s >= e.protGets) { e.protGets = Math.max(s, e.protUntil > time ? e.protGets : 0); e.protUntil = Math.max(e.protUntil, time + seconds); }
+    if (e.protUntil <= time || s >= e.protGets) {
+      e.protGets = s; e.protUntil = Math.max(e.protUntil, time + seconds);
+      e.protectFrom = giver.id; this.givers.set(giver.id, giver);
+    } else if (giver.id === e.protectFrom) e.protUntil = Math.max(e.protUntil, time + seconds);
   }
 
   /** Queues n offspring of `id` from `parent` (refused for an offspring parent and for an unknown id). */

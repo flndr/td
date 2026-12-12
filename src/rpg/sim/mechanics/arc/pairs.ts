@@ -259,9 +259,9 @@ const SEEKER = shotFlag('arc+missile.seek');
 const HUNTER = shotFlag('arc+missile.hunterSwarm');
 
 /** Up to n enemies within `reach` of (x, y), not in `skip`: the nearest first. Never a hidden enemy (a Phantom's
- *  cloak): ctx.near is geometry and keeps them, and nothing aims at a hidden enemy (ENEMIES_BUILD.md, Cloak). */
+ *  cloak): a spark aims, and nothing aims at a hidden enemy (ENEMIES_BUILD.md, Cloak; ctx.near with `seen`). */
 function pickTargets(ctx: Ctx<any>, x: number, y: number, reach: number, n: number, skip: readonly number[]): Foe[] {
-  const list = ctx.near(x, y, reach).filter((e) => !e.hidden && !skip.includes(e.id));
+  const list = ctx.near(x, y, reach, null, true).filter((e) => !skip.includes(e.id));
   list.sort((p, q) => Math.hypot(p.x - x, p.y - y) - Math.hypot(q.x - x, q.y - y));
   return list.slice(0, Math.max(0, n));
 }

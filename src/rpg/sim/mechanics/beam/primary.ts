@@ -204,7 +204,8 @@ export const sweepingLaser = defineMechanic<{ links: Map<number, Link> }>({
       if (!isMainTick(ctx, hit)) return;
       const n = Math.floor(ctx.stat('beam.sweepTargets'));
       if (n <= 0) return;
-      const near = ctx.near(hit.x, hit.y, units(ctx.stat('beam.sweepRadius')), hit.enemy);
+      // seen: each fan beam aims at its enemy, so never at a hidden one (Spread is an area share and still reaches them)
+      const near = ctx.near(hit.x, hit.y, units(ctx.stat('beam.sweepRadius')), hit.enemy, true);
       const pick = nearestN(near, hit.x, hit.y, n);
       const links = ctx.state.links;
       for (const [id, l] of links) if (l.until < ctx.time) links.delete(id);

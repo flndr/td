@@ -153,12 +153,14 @@ class En implements EnemyView {
   /** Boss rules: speed share in a stagger, its own shield rule, extra damage taken (phase or cycle step), the module's
    *  damage-taken multiplier, its cycle step and the time of its next change. */
   staggerMul = 0.5; shieldDelay = SHIELD.delay; shieldRegen = SHIELD.regen; takes = 0; bossMul = 1; cycle = -1; cycleNext = Infinity;
-  changeIn = Infinity; baseSpeed = 0;
+  changeIn = Infinity; baseSpeed = 0; healGot = 0; healAt = 0; healRate = 0;
   /** Read by the screens (EnemyView): offspring left, seconds to the cloak's change, repair now, next phase. */
   offspringLeft = -1; cloakIn = Infinity; repair = 0; nextPhaseAt = 0;
   get protectGives(): number { return this.protGive; }
   get protectRadius(): number { return this.protRadius; }
   get protectGets(): number { return this.protGets; }
+  /** The enemy whose protection it gets now (-1 none). */
+  protectFrom = -1;
   riderXp = 0;
   /** The element layer's state (src/rpg/sim/elements/core/state.ts), made the first time an element touches it. */
   el: ElemState | null = null;
@@ -686,6 +688,7 @@ class Fight implements FightTest {
       create: (p) => f.spawnChild(p as unknown as ChildSpec),
       stunned: (e) => f.time < (e as En).stunUntil,
       healMul: (e) => ((e as En).el ? f.el.healMul(e as En) : 1),
+      regenMul: (e) => ((e as En).el ? f.el.regenMul(e as En) : 1),
       guards: (b) => { let n = 0; for (const o of f.enemies) if (o.alive && o.guardOf === b.id) n++; return n; },
     };
   }
@@ -1179,7 +1182,8 @@ class Fight implements FightTest {
     e.d = 0; e.walk = 0; e.status = 0; e.charge = 0; e.lock = 0; e.flash = 0;
     e.stunUntil = 0; e.immuneUntil = 0; e.slow = 0; e.slowUntil = 0; e.pushed = 0; e.pushAt = -99; e.shieldAt = -99;
     e.healT = 0; e.healedAt = -99; e.lastTower = -1;
-    e.hidden = 0; e.cloakNext = Infinity; e.cloakIn = Infinity; e.warnUntil = -1; e.protGets = 0; e.protUntil = -1;
+    e.hidden = 0; e.cloakNext = Infinity; e.cloakIn = Infinity; e.warnUntil = -1; e.protGets = 0; e.protUntil = -1; e.protectFrom = -1;
+    e.healGot = 0; e.healAt = this.time; e.healRate = 0;
     e.repBucket = REPAIR_CAP * hp; e.repAt = this.time; e.repairedAt = -99; e.repairRate = 0; e.repair = 0; e.repTick = 0;
     e.phase = 0; e.phaseFloor = 1; e.staggerUntil = -1; e.nextPhaseAt = 0;
     e.staggerMul = 0.5; e.shieldDelay = SHIELD.delay; e.shieldRegen = SHIELD.regen; e.takes = 0; e.bossMul = 1; e.cycle = -1; e.cycleNext = Infinity; e.changeIn = Infinity;
@@ -1385,11 +1389,11 @@ class Fight implements FightTest {
     if (e.el) s |= this.el.bits(e, ST_ELEMENT, ST_FROZEN, ST_PULLED);
     if (e.hidden) s |= ST_HIDDEN;
     if (time < e.warnUntil) s |= ST_WARN;
-    if (e.protGets > 0 && time < e.protUntil) s |= ST_PROTECTED;
+    if (e.protGets > 0 && time < e.protUntil) s |= ST_PROTECTED; else e.protectFrom = -1;
     if (time - e.repairedAt < 0.5) s |= ST_REPAIRING; else e.repairRate = 0;
     if (time < e.staggerUntil) s |= ST_STAGGERED | ST_WARN;
     // the screens' numbers (EnemyView): repair a second, cloak, offspring left
-    e.repair = Math.min(REPAIR_CAP, (e.repairRate * 4 + (e.ownRepair > 0 && e.hp < e.maxHp ? e.ownRepair * e.maxHp : 0)) / Math.max(1e-9, e.maxHp));
+    e.repair = this.rt.repairNow(e);
     if (e.abN) { e.cloakIn = this.rt.cloakIn(e); e.offspringLeft = this.rt.left(e); }
     e.changeIn = Math.min(e.cloakIn, e.cycleNext - time);
     e.status = s | (e.status & ST_LINKED);

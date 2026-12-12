@@ -29,9 +29,9 @@ const SPLIT_FLAGS = [BOMBLET, SPLIT];
  *  The arc and the lead are the core's shell delivery; this mechanic is the explosion where the shell comes down
  *  (the target it hit is spared: it took the shell). The blast does not crit (it is a share of the shell's damage
  *  before the shell's own crit roll).
- *  It also carries GIANT KILLER, whose stat {cannon.giant} ("Damage to elites and bosses", an attribute with no
- *  mechanic of its own) needs a mechanic that is always on: every hit of the tower on an elite, a champion or a
- *  boss deals + that %, whatever its cause. For that preHit to see explosions too, the blast declares no `makes`;
+ *  It also carries GIANT KILLER, whose stat {cannon.giant} ("Damage to enemies with a lot of health", an attribute
+ *  with no mechanic of its own) needs a mechanic that is always on: every hit of the tower on a tough enemy
+ *  (EnemyView.tough: a boss, or at least TOUGH x its wave's Grunt health; never a tier) deals + that %, whatever its cause. For that preHit to see explosions too, the blast declares no `makes`;
  *  it is still loop-safe: it answers only the landings of the tower's own shells, never a hit. */
 export const blast = defineMechanic({
   id: 'cannon.blast',
@@ -39,7 +39,7 @@ export const blast = defineMechanic({
   hooks: {
     preHit(ctx, hit) {
       const g = ctx.stat('cannon.giant');
-      if (g > 0 && hit.enemy.rank !== 'normal') hit.amount *= 1 + pct(g);
+      if (g > 0 && hit.enemy.tough) hit.amount *= 1 + pct(g);
       // the impact on the enemy a shell lands on: {cannon.shellHit} of its damage (Heavy Artillery, Cluster Cannon);
       // the first enemy only (a piercing shell's later enemies take the shell as it is)
       if ((hit.cause === 'attack' || hit.cause === 'repeat') && hit.pierced === 0 && isShell(hit.shot)) hit.amount *= shellHit(ctx);

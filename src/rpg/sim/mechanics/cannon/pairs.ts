@@ -272,7 +272,7 @@ export const loader = defineMechanic<{ pause: number }>({
       let behind: Foe[] = [];
       if (tg && ctx.has('cannon+gunner.barrage')) {
         const reach = 2 * blastRadius(ctx, shot);
-        behind = copyInto(BUF, ctx.near(tg.x, tg.y, reach, tg));
+        behind = copyInto(BUF, ctx.near(tg.x, tg.y, reach, tg, true));   // choosing targets: hidden enemies are left out
         let m = 0;
         for (const e of behind) if (e.d < tg.d) behind[m++] = e;
         behind.length = m;

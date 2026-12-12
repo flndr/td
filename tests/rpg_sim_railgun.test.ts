@@ -107,7 +107,7 @@ const crit = (h: FightEvent, v: number, s: Record<string, number>) => (h.type ==
 /* ---------------------------------------------------------------- p:railgun: the slug and the lanes */
 
 describe('p:railgun: the slug and the lanes', () => {
-  test('Piercing Slug: a shot hits railgun.pierce enemies in a line, losing railgun.falloff each, ignoring railgun.armorPen of armour', () => {
+  test('Piercing Slug: a shot hits railgun.pierce enemies in a line, losing railgun.falloff each, ignoring armourPen of armour', () => {
     const { f, t } = build('railgun', { level: 1 });
     const s = t.sheet.stats;
     const col = column(f, 5, { armor: 40 });
@@ -116,7 +116,8 @@ describe('p:railgun: the slug and the lanes', () => {
     const n = s['railgun.pierce'];
     expect(n).toBeLessThan(5);
     for (let k = 0; k < 5; k++) expect(hit[k].length).toBe(k < n ? 1 : 0);
-    const armour = 40 * (1 - s['railgun.armorPen'] / 100);
+    expect(s.armourPen).toBe(baseOf('armourPen'));
+    const armour = 40 * (1 - s.armourPen);
     for (let k = 0; k < n; k++) {
       const raw = s.damage * Math.pow(1 - s['railgun.falloff'] / 100, k);
       const h = hit[k][0];
@@ -125,12 +126,13 @@ describe('p:railgun: the slug and the lanes', () => {
     expect(shot.filter((e) => e.type === 'pierce').length).toBe(n - 1);
   });
 
-  test('Speed, Power, Reach: fire rate, damage and range by their steps', () => {
+  test('Speed, Power, Reach: fire rate, damage and range by their steps; Speed is half fire rate, half damage', () => {
     const b = build('railgun', { level: 40 }).t.sheet.stats;           // the level's growth: a percent beside the lanes'
     const { t } = build('railgun', { level: 40, nodes: [...times(10, 'p:railgun/speed'), ...times(10, 'p:railgun/power'), ...times(10, 'p:railgun/reach')] });
     const s = t.sheet.stats;
+    expect(modOf('p:railgun/speed', 'rate', 'pct')).toBe(modOf('p:railgun/speed', 'damage', 'pct'));
     expect(near(s.rate, b.rate + baseOf('rate') * modOf('p:railgun/speed', 'rate', 'pct') / 100)).toBe(true);
-    expect(near(s.damage, b.damage + baseOf('damage') * modOf('p:railgun/power', 'damage', 'pct') / 100)).toBe(true);
+    expect(near(s.damage, b.damage + baseOf('damage') * (modOf('p:railgun/power', 'damage', 'pct') + modOf('p:railgun/speed', 'damage', 'pct')) / 100)).toBe(true);
     expect(near(s.range, b.range + baseOf('range') * modOf('p:railgun/reach', 'range', 'pct') / 100)).toBe(true);
   });
 
@@ -172,13 +174,13 @@ describe('p:railgun: Hypervelocity', () => {
     for (const h of plain(shot)) expect(near(h.amount, s.damage)).toBe(true);
   });
 
-  test('Overpenetration: armour ignored +railgun.armorPen', () => {
+  test('Overpenetration: armour ignored +armourPen', () => {
     const { f, t } = form(HYPER, times(3, 'p:railgun/overpenetration'));
     const s = t.sheet.stats;
-    expect(s['railgun.armorPen']).toBe(baseOf('railgun.armorPen') + modOf('p:railgun/overpenetration', 'railgun.armorPen'));
+    expect(near(s.armourPen, baseOf('armourPen') + modOf('p:railgun/overpenetration', 'armourPen'))).toBe(true);
     const [a] = column(f, 1, { armor: 40 });
     const h = anyHits(firstShot(collect(f, 60)), a.id)[0];
-    expect(near(h.amount, crit(h, s.damage, s) - 40 * (1 - s['railgun.armorPen'] / 100))).toBe(true);
+    expect(near(h.amount, crit(h, s.damage, s) - 40 * (1 - s.armourPen))).toBe(true);
   });
 
   test('Sonic Wake: every enemy a shot pierces is slowed by railgun.wakeSlow for railgun.wakeTime', () => {
@@ -223,7 +225,7 @@ describe('p:railgun: Mass Driver', () => {
   test('alone: ignores all armour and gains railgun.momentum per enemy it pierces', () => {
     const { f, t } = form(MASS);
     const s = t.sheet.stats;
-    expect(s['railgun.armorPen']).toBe(100);
+    expect(s.armourPen).toBe(1);
     expect(s['railgun.momentum']).toBe(modOf(MASS, 'railgun.momentum'));
     const col = column(f, 4, { armor: 60 });
     const shot = firstShot(collect(f, 60));
@@ -323,7 +325,9 @@ describe('p:railgun: Multi-Rail', () => {
   test('on the sheet: direct DPS counts every rail; Rail Sync keeps the total in step with the side rails', () => {
     const before = build('railgun', { level: 40 }).t.sheet;
     const after = form(MULTI).t.sheet;
-    expect(near(after.stats.dps, before.stats.dps * after.stats['railgun.volley'], 1e-3)).toBe(true);
+    // the form's own rate and damage per rail (COMBAT 2.3: 0.8 a second of 530 a rail), every rail on the target
+    const shape = modOf(MULTI, 'rate', 'mul') * modOf(MULTI, 'damage', 'mul');
+    expect(near(after.stats.dps, before.stats.dps * shape * after.stats['railgun.volley'], 1e-3)).toBe(true);
     const m = after.mechanics.find((x) => x.def.id === 'railgun.multiRail')!;
     const ids = m.lines.map((l) => l.id);
     for (const id of ['railgun.lines', 'railgun.volley', 'railgun.sideDamage']) expect(ids).toContain(id);
@@ -358,12 +362,15 @@ describe('s:railgun: the gateway on other primaries', () => {
       expect(n).toBeGreaterThanOrEqual(1);                   // 1 from the gateway (+1 from some pairings' gateways)
       const col = column(f, n + 2, { armor: 10, gap: 0.3 });
       const evs = collect(f, 60 * 2);
-      const armour = 10 * (1 - s['railgun.armorIgnore'] / 100);
+      const armour = 10 * (1 - Math.min(1, s['railgun.armorIgnore'] / 100 + (s.armourPen ?? 0)));
+      // a beam meets armour once per quarter second on that quarter second's damage (ENEMIES_BUILD.md, settled
+      // numbers): its tick of 1 / rate s loses armour x (ticks a second / 4) of a tick's worth; a shot loses it whole
+      const per = w === 'beam' ? Math.max(1, s.rate / 4) : 1;
       const top = (k: number) => Math.max(...plain(evs, col[k].id).filter((h) => h.cause === 'attack').map((h) => h.amount));
-      const raw = top(0) + armour;                           // the attack's damage before armour
+      const raw = top(0) + armour / per;                     // the attack's damage before armour
       for (let k = 1; k <= n; k++) {
         const v = raw * Math.pow(1 - s['railgun.passLoss'] / 100, k);
-        expect(near(top(k), Math.max(v - armour, v * 0.25), 1e-4)).toBe(true);
+        expect(near(top(k), Math.max(v - armour / per, v * 0.25), 1e-4)).toBe(true);
       }
       expect(anyHits(evs, col[n + 1].id).length).toBe(0);
     });
@@ -614,9 +621,11 @@ describe('railgun+beam: Lock-on Slugs', () => {
     const { f, t } = build('railgun', { secondary: 'beam' });
     const s = t.sheet.stats;
     const [a] = column(f, 1);
-    const evs = collect(f, 60 * 4);
-    const hs = anyHits(evs, a.id).filter((h) => h.cause === 'attack');
     const pierces = Math.ceil(s['beam.lockTime'] / s['railgun+beam.lockPerPierce']);
+    // one slug every 1 / rate s: enough time for the Lock to fill and a few slugs after it
+    const ticks = Math.ceil(60 * (pierces + 2) / s.rate);
+    const evs = collect(f, ticks);
+    const hs = anyHits(evs, a.id).filter((h) => h.cause === 'attack');
     const bonus = 1 + s['railgun+beam.lockDamage'] / 100 * s['beam.lockPower'] / 100;
     hs.forEach((h, k) => expect(near(h.amount, crit(h, k < pierces ? s.damage : s.damage * bonus, s))).toBe(true));
     expect(hs.length).toBeGreaterThan(pierces);
@@ -624,11 +633,14 @@ describe('railgun+beam: Lock-on Slugs', () => {
     // the Lock fades railgun+beam.lockFade after the last pierce: an enemy further along the lane, off a's line,
     // becomes the target
     const b = f.spawn('mite', { d: 15.5, hp: 1e9, speed: 0, armor: 0 });
-    collect(f, 2);
+    collect(f, 2, evs);
     expect(t.target).toBe(b.id);
-    collect(f, Math.floor(60 * (s['railgun+beam.lockFade'] - 0.6)));      // the last pierce was at most 0.4 s before the switch
+    const now = (ticks + 2) / 60;
+    const last = Math.max(...anyHits(evs, a.id).filter((h) => h.cause === 'attack').map((h) => h.time));
+    const fade = last + s['railgun+beam.lockFade'];
+    collect(f, Math.max(0, Math.floor(60 * (fade - 0.2 - now))));
     expect(f.enemy(a.id)!.lock).toBe(1);
-    collect(f, 60);
+    collect(f, 30);
     expect(f.enemy(a.id)!.lock).toBe(0);
   });
 
@@ -655,7 +667,8 @@ describe('railgun+beam: Lock-on Slugs', () => {
   test('Focal Point: every shot goes through the same lead enemy until it dies; its bar raises beam.lockPower', () => {
     const { f, t } = synergy('beam', 'focal-point', times(5, 'x:railgun+beam/strong-lock'));
     expect(t.sheet.stats['beam.lockPower']).toBe(baseOf('beam.lockPower') + modOf('x:railgun+beam/focal-point', 'beam.lockPower') + modOf('x:railgun+beam/strong-lock', 'beam.lockPower'));
-    const [lead] = column(f, 1, { y0: 10.6, hp: 3000 });
+    // three slugs to kill it (two if both crit), so it lives through the first
+    const [lead] = column(f, 1, { y0: 10.6, hp: 2.5 * t.sheet.stats.damage });
     collect(f, 20);
     expect(t.target).toBe(lead.id);
     const ahead = foe(f, TX, 11.6);                          // further along: 'first' would switch to it

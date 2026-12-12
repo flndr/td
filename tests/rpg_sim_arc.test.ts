@@ -9,7 +9,9 @@ import {
   coverage, createTestFight, defineMechanic, units, type FightEvent, type FightTest, type MechanicImpl, type TowerView,
 } from '../src/rpg/sim';
 import type { WeaponId } from '../src/rpg/contract';
-import { PAIRS, WEAPONS } from '../src/rpg/data';
+import { ELEMENTS, PAIRS, RULES, WEAPONS } from '../src/rpg/data';
+import { createModel } from '../src/rpg/model';
+import { BAND_KEYS } from '../src/rpg/model/band';
 import { MECHANICS as ARC } from '../src/rpg/sim/mechanics/arc';
 import { chargeOf } from '../src/rpg/sim/mechanics/arc/shared';
 
@@ -719,6 +721,132 @@ function chargeOfView(f: FightTest, t: TowerView, id: number): number {
   return e ? e.charge * t.sheet.stats['arc.chargeMax'] : 0;
 }
 void chargeOf;
+
+/* ---------------------------------------------------------------- the rhythm (ENEMIES_BUILD.md "The six guns"; src/rpg/model/band.ts) */
+
+describe('p:arc: the rhythm band', () => {
+  const W = WEAPONS.arc;
+  const band = W.band!;
+  const formBand = (id: string) => W.primary.find((n) => n.id === id)!.band;
+  const S = (t: TowerView, k: string) => t.sheet.stats[k];
+
+  test('level 1: 2.5 bolts a second of 130, range 2.75 tiles, 5 jumps at 50% within 1.5 tiles, shields take double', () => {
+    const { t } = build('arc', { level: 1 });
+    expect(S(t, 'rate')).toBeCloseTo(2.5, 9);
+    expect(S(t, 'damage')).toBeCloseTo(130, 9);
+    expect(units(S(t, 'range'))).toBeCloseTo(2.75, 9);
+    expect(S(t, 'arc.chainJumps')).toBe(5);
+    expect(S(t, 'arc.chainShare')).toBe(50);
+    expect(units(S(t, 'arc.chainRange'))).toBeCloseTo(1.5, 9);
+    expect(S(t, 'shieldMult')).toBe(2);
+    expect(band).toEqual({ min: 2.5, max: 4 });
+  });
+
+  test('the Speed lane is half fire rate, half damage; full, it keeps the plain Arc inside its band', () => {
+    const s0 = build('arc', { level: L }).t.sheet.stats;
+    const { t } = build('arc', { level: L, nodes: times(10, 'p:arc/speed') });
+    const k = 1 + modOf('p:arc/speed', 10, 'rate') / 100;
+    expect(modOf('p:arc/speed', 10, 'damage')).toBe(modOf('p:arc/speed', 10, 'rate'));
+    expect(S(t, 'rate')).toBeCloseTo(s0.rate * k, 9);
+    // a 'pct' mod: it adds to the level's own damage growth (both are shares of the base damage)
+    expect(S(t, 'damage') - s0.damage).toBeCloseTo(W.base.damage * modOf('p:arc/speed', 10, 'damage') / 100, 6);
+    expect(S(t, 'rate')).toBeLessThanOrEqual(band.max);
+    expect(t.sheet.lines.find((l) => l.id === 'rate')!.text).not.toMatch(/fastest/);
+  });
+
+  test('the forms: Chain Lightning in the gun\'s band; Heavy Arc and Arc Network slower, each in its own band', () => {
+    const cases: [string, number, number][] = [['p:arc/chain-lightning', 2.5, 105], ['p:arc/high-voltage', 1.75, 600], ['p:arc/tesla-network', 1.9, 107]];
+    for (const [form, rate, damage] of cases) {
+      const fb = formBand(form) ?? band;
+      const one = build('arc', { level: 12, nodes: [form] }).t;
+      const plain = build('arc', { level: 12 }).t;
+      expect(S(one, 'rate')).toBeCloseTo(rate, 9);
+      expect(Math.abs(S(one, 'damage') / S(plain, 'damage') * 130 - damage)).toBeLessThan(3);   // the ladder, to a few points
+      expect(fb.min).toBeCloseTo(rate, 9);
+      const full = build('arc', { level: L, nodes: [form, ...times(10, 'p:arc/speed')] }).t;
+      expect(S(full, 'rate')).toBeGreaterThanOrEqual(fb.min - 1e-9);
+      expect(S(full, 'rate')).toBeLessThanOrEqual(fb.max + 1e-9);
+      expect(S(full, BAND_KEYS.min)).toBe(fb.min);
+      expect(S(full, BAND_KEYS.max)).toBe(fb.max);
+    }
+    expect(formBand('p:arc/high-voltage')).toEqual({ min: 1.75, max: 2.8 });
+    expect(formBand('p:arc/tesla-network')).toEqual({ min: 1.9, max: 3 });
+    expect(formBand('p:arc/chain-lightning')).toBeUndefined();
+  });
+
+  test('a build above the band (a stand-in Speed lane of +30% a step): fire rate stops at 4, the rest is damage per bolt, and the sheet says so', () => {
+    // No Arc a player can build today buys more than 4 bolts a second; a stand-in catalogue shows what the band does.
+    const fast: typeof WEAPONS = { ...WEAPONS, arc: { ...W, primary: W.primary.map((n) => n.id !== 'p:arc/speed' ? n : {
+      ...n, ranks: n.ranks.map((r, i) => ({ ...r, mods: [{ stat: 'rate', op: 'pct' as const, value: 30 * (i + 1) }] })),
+    }) } };
+    const M = createModel({ weapons: fast, pairs: PAIRS, rules: RULES, elements: ELEMENTS });
+    const U = createModel({ weapons: { ...fast, arc: { ...fast.arc!, band: undefined } }, pairs: PAIRS, rules: RULES, elements: ELEMENTS });
+    let b = M.setLevel(M.newBuild('arc'), L);
+    for (let k = 0; k < 10; k++) b = M.buy(b, 'p:arc/speed')!;
+    const sh = M.sheet(b), u = U.sheet(b).stats;
+    expect(sh.stats[BAND_KEYS.bought]).toBeGreaterThan(band.max);
+    expect(sh.stats.rate).toBeCloseTo(band.max, 9);
+    expect(sh.stats.rate * sh.stats.damage).toBeCloseTo(u.rate * u.damage, 6);
+    expect(sh.lines.find((l) => l.id === 'rate')!.text).toContain(`${Math.round((sh.stats[BAND_KEYS.bought] / band.max - 1) * 100)}% damage per shot`);
+  });
+
+  test('in the fight a live fire-rate boost cannot break the band: five times the rate fires 4 bolts a second, the rest is damage per bolt', () => {
+    const chain = ARC.find((m) => m.id === 'arc.chain')!;
+    const boost = { ...chain, hooks: { ...chain.hooks, modify(_ctx: unknown, lv: { rate: number }) { lv.rate *= 5; } } } as MechanicImpl<any>;
+    const f = createTestFight({ seed: 7, mechanics: [boost, ...ARC.filter((m) => m.id !== 'arc.chain')], startGold: 100000 });
+    const [c, r] = tileNear(f, 12);
+    const p = f.place('arc', c, r);
+    if (!p.ok) throw new Error(p.reason);
+    const t = p.tower;
+    const tg = f.spawn('brute', { d: 12.6, hp: 1e12, speed: 0, armor: 0 });
+    const T = 10;
+    const evs = collect(f, 60 * T);
+    const attacks = evs.filter((e) => e.type === 'fire' && e.cause === 'attack' && e.tower === t.id);
+    expect(attacks.length / T).toBeLessThanOrEqual(band.max + 0.1);
+    expect(attacks.length / T).toBeGreaterThanOrEqual(band.max - 0.1);
+    const want = S(t, 'damage') * S(t, 'rate') * 5 / band.max;
+    const on = attackHits(evs).filter((e) => e.enemy === tg.id);
+    expect(on.length).toBeGreaterThan(10);
+    for (const h of on) expect(near(h.type === 'crit' ? h.amount / S(t, 'critMult') : h.amount, want)).toBe(true);
+  });
+
+  test('with the Gunner as second weapon the Arc fires salvos inside its band: attacks a second stay in it, bolts a second double', () => {
+    const { f, t } = build('arc', { level: L, secondary: 'gunner', nodes: [...times(10, 'p:arc/speed'), ...times(5, 'x:arc+gunner/lane'), 'x:arc+gunner/scatter-volley'] });
+    crowd(f, 12, 6);
+    const T = 8;
+    const evs = collect(f, 60 * T).filter((e) => e.type === 'fire' && e.tower === t.id);
+    const att = evs.filter((e) => e.cause === 'attack').length / T;
+    expect(att).toBeLessThanOrEqual(band.max + 0.15);
+    expect(att).toBeGreaterThanOrEqual(band.min - 0.15);
+    const salvo = evs.filter((e) => e.name === 'arc+gunner.salvo').length / T;
+    expect(Math.abs(salvo - att * (S(t, 'arc+gunner.salvo') - 1))).toBeLessThan(0.3);
+  });
+
+  test('a cloaked enemy is never jumped to, nor sparked at: Death Spark and the homing sparks skip it', () => {
+    // Death Spark: the only other enemy in jump range is hidden; no spark leaves
+    const { f, t } = build('arc', { level: L, nodes: ['p:arc/tesla-network', 'p:arc/death-spark'] });
+    const { others } = crowd(f, 12, 4, 0.3);
+    collect(f, 40);
+    void t;
+    const victim = others[0];
+    const hide = f.spawn('mite', { d: 12.6 - 0.3 + 0.1, hp: 1e12, speed: 0, armor: 0 });
+    (hide as { hidden: number }).hidden = 1;
+    for (const o of [...others.slice(1)]) (o as { hp: number }).hp = 1e12;
+    (victim as { hp: number }).hp = 0.001;
+    const evs = collect(f, 20);
+    expect(hits(evs).some((e) => e.enemy === hide.id && (e.cause === 'chain' || e.cause === 'projectile'))).toBe(false);
+    // Homing Bolts: the only enemy beyond jump range is hidden; no leftover jump flies at it as a spark
+    const m = build('arc', { secondary: 'missile' });
+    m.f.spawn('brute', { d: 12.6, hp: 1e12, speed: 0, armor: 0 });
+    const far = m.f.spawn('mite', { d: 9.8, hp: 1e12, speed: 0, armor: 0 });
+    (far as { hidden: number }).hidden = 1;
+    const ev2 = collect(m.f, 60 * 2);
+    expect(attackHits(ev2).length).toBeGreaterThan(0);
+    expect(ev2.some((e) => e.type === 'launch' || (e.enemy === far.id && e.cause === 'projectile'))).toBe(false);
+    // the jumps of the bolt itself (the core's chain) never reach it either
+    expect(hits(evs).concat(hits(ev2)).some((e) => e.cause === 'chain' && (e.enemy === hide.id || e.enemy === far.id))).toBe(false);
+  });
+});
 
 /* ---------------------------------------------------------------- with everyone's mechanics */
 

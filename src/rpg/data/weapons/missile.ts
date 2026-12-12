@@ -203,7 +203,7 @@ const PRIMARY: NodeDef[] = [
     // 0.8 the Swarm's own 1.43 a second could not be).
     id: SWARM, kind: 'keystone', name: 'Swarm Launcher', glyph: 'multi', path: 'swarm', col: 1, row: 2,
     ranks: [{
-      text: 'Quick salvos of 4 small missiles, 1.43 a second (one every 0.7 s), 150 damage each, spread over 6 enemies, blasts 70% to others',
+      text: 'Salvos of 4 small missiles, 1.43 a second, 150 damage each, spread over 6 enemies',
       mods: [
         { stat: 'rate', op: 'mul', value: 2.86 }, { stat: 'damage', op: 'mul', value: 15 / 34 }, { stat: 'missile.salvo', op: 'add', value: 2 },
         { stat: 'missile.spreadTargets', op: 'add', value: 3 }, { stat: 'missile.splash', op: 'add', value: 30 },
@@ -212,14 +212,14 @@ const PRIMARY: NodeDef[] = [
     band: { min: 1, max: 1.6 },
     cost: [3], requires: [{ level: FORM_LEVEL }], exclusive: 'p:missile/spec', best: 'Crowds',
     grants: ['missile.swarm', 'missile.spread'],
-    tradeoff: 'Small missiles: 150 damage each',
+    tradeoff: 'Small missiles; blasts 70% to others',
   },
   {
     // COMBAT 2.3: one slow missile every two seconds or so, from the longest reach in the game (7 tiles), at the
     // toughest enemy. Its own band, slower than the gun's: 0.45 to 0.72 missiles a second.
     id: CRUISE, kind: 'keystone', name: 'Cruise Missile', glyph: 'missile', path: 'cruise', col: 3, row: 2,
     ranks: [{
-      text: 'One heavy missile at a time at the toughest enemy: 0.45 a second, 1900 damage, range +40%, missiles 40% slower',
+      text: 'One heavy missile at the toughest enemy: 0.45 a second, 1900 damage, range +40%',
       mods: [
         { stat: 'damage', op: 'mul', value: 95 / 17 }, { stat: 'rate', op: 'mul', value: 0.9 }, { stat: 'missile.salvo', op: 'add', value: -1 },
         { stat: 'range', op: 'pct', value: 40 }, { stat: 'missile.speed', op: 'mul', value: 0.6 },
@@ -228,14 +228,14 @@ const PRIMARY: NodeDef[] = [
     band: { min: 0.45, max: 0.72 },
     cost: [3], requires: [{ level: FORM_LEVEL }], exclusive: 'p:missile/spec', best: 'Armour',
     grants: ['missile.cruise'],
-    tradeoff: 'One missile, no salvo',
+    tradeoff: 'One missile, no salvo; 40% slower',
   },
   {
     // Grants its marking itself (+20% damage taken); Target Marking raises it. COMBAT 2.3: salvos of 3 at 1,560,
     // one every 1.7 s. Its own band: 0.6 to 0.96 salvos a second.
     id: SEEKER, kind: 'keystone', name: 'Seeker Battery', glyph: 'target', path: 'seeker', col: 5, row: 2,
     ranks: [{
-      text: 'Salvos of 3 seekers, 0.6 a second, 1560 damage each: crit +15% and +0.5x, hits mark (+20%), kills fly on 2 times',
+      text: 'Salvos of 3 seekers, 0.6 a second, 1560 each: crit +15% and +0.5x, mark +20%, 2 fly-ons',
       mods: [
         { stat: 'damage', op: 'mul', value: 78 / 17 }, { stat: 'rate', op: 'mul', value: 1.2 }, { stat: 'missile.salvo', op: 'add', value: 1 },
         { stat: 'crit', op: 'add', value: 15 }, { stat: 'critMult', op: 'add', value: 0.5 }, { stat: 'missile.markDamage', op: 'add', value: 20 },
@@ -428,7 +428,7 @@ const MISSILE_GUNNER: PairDef = {
   role: 'More missiles at once, harder in long fights; slow to start each wave.',
   bullets: [],
   gateway: {
-    text: 'Salvos of twice the missiles at 50% each; over 4 s of firing missiles grow +40%; pauses up to 1.5 s keep it',
+    text: 'Twice the missiles a salvo at 50%; they grow +40% over 4 s of fire, kept through 1.5 s pauses',
     mods: [
       { stat: 'missile.salvo', op: 'mul', value: 2 }, { stat: 'damage', op: 'mul', value: 0.5 },
       { stat: 'gunner.windUp', op: 'add', value: 15 }, { stat: 'gunner.windHold', op: 'add', value: 0.5 },

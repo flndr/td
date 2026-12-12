@@ -25,7 +25,8 @@ import type {
 
 /* ---------------------------------------------------------------- the fight as the core sees it */
 
-export type EnemyClass = 'normal' | 'large' | 'elite' | 'champion' | 'boss';
+/** The fight's own status class (one classification for the whole game: STATUS_RULE's). */
+export type EnemyClass = 'normal' | 'large' | 'champion' | 'boss';
 export interface CoreEnemy extends Foe {
   el: ElemState | null;
   statusClass(): 'normal' | 'large' | 'champion' | 'boss';
@@ -277,7 +278,10 @@ export class ElementCore {
   /* ---------------------------------------------------------------- the state */
 
   state(e: CoreEnemy): ElemState { return e.el ?? (e.el = new ElemState()); }
-  static classOf(e: CoreEnemy): EnemyClass { const c = e.statusClass(); return c === 'normal' && e.rank === 'elite' ? 'elite' : c; }
+  /** The fight's status class: 'boss', 'champion' (the Champion tier), 'large' (an archetype of radius 0.2 or more),
+   *  'normal'. Since the enemy framework, Elite is a tier with no class of its own: an elite enemy resists elements
+   *  like its class (the old 'elite' rows of ELEMENT_LIMITS are no longer read). */
+  static classOf(e: CoreEnemy): EnemyClass { return e.statusClass(); }
 
   /**
    * APPLY_STATUS + ACCUMULATE_BUILDUP for tower t on e: the rules of state.ts. Returns the build-up added.
@@ -378,7 +382,7 @@ export class ElementCore {
       const e = list[i], st = e.el;
       if (!e.alive || !st || !(st.pullLeft > 0)) { if (st) st.pullLeft = 0; continue; }
       const cls = ElementCore.classOf(e);
-      const budget = LIM.pull.budget[cls === 'elite' ? 'normal' : cls] - st.pullSpent;
+      const budget = LIM.pull.budget[cls] - st.pullSpent;
       // never past the anchor (enemies walk on meanwhile: the anchor is a place on the lane)
       const m = Math.min(st.pullLeft, st.pullSpeed * dt, LIM.pull.perTick, Math.max(0, budget), Math.max(0, e.d - st.pullTo), e.d);
       if (m > 1e-9) { this.host.laneBack(e, m); st.pullSpent += m; st.pullLeft -= m; st.pullAt = this.host.time; }
@@ -768,7 +772,7 @@ export class ElementCore {
     if (!e.alive || e.d <= to + 1e-6 || !(tiles > 0)) return false;
     const st = this.state(e);
     const cls = ElementCore.classOf(e);
-    const res = LIM.pull.resist[cls === 'elite' ? 'normal' : cls];
+    const res = LIM.pull.resist[cls];
     const left = Math.min(tiles * res, e.d - to);
     if (left <= 1e-6) return false;
     if (st.pullLeft > 0 && st.pullLeft >= left) return false;

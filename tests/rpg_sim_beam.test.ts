@@ -299,7 +299,10 @@ describe('p:beam: the gun ladders (continuous, no band)', () => {
     expect(pulses.length).toBeGreaterThanOrEqual(7);
     expect(pulses.length).toBeLessThanOrEqual(9);
     const gaps = pulses.slice(1).map((x, k) => x.time - pulses[k].time);
-    for (const g of gaps) expect(g).toBeCloseTo(0.5, 1);
+    for (const g of gaps) expect(g).toBeCloseTo(1 / S(t, 'rate'), 1);
+    const first = plain(evs, a.id)[0];
+    expect(first.amount).toBeGreaterThan(S(t, 'damage') / S(t, 'rate') * 0.999);   // half a second's worth, focus near 0
+    expect(first.amount).toBeLessThan(S(t, 'damage') / S(t, 'rate') * 1.1);
   });
 
   test('the Speed lane stays as it was: damage, focus build and focus kept, never the tick rate', () => {

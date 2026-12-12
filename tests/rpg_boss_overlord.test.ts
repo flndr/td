@@ -181,9 +181,9 @@ describe('the Overlord: fairness, the boss rule, the views, wave 80', () => {
       if (boss && f.enemies.filter((e) => e.alive && guardOf(e) === boss!.id).length === 8) break;
     }
     expect(boss).not.toBeNull();
-    // the guard walks faster than the Overlord (see the report): after 8 s no Guardian's aura reaches it any more, so
+    // the guard walks faster than the Overlord (see the report): after 10 s no Guardian's aura reaches it any more, so
     // what is measured below is the guard rule alone
-    run(f, 8);
+    run(f, 10);
     expect(boss!.protectGets ?? 0).toBe(0);
     const spec = campaignWave(80).boss!;
     close(boss!.maxHp, spec.hp, 1e-6);

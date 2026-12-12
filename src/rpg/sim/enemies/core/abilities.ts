@@ -60,7 +60,12 @@ export const protect = defineAbility({
 export const cloak = defineAbility({
   id: 'cloak',
   passive: true,
-  tick(x, e, p, s) {
+  spawn(x, e, p, s) { cloakPhase(x, e, p, s); },   // a newcomer joins its group's rhythm at once
+  tick(x, e, p, s) { cloakPhase(x, e, p, s); },
+  cloakIn: (_x, _e, _p, s) => s[1],
+});
+function cloakPhase(x: EnemyCtx, e: Foe, p: AbilitySpec, s: Float64Array): void {
+  {
     const vis = num(p, 'visible', 3), hid = num(p, 'hidden', 2), warn = num(p, 'warn', 0.6);
     const cycle = vis + hid;
     const ph = (((x.time - x.waveStart(e)) % cycle) + cycle) % cycle;
@@ -69,9 +74,8 @@ export const cloak = defineAbility({
     if ((s[0] === 1) !== hidden) { s[0] = hidden ? 1 : 0; x.cloak(e, hidden, next); }
     if (!hidden && next <= warn) x.warn(e, next);
     s[1] = next;
-  },
-  cloakIn: (_x, _e, _p, s) => s[1],
-});
+  }
+}
 
 /** onDeath { of, count, hp, spacing 0.17, back 0 }: releases `count` offspring `of` (health `hp` x a Grunt of the
  *  wave) at and behind the place it died. */

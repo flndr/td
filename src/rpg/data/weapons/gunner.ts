@@ -183,7 +183,7 @@ const PRIMARY: NodeDef[] = [
   {
     id: AUTOCANNON, kind: 'keystone', name: 'Autocannon', glyph: 'stagger', path: 'heavy', col: 3, row: 2,
     ranks: [{
-      text: 'Heavy barrel: 6 shells a second, damage x15.5, ignores 0.4 of armour; every 4th hit stuns 0.6 s (+75% damage taken)',
+      text: 'Heavy barrel: damage x15.5, ignores 0.4 of armour; every 4th hit stuns 0.6 s (+75% damage taken)',
       mods: [
         { stat: 'damage', op: 'mul', value: 15.5 },
         { stat: 'rate', op: 'mul', value: 0.5 },
@@ -198,7 +198,7 @@ const PRIMARY: NodeDef[] = [
     band: { min: 6, max: 9 },
     cost: [3], requires: [{ level: FORM_LEVEL }], exclusive: 'p:gunner/spec', best: 'Armour',
     grants: ['gunner.stagger'],
-    tradeoff: 'Half the shots of the gun',
+    tradeoff: '6 shells a second, half the gun\'s',
   },
   {
     id: SNIPER, kind: 'keystone', name: 'Sniper', glyph: 'target', path: 'precision', col: 5, row: 2,
@@ -223,7 +223,7 @@ const PRIMARY: NodeDef[] = [
 
   /* ---------- Gatling upgrades ---------- */
   upgrade('spin-up', GATLING, 'rapid', 'Spin-Up', 'spin', 0.5,
-    (r) => ({ text: `Full spin: +${15 * r}% more fire rate, as damage past 30 a second`, mods: [{ stat: 'gunner.spinMax', op: 'add', value: 15 * r }] }), ['gunner.spinUp']),
+    (r) => ({ text: `Full spin: fire rate +${15 * r}% (past 30: damage)`, mods: [{ stat: 'gunner.spinMax', op: 'add', value: 15 * r }] }), ['gunner.spinUp']),
   upgrade('ricochet', GATLING, 'rapid', 'Ricochet', 'split', 1,
     (r) => ({ text: `Hits glance on ${r} more time${r > 1 ? 's' : ''}`, mods: [{ stat: 'gunner.ricochets', op: 'add', value: r }] }), ['gunner.ricochet']),
   // Round 2: a faster climb alone was worth under 2%; the coolant also turned fire rate over the old cap of 40 a
@@ -312,7 +312,7 @@ export const WEAPON: WeaponDef = {
   id: 'gunner',
   name: 'Gunner',
   noun: 'Rounds',
-  line: 'The only machine gun: a hose of small bullets at one enemy. It grows into a crowd-spraying Gatling, an armour-breaking Autocannon or a big-game Sniper.',
+  line: 'The fastest gun: a hose of small bullets at one enemy. It grows into a crowd-spraying Gatling, an armour-breaking Autocannon or a big-game Sniper.',
   delivery: 'projectile',
   base: { damage: 40, rate: 12, range: 12, crit: 5, critMult: 2 },
   // ENEMIES_BUILD.md "The six guns": 12 to 30 shots a second, whatever is bought (src/rpg/model/band.ts).
@@ -431,7 +431,7 @@ const GUNNER_BEAM: PairDef = {
   role: 'Melts tough single targets; the Lock empties on a new target.',
   bullets: [],
   gateway: {
-    text: 'Fire rate climbs as Lock fills on one target, up to +40% at full Lock; past 30 a second, damage instead',
+    text: 'Fire rate up to +40% at full Lock on one target; past 30 a second, damage',
     grants: ['gunner+beam.targetLock'],
   },
   stats: [

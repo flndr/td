@@ -229,7 +229,7 @@ export const seekers = defineMechanic<{ acc: number }>({
       st.acc += ctx.stat('beam+missile.shedRate') * ctx.dt;
       while (st.acc >= 1) {
         st.acc -= 1;
-        const list = ctx.near(ctx.tower.x, ctx.tower.y, rangeTiles(ctx) * ctx.stat('beam+missile.shedReach'), t);
+        const list = ctx.near(ctx.tower.x, ctx.tower.y, rangeTiles(ctx) * ctx.stat('beam+missile.shedReach'), t, true);   // seen: a seeker aims, never at a hidden enemy
         if (list.length === 0) continue;
         const e = list[Math.floor(ctx.random() * list.length)];
         ctx.launch({ kind: 'spark', look: 'beam+missile.seekers', target: e, homing: true, damage: beamDps(ctx) * ctx.stat('beam+missile.shedShare') / 100, ...turns(ctx) });

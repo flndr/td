@@ -1,6 +1,7 @@
 // The fight's numbers: economy, pace, enemies, caps and loop guards. Owner: the combat architect. Provisional:
 // phase 2 tunes them with bots. Every number a mechanic does not read from the sheet lives here.
 import { RULES } from '../data/rules';
+import { SPEED_SCALE } from '../data/waves';
 import type { Cause, EnemyKind } from './contract';
 
 /* ---------- loop guards and budgets (rules 2 to 7 of the mechanic API) ---------- */
@@ -337,9 +338,9 @@ export const ROAD = { share: 0.25, min: 20 };
 /** Calling early is refused while two waves still spawn or this many enemies are alive. */
 export const MAX_SPAWNING = 2;
 export const MAX_LIVE_CALL = 300;
-/** Enemy speed grows with the wave to x1.2 at wave 100 (the brief; was x1.4), flat after it. */
-export const SPEED_GROWTH = 0.2;
-export function speedScale(w: number): number { return 1 + SPEED_GROWTH * Math.min(1, Math.max(0, w - 1) / 99); }
+/** Enemy speed grows with the wave to x1.2 at wave 100, flat after it: ONE curve, the wave generator's
+ *  (src/rpg/data/waves SPEED_SCALE; WaveSpec.speedScale is the same number). */
+export function speedScale(w: number): number { return knot(SPEED_SCALE, w, false); }
 /** Every ordinary shield comes back this long after the last hit, at this share of the full shield a second (the
  *  brief). Damage over time (burning, zones, links, elements) hurts a shield but does not reset its clock. */
 export const SHIELD = { delay: 1, regen: 0.5 };

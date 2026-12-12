@@ -21,6 +21,7 @@
 import type { MechanicDef, NodeDef, PairDef, RankDef, StatDef, WeaponDef } from '../../contract';
 import { paid } from '../pairstep';
 import { RULES } from '../rules';
+import { TOUGH } from '../../sim/rules';
 
 const FORM_LEVEL = RULES.keystoneLevel;
 const SYNERGY_LEVEL = RULES.hybridKeystoneLevel;
@@ -50,7 +51,8 @@ const STATS: StatDef[] = [
   { id: 'cannon.crack', label: 'Armour crack per stack', unit: '%', base: 0, min: 0, max: 20, conditional: true },
   { id: 'cannon.crackStacks', label: 'Armour crack stacks', base: 5, integer: true, min: 0, conditional: true },
   { id: 'cannon.plunge', label: 'Long-range bonus per range unit', unit: '%', digits: 1, base: 0, conditional: true },
-  { id: 'cannon.giant', label: 'Damage to elites and bosses', unit: '%', base: 0, conditional: true },
+  // "An enemy with a lot of health" (EnemyView.tough): a boss, or at least TOUGH x its wave's Grunt health.
+  { id: 'cannon.giant', label: 'Damage to enemies with a lot of health', unit: '%', base: 0, conditional: true },
   { id: 'cannon.aftershockDelay', label: 'Aftershock delay', unit: 's', digits: 1, base: 0.6, min: 0, lowerIsBetter: true, conditional: true },
   { id: 'cannon.crackTime', label: 'Armour crack fades after', unit: 's', digits: 1, base: 4, min: 0, conditional: true },
   { id: 'cannon.plungeFree', label: 'Plunging Fire starts beyond', digits: 1, base: 8, min: 0, lowerIsBetter: true, conditional: true },
@@ -193,7 +195,7 @@ const PRIMARY: NodeDef[] = [
   upgrade('plunging-fire', SIEGE, 'siege', 'Plunging Fire', 'range', 4.5,
     (r) => ({ text: `Plunging Fire +${r2(0.5 * r)}% per range unit`, mods: [{ stat: 'cannon.plunge', op: 'add', value: r2(0.5 * r) }] }), ['cannon.plunge']),
   upgrade('giant-killer', SIEGE, 'siege', 'Giant Killer', 'damage', 5,
-    (r) => ({ text: `Damage to elites and bosses +${15 * r}%`, mods: [{ stat: 'cannon.giant', op: 'add', value: 15 * r }] })),
+    (r) => ({ text: `Damage to bosses and enemies of ${TOUGH}x a Grunt's health +${15 * r}%`, mods: [{ stat: 'cannon.giant', op: 'add', value: 15 * r }] })),
   upgrade('armour-crack', SIEGE, 'siege', 'Armour Crack', 'armor', 5.5,
     (r) => ({ text: `Shells crack: +${2 * r}% damage taken a stack, up to 5`, mods: [{ stat: 'cannon.crack', op: 'add', value: 2 * r }] }), ['cannon.crack']),
 ];

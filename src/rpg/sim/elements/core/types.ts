@@ -229,8 +229,8 @@ export interface ElementCtx {
   stacks(e: Foe): number;
   /** Whether e carries this element's status (or `el`'s). */
   on(e: Foe, el?: ElementId): boolean;
-  /** The class the limits use: 'normal' | 'large' | 'elite' | 'champion' | 'boss'. */
-  classOf(e: Foe): 'normal' | 'large' | 'elite' | 'champion' | 'boss';
+  /** The fight's status class the limits use: 'normal' | 'large' | 'champion' (the Champion tier) | 'boss'. */
+  classOf(e: Foe): 'normal' | 'large' | 'champion' | 'boss';
 
   // ---- status (immediate; never damage) ----
   /** APPLY_STATUS + ACCUMULATE_BUILDUP: adds build-up (the class resistance applies), refreshes the status, records

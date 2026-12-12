@@ -50,7 +50,7 @@ const T = templates(STATS);
 const MECHANICS: MechanicDef[] = [
   {
     id: 'radiation.contamination', name: 'Contamination',
-    text: 'Attacks build up Contamination on the enemies they hit: {radiation.buildup} a second of fire on the target, at most {radiation.max}. It fades {radiation.seconds} after the last build-up. Each point makes the enemy take {radiation.vulnerability} more damage from every tower and cuts its healing and regeneration by {radiation.cut}; while it stays contaminated, its highest Contamination counts. Extra damage taken shares the game\'s cap with marks; some healing always gets through.',
+    text: 'Attacks build up Contamination, {radiation.buildup} a second of fire, at most {radiation.max}, fading {radiation.seconds} after the last. Each point now on the enemy makes it take {radiation.vulnerability} more damage from every tower and cuts its healing and regeneration by {radiation.cut}, within the game\'s caps.',
     stats: ['radiation.buildup', 'radiation.max', 'radiation.seconds', 'radiation.vulnerability', 'radiation.cut'],
   },
   {
@@ -70,7 +70,7 @@ const MECHANICS: MechanicDef[] = [
   },
   {
     id: 'radiation.critical', name: 'Critical Exposure',
-    text: 'At {radiation.criticalAt} Contamination an enemy detonates: it loses {radiation.criticalCost} of its Contamination and the {radiation.blastTargets} nearest enemies within {radiation.blastRadius}, itself included, take {radiation.blastDamage} of the tower\'s direct DPS. One enemy detonates at most once every {radiation.blastGuard}.',
+    text: 'At {radiation.criticalAt} Contamination an enemy detonates, losing {radiation.criticalCost} of it: the {radiation.blastTargets} nearest enemies within {radiation.blastRadius}, itself included, take {radiation.blastDamage} of the tower\'s direct DPS. One enemy detonates at most once every {radiation.blastGuard}.',
     stats: ['radiation.criticalAt', 'radiation.criticalCost', 'radiation.blastDamage', 'radiation.blastRadius', 'radiation.blastTargets', 'radiation.blastGuard'],
   },
   {

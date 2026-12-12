@@ -143,7 +143,7 @@ class En implements EnemyView {
   edef: EnemyDef = ENEMIES.grunt;
   hidden = 0; cloakNext = Infinity; warnUntil = -1;
   protGets = 0; protUntil = -1; protGive = 0; protRadius = 0;
-  readonly repT = new Float64Array(REP_SLOTS).fill(-99); readonly repA = new Float64Array(REP_SLOTS); repairedAt = -99; repairRate = 0; ownRepair = 0; repTick = 0;
+  readonly repT = new Float64Array(REP_SLOTS).fill(-99); readonly repA = new Float64Array(REP_SLOTS); readonly repH = new Uint8Array(REP_SLOTS); repairedAt = -99; repairRate = 0; ownRepair = 0; repTick = 0;
   phase = 0; phaseFloor = 1; staggerUntil = -1; armourHits = 0; armorUnit = 0;
   statusTime = 1; slowPower = 1;
   abN = 0;
@@ -157,7 +157,7 @@ class En implements EnemyView {
   /** Boss rules: speed share in a stagger, its own shield rule, extra damage taken (phase or cycle step), the module's
    *  damage-taken multiplier, its cycle step and the time of its next change. */
   staggerMul = 0.5; shieldDelay = SHIELD.delay; shieldRegen = SHIELD.regen; takes = 0; bossMul = 1; cycle = -1; cycleNext = Infinity;
-  changeIn = Infinity; baseSpeed = 0; healGot = 0; healAt = 0; healRate = 0;
+  changeIn = Infinity; baseSpeed = 0;
   /** Read by the screens (EnemyView): offspring left, seconds to the cloak's change, repair now, next phase. */
   offspringLeft = -1; cloakIn = Infinity; repair = 0; nextPhaseAt = 0;
   get protectGives(): number { return this.protGive; }
@@ -1195,8 +1195,7 @@ class Fight implements FightTest {
     e.stunUntil = 0; e.immuneUntil = 0; e.slow = 0; e.slowUntil = 0; e.pushed = 0; e.pushAt = -99; e.shieldAt = -99;
     e.healT = 0; e.healedAt = -99; e.lastTower = -1;
     e.hidden = 0; e.cloakNext = Infinity; e.cloakIn = Infinity; e.warnUntil = -1; e.protGets = 0; e.protUntil = -1; e.protectFrom = -1;
-    e.healGot = 0; e.healAt = this.time; e.healRate = 0;
-    e.repT.fill(-99); e.repA.fill(0); e.repairedAt = -99; e.repairRate = 0; e.repair = 0; e.repTick = 0;
+    e.repT.fill(-99); e.repA.fill(0); e.repH.fill(0); e.repairedAt = -99; e.repairRate = 0; e.repair = 0; e.repTick = 0;
     e.phase = 0; e.phaseFloor = 1; e.staggerUntil = -1; e.nextPhaseAt = 0;
     e.staggerMul = 0.5; e.shieldDelay = SHIELD.delay; e.shieldRegen = SHIELD.regen; e.takes = 0; e.bossMul = 1; e.cycle = -1; e.cycleNext = Infinity; e.changeIn = Infinity;
     e.bornAt = this.time; e.easeFrom = -1; e.guardOf = -1; e.guardBoss = null; e.guardSlot = 0; e.vNow = e.speed; e.childXp = 0; e.riderXp = 0;
@@ -1787,12 +1786,12 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
   }
 
   /** Builds and launches one attack (the tower's own, or a repeat). */
-  private fire(t: Tw, target: En, cause: Cause, damageMul: number, lineage: number, depth: number, from: Action | null): void {
+  private fire(t: Tw, target: En, cause: Cause, damageMul: number, lineage: number, depth: number, from: Action | null, atPlace = false): void {
     const s = t.sheet.stats, live = t.live;
     const delivery = DELIVERY[t.weapon];
     const shot = this.scratchShot.reset();
     shot.tower = t.id; shot.delivery = delivery; shot.kind = SHOT_KIND[delivery]; shot.cause = cause;
-    shot.target = target; shot.tx = target.x; shot.ty = target.y;
+    shot.target = atPlace ? null : target; shot.tx = target.x; shot.ty = target.y;
     // a continuous weapon: damage is per second, the (live, capped) fire rate is only the tick rate
     const perTick = delivery === 'beam' ? Math.min(CAPS.rate, Math.max(0.1, (s.rate ?? 10) * live.rate)) : 1;
     shot.damage = ((s.damage ?? 0) * live.damage * damageMul) / perTick;
@@ -2570,8 +2569,12 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
         return;
       }
       case 'repeat': {
-        const target = e ?? (t.tgt && t.tgt.alive ? t.tgt : null);
-        if (target) this.fire(t, target, a.cause === 'attack' ? 'attack' : 'repeat', a.amount || 1, a.lineage, a.depth, a);
+        // nothing is launched AT a hidden enemy: a repeat due at one turns to the tower's own (seen) target, else it
+        // goes at the place where the hidden one stands
+        const cur = t.tgt && t.tgt.alive && !t.tgt.hidden ? t.tgt : null;
+        let target = e ?? cur, place = false;
+        if (target && target.hidden) { if (cur) target = cur; else place = true; }
+        if (target) this.fire(t, target, a.cause === 'attack' ? 'attack' : 'repeat', a.amount || 1, a.lineage, a.depth, a, place);
         return;
       }
       case 'full': {

@@ -12,6 +12,7 @@ import { clearComposeCache, compose } from '../src/rpg/sim/enemies/core/compose'
 import { stubEnemy } from '../src/rpg/data/enemies/kit';
 import { campaignWave } from '../src/rpg/sim/waves/index';
 import { defineAbility } from '../src/rpg/sim/enemies/core/abilities';
+import { defineMechanic } from '../src/rpg/sim/registry';
 import { ST_WARN, type EnemyView } from '../src/rpg/sim/contract';
 
 const close = (a: number, b: number, rel = 1e-6) => expect(Math.abs(a - b)).toBeLessThanOrEqual(rel * Math.max(1, Math.abs(b)));
@@ -471,7 +472,7 @@ describe('batches 4 to 6', () => {
     expect(b.tier).toBe('elite');
     expect(b.rank).toBe('boss');
   });
-  test('offspring of a parent at the very start stand at or behind it, spread across the lane', () => {
+  test('offspring of a parent at the very start stand at or behind it', () => {
     const { f } = enemyBench();
     const s = enemy(f, 'splitter', 0.005, { hp: 10 });
     strike(f, s, 1e9);
@@ -479,7 +480,6 @@ describe('batches 4 to 6', () => {
     const kids = alive(f, 'splitling');
     expect(kids.length).toBe(3);
     for (const k of kids) expect(k.d).toBeLessThanOrEqual(0.005 + 1e-12);
-    expect(new Set(kids.map((k) => Math.round(k.x * 1000))).size).toBeGreaterThan(1);
   });
   test('the hidden bit is set on the tick the cloak starts', () => {
     const { f } = enemyBench();
@@ -531,5 +531,30 @@ describe('batches 4 to 6', () => {
     const guards = f.enemies.filter((e) => e.alive && e.guardOf === boss!.id);
     expect(guards.length).toBe(8);
     for (const g of guards) expect(Math.abs(g.d - boss!.d)).toBeLessThanOrEqual(1.05);
+  });
+});
+
+describe('batch 7: a queued repeat never goes at a hidden enemy', () => {
+  test('due at a hidden enemy it turns to the tower\'s own target', () => {
+    let queued = false;
+    const rep = defineMechanic({
+      id: 'railgun.pierce', makes: 'repeat',
+      hooks: { hit(ctx, hit) { if (!queued && hit.enemy.arch === 'sentinel') { queued = true; ctx.repeat({ target: hit.enemy, delay: 1 }); } } },
+    });
+    const { f } = enemyBench({ mechanics: [rep] });
+    tower(f, 'railgun');
+    const e = enemy(f, 'sentinel', 7, { hp: 1e12 });
+    let fired = false;
+    for (let k = 0; k < 600 && !queued; k++) { f.step(); f.drainEvents(); }
+    expect(queued).toBe(true);
+    (e as unknown as { hidden: number }).hidden = 1;          // it hides while the repeat waits
+    const b = enemy(f, 'grunt', 3, { hp: 1e12 });
+    const evs = run(f, 1.5);
+    for (const ev of evs) if (ev.type === 'fire' && ev.cause === 'repeat') {
+      fired = true;
+      const toB = Math.atan2(b.y - ev.y, b.x - ev.x), aim = Math.atan2(ev.y1 - ev.y, ev.x1 - ev.x);
+      expect(Math.abs(toB - aim)).toBeLessThan(0.05);
+    }
+    expect(fired).toBe(true);
   });
 });

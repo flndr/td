@@ -27,7 +27,7 @@ const PANDEMIC: [NodeId, number][] = [...INFECTION, ['e:poison/transmission-radi
 const RUPTURE: [NodeId, number][] = [['e:poison/toxic-potency', 1], ['e:poison/toxic-capacity', 1], ['e:poison/chemical-instability', 1]];
 const TOXIC_RUPTURE: [NodeId, number][] = [...RUPTURE, ['e:poison/rupture-damage', 1], ['e:poison/toxic-rupture', 1]];
 const RESIDUE: [NodeId, number][] = [['e:poison/toxic-persistence', 1], ['e:poison/death-residue', 1]];
-const WASTELAND: [NodeId, number][] = [...RESIDUE, ['e:poison/wider-pools', 1], ['e:poison/persistent-contamination', 1], ['e:poison/toxic-wasteland', 1]];
+const WASTELAND: [NodeId, number][] = [...RESIDUE, ['e:poison/wider-pools', 1], ['e:poison/lasting-pools', 1], ['e:poison/toxic-wasteland', 1]];
 
 describe('coverage', () => {
   test('every poison mechanic has an ability and every poison stat is read', () => {

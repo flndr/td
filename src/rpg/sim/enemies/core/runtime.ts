@@ -20,8 +20,6 @@ const OLD_NEXT = new Float64Array(8);
 const OLD_S = new Float64Array(8 * 4);
 const OLD_USED = new Uint8Array(8);
 const KEPT = new Uint8Array(8);
-/** Sideways places of offspring, as shares of the lane's free width (deterministic). */
-const SPREAD = [0, 0.5, -0.5, 0.25, -0.25, 0.75, -0.75, 0.1, -0.1, 0.6, -0.6, 0.35];
 
 /** What the runtime needs of an enemy (the fight's En implements it). */
 export interface REnemy extends Foe {
@@ -30,11 +28,11 @@ export interface REnemy extends Foe {
   // the framework's own fields (EnemyView's optional ones, written here)
   arch: EnemyId; child: boolean; hidden: number; cloakNext: number; warnUntil: number;
   protGets: number; protUntil: number; protGive: number; protRadius: number; protectFrom: number;
-  readonly repT: Float64Array; readonly repA: Float64Array; repairedAt: number; repairRate: number; ownRepair: number; repTick: number;
+  readonly repT: Float64Array; readonly repA: Float64Array; readonly repH: Uint8Array; repairedAt: number; repairRate: number; ownRepair: number; repTick: number;
   phase: number; phaseFloor: number; staggerUntil: number; armourHits: number; armorUnit: number;
   abN: number; readonly abSpec: (AbilitySpec | null)[]; readonly abImpl: (EnemyAbilityImpl<any> | null)[];
   readonly abS: Float64Array; readonly abNext: Float64Array;
-  status: number; childXp: number; vNow: number; stunUntil: number; healGot: number; healAt: number; healRate: number; bossMul: number; family?: import('../../../contract').FamilyId;
+  status: number; childXp: number; vNow: number; stunUntil: number; bossMul: number; family?: import('../../../contract').FamilyId;
   /** The wave run it belongs to (opaque here). */
   run: unknown;
 }
@@ -149,8 +147,6 @@ export class EnemyRuntime {
       if (!e.alive) continue;
       if (e.protUntil <= time) e.protGets = 0;
       else if (e.protectFrom >= 0 && !this.giverHolds(e)) { e.protGets = 0; e.protUntil = time; e.protectFrom = -1; }
-      // healing by others received in the last second (EnemyView.repair: what it really gets a second)
-      if (time - e.healAt >= 1) { e.healRate = e.healGot; e.healGot = 0; e.healAt = time; }
       // its own regeneration, 4 times a second, through the cap
       if (e.ownRepair > 0 && ++e.repTick >= 15) {
         e.repTick = 0;
@@ -194,9 +190,13 @@ export class EnemyRuntime {
   /** What e really receives a second now (EnemyView.repair): its own regeneration (after the elements' cut, while
    *  hurt) plus the healing it got in the last second, never above the cap. */
   repairNow(e: REnemy): number {
-    if (!e.alive || e.hp >= e.maxHp * Math.min(1, e.phaseFloor)) return e.healRate > 0 ? Math.min(REPAIR_CAP, e.healRate / Math.max(1e-9, e.maxHp)) : 0;
+    const time = this.host.time;
+    let healed = 0;   // healing by others in the last second
+    for (let k = 0; k < REP_SLOTS; k++) if (e.repH[k] && e.repT[k] > time - 1 + 1e-6) healed += e.repA[k];
+    const heal = healed / Math.max(1e-9, e.maxHp);
+    if (!e.alive || e.hp >= e.maxHp * Math.min(1, e.phaseFloor)) return Math.min(REPAIR_CAP, heal);
     const own = e.ownRepair > 0 ? e.ownRepair * this.host.regenMul(e) : 0;
-    return Math.min(REPAIR_CAP, own + e.healRate / Math.max(1e-9, e.maxHp));
+    return Math.min(REPAIR_CAP, own + heal);
   }
 
   /** Repair through the one cap: all repair an enemy receives in any one second (the last second, sliding) is at most
@@ -216,10 +216,9 @@ export class EnemyRuntime {
     // the slot of the oldest repair (one in the last second is never overwritten while 16 suffice: 8 a second at most)
     let o = 0;
     for (let k = 1; k < REP_SLOTS; k++) if (e.repT[k] < e.repT[o]) o = k;
-    e.repT[o] = time; e.repA[o] = give;
+    e.repT[o] = time; e.repA[o] = give; e.repH[o] = from ? 1 : 0;
     e.hp += give;
     e.repairedAt = time;
-    if (from) e.healGot += give;
     this.counts.repaired += give;
     if (from) {
       const ev = this.host.emit('heal', e.x, e.y);
@@ -246,13 +245,11 @@ export class EnemyRuntime {
     const def = ENEMIES[id];
     if (!def || def.family !== 'offspring') { this.host.drop(`offspring '${id}' is not an offspring`); return 0; }
     const sp = o.spacing ?? 0.17, back = o.back ?? 0;
-    // a small sideways spread inside the lane (a cluster, not a single file), the same every time
-    const width = Math.max(0, 0.4 - ENEMIES[id].radius);
     const hp = Math.max(1e-6, o.hp) * this.host.gruntHp(parent.wave);
     for (let k = 0; k < n; k++) {
       this.pending.push({
         id, hp, xp: parent.childXp, d: Math.min(parent.d, Math.max(0.01, parent.d - back - k * sp)),
-        off: Math.max(-width, Math.min(width, parent.off + SPREAD[k % SPREAD.length] * width)), pushed: parent.pushed,
+        off: parent.off, pushed: parent.pushed,
         v: parent.vNow, wave: parent.wave, run: parent.run, parent: parent.id, px: parent.x, py: parent.y, at: this.host.time,
       });
     }

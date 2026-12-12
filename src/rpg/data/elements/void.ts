@@ -1,6 +1,6 @@
 // Void: its tree e:void. Specification section 12: Decay, damage over time of which a stated part is a share of the
 // enemy's MAXIMUM health, always through the core's capped health damage (a cap per call, the class resistance of
-// elites, champions and bosses, a ceiling tied to the wave's reference hit) and under a cap of Void's own tied to the
+// champions and bosses, a ceiling tied to the wave's reference hit) and under a cap of Void's own tied to the
 // tower's direct DPS, so that a boss never melts and ever bigger enemies never mean ever more damage. Against small
 // enemies the health share is worth little: that is intended (Void is for heavy enemies, not for everything).
 // Mechanics: src/rpg/sim/elements/void.ts; tests: tests/rpg_element_void.test.ts.
@@ -10,9 +10,9 @@
 // - Each point of Decay deals {void.damage} of the tower's direct DPS a second (full Decay: +15%), and full Decay
 //   also takes {void.health} of the enemy's maximum health a second, at most {void.healthCap} of the tower's direct
 //   DPS (both before the class resistance: a boss takes 15% of it).
-// - Instability (the status's stacks) is a second count on enemies carrying Decay: Accelerated Consumption and
-//   Destabilization build it, each point makes the enemy's Decay deal {void.unstable} more, and Critical Instability
-//   makes it implode at {void.instabilityMax}.
+// - Hunger (Accelerated Consumption; the core's second counter, ctx.tally) and Instability (Destabilization; the
+//   status's stacks) are two counts on enemies carrying Decay: each point of either makes the enemy's Decay deal
+//   {void.unstable} more; Critical Instability makes it implode at {void.instabilityMax} Instability (Hunger stays).
 // - Distances are range units (4 to a tile), as on every sheet.
 import type { ElementDef, MechanicDef, StatDef } from '../../contract';
 import { branch, ranks, root, statusStats, templates } from './kit';
@@ -23,9 +23,9 @@ const STATS: StatDef[] = [
   { id: 'void.health', label: 'Maximum health decayed a second at full Decay', unit: '%', digits: 2, base: 0.75, min: 0, conditional: true },
   { id: 'void.healthCap', label: 'Health decay a second at most, of direct DPS', unit: '%', base: 30, min: 0, conditional: true },
   // Instability (Accelerated Consumption, Destabilization)
-  { id: 'void.unstable', label: 'More Decay damage per point of Instability', unit: '%', base: 3, min: 0, conditional: true },
-  { id: 'void.exposure', label: 'Instability a second under Decay', digits: 1, base: 1, min: 0, conditional: true },
-  { id: 'void.exposureMax', label: 'Instability from lasting Decay at most', base: 10, min: 0, max: 50, integer: true, conditional: true },
+  { id: 'void.unstable', label: 'More Decay damage per point of Hunger or Instability', unit: '%', base: 3, min: 0, conditional: true },
+  { id: 'void.exposure', label: 'Hunger a second under Decay', digits: 1, base: 1, min: 0, conditional: true },
+  { id: 'void.exposureMax', label: 'Hunger at most', base: 10, min: 0, max: 50, integer: true, conditional: true },
   { id: 'void.instability', label: 'Instability a second at full Decay', digits: 1, base: 1.5, min: 0, conditional: true },
   { id: 'void.instabilityMax', label: 'Instability at most', base: 15, min: 1, max: 50, integer: true, conditional: true },
   // Oblivion
@@ -60,17 +60,17 @@ const T = templates(STATS);
 const MECHANICS: MechanicDef[] = [
   {
     id: 'void.decay', name: 'Decay',
-    text: 'Attacks build up Decay on the enemies they hit: {void.buildup} a second of fire on the target, at most {void.max}, fading {void.seconds} after the last build-up. Each point deals {void.damage} of the tower\'s direct DPS a second, and full Decay also takes {void.health} of the enemy\'s maximum health a second, at most {void.healthCap} of the tower\'s direct DPS. Elites, champions and bosses resist the health part.',
+    text: 'Attacks build up Decay, {void.buildup} a second of fire, at most {void.max}, fading {void.seconds} after the last. Each point deals {void.damage} of the tower\'s direct DPS a second; full Decay also takes {void.health} of maximum health a second, at most {void.healthCap} of direct DPS (champions and bosses resist it).',
     stats: ['void.buildup', 'void.max', 'void.seconds', 'void.damage', 'void.health', 'void.healthCap'],
   },
   {
     id: 'void.accelerated', name: 'Accelerated Consumption',
-    text: 'The longer an enemy carries Decay, the faster it decays: it gains {void.exposure} Instability a second, up to {void.exposureMax}, and each point of Instability makes its Decay deal {void.unstable} more, the health part and its cap included.',
+    text: 'The longer an enemy carries Decay, the faster it decays: it gains {void.exposure} Hunger a second, up to {void.exposureMax}, and each point of Hunger or Instability makes its Decay deal {void.unstable} more, the health part and its cap included.',
     stats: ['void.exposure', 'void.exposureMax', 'void.unstable'],
   },
   {
     id: 'void.oblivion', name: 'Oblivion',
-    text: 'At {void.oblivionAt} Decay an enemy is struck by Oblivion: it loses {void.oblivionCost} of its Decay and {void.oblivionShare} of its maximum health, at most {void.oblivionCap} of the tower\'s direct DPS, more with Instability. One enemy is struck at most once every {void.oblivionGuard}; refilling its Decay strikes it again.',
+    text: 'At {void.oblivionAt} Decay an enemy is struck by Oblivion: it loses {void.oblivionCost} of its Decay and {void.oblivionShare} of its maximum health (at most {void.oblivionCap} of direct DPS; more with Hunger and Instability). One enemy is struck at most once every {void.oblivionGuard}.',
     stats: ['void.oblivionAt', 'void.oblivionCost', 'void.oblivionShare', 'void.oblivionCap', 'void.oblivionGuard'],
   },
   {
@@ -80,7 +80,7 @@ const MECHANICS: MechanicDef[] = [
   },
   {
     id: 'void.implosion', name: 'Critical Instability',
-    text: 'At {void.instabilityMax} Instability an enemy implodes and loses its Instability: it takes {void.implodeHealth} of its maximum health (at most {void.implodeCap} of the tower\'s direct DPS), and the {void.implodeTargets} nearest enemies within {void.implodeRadius}, itself included, share {void.implodeDamage} of the tower\'s direct DPS. One enemy implodes at most once every {void.implodeGuard}.',
+    text: 'At {void.instabilityMax} Instability an enemy implodes, losing it (not its Hunger): it takes {void.implodeHealth} of its maximum health (cap {void.implodeCap} of DPS), and the {void.implodeTargets} nearest within {void.implodeRadius}, itself included, share {void.implodeDamage} of DPS. Once per {void.implodeGuard}.',
     stats: ['void.instabilityMax', 'void.implodeHealth', 'void.implodeCap', 'void.implodeDamage', 'void.implodeRadius', 'void.implodeTargets', 'void.implodeGuard'],
   },
   {
@@ -90,7 +90,7 @@ const MECHANICS: MechanicDef[] = [
   },
   {
     id: 'void.rift', name: 'Death Rift',
-    text: 'An enemy carrying this tower\'s Decay leaves a void rift of radius {void.riftRadius} where it dies, for {void.riftTime}. Enemies in it take {void.riftDamage} of the dead enemy\'s maximum health a second (at most {void.riftCap} of the tower\'s direct DPS) and gain {void.riftDecay} Decay a second; overlapping rifts do not all count, and a death next to a rift of this tower renews it instead of making another.',
+    text: 'A decaying enemy of this tower leaves a rift of radius {void.riftRadius} for {void.riftTime}. Enemies in it take {void.riftDamage} of the dead enemy\'s maximum health a second (at most {void.riftCap} of direct DPS) and gain {void.riftDecay} Decay a second. Overlaps are capped; a death by its rift renews it.',
     stats: ['void.riftRadius', 'void.riftTime', 'void.riftDamage', 'void.riftCap', 'void.riftDecay'],
   },
   {
@@ -105,7 +105,7 @@ const NODES = [
   ...branch('void', 'consumption', 0, [
     { kind: 'attribute', name: 'Decay Potency', glyph: 'damage', ranks: ranks(3, (r) => ({ text: `Decay damage +${15 * r}%`, mods: [{ stat: 'void.damage', op: 'pct', value: 15 * r }, { stat: 'void.health', op: 'pct', value: 15 * r }] })) },
     { kind: 'enhancement', name: 'Persistent Decay', glyph: 'duration', ranks: ranks(3, (r) => ({ text: `Decay lasts +${r} s`, mods: [{ stat: 'void.seconds', op: 'add', value: r }] })) },
-    { kind: 'mechanic', name: 'Accelerated Consumption', glyph: 'charge', grants: ['void.accelerated'], ranks: [{ text: 'Lasting Decay builds Instability, which deepens it' }] },
+    { kind: 'mechanic', name: 'Accelerated Consumption', glyph: 'charge', grants: ['void.accelerated'], ranks: [{ text: 'Lasting Decay builds Hunger, which deepens it' }] },
     { kind: 'enhancement', name: 'Deep Consumption', glyph: 'focus', ranks: ranks(3, (r) => ({ text: `Health decay +${20 * r}%, its cap +${5 * r}% of DPS`, mods: [{ stat: 'void.health', op: 'pct', value: 20 * r }, { stat: 'void.healthCap', op: 'add', value: 5 * r }] })) },
     { kind: 'keystone', name: 'Oblivion', glyph: 'star', grants: ['void.oblivion'], ranks: [{ text: 'Full Decay strikes for a share of maximum health' }] },
   ]),

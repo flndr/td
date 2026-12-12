@@ -58,7 +58,7 @@ function offenders(): Offender[] {
 
 /** Texts in a sheet that scrolls (the element page's line, a mechanic's text) still fit when longer: past their
  *  limit they are reported, not refused. Everything else breaks a one- or two-line place when too long. */
-const SOFT = (what: string): boolean => what === 'line' || what.startsWith('mechanic text');
+const SOFT = (_what: string): boolean => false;   // since the third element pass every limit is hard
 
 describe('element texts fit the screens at 360 px', () => {
   test('names, steps, ranks, roles, meters, branches and counters are within the screens\' limits', () => {

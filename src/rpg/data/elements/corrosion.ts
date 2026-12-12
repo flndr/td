@@ -122,7 +122,7 @@ export const ELEMENT: ElementDef = {
   id: 'corrosion',
   name: 'Corrosion',
   meter: 'Corrosion',
-  line: 'Attacks build up Corrosion, which takes away a share of an enemy\'s armour for every tower that shoots it; on its own it does nothing to enemies without armour.',
+  line: 'Attacks build up Corrosion, which strips a share of an enemy\'s armour for every tower; it does nothing to enemies without armour.',
   role: 'Anti-armour, support',
   counters: ['Armour', 'Bosses'],
   colour: '#c8e02a',

@@ -97,7 +97,7 @@ const NODES = [
     { kind: 'attribute', name: 'Toxic Persistence', glyph: 'duration', ranks: ranks(3, (r) => ({ text: `Toxicity lasts +${r} s`, mods: [{ stat: 'poison.seconds', op: 'add', value: r }] })) },
     { kind: 'mechanic', name: 'Death Residue', glyph: 'trail', grants: ['poison.residue'], ranks: [{ text: 'A poisoned enemy that dies leaves a toxic pool' }] },
     { kind: 'enhancement', name: 'Wider Pools', glyph: 'radius', ranks: ranks(3, (r) => ({ text: `Pool radius +${r}`, mods: [{ stat: 'poison.poolRadius', op: 'add', value: r }] })) },
-    { kind: 'enhancement', name: 'Persistent Contamination', glyph: 'duration', ranks: ranks(3, (r) => ({ text: `Pools last +${r} s`, mods: [{ stat: 'poison.poolTime', op: 'add', value: r }] })) },
+    { kind: 'enhancement', name: 'Lasting Pools', glyph: 'duration', ranks: ranks(3, (r) => ({ text: `Pools last +${r} s`, mods: [{ stat: 'poison.poolTime', op: 'add', value: r }] })) },
     { kind: 'keystone', name: 'Toxic Wasteland', glyph: 'burn', grants: ['poison.wasteland'], ranks: [{ text: 'Pools deal +50% damage and poison the enemies in them', mods: [{ stat: 'poison.poolDamage', op: 'pct', value: 50 }] }] },
   ]),
 ];

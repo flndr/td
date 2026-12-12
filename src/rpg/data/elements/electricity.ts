@@ -64,17 +64,17 @@ const T = templates(STATS);
 const MECHANICS: MechanicDef[] = [
   {
     id: 'electricity.voltage', name: 'Voltage',
-    text: 'Attacks build up Voltage: {electricity.buildup} a second of fire on the target, at most {electricity.max}, fading {electricity.seconds} after the last build-up. A hit on an energy shield also jolts it for {electricity.shieldJolt} of the hit. Elemental damage does {electricity.shieldMult} to shields, up to {electricity.voltageShield} more at full Voltage.',
+    text: 'Attacks build up Voltage, {electricity.buildup} a second of fire, at most {electricity.max}, fading {electricity.seconds} after the last. Hits on a shield jolt it for {electricity.shieldJolt} of the hit; elemental damage does {electricity.shieldMult} to shields, up to {electricity.voltageShield} more at full Voltage.',
     stats: ['electricity.buildup', 'electricity.max', 'electricity.seconds', 'electricity.shieldJolt', 'electricity.shieldMult', 'electricity.voltageShield'],
   },
   {
     id: 'electricity.transmission', name: 'Electrical Transmission',
-    text: 'Hits jolt the {electricity.transmitJumps} nearest enemies within {electricity.range} of the enemy hit, one after the other: the first takes {electricity.transmitDamage} of the hits\' damage, each next one {electricity.falloff} of that, and each gains {electricity.transmitShare} of the Voltage the hits built up. An enemy passes on a jolt at most every {electricity.transmitEvery}; the hits in between add up.',
+    text: 'Hits jolt the {electricity.transmitJumps} nearest enemies within {electricity.range}: the first takes {electricity.transmitDamage} of the hits\' damage, each next {electricity.falloff} of that; each gains {electricity.transmitShare} of their Voltage. One jolt per enemy per {electricity.transmitEvery}; hits between add.',
     stats: ['electricity.transmitEvery', 'electricity.transmitJumps', 'electricity.range', 'electricity.transmitDamage', 'electricity.falloff', 'electricity.transmitShare'],
   },
   {
     id: 'electricity.deathJolt', name: 'Death Jolt',
-    text: 'An enemy this tower gave Voltage jolts the {electricity.deathJumps} nearest enemies within {electricity.range} when it dies: the first takes {electricity.deathDamage} of the tower\'s direct DPS for each point of Voltage it held, each next one {electricity.falloff} of that, and they share {electricity.deathShare} of its Voltage.',
+    text: 'When an enemy with this tower\'s Voltage dies, it jolts the {electricity.deathJumps} nearest enemies within {electricity.range}: the first takes {electricity.deathDamage} of direct DPS per point of its Voltage, each next one {electricity.falloff} of that; they share {electricity.deathShare} of its Voltage.',
     stats: ['electricity.deathJumps', 'electricity.range', 'electricity.deathDamage', 'electricity.falloff', 'electricity.deathShare'],
   },
   {
@@ -89,7 +89,7 @@ const MECHANICS: MechanicDef[] = [
   },
   {
     id: 'electricity.criticalOverload', name: 'Critical Overload', upgrades: 'electricity.critical',
-    text: 'Blasts deal {electricity.overloadBonus} their damage. When an energy shield collapses on an enemy with Voltage, it blasts too: the {electricity.blastTargets} nearest enemies within {electricity.blastRadius} take {electricity.collapseDamage} of the shield that collapsed (at most {electricity.collapseCap} of the tower\'s direct DPS), each gaining {electricity.collapseVoltage} Voltage, at most once every {electricity.collapseGuard} for one enemy.',
+    text: 'Blasts deal {electricity.overloadBonus} damage. A shield with Voltage blasts as it breaks: the {electricity.blastTargets} nearest within {electricity.blastRadius} take {electricity.collapseDamage} of it (cap {electricity.collapseCap} DPS) and {electricity.collapseVoltage} Voltage; once per {electricity.collapseGuard}.',
     stats: ['electricity.overloadBonus', 'electricity.collapseDamage', 'electricity.collapseCap', 'electricity.collapseVoltage', 'electricity.collapseGuard', 'electricity.blastRadius', 'electricity.blastTargets'],
   },
   {

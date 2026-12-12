@@ -12,6 +12,7 @@ type State = 'in' | 'moving' | 'open';
 const STATUS: { label: string; word: string; state: State }[] = [
   { label: 'Lanes, forms, pairings', word: 'In', state: 'in' },
   { label: 'Eight elements', word: 'New', state: 'in' },
+  { label: '13 enemies, 6 bosses, 100 waves', word: 'New', state: 'in' },
   { label: 'Balance', word: 'Tuning', state: 'moving' },
   { label: 'Second-weapon hardware', word: 'Rendering', state: 'moving' },
   { label: 'On a real phone', word: 'Plays', state: 'in' },

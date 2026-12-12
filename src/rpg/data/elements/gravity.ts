@@ -76,8 +76,8 @@ const MECHANICS: MechanicDef[] = [
   },
   {
     id: 'gravity.collapse', name: 'Gravitational Collapse', upgrades: 'gravity.implode',
-    text: 'An enemy now implodes only at its maximum Pressure and uses all of it: {gravity.collapseBonus} the damage for each {gravity.implodeAt} Pressure used. Enemies up to {gravity.implodeRadius} further along the lane are pulled back towards it by up to {gravity.collapsePull}.',
-    stats: ['gravity.collapseBonus', 'gravity.collapsePull', 'gravity.implodeAt', 'gravity.implodeDamage', 'gravity.implodeRadius'],
+    text: 'An enemy at its maximum Pressure also collapses, using all of it: {gravity.collapseBonus} the implosion damage per {gravity.implodeAt} used, and enemies up to {gravity.implodeRadius} further along the lane are pulled back to it by up to {gravity.collapsePull}. Once per {gravity.implodeGuard}.',
+    stats: ['gravity.collapseBonus', 'gravity.collapsePull', 'gravity.implodeAt', 'gravity.implodeDamage', 'gravity.implodeRadius', 'gravity.implodeGuard'],
   },
   {
     id: 'gravity.reverse', name: 'Reverse Pull',
@@ -103,9 +103,9 @@ const NODES = [
   ...branch('gravity', 'compression', 1, [
     { kind: 'attribute', name: 'Gravitational Pressure', glyph: 'damage', ranks: ranks(3, (r) => ({ text: `Pressure build-up +${10 * r}%, at most +${20 * r}`, mods: [{ stat: 'gravity.buildup', op: 'pct', value: 10 * r }, { stat: 'gravity.max', op: 'add', value: 20 * r }] })) },
     { kind: 'mechanic', name: 'Compaction', glyph: 'multi', grants: ['gravity.compaction'], ranks: ranks(3, (r) => (r > 1 ? { text: `Packed enemies gain ${1 + r} Pressure a second per neighbour`, mods: [{ stat: 'gravity.compactPressure', op: 'add', value: r - 1 }] } : { text: T('Packed enemies gain {gravity.compactPressure} Pressure a second per neighbour') })) },
-    { kind: 'mechanic', name: 'Critical Density', glyph: 'blast', grants: ['gravity.implode'], ranks: [{ text: 'Enemies implode at enough Pressure, hurting those around them' }] },
+    { kind: 'mechanic', name: 'Critical Density', glyph: 'blast', grants: ['gravity.implode'], ranks: [{ text: 'Enemies implode at full Pressure, hurting those around them' }] },
     { kind: 'enhancement', name: 'Implosion Expansion', glyph: 'blast', ranks: ranks(3, (r) => ({ text: `Implosion damage +${2 * r}%, radius +${r}`, mods: [{ stat: 'gravity.implodeDamage', op: 'add', value: 2 * r }, { stat: 'gravity.implodeRadius', op: 'add', value: r }] })) },
-    { kind: 'keystone', name: 'Gravitational Collapse', glyph: 'star', grants: ['gravity.collapse'], ranks: [{ text: 'Implosions wait for maximum Pressure, use it all and pull enemies in' }] },
+    { kind: 'keystone', name: 'Gravitational Collapse', glyph: 'star', grants: ['gravity.collapse'], ranks: [{ text: 'At maximum Pressure an enemy collapses: a stronger implosion that pulls enemies in' }] },
   ]),
   ...branch('gravity', 'displacement', 2, [
     { kind: 'attribute', name: 'Gravitational Resistance', glyph: 'speed', ranks: ranks(3, (r) => ({ text: `Slow at full Pressure +${5 * r}%`, mods: [{ stat: 'gravity.slow', op: 'add', value: 5 * r }] })) },

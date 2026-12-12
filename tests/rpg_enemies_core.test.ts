@@ -13,6 +13,7 @@ import { stubEnemy } from '../src/rpg/data/enemies/kit';
 import { campaignWave } from '../src/rpg/sim/waves/index';
 import { defineAbility } from '../src/rpg/sim/enemies/core/abilities';
 import { defineMechanic } from '../src/rpg/sim/registry';
+import { elementBench } from '../src/rpg/sim/elements/core/testkit';
 import { ST_WARN, type EnemyView } from '../src/rpg/sim/contract';
 
 const close = (a: number, b: number, rel = 1e-6) => expect(Math.abs(a - b)).toBeLessThanOrEqual(rel * Math.max(1, Math.abs(b)));
@@ -556,5 +557,23 @@ describe('batch 7: a queued repeat never goes at a hidden enemy', () => {
       expect(Math.abs(toB - aim)).toBeLessThan(0.05);
     }
     expect(fired).toBe(true);
+  });
+});
+
+describe('batch 8: a saved element that no longer fits', () => {
+  test('the tower keeps its weapon build; the element and its points are dropped and reported', () => {
+    const { f, id } = elementBench({ weapon: 'gunner', element: 'fire' });
+    const sv = f.save!();
+    const ts = sv.towers.find((t) => t.id === id)!;
+    expect(ts.element).toBe('fire');
+    const weaponRanks = Object.entries(ts.ranks).filter(([k]) => !k.startsWith('e:'));
+    const broken = { ...sv, towers: sv.towers.map((t) => (t.id === id ? { ...t, ranks: { ...t.ranks, 'e:fire/no-longer-there': 1 } } : t)) };
+    const g = loadFight(broken);
+    const t = g.tower(id)!;
+    expect(t.build.element ?? null).toBe(null);
+    for (const [k, v] of weaponRanks) expect(t.build.ranks[k] ?? 0).toBe(v);
+    expect(Object.keys(t.build.ranks).some((k) => k.startsWith('e:'))).toBe(false);
+    expect(g.restored?.elementDropped).toEqual([{ tower: id, element: 'fire' }]);
+    expect(loadFight(sv).restored?.elementDropped.length).toBe(0);
   });
 });

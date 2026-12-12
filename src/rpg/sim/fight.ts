@@ -13,6 +13,7 @@ import { newBuild, pickSecondary as modelPick, reset as modelReset, buy as model
 import type { AbilitySpec, BossCycleStep, BossDef, BossId, BossPhase, ElementId, EnemyDef, EnemyId, FamilyId, NodeId, Sheet, TierId, TowerBuild, WeaponId } from '../contract';
 import { ELEMENT_IDS, WEAPON_IDS, elementPointsAt } from '../contract';
 import { ARMOUR_CAP, ENEMIES, TIERS } from '../data/enemies';
+import type { RestoreReport } from './contract';
 import { AB_STATE, EnemyRuntime, MAX_ABILITIES, REP_SLOTS, type ChildSpec, type EnemyHost, type REnemy } from './enemies/core/runtime';
 import { compose, modMask } from './enemies/core/compose';
 import { ALL_ABILITIES } from './enemies/core/all';
@@ -2899,8 +2900,37 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     this.countdownFull = WAVE_GAP;
     for (const ts of sv.towers) {
       const legal = safeReplay(ts.weapon, ts.level, { weapon: ts.weapon, level: ts.level, xp: ts.xp, ranks: ts.ranks, secondary: ts.secondary, ...(ts.element ? { element: ts.element } : {}) });
-      const build = legal.ok ? { ...legal.build, xp: ts.xp }
-        : { ...salvage(ts.weapon, ts.level, { weapon: ts.weapon, level: ts.level, xp: ts.xp, ranks: ts.ranks, secondary: ts.secondary, ...(ts.element ? { element: ts.element } : {}) }), xp: ts.xp };
+      let build: TowerBuild;
+      if (legal.ok) build = { ...legal.build, xp: ts.xp };
+      else {
+        // an element (or its steps) that no longer replays: keep the weapon build, drop the element and its points
+        let want: TowerBuild = { weapon: ts.weapon, level: ts.level, xp: ts.xp, ranks: ts.ranks, secondary: ts.secondary, ...(ts.element ? { element: ts.element } : {}) };
+        if (ts.element) {
+          const plain: Record<NodeId, number> = {};
+          for (const [k, v] of Object.entries(ts.ranks)) if (!k.startsWith('e:')) plain[k] = v;
+          const bare = { weapon: ts.weapon, level: ts.level, xp: ts.xp, ranks: plain, secondary: ts.secondary };
+          const ok = safeReplay(ts.weapon, ts.level, bare);
+          const withEl = salvage(ts.weapon, ts.level, want);
+          // the element is dropped when it cannot be chosen, or when its own steps no longer replay
+          const elementFits = withEl.element === ts.element && Object.entries(ts.ranks).every(([k, v]) => !k.startsWith('e:') || (withEl.ranks[k] ?? 0) === v);
+          if (!elementFits) { this.report.elementDropped.push({ tower: ts.id, element: ts.element }); want = bare; if (ok.ok) { build = { ...ok.build, xp: ts.xp }; this.restoreTower(ts, build); continue; } }
+        }
+        build = { ...salvage(ts.weapon, ts.level, want), xp: ts.xp };
+        const lost = Object.keys(want.ranks).filter((k) => (build.ranks[k] ?? 0) < (want.ranks[k] ?? 0) && !isRoot(k));
+        if (lost.length) this.report.stepsDropped.push({ tower: ts.id, steps: lost });
+      }
+      this.restoreTower(ts, build);
+    }
+    this.campaign.won = !!sv.won; this.campaign.endless = !!sv.endless;
+    this.updateCanCall();
+  }
+
+  /** What loading could not keep (FightApi.restored). */
+  private readonly report: { elementDropped: { tower: number; element: ElementId }[]; stepsDropped: { tower: number; steps: string[] }[] } = { elementDropped: [], stepsDropped: [] };
+  get restored(): RestoreReport { return this.report; }
+
+  private restoreTower(ts: FightSave['towers'][number], build: TowerBuild): void {
+    {
       const t = new Tw(build, this);
       t.id = ts.id; t.c = ts.c; t.r = ts.r; t.x = ts.c + 0.5; t.y = ts.r + 0.5; t.weapon = ts.weapon; t.targeting = modeFor(ts.weapon, ts.targeting);
       t.price = ts.price; t.training = ts.training; t.spent = ts.price + ts.training; t.dealt = ts.dealt; t.kills = ts.kills; t.born = ts.born;
@@ -2910,8 +2940,6 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
       this.byId.set(t.id, t);
       this.takeSheet(t, build);
     }
-    this.campaign.won = !!sv.won; this.campaign.endless = !!sv.endless;
-    this.updateCanCall();
   }
 
   random(): number { return this.rng.next(); }

@@ -795,6 +795,15 @@ export interface FightApi extends FightView, FightCommands {
    *  still on it was sent (that wave comes again, and what came after it is not kept). Mechanic meters start
    *  fresh. A loaded fight is deterministic from the save and the commands after it. */
   save?(): FightSave;
+  /** What loading a save could not keep (loadFight; empty for a new fight): towers whose element (with its points) no
+   *  longer fits and was dropped, the weapon build kept ("This tower's element no longer fits; its points are back"),
+   *  and towers whose build lost steps that no longer exist or replay (the rest kept). */
+  readonly restored?: RestoreReport;
+}
+
+export interface RestoreReport {
+  readonly elementDropped: readonly { tower: number; element: ElementId }[];
+  readonly stepsDropped: readonly { tower: number; steps: readonly string[] }[];
 }
 
 /** FightTest.spawn's options. hp, armor and shield are absolute (damage units); armour in reference hits is

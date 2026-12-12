@@ -96,30 +96,61 @@ describe('gravity on a bending lane (review finding 10, section 28)', () => {
   });
 });
 
-describe('Gravitational Collapse (section 10: "maximum gravitational pressure")', () => {
-  test('with Collapse an enemy implodes only at its maximum Pressure, using all of it; without, at implodeAt', () => {
+describe('Gravitational Collapse (section 10: Critical Density at the threshold; the keystone adds a collapse at maximum)', () => {
+  const COMPRESSION = branches('gravity', 'compression');
+  const DENSITY = COMPRESSION.filter(([id]) => id !== 'e:gravity/gravitational-collapse');
+  function bench(collapse: boolean) {
+    const b = elementBench({ element: 'gravity', nodes: collapse ? COMPRESSION : DENSITY });
+    hold(b.f, b.t);
+    const S = (id: string) => b.f.tower(b.t.id)!.sheet.stats[id];
+    return { ...b, S };
+  }
+  test('with the keystone an enemy still implodes at the threshold, exactly as without it', () => {
     const run = (collapse: boolean) => {
-      const nodes = branches('gravity', 'compression').filter(([id]) => collapse || id !== 'e:gravity/gravitational-collapse');
-      const { f, t } = elementBench({ element: 'gravity', nodes });
-      hold(f, t);
-      const e = foe(f, 7, { hp: 1e9, speed: 0 });
-      const at = f.tower(t.id)!.sheet.stats['gravity.implodeAt'];
-      const max = f.tower(t.id)!.sheet.stats['gravity.max'];
-      expect(max).toBeGreaterThan(at + 10);                  // Gravitational Pressure raised the maximum
-      const c = coreOf(f);
-      probe(f, t, (ctx) => ctx.apply(e, at + 5));
+      const { f, t, S } = bench(collapse);
+      const e = foe(f, 7, { hp: 1e9, speed: 0 }), n = foe(f, 7.3, { hp: 1e9, speed: 0 });
+      expect(S('gravity.max')).toBeGreaterThan(S('gravity.implodeAt') + 10);
+      const h = n.hp;
+      probe(f, t, (ctx) => ctx.apply(e, S('gravity.implodeAt') + 5));
       skip(f, 2);
-      const early = c.counts.explosions;
-      skip(f, Math.ceil(LIM.thresholdGuard * 60) + 1);
-      probe(f, t, (ctx) => ctx.apply(e, max));
-      skip(f, 2);
-      return { early, late: c.counts.explosions, meter: meterOf(e, 'gravity'), max };
+      return { n: coreOf(f).counts.explosions, meter: meterOf(e, 'gravity'), dmg: h - n.hp, d: n.d };
     };
     const plain = run(false), full = run(true);
-    expect(plain.early).toBe(1);
-    expect(full.early).toBe(0);
-    expect(full.late).toBe(1);
-    expect(full.meter).toBe(0);
+    expect(plain.n).toBe(1);
+    expect(full).toEqual(plain);
+  });
+  test('reaching maximum Pressure: exactly one collapse, all the Pressure, the bonus damage and a pull back to the enemy, never past it', () => {
+    const { f, t, S } = bench(true);
+    const e = foe(f, 4, { hp: 1e9, speed: 0 }), ahead = foe(f, 4.8, { hp: 1e9, speed: 0 }), behind = foe(f, 3.5, { hp: 1e9, speed: 0 });
+    const max = S('gravity.max');
+    const h = ahead.hp;
+    probe(f, t, (ctx) => ctx.apply(e, max));
+    skip(f, 1);
+    expect(coreOf(f).counts.explosions).toBe(1);
+    expect(meterOf(e, 'gravity')).toBe(0);
+    const dmg = S('dps') * S('gravity.implodeDamage') / 100 * S('gravity.collapseBonus') * max / S('gravity.implodeAt');
+    expect(h - ahead.hp).toBeCloseTo(dmg, 3);
+    const b0 = behind.d;
+    for (let k = 0; k < 90; k++) { f.step(); f.drainEvents(); expect(ahead.d).toBeGreaterThanOrEqual(e.d - 1e-9); expect(behind.d).toBeLessThanOrEqual(b0 + 1e-9); }
+    expect(ahead.d).toBeLessThan(4.8);
+    expect(coreOf(f).counts.explosions).toBe(1);
+    // its own guard: at maximum again at once, no second collapse until it has passed
+    probe(f, t, (ctx) => ctx.apply(e, max));
+    skip(f, 30);
+    expect(coreOf(f).counts.explosions).toBe(1);
+  });
+  test('a crowd under a Compression tower implodes at least as often with the keystone as without it', () => {
+    const run = (collapse: boolean) => {
+      const f = createTestFight({ seed: 6, mechanics: ALL_MECHANICS, elements: ALL_ELEMENTS, waypoints: [[4, -1], [4, 13]] });
+      f.addGold(1e13);
+      addTower(f, { weapon: 'cannon', tile: [5, 6], element: 'gravity', nodes: collapse ? COMPRESSION : DENSITY });
+      for (let k = 0; k < 40; k++) f.spawn('grunt', { d: 0.5 + k * 0.25, off: ((k % 5) - 2) * 0.08, hp: 1e6, speed: 0.5, wave: 30 });
+      skip(f, 1200);
+      return coreOf(f).counts.explosions;
+    };
+    const plain = run(false), full = run(true);
+    expect(plain).toBeGreaterThan(0);
+    expect(full).toBeGreaterThanOrEqual(plain);
   });
 });
 

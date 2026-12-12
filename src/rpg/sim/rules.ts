@@ -81,8 +81,8 @@ export const ELEMENT_LIMITS = {
     share: { attack: 1, repeat: 1, projectile: 0.5, chain: 0.5, discharge: 0.5, explosion: 0.2, zone: 0.4, link: 0.4, dot: 0, effect: 0, element: 0 } as Readonly<Record<Cause, number>>,
     maxSeconds: 2,
   },
-  /** Build-up taken by enemy class (elites, champions and bosses partly resist elements: spec section 22). */
-  resist: { normal: 1, large: 1, elite: 0.85, champion: 0.6, boss: 0.4 },
+  /** Build-up taken by the fight's status class (champions and bosses partly resist elements: spec section 22). */
+  resist: { normal: 1, large: 1, champion: 0.6, boss: 0.4 },
   /** A threshold fires at most once per this many seconds per enemy and element (its ability may add its own). */
   thresholdGuard: 0.25,
   /** Propagation (spread, chain, bursts that apply): build-up carries a depth, +1 per step; nothing applies deeper
@@ -125,7 +125,12 @@ export const ELEMENT_LIMITS = {
   /** Damage by maximum health: one call deals at most `share` of it, times `resist` by class, and never more than
    *  `capHits` times the wave's reference hit (refHit: the yardstick armour uses), so ever bigger enemies do not mean
    *  ever more damage. */
-  health: { share: 0.1, capHits: 20, resist: { normal: 1, large: 1, elite: 0.6, champion: 0.35, boss: 0.15 } },
+  health: { share: 0.1, capHits: 20, resist: { normal: 1, large: 1, champion: 0.35, boss: 0.15 } },
+  /** The element engine's work budget per tick (a unit: one enemy trigger or death run, plus one per enemy its effects
+   *  reach, plus one per zone or single damage) and the share of the tower's and the tick's effects kept spare (once
+   *  only that much is left, queued work waits instead of being dropped); its queues' sizes. */
+  work: { units: 300, spare: 0.25 },
+  queue: { enemy: 4000, deaths: 2000 },
   /** Elemental damage against shields: x this, clamped. */
   shieldMult: { min: 0.25, max: 3 },
   /** Healing and regeneration (today: the healers' heals and shield recharge) cut by elements: at most this. */

@@ -6,7 +6,7 @@
 // pull): back along the lane only, never forward, never off the lane, at most ELEMENT_LIMITS.pull.perTick a tick from
 // all sources together, within a life budget per enemy and less for large enemies, champions and bosses. Gravity
 // keeps no state of its own: per-enemy guards are the core's readyOn slots (0 wave, 1 field, 2 reverse pull, 3 well,
-// 4 implosion).
+// 4 implosion, 5 collapse).
 //
 //  gravity.pressure    (root)      'tick': Pressure slows, by its fill x the strongest {gravity.slow} on it (ctx.best;
 //                                  the game's slow cap applies).
@@ -14,10 +14,11 @@
 //  gravity.wave        (mechanic)  'apply': a hit leaving {gravity.waveAt} Pressure pulls the enemies around the
 //                                  struck one back towards it (once per enemy per {gravity.waveGuard}).
 //  gravity.singularity (keystone)  'apply': the same hit leaves a pulling field (a zone with `pull`) on the lane.
-//  gravity.implode     (mechanic)  'threshold': the implosion (Gravitational Collapse, read with ctx.has, makes it
-//                                  wait for the enemy's maximum Pressure, use all of it, scale with it and pull the
-//                                  enemies around in). Every pull is along the lane: only enemies at most the radius
-//                                  further along the lane than the anchor (the core's rule, review finding 10).
+//  gravity.implode     (mechanic)  'threshold': the implosion at {gravity.implodeAt} (with or without the keystone).
+//  gravity.collapse    (keystone)  read with ctx.has in the root's 'apply' and 'tick': at MAXIMUM Pressure an enemy
+//                                  also collapses (all its Pressure, more damage, a pull; its own guard, slot 5).
+//                                  Every pull is along the lane: only enemies at most the radius further along the
+//                                  lane than the anchor (the core's rule, review finding 10).
 //  Singularity anchors at the affected enemy for every weapon (section 10 allows an impact, an affected enemy or a
 //  weapon's area "depending on the delivery profile"; a shell's impact is where its target stands).
 //  gravity.reverse     (mechanic)  'apply': a hit leaving {gravity.pushAt} Pressure displaces the enemy back.
@@ -34,15 +35,37 @@ function covered(ctx: ElementCtx, e: Foe, mechanic: string): boolean {
   return false;
 }
 
+/** Gravitational Collapse (the keystone; specification section 10: "enemies reaching MAXIMUM gravitational pressure
+ *  implode, damaging nearby enemies and generating an additional attraction pulse"). In addition to Critical
+ *  Density's implosion at the threshold: an enemy at its maximum Pressure (the meter's cap) collapses, using all of
+ *  it: {gravity.collapseBonus} the implosion damage per {gravity.implodeAt} Pressure used to the nearest enemies, and
+ *  a pull of the enemies further along the lane back towards it (never past it: the core's pull). Its own guard per
+ *  enemy (readyOn slot 5, {gravity.implodeGuard}). */
+function collapse(ctx: ElementCtx, e: Foe): void {
+  if (!e.alive || !ctx.has('gravity.collapse')) return;
+  const cap = ctx.cap(e), meter = ctx.meter(e);
+  if (!(cap > 0) || meter < cap - 1e-6 || !ctx.readyOn(e, 5, ctx.stat('gravity.implodeGuard'))) return;
+  const used = ctx.consume(e, meter);
+  if (!(used > 0)) return;
+  const per = ctx.stat('dps') * pct(ctx.stat('gravity.implodeDamage'));
+  const r = units(ctx.stat('gravity.implodeRadius'));
+  ctx.explode(e.x, e.y, r, per * ctx.stat('gravity.collapseBonus') * (used / Math.max(1, ctx.stat('gravity.implodeAt'))), { targets: ctx.stat('gravity.implodeTargets') });
+  if (e.alive) ctx.pull(e, r, units(ctx.stat('gravity.collapsePull')));
+}
+
 export const ELEMENT = defineElement({
   id: 'gravity',
   // the strongest contribution is the tower with the most direct DPS (Gravity deals no damage over time)
   potency: (s) => s.dps ?? 0,
   passive: ['gravity.collapse'],
   abilities: [
+    // Gravitational Collapse: checked where Pressure is added (apply) and in the status tick
+    { mechanic: 'gravity.pressure', on: 'apply', run(ctx, e) { collapse(ctx, e); } },
     {
       mechanic: 'gravity.pressure', on: 'tick',
       run(ctx, e, dt) {
+        collapse(ctx, e);
+        if (!e.alive) return;
         const cap = ctx.cap(e);
         if (!(cap > 0)) return;
         const fill = Math.min(1, ctx.meter(e) / cap);
@@ -77,19 +100,13 @@ export const ELEMENT = defineElement({
     {
       mechanic: 'gravity.implode', on: 'threshold',
       run(ctx, e) {
-        const full = ctx.has('gravity.collapse');
-        const meter = ctx.meter(e);
-        // Gravitational Collapse (specification section 10): "enemies reaching MAXIMUM gravitational pressure implode"
-        // (the enemy's meter cap, not implodeAt); below it the implosion waits for a later threshold
-        if (full && meter < ctx.cap(e) - 1e-6) return;
-        if (!ctx.readyOn(e, 4, ctx.stat('gravity.implodeGuard'))) return;
-        const used = ctx.consume(e, full ? meter : meter * pct(ctx.stat('gravity.implodeCost')));
+        // an enemy that reached its maximum collapses first (all its Pressure: nothing is left to implode with)
+        collapse(ctx, e);
+        // Critical Density: at the threshold, with or without the keystone (the collapse is an addition, above)
+        if (!e.alive || !ctx.readyOn(e, 4, ctx.stat('gravity.implodeGuard'))) return;
+        const used = ctx.consume(e, ctx.meter(e) * pct(ctx.stat('gravity.implodeCost')));
         if (!(used > 0)) return;
-        const per = ctx.stat('dps') * pct(ctx.stat('gravity.implodeDamage'));
-        const amount = full ? per * ctx.stat('gravity.collapseBonus') * (used / Math.max(1, ctx.stat('gravity.implodeAt'))) : per;
-        const r = units(ctx.stat('gravity.implodeRadius'));
-        ctx.explode(e.x, e.y, r, amount, { targets: ctx.stat('gravity.implodeTargets') });
-        if (full && e.alive) ctx.pull(e, r, units(ctx.stat('gravity.collapsePull')));
+        ctx.explode(e.x, e.y, units(ctx.stat('gravity.implodeRadius')), ctx.stat('dps') * pct(ctx.stat('gravity.implodeDamage')), { targets: ctx.stat('gravity.implodeTargets') });
       },
     },
     {

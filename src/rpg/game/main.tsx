@@ -23,7 +23,9 @@ document.addEventListener('gesturestart', (e) => e.preventDefault());
 // read-only hook for automated checks (and, with ?qa, the test fight's controls for screenshots): only in a
 // build made with VITE_QA=1 or in the dev server, never in the published game
 if (import.meta.env.VITE_QA || import.meta.env.DEV) {
-  (window as unknown as { __game: unknown }).__game = { fight: () => run?.fight ?? null, view: () => boardView };
+  (window as unknown as { __game: unknown }).__game = { fight: () => run?.fight ?? null, view: () => boardView,
+    // the balancing framework's recorder of this run's commands (concept/docs/balance/SCENARIOS.md): off until called
+    record: async () => (await import('../balance/run/record')).recordFight(run!.fight) };
 }
 
 installTapSound();

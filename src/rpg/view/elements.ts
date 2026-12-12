@@ -275,14 +275,14 @@ export class ElementLayer {
   }
 
   private take(type: number): boolean {
-    const cap = this.lvl === 2 ? INTAKE[type] : Math.max(1, INTAKE[type] >> 1);
+    const cap = this.elvl === 2 ? INTAKE[type] : Math.max(1, INTAKE[type] >> 1);
     if (this.intake[type] >= cap) return false;
     this.intake[type]++;
     return true;
   }
 
   private add(type: number, k: number, life: number, x: number, y: number, z: number): EFx {
-    const cap = this.lvl === 2 ? LIVE[type] : Math.max(2, LIVE[type] >> 1);
+    const cap = this.elvl === 2 ? LIVE[type] : Math.max(2, LIVE[type] >> 1);
     let it: EFx | undefined;
     if (this.live[type] >= cap) {
       // the oldest of this type gives way (no reordering: it is taken out and pushed again as the newest)
@@ -1091,7 +1091,7 @@ export class ElementLayer {
   drawFx(g: CanvasRenderingContext2D, layer: 0 | 1): void {
     const a = this.act;
     if (!a.length) return;
-    const cap = this.lvl === 2 ? 150 : this.lvl === 1 ? 90 : 50;
+    const cap = this.elvl === 2 ? 150 : this.elvl === 1 ? 70 : 40;
     const start = Math.max(0, a.length - cap);
     if (layer === 0) this.drawn = 0;
     g.lineCap = 'round'; g.lineJoin = 'round';

@@ -1,16 +1,16 @@
-// The element layer's small pieces shared by the tower screens and the game: the element's colour (the data says it
-// in words, the screens need a colour: the element specification's section 25), its mark, its meter's mark, the
+// The element layer's small pieces shared by the tower screens and the game: the element's colour (from its data),
+// its mark, its meter's mark, the
 // marks of the kinds of tree step and the element point (src/rpg/art/element-marks.ts). Never colour alone: an
 // element is always its mark and its colour.
 import type { JSX } from 'preact';
 import type { ElementId } from '../contract';
+import { ELEMENT_IDS } from '../contract';
 import { ELEMENT_MARKS, METER_MARKS, NODE_MARKS } from '../art/element-marks';
+import { ELEMENTS } from '../data/elements';
 
-/** The screens' colour of each element (specification section 25; Void lightened to read on the dark game). */
-export const ELEMENT_HEX: Record<ElementId, string> = {
-  fire: '#ff5a2a', frost: '#5fd8ff', poison: '#5fe05a', corrosion: '#c8e02a',
-  electricity: '#fff07a', gravity: '#a07bff', radiation: '#ffa12a', void: '#8a7bff',
-};
+/** The colour of each element: the element data's own (`ElementDef.colour`, a hex string), one source for the
+ *  screens and the board. */
+export const ELEMENT_HEX: Record<ElementId, string> = Object.fromEntries(ELEMENT_IDS.map((id) => [id, ELEMENTS[id].colour])) as Record<ElementId, string>;
 
 /** `style` for an element-coloured part: sets --c. */
 export const elStyle = (el: ElementId | null | undefined): Record<string, string> => ({ '--c': el ? ELEMENT_HEX[el] : '#d6dde8' });

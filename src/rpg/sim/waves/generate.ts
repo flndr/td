@@ -11,6 +11,7 @@ import {
   WAVE_MULT, WILDCARD_EXCLUDE, type Knots, type WaveFormation,
 } from '../../data/waves';
 import type { WaveLine } from '../contract';
+import { MODIFIERS as MOD_DATA } from '../../data/enemies';
 import { WAVE_DUR, waveBudget, waveGold, waveHp, waveXp } from '../rules';
 import type {
   ArchetypeId, BossId, FormationId, KeyDefence, ModifierId, TierId, WaveBoss, WaveGroup, WaveGuard, WaveKind, WaveMark, WaveSpawn, WaveSpec,
@@ -58,6 +59,12 @@ export function unitThreat(a: ArchetypeId, mods: readonly ModifierId[], tier: Ti
 export function modsValid(a: ArchetypeId, mods: readonly ModifierId[]): boolean {
   if (new Set(mods).size !== mods.length) return false;
   for (const m of mods) if (MODIFIERS[m].notOn.includes(a)) return false;
+  // the modifiers' own rules (src/rpg/data/enemies/modifiers.ts: notWith, withMost), the one source the fight uses too
+  for (const m of mods) {
+    const d = MOD_DATA[m];
+    if (d.notWith?.some((o) => mods.includes(o))) return false;
+    if (d.withMost && mods.filter((o) => o !== m && MOD_DATA[o].group === d.withMost!.group).length > d.withMost.most) return false;
+  }
   if (mods.filter((m) => MODIFIERS[m].group === 'mobility').length > 1) return false;
   if (mods.includes('accelerated') && mods.filter((m) => MODIFIERS[m].group === 'durability').length > ACCELERATED_MAX_DURABILITY) return false;
   return true;

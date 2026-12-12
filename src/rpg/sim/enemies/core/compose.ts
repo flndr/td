@@ -51,6 +51,11 @@ export function compose(def: EnemyDef, tier: TierId, mask: number): Composed {
     if (!m || m.stub) continue;
     if (m.notFamilies?.includes(def.family) || m.notEnemies?.includes(def.id) || def.noModifiers?.includes(m.id)) continue;
     if (m.notWith?.some((o) => mask & (1 << MODIFIER_IDS.indexOf(o)))) continue;
+    if (m.withMost) {
+      let n = 0;
+      for (let j = 0; j < MODIFIER_IDS.length; j++) if (j !== i && mask & (1 << j) && MODIFIERS[MODIFIER_IDS[j]].group === m.withMost.group) n++;
+      if (n > m.withMost.most) continue;
+    }
     used |= 1 << i;
     hp *= m.hp ?? 1; speed *= m.speed ?? 1; armour += m.armour ?? 0; shield += m.shield ?? 0; repair += m.repair ?? 0;
     statusTime *= m.statusTime ?? 1; slowPower *= m.slowPower ?? 1;

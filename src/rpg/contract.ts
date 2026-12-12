@@ -589,6 +589,10 @@ export interface ModifierDef {
   notFamilies?: readonly FamilyId[];
   notEnemies?: readonly EnemyId[];
   notWith?: readonly ModifierId[];
+  /** Its group, and "at most `most` modifiers of `group` together with it" (Accelerated: at most one durability
+   *  modifier). The one source of these rules: the wave generator reads them from here too. */
+  group?: 'durability' | 'mobility' | 'control' | 'spawn';
+  withMost?: { group: 'durability' | 'mobility' | 'control' | 'spawn'; most: number };
   stub?: boolean;
 }
 

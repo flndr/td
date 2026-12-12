@@ -4,6 +4,14 @@
 // No balance pass: these are the written numbers.
 import { ARCHETYPE_IDS as ARCHETYPES_ALL, MODIFIER_IDS as MODIFIERS_ALL, type ArchetypeId, type BossId, type ModifierId, type OffspringId, type TierId } from '../../contract';
 import type { FormationId, KeyDefence } from '../../sim/waves/spec';
+import { ENEMIES, MODIFIERS as MOD_DATA } from '../enemies';
+
+/** Where a modifier never goes, from ONE source: the modifiers' data (src/rpg/data/enemies/modifiers.ts notEnemies and
+ *  notFamilies). The generator obeys it and the fight refuses the same combinations. */
+const notOnOf = (m: ModifierId): ArchetypeId[] => {
+  const d = MOD_DATA[m];
+  return ARCHETYPES_ALL.filter((a) => d.notEnemies?.includes(a) || d.notFamilies?.includes(ENEMIES[a].family));
+};
 
 export type Knots = readonly (readonly [number, number])[];
 
@@ -68,14 +76,14 @@ export interface WaveModifier {
 export const MODIFIER_IDS: readonly ModifierId[] = MODIFIERS_ALL;
 const SPAWNERS: readonly ArchetypeId[] = ['splitter', 'carrier', 'broodmother'];
 export const MODIFIERS: Readonly<Record<ModifierId, WaveModifier>> = {
-  reinforced:   { id: 'reinforced', name: 'Reinforced', group: 'durability', effect: 'Health +60%.', threatMult: 1.5, add: 0, notOn: [], debut: 19, key: 'HEALTH' },
-  hardened:     { id: 'hardened', name: 'Hardened', group: 'durability', effect: "Armour one step up: every hit loses 2 bullets' worth more, but keeps a quarter.", threatMult: 1.5, add: 0, notOn: ['swarm'], debut: 52, key: 'ARMOUR' },
-  energized:    { id: 'energized', name: 'Energized', group: 'durability', effect: 'A shield of 50% of its health, back 1 s after the last hit.', threatMult: 1.5, add: 0, notOn: ['sentinel', 'guardian'], debut: 54, key: 'SHIELD' },
-  regenerative: { id: 'regenerative', name: 'Regenerative', group: 'durability', effect: 'Repairs 1.5% of its health a second, never above full.', threatMult: 1.35, add: 0, notOn: ['revenant', 'swarm'], debut: 56, key: 'REPAIR' },
-  accelerated:  { id: 'accelerated', name: 'Accelerated', group: 'mobility', effect: 'Speed +30%.', threatMult: 1.2, add: 0, notOn: ['runner', 'phantom', 'swarm', 'medic', 'guardian', ...SPAWNERS], debut: 58, key: 'SPEED' },
-  resistant:    { id: 'resistant', name: 'Resistant', group: 'control', effect: 'Status effects on it last half as long.', threatMult: 1.15, add: 0, notOn: [], debut: 62, key: null },
-  unstoppable:  { id: 'unstoppable', name: 'Unstoppable', group: 'control', effect: 'Slows on it are half as strong.', threatMult: 1.15, add: 0, notOn: ['runner', 'phantom'], debut: 64, key: null },
-  volatile:     { id: 'volatile', name: 'Volatile', group: 'spawn', effect: 'On death releases 3 slow Sparks at or behind it.', threatMult: 1, add: 0, notOn: ['swarm', ...SPAWNERS], debut: 66, key: 'SPAWN' },
+  reinforced:   { id: 'reinforced', name: 'Reinforced', group: 'durability', effect: 'Health +60%.', threatMult: 1.5, add: 0, notOn: notOnOf('reinforced'), debut: 19, key: 'HEALTH' },
+  hardened:     { id: 'hardened', name: 'Hardened', group: 'durability', effect: "Armour one step up: every hit loses 2 bullets' worth more, but keeps a quarter.", threatMult: 1.5, add: 0, notOn: notOnOf('hardened'), debut: 52, key: 'ARMOUR' },
+  energized:    { id: 'energized', name: 'Energized', group: 'durability', effect: 'A shield of 50% of its health, back 1 s after the last hit.', threatMult: 1.5, add: 0, notOn: notOnOf('energized'), debut: 54, key: 'SHIELD' },
+  regenerative: { id: 'regenerative', name: 'Regenerative', group: 'durability', effect: 'Repairs 1.5% of its health a second, never above full.', threatMult: 1.35, add: 0, notOn: notOnOf('regenerative'), debut: 56, key: 'REPAIR' },
+  accelerated:  { id: 'accelerated', name: 'Accelerated', group: 'mobility', effect: 'Speed +30%.', threatMult: 1.2, add: 0, notOn: notOnOf('accelerated'), debut: 58, key: 'SPEED' },
+  resistant:    { id: 'resistant', name: 'Resistant', group: 'control', effect: 'Status effects on it last half as long.', threatMult: 1.15, add: 0, notOn: notOnOf('resistant'), debut: 62, key: null },
+  unstoppable:  { id: 'unstoppable', name: 'Unstoppable', group: 'control', effect: 'Slows on it are half as strong.', threatMult: 1.15, add: 0, notOn: notOnOf('unstoppable'), debut: 64, key: null },
+  volatile:     { id: 'volatile', name: 'Volatile', group: 'spawn', effect: 'On death releases 3 slow Sparks at or behind it.', threatMult: 1, add: 0, notOn: notOnOf('volatile'), debut: 66, key: 'SPAWN' },
 };
 /** Accelerated with at most this many durability modifiers (no fast and doubly tough). */
 export const ACCELERATED_MAX_DURABILITY = 1;

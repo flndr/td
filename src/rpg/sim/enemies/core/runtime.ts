@@ -207,7 +207,7 @@ export class EnemyRuntime {
     const time = this.host.time;
     const cap = REPAIR_CAP * e.maxHp;
     let used = 0;
-    for (let k = 0; k < REP_SLOTS; k++) if (e.repT[k] > time - 1) used += e.repA[k];
+    for (let k = 0; k < REP_SLOTS; k++) if (e.repT[k] > time - 1 + 1e-6) used += e.repA[k];
     const room = Math.max(0, cap - used);
     const top = e.maxHp * Math.min(1, e.phaseFloor);
     // own regeneration reads the elements' regeneration cut, healing by another the healing cut

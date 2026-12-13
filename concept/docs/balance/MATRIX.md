@@ -76,12 +76,12 @@ with the result hash to compare. The benchmark also holds those scenarios (`scen
 
 | type | setting | rows | columns | variations a cell | seeds | runs | time (2 jobs, nice -n 15, engine of 2026-12-13) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| tower-enemy | quick | levels 1 and 20: 6 plain, 18 forms | 13 archetypes | lanes straight, bends; densities 1, 4, 16 | 1 | 2340 | 23 to 31 s on a quiet machine, 83 s with other agents' batches running |
-| tower-enemy | full | levels 1, 12, 20, 40: 6 plain at each, 18 forms at 12, 20, 40 | 13 archetypes | lanes game, straight, short, bends, long; densities 1, 4, 16 | 3 | 45630 | 699 s (about 12 minutes) |
+| tower-enemy | quick | levels 1 and 20: 7 plain, 21 forms | 13 archetypes | lanes straight, bends; densities 1, 4, 16 | 1 | 2730 | six guns (2340 runs): 23 to 31 s on a quiet machine, 83 s with other agents' batches running |
+| tower-enemy | full | levels 1, 12, 20, 40: 7 plain at each, 21 forms at 12, 20, 40 | 13 archetypes | lanes game, straight, short, bends, long; densities 1, 4, 16 | 3 | 53235 | six guns (45630 runs): 699 s (about 12 minutes) |
 | element-enemy | quick | 2 carriers x (none, 8 elements x root and 3 branches) | 9 archetypes | lane straight; density 16 | 1 | 594 | 14 s |
 | element-enemy | full | the same | 13 archetypes | lanes game, straight, bends; densities 16, 32 | 3 | 15444 | 1698 s (about 28 minutes) |
-| formation | quick | 18 forms at level 20 | 17 formations | lane straight; densities 4, 16 | 1 | 612 | 10 s |
-| formation | full | 18 forms at 20 and 40; the Heavy Artillery with each element branch at 38 | 17 formations | lanes game, straight, bends; densities 4, 16 | 3 | 18666 | 445 s (about 7 minutes) |
+| formation | quick | 21 forms at level 20 | 17 formations | lane straight; densities 4, 16 | 1 | 714 | six guns (612 runs): 10 s |
+| formation | full | 21 forms at 20 and 40; the Heavy Artillery with each element branch at 38 | 17 formations | lanes game, straight, bends; densities 4, 16 | 3 | 20502 | six guns (18666 runs): 445 s (about 7 minutes) |
 
 ## How the scenarios are made
 
@@ -145,7 +145,7 @@ the sheet's DPS (the game's theoretical figure read from the fight) beside the e
 **Relative effectiveness** (derived): the cell's removal rate over the median rate of the **comparable builds** in the same
 column (STATS `relativeEffectiveness`). Comparable means:
 
-- tower-enemy: the same level and the same kind (the six plain guns together, the eighteen forms together), all
+- tower-enemy: the same level and the same kind (the seven plain guns together, the 21 forms together), all
   guns, the build itself among them;
 - element-enemy: the same carrier and the same kind (the eight root rows together, the 24 branch rows together); the
   carrier without an element is its own reference;
@@ -159,10 +159,13 @@ group the investment is the same in gold and level, and the same in points for f
 them `>++` (180% and more) and `<-` (under 30%). In the neutral column (the Grunt, and the Assault formation) the
 brief's "potential concern above 200%" is noted.
 
-**The owner-table** (table `owner-table`): the owner's table grades the six guns by their natural mechanics, so it is
-judged on the six guns only, 13 archetypes by 6 guns, at the representative levels 20 and 40 (the quick setting: 20),
-in two blocks per level: the plain guns (each against the median of the six plain guns), and each gun at its best
-form for that enemy (the form with the highest removal rate; against the median of the six guns' best forms).
+**The owner-table** (table `owner-table`): the owner's table grades the guns by their natural mechanics, so it is
+judged on the seven guns only, 13 archetypes by 7 guns, at the representative levels 20 and 40 (the quick setting: 20),
+in two blocks per level: the plain guns (each against the median of the seven plain guns), and each gun at its best
+form for that enemy (the form with the highest removal rate; against the median of the seven guns' best forms).
+Plasma has its own column (the owner's section 6.1; back since the owner's decision of 13 December 2026 to add the
+gun, CONFIG.md "Targets"). Adding a seventh gun moves every median: a grade of the six guns measured before
+13 December 2026 was relative to six, one measured after to seven.
 **The target** (TARGET): the owner's grade (`gunTable()`). **meets** (derived): the middle grades exactly, the end
 grades with what lies beyond them (`++` is met at 130% and above, `-` under 65%). Arc and Beam share the owner's
 "Arc / Beam" column: a cell of either meets it when the better of the two does (printed `ok*` when met through the

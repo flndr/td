@@ -1,0 +1,10 @@
+{
+  "id": "plasma-field-vs-phantoms",
+  "description": "Formation: a Plasma Field tower at level 20 against twelve Phantoms of wave 25, half a second apart: its fields lie on the lane and keep hurting a Phantom while it hides.",
+  "mode": "formation",
+  "tags": ["examples", "formation", "plasma"],
+  "wave": 25,
+  "towers": [{ "build": "plasma/spec/field", "level": 20 }],
+  "enemies": [{ "enemy": "phantom", "count": 12, "every": 0.5 }],
+  "stop": { "time": 60, "defeat": false }
+}

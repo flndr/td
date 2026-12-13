@@ -88,8 +88,8 @@ export const designedCount = (): number => ELEMENT_IDS.filter((e) => !elStub(e))
 /* ---------- combinations: the owner's specification, section 16, in the game's words ---------- */
 
 export interface Combo { name: string; towers: { el: ElementId; weapon: WeaponId | null; keystone: string }[]; what: string }
-/** The specification's five examples. Its "Frost Plasma" has no gun in the game (the owner kept the six), so that
- *  tower is any Frost tower. The keystone names are the data's; the test checks they exist. */
+/** The specification's five examples. Its "Frost Plasma" is a Frost Plasma tower again since the owner added the
+ *  gun (13 December 2026). The keystone names are the data's; the test checks they exist. */
 export const COMBOS: Combo[] = [
   { name: 'Toxic Singularity', towers: [{ el: 'gravity', weapon: 'cannon', keystone: 'Singularity' }, { el: 'poison', weapon: 'missile', keystone: 'Toxic Wasteland' }],
     what: 'Gravity packs the enemies together; the poisoned ones die into pools, and gravity holds the next enemies inside them.' },
@@ -99,7 +99,7 @@ export const COMBOS: Combo[] = [
     what: 'Frost slows and freezes the crowd so it stays packed; jolts jump through the packed enemies and cascade.' },
   { name: 'Heavy enemy, taken apart', towers: [{ el: 'corrosion', weapon: 'gunner', keystone: 'Armour Dissolution' }, { el: 'radiation', weapon: 'beam', keystone: 'Contagion' }, { el: 'void', weapon: 'railgun', keystone: 'Oblivion' }],
     what: 'Corrosion strips the armour, Radiation makes it take more and repair less, Void eats its health; the Railgun\'s big hits finish it.' },
-  { name: 'Gravitational Firestorm', towers: [{ el: 'gravity', weapon: 'cannon', keystone: 'Singularity' }, { el: 'fire', weapon: 'missile', keystone: 'Chain Combustion' }, { el: 'frost', weapon: null, keystone: 'Permafrost' }],
+  { name: 'Gravitational Firestorm', towers: [{ el: 'gravity', weapon: 'cannon', keystone: 'Singularity' }, { el: 'fire', weapon: 'missile', keystone: 'Chain Combustion' }, { el: 'frost', weapon: 'plasma', keystone: 'Permafrost' }],
     what: 'Gravity squeezes the formation, frost keeps it there, every fire blast catches many; the frozen ground slows the next wave in.' },
 ];
 

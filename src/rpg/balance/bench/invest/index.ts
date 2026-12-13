@@ -1,7 +1,7 @@
 // INVEST: comparisons at equal investment (owner: INVEST; concept/docs/balance/INVEST.md). Five benchmarks, each a
 // pure function of its options and a runner, returning one BenchmarkResult (../types.ts):
 //   investEqual      invest.equal      alternative defences under the same budget, per dimension
-//   investForms      invest.forms      the 18 forms and the plain guns at equal level; second weapons and synergies
+//   investForms      invest.forms      the 21 forms and the plain guns at equal level; second weapons and synergies
 //   investKeystones  invest.keystones  the 24 element keystones at equal element points
 //   investMarginal   invest.marginal   what each step adds for what it costs
 //   investSearch     invest.search     sampling and a seeded search of the build space

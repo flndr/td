@@ -82,7 +82,8 @@
 .rb-form.is-out { opacity: 0.4; }
 
 /* second weapon chips */
-.rb-seconds { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
+/* one row: every other weapon (six with seven guns); the row follows the weapon count */
+.rb-seconds { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
 .rb-second { min-height: 48px; padding: 3px 2px; border-radius: 10px; border: 1px solid rgba(178, 107, 255, 0.45); background: var(--panel); color: var(--text); font: inherit; cursor: pointer; }
 .rb-second b { display: block; font-size: 12px; line-height: 15px; color: var(--ln-second); overflow: hidden; text-overflow: ellipsis; }
 .rb-second span { display: block; font-size: 10.5px; line-height: 13px; color: var(--muted2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

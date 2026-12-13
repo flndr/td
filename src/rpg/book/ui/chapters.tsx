@@ -2,14 +2,15 @@
 // adds as a second weapon (lanes.tsx).
 import type { JSX } from 'preact';
 import { LATER_WEAPONS, type WeaponId } from '../../contract';
-import { baseDps, DELIVERY_WORDS, PATHS, RULES, W, WEAPON_IDS, fmt, isStub, mechText, modText, STATS, wname } from '../derive';
+import { baseDps, countWord, DELIVERY_WORDS, GUN_COUNT, PAIR_COUNT, PATHS, RULES, W, WEAPON_IDS, fmt, isStub, mechText, modText, STATS, wname } from '../derive';
 import { OWNER_ROSTER, PILLARS, VISION_LINE, ruling } from '../owner';
 import { Chip, Pending } from './common';
 import { formatStat } from '../../model/format';
 import { LaneRules, LaneWeapon } from './lanes';
 import { RenameNote } from './renames';
+import { Portrait } from '../../ui/portrait';
 import { jump } from '../state';
-import { bandText, level1 } from './guns';
+import { RHYTHM_TITLE, bandText, level1 } from './guns';
 
 /* ---------- 1. idea and rules ---------- */
 
@@ -72,7 +73,7 @@ export function RosterChapter(): JSX.Element {
     <section id="roster" class="bk-chapter">
       <p class="bk-kicker">Chapter 2</p>
       <h2>The roster</h2>
-      <p>Six weapons for the first roster: thirty directional pairings. Each lends one signature mechanic when another tower takes it as its secondary mastery.</p>
+      <p>{countWord(GUN_COUNT, true)} weapons in the roster: {PAIR_COUNT} directional pairings. Each lends one signature mechanic when another tower takes it as its secondary mastery.</p>
       <div class="bk-roster">
         {WEAPON_IDS.map((w) => <RosterCard key={w} w={w} />)}
       </div>
@@ -132,14 +133,17 @@ export function WeaponChapter({ w, index }: { w: WeaponId; index: number }): JSX
         <Pending>The {wname(w)} is being designed: its designer has not delivered the file yet. The owner's line: “{OWNER_ROSTER[w]?.attack ?? '—'}”, lending “{OWNER_ROSTER[w]?.signature ?? '—'}”, paths {PATHS[w].map((p) => p.keystoneName).join(', ')}.</Pending>
       ) : (
         <>
-          <p class="bk-lead">{d.line}</p>
+          <div class="bk-whead">
+            <Portrait weapon={w} spec={null} secondary={null} class="bk-plain-pic" frame={0.8} label={`${wname(w)}, the plain gun`} />
+            <p class="bk-lead">{d.line}</p>
+          </div>
           <RenameNote w={w} />
-          <p class="bk-small"><b>Rhythm:</b> {d.band ? `${bandText(d.band, level1(w).salvo > 1)}, whatever is bought; fire rate beyond it becomes damage per shot.` : 'a steady beam, no band.'} <button class="bk-link-btn" onClick={() => jump('guns-rhythm')}>Six guns, six rhythms</button></p>
+          <p class="bk-small"><b>Rhythm:</b> {d.band ? `${bandText(d.band, level1(w).salvo > 1)}, whatever is bought; fire rate beyond it becomes damage per shot.` : 'a steady beam, no band.'} <button class="bk-link-btn" onClick={() => jump('guns-rhythm')}>{RHYTHM_TITLE}</button></p>
           <p class="bk-small">{DELIVERY_WORDS[d.delivery] ?? d.delivery}.{d.directDps?.note ? ` ${d.directDps.note}` : ''} Base: {Object.entries(d.base ?? {}).filter(([, v]) => v !== 0).map(([k, v]) => `${STATS.get(k)?.label ?? k} ${STATS.get(k) ? (k === 'armourPen' ? `${Math.round(v * 100)}%` : formatStat(STATS.get(k)!, v)) : v}`).join(', ')}.</p>
           {d.mechanics?.length ? (
             <details class="bk-fold">
               <summary>The {wname(w)}'s mechanics ({d.mechanics.length})</summary>
-              {d.mechanics.map((m) => <p key={m.id} class="bk-mech"><b>{m.name}:</b> {mechText(m)}</p>)}
+              {d.mechanics.map((m) => <p key={m.id} class="bk-mech"><b>{m.name}:</b> {mechText(m, [], d.base)}</p>)}
             </details>
           ) : null}
           <LaneWeapon w={w} />

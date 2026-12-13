@@ -37,7 +37,7 @@ export interface Situation {
 export const ARMOUR_T = 6, SHIELD_T = 6, HEAL_T = 8, BOSS_T = 3.5;
 
 /** The hand-made mixes, at the wave the game's pace gives the tower's level. The counts, spacing and toughness were
- *  chosen (2026-12-13, measured, INVEST.md) so that the median of the 18 forms at level 20 eliminates roughly half to
+ *  chosen (2026-12-13, measured, INVEST.md) so that the median of the 18 forms (the six guns' of that day) at level 20 eliminates roughly half to
  *  three quarters of the threat of each mix. Crowd situations press with numbers (dense columns); single-target
  *  situations (armour, shield, heal, boss) press with tough enemies spaced so that a gun meets one to three at a time.
  *  The benchmark's design, never a game number. */
@@ -177,6 +177,8 @@ export function intendedOfBest(best: string): string[] {
   if (/boss|one big|big enem/.test(b)) out.push('boss');
   if (/shield/.test(b)) out.push('shield');
   if (/fast/.test(b)) out.push('fast');
+  // "hidden enemies" (Plasma Field's chip): the Phantoms, who walk in the 'fast' situation (Runners and Phantoms)
+  if (/hidden|phantom/.test(b)) out.push('fast');
   if (/spread-out/.test(b)) out.push('mixed');
   return out.filter((x, i, a) => a.indexOf(x) === i);
 }

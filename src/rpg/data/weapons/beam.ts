@@ -594,28 +594,57 @@ const arc: PairDef = {
 };
 
 
-/* ---------- beam+plasma: Plasma Beam ----------
- * PLACEHOLDER (Plasma skeleton, 13 December 2026): written by GUN only so that the data lint (every pairing present)
- * and the tests pass. PAIRS-B replaces this whole block (its lane, synergies, bars, stats and mechanics) with the
- * real pairing (concept/docs/next/PLASMA_PREVIEW.md section 4). Until then the gateway grants Plasma's general lent
- * field (plasma.lend: hits leave small plasma fields) and the synergies do nothing. */
-const PLASMA_BEAM_PAIR_A = synergy('beam+plasma', 'plasma-trail', 'Plasma Trail', 'radius', 1.5, 'Crowds', { text: 'Placeholder: not built yet' }, [], 'Placeholder');
-const PLASMA_BEAM_PAIR_B = synergy('beam+plasma', 'disruptor-beam', 'Disruptor Beam', 'shield', 3.5, 'One big enemy', { text: 'Placeholder: not built yet' }, [], 'Placeholder');
+/* ---------- beam+plasma: Plasma Beam (Plasma's lent field: plasma.lendShare, plasma.lendRadius, plasma.lendTime,
+ * plasma.lendShield) ----------
+ * concept/docs/next/PLASMA_PREVIEW.md section 4: "The enemy the beam burns drips plasma: a field travels with it and
+ * hurts the enemies walking beside it." The gateway, the lane and both synergies carry the proposal's numbers: a
+ * field rides on the beam's target at 25% of the beam's damage a second (the lent field: radius 2, half a tile; x2.5
+ * against shields; plasma.lendShare 30 -> 25) and lies 1.5 s where the target dies; the lane +5% a step; Plasma
+ * Trail drops a field every 0.5 s, each lying 2 s; Disruptor Beam keeps the shield down at full focus while the beam
+ * holds the target. "The beam's damage" is its damage a second without focus, as Charged Beam and Piercing Beam
+ * read it (a field's damage is set when it is laid).
+ * DERIVED, NOT MEASURED (the proposal names no trade-off and no bar): Plasma Trail's trade-off, focus cap -25%, is
+ * Seeker Swarm's and Endless Line's (this gun's crowd synergies); Disruptor Beam's, range -15%, is Overdrive Lens's
+ * and Tireless Chase's (its one-big-enemy synergies). The bars: trail fields lie +0.2 s a step (a tenth of the
+ * synergy's 2 s, as Kept Focus +5 on 75 and Sharp Seekers +8 on 40 lie near it; 3 s at most keeps a target's trail
+ * within the fight's zones per tower); the shield stays down +0.4 s a step after the beam lets go (2 s full, Plasma's
+ * own Disrupted). */
+const PLASMA_TRAIL = synergy('beam+plasma', 'plasma-trail', 'Plasma Trail', 'radius', 1.5, 'Crowds', {
+  text: 'The target drops a field behind it every 0.5 s, each lying 2 s',
+  mods: [{ stat: 'beam.focusMax', op: 'mul', value: 0.75 }],
+}, ['beam+plasma.trail'], 'Focus cap -25%');
+const DISRUPTOR_BEAM = synergy('beam+plasma', 'disruptor-beam', 'Disruptor Beam', 'shield', 3.5, 'One big enemy', {
+  text: 'At full focus the target\'s shield cannot come back while the beam holds it',
+  mods: [{ stat: 'range', op: 'mul', value: 0.85 }],
+}, ['beam+plasma.disruptor'], 'Range -15%');
+
 const PLASMA_BEAM_PAIR: PairDef = {
   id: 'beam+plasma', primary: 'beam', secondary: 'plasma',
   name: 'Plasma Beam',
   text: 'The enemy the beam burns drips plasma: a field travels with it and hurts the enemies walking beside it.',
-  role: 'Placeholder: plasma fields under the tower\'s hits.',
+  role: 'Turns the beam\'s target into a torch that burns its escort.',
   bullets: [],
-  gateway: { text: 'Hits leave a plasma field: 30% of the hit a second for 1.5 s', grants: ['plasma.lend'] },
-  stats: [],
-  mechanics: [],
+  gateway: {
+    text: 'A field of radius 2 rides on the target: 25% of the beam a second; 1.5 s where it dies',
+    mods: [{ stat: 'plasma.lendShare', op: 'add', value: -5 }],
+    grants: ['beam+plasma.drip'],
+  },
+  stats: [
+    { id: 'beam+plasma.trailEvery', label: 'Trail field every', unit: 's', digits: 1, base: 0.5, min: 0.1, lowerIsBetter: true, conditional: true },
+    { id: 'beam+plasma.trailTime', label: 'Trail field duration', unit: 's', digits: 1, base: 2, min: 0, conditional: true },
+    { id: 'beam+plasma.disrupt', label: 'Shield kept down after the beam', unit: 's', digits: 1, base: 0, min: 0, conditional: true },
+  ],
+  mechanics: [
+    { id: 'beam+plasma.drip', name: 'Plasma Beam', text: 'A plasma field of radius {plasma.lendRadius} rides on the beam\'s target: every enemy in it takes {plasma.lendShare} of the beam\'s damage a second (without focus), {plasma.lendShield} against shields whatever the tower\'s own. Where the target dies the field lies {plasma.lendTime}.', stats: ['plasma.lendRadius', 'plasma.lendShare', 'plasma.lendShield', 'plasma.lendTime'] },
+    { id: 'beam+plasma.trail', name: 'Plasma Trail', text: 'The beam\'s target drops a field like the one it carries every {beam+plasma.trailEvery}, each lying {beam+plasma.trailTime} where it fell.', stats: ['beam+plasma.trailEvery', 'beam+plasma.trailTime'] },
+    { id: 'beam+plasma.disruptor', name: 'Disruptor Beam', text: 'At full focus the beam\'s target is Disrupted while the beam holds it: its shield cannot regrow, and it stays down {beam+plasma.disrupt} after the beam leaves it.', stats: ['beam+plasma.disrupt'] },
+  ],
   nodes: [
-    pairLane('beam+plasma', 'Plasma Beam', 'radius', (r) => ({ text: `Plasma fields: ${30 + 6 * r}% of the hit a second`, mods: [{ stat: 'plasma.lendShare', op: 'add', value: 6 * r }] })),
-    PLASMA_BEAM_PAIR_A,
-    PLASMA_BEAM_PAIR_B,
-    bar(PLASMA_BEAM_PAIR_A, 'plasma-trail-power', 'Plasma Trail Power', 'radius', (r) => ({ text: `Plasma fields: +${4 * r}% of the hit a second`, mods: [{ stat: 'plasma.lendShare', op: 'add', value: 4 * r }] })),
-    bar(PLASMA_BEAM_PAIR_B, 'disruptor-beam-power', 'Disruptor Beam Power', 'shield', (r) => ({ text: `Plasma field radius +${5 * r}%`, mods: [{ stat: 'plasma.lendRadius', op: 'pct', value: 5 * r }] })),
+    pairLane('beam+plasma', 'Plasma Beam', 'radius', (r) => ({ text: `Riding field +${5 * r}% of the beam`, mods: [{ stat: 'plasma.lendShare', op: 'add', value: 5 * r }] })),
+    PLASMA_TRAIL,
+    DISRUPTOR_BEAM,
+    bar(PLASMA_TRAIL, 'long-trail', 'Long Trail', 'radius', (r) => ({ text: `Trail fields lie +${r2(0.2 * r)} s`, mods: [{ stat: 'beam+plasma.trailTime', op: 'add', value: r2(0.2 * r) }] })),
+    bar(DISRUPTOR_BEAM, 'lingering-disruption', 'Lingering Disruption', 'shield', (r) => ({ text: `Shield down +${r2(0.4 * r)} s after the beam`, mods: [{ stat: 'beam+plasma.disrupt', op: 'add', value: r2(0.4 * r) }] })),
   ],
 };
 

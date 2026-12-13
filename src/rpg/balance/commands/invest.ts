@@ -32,7 +32,7 @@ hypothesis (in the JSON); investment dimensions (gold, experience, points, pads)
 
   equal       alternative defences under the same budget: many plain towers or few trained ones, spread or
               concentrated experience, one lane or four, the form early or late, an element or a further tower
-  forms       the 18 forms and each plain gun at the same level and points, in their intended and other
+  forms       the 21 forms and each plain gun at the same level and points, in their intended and other
               situations; second weapons and synergies on a sample
   keystones   the 24 element keystones at 7 element points (level 26) against the element's root alone and no
               element; per element point; on several carriers; strictly dominated branches; level 40 (full)
@@ -67,7 +67,7 @@ Examples:
 
 export const command: BalanceCommand = {
   name: 'invest',
-  summary: 'Equal-investment benchmarks: equal budgets, the 18 forms, the 24 keystones, marginal steps, build search.',
+  summary: 'Equal-investment benchmarks: equal budgets, the 21 forms, the 24 keystones, marginal steps, build search.',
   usage,
   async run(args) {
     const { flags, positional } = parseArgs(args, SPEC);

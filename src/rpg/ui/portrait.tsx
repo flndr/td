@@ -243,8 +243,58 @@ const beam: Head = (v) => {
   );
 };
 
-// provisional (Plasma skeleton): SCREENS replaces this (Plasma borrows the Beam's head until its own is drawn)
-const HEADS: Record<WeaponId, Head> = { gunner, cannon, missile, railgun, arc, beam, plasma: beam };
+/** Plasma's hot rose-pink glow (the artist's) and its white-hot core. */
+const PK = '#ff3a8c', PK_CORE = '#ffe3f0';
+const orb = (cx: number, cy: number, rx: number, ry = rx): JSX.Element => (
+  <g filter="url(#rpGlow)"><ellipse cx={cx} cy={cy} rx={rx} ry={ry} fill={PK} /><ellipse cx={cx} cy={cy} rx={rx * 0.45} ry={ry * 0.45} fill={PK_CORE} /></g>
+);
+
+const plasma: Head = (v) => {
+  // plain: a short barrel in two containment rings with a shot at the muzzle; lance: long and narrow, three rings,
+  // a stretched heavy shot; field: wide, a big orb held in two prongs; storm: three short nozzles in a fan
+  if (v === 2) {
+    return (
+      <g>
+        <Body w={58} />
+        <rect {...S} x="114" y="62" width="14" height="36" rx="3" fill="url(#rpM)" />
+        {[[-9, 66], [0, 80], [9, 94]].map(([d, y]) => (
+          <g key={y}>
+            <path {...S} fill="url(#rpB)" d={`M126 ${y - 5}L160 ${y - 5 + d}V${y + 5 + d}L126 ${y + 5}Z`} />
+            <rect {...S} x="140" y={y - 7 + d * 0.4} width="6" height="14" rx="2" fill="#2a303b" />
+            {orb(163, y + d, 3.6)}
+          </g>
+        ))}
+      </g>
+    );
+  }
+  const end = v === 0 ? 186 : v === 1 ? 160 : 170;
+  const r = v === 0 ? 7 : v === 1 ? 14 : 10;
+  const rings = v === 0 ? [134, 150, 166] : v === 1 ? [132] : [134, 152];
+  return (
+    <g>
+      <Body w={v === 1 ? 62 : 58} />
+      <path {...S} fill="url(#rpB)" d={`M116 ${80 - r - 3}L${end - 6} ${80 - r}V${80 + r}L116 ${80 + r + 3}Z`} />
+      {rings.map((x) => (
+        <g key={x}>
+          <rect {...S} x={x} y={80 - r - 4} width="7" height={2 * r + 8} rx="2" fill="#2a303b" />
+          <rect x={x + 2.5} y={80 - r - 1} width="2" height={2 * r + 2} fill={PK} opacity="0.9" filter="url(#rpGlow)" />
+        </g>
+      ))}
+      {v === 1
+        ? <g>
+          <path {...S} fill="url(#rpM)" d={`M${end - 8} ${80 - r - 2}L${end + 10} ${80 - r - 8}V${80 - r - 2}L${end} ${80 - r + 4}Z`} />
+          <path {...S} fill="url(#rpM)" d={`M${end - 8} ${80 + r + 2}L${end + 10} ${80 + r + 8}V${80 + r + 2}L${end} ${80 + r - 4}Z`} />
+          {orb(end + 6, 80, 10)}
+        </g>
+        : <g>
+          <ellipse {...S} cx={end - 2} cy="80" rx="5" ry={r + 3} fill="url(#rpM)" />
+          {v === 0 ? orb(end + 6, 80, 8, 4) : orb(end + 4, 80, 6)}
+        </g>}
+    </g>
+  );
+};
+
+const HEADS: Record<WeaponId, Head> = { gunner, cannon, missile, railgun, arc, beam, plasma };
 
 /** The secondary mastery's hardware: a purple-lit module on the back of the housing, shaped by the lending weapon. */
 function Secondary({ w }: { w: WeaponId }): JSX.Element {
@@ -257,8 +307,7 @@ function Secondary({ w }: { w: WeaponId }): JSX.Element {
     railgun: <g>{[48, 56].map((x) => <rect key={x} {...S} x={x} y="46" width="5" height="26" fill="url(#rpB)" />)}{glow(<rect x="53" y="48" width="3" height="22" fill={P} />)}</g>,
     arc: <g>{[50, 60].map((x) => <g key={x}><rect {...S} x={x - 3} y="44" width="6" height="22" fill="#2a303b" />{[48, 54, 60].map((y) => <ellipse key={y} cx={x} cy={y} rx="5" ry="1.8" fill="none" stroke={P} stroke-width="1.3" />)}</g>)}{glow(<path fill="none" stroke={P} stroke-width="1.3" d="M50 42L55 38L60 42" />)}</g>,
     beam: <g><rect {...S} x="44" y="56" width="18" height="14" rx="3" fill="url(#rpM)" />{glow(<circle cx="53" cy="63" r="4.5" fill={P} />)}</g>,
-    // provisional (Plasma skeleton): SCREENS replaces this
-    plasma: <g><circle {...S} cx="54" cy="62" r="9" fill="url(#rpM)" />{glow(<circle cx="54" cy="62" r="5" fill={P} />)}</g>,
+    plasma: <g><circle {...S} cx="54" cy="62" r="9" fill="url(#rpM)" /><circle cx="54" cy="62" r="6.5" fill="none" stroke="#2a303b" stroke-width="2" />{glow(<circle cx="54" cy="62" r="4" fill={P} />)}{glow(<path fill="none" stroke={P} stroke-width="1.2" d="M45 52l3 3M63 52l-3 3" />)}</g>,
   };
   return (
     <g>

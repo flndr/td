@@ -669,28 +669,55 @@ const ARC_RAILGUN: PairDef = {
 };
 
 
-/* ---------- arc+plasma: Plasma Bolts ----------
- * PLACEHOLDER (Plasma skeleton, 13 December 2026): written by GUN only so that the data lint (every pairing present)
- * and the tests pass. PAIRS-B replaces this whole block (its lane, synergies, bars, stats and mechanics) with the
- * real pairing (concept/docs/next/PLASMA_PREVIEW.md section 4). Until then the gateway grants Plasma's general lent
- * field (plasma.lend: hits leave small plasma fields) and the synergies do nothing. */
-const PLASMA_BOLTS_A = synergy('arc+plasma', 'field-chain', 'Field Chain', 'radius', 1.5, 'Crowds', { text: 'Placeholder: not built yet' }, [], 'Placeholder');
-const PLASMA_BOLTS_B = synergy('arc+plasma', 'disruptor-bolt', 'Disruptor Bolt', 'shield', 3.5, 'One big enemy', { text: 'Placeholder: not built yet' }, [], 'Placeholder');
+/* ---------- arc+plasma: Plasma Bolts (Plasma's lent field: plasma.lendShare, plasma.lendTime, plasma.lendShield,
+ * plasma.lendGuard) ----------
+ * concept/docs/next/PLASMA_PREVIEW.md section 4: "The last enemy of each chain is left standing in a field of plasma;
+ * longer chains, wider fields." The gateway, the lane and both synergies carry the proposal's numbers: a field at
+ * the chain's end of 30% of the bolt a second for 1.5 s (the lent field: x2.5 against shields, at most one every
+ * 0.5 s), radius 0.4 tile (1.6) +0.05 tile (0.2) per jump; the lane is Plasma's general lane (+6% a step); Field
+ * Chain puts a field at half strength under every other enemy of the chain; Disruptor Bolt sends the spare jumps
+ * back to the first target, each keeping its shield down 1 s longer.
+ * DERIVED, NOT MEASURED (the proposal names no trade-off and no bar): Disruptor Bolt's trade-off, jump damage -10,
+ * and its revoking Rebound are Pursuit Lock's (arc+missile: the other synergy that turns the spare jumps back);
+ * Field Chain's trade-off is its own half strength. The bars add a tenth of the synergy's number a step, as Bigger
+ * Blasts (+4 on 40) and Hard Pursuit (+10 on 100): chain fields +5% a step on 50, +0.1 s a step on 1 s per
+ * returned jump. */
+const FIELD_CHAIN = synergy('arc+plasma', 'field-chain', 'Field Chain', 'radius', 1.5, 'Crowds', {
+  text: 'Every enemy on the chain gets a small field too, each at 50% strength',
+  mods: [{ stat: 'arc+plasma.chainShare', op: 'add', value: 50 }],
+}, ['arc+plasma.fieldChain'], 'Chain fields at half strength');
+const DISRUPTOR_BOLT = synergy('arc+plasma', 'disruptor-bolt', 'Disruptor Bolt', 'shield', 3.5, 'One big enemy', {
+  text: 'Spare jumps return to the first target, each keeping its shield down 1 s longer',
+  mods: [{ stat: 'arc+plasma.returnDisrupt', op: 'add', value: 1 }, { stat: 'arc.chainShare', op: 'add', value: -10 }],
+}, ['arc+plasma.disruptor'], 'Jump damage -10%', ['arc.rebound']);
+
 const PLASMA_BOLTS: PairDef = {
   id: 'arc+plasma', primary: 'arc', secondary: 'plasma',
   name: 'Plasma Bolts',
   text: 'The last enemy of each chain is left standing in a field of plasma; longer chains, wider fields.',
-  role: 'Placeholder: plasma fields under the tower\'s hits.',
+  role: 'Leaves plasma where the chain ends, on the far side of a crowd.',
   bullets: [],
-  gateway: { text: 'Hits leave a plasma field: 30% of the hit a second for 1.5 s', grants: ['plasma.lend'] },
-  stats: [],
-  mechanics: [],
+  gateway: {
+    text: 'A field at the chain\'s end: 30% of the bolt a second for 1.5 s, radius 1.6, +0.2 per jump',
+    grants: ['arc+plasma.end'],
+  },
+  stats: [
+    { id: 'arc+plasma.radius', label: 'End field radius', digits: 1, base: 1.6, min: 0, conditional: true },
+    { id: 'arc+plasma.radiusPerJump', label: 'End field radius per jump', digits: 2, base: 0.2, min: 0, conditional: true },
+    { id: 'arc+plasma.chainShare', label: 'Chain field strength', unit: '%', base: 0, min: 0, max: 100, conditional: true },
+    { id: 'arc+plasma.returnDisrupt', label: 'Shield kept down per returned jump', unit: 's', digits: 1, base: 0, min: 0, conditional: true },
+  ],
+  mechanics: [
+    { id: 'arc+plasma.end', name: 'Plasma Bolts', text: 'The last enemy of each chain is left standing in a plasma field of radius {arc+plasma.radius}, {arc+plasma.radiusPerJump} wider per jump made, for {plasma.lendTime}: every enemy in it takes {plasma.lendShare} of the bolt a second, {plasma.lendShield} against shields whatever the tower\'s own. At most one field every {plasma.lendGuard}.', stats: ['arc+plasma.radius', 'arc+plasma.radiusPerJump', 'plasma.lendTime', 'plasma.lendShare', 'plasma.lendShield', 'plasma.lendGuard'] },
+    { id: 'arc+plasma.fieldChain', name: 'Field Chain', text: 'With each end field, every other enemy on the chain is left standing in a field of radius {arc+plasma.radius} at {arc+plasma.chainShare} of its strength.', stats: ['arc+plasma.radius', 'arc+plasma.chainShare'] },
+    { id: 'arc+plasma.disruptor', name: 'Disruptor Bolt', text: 'Jumps with no new enemy to reach return to the bolt\'s first target with {arc.chainShare} of the hit each, and each keeps its shield down {arc+plasma.returnDisrupt} longer: it is Disrupted and cannot regrow, whoever hits it next.', stats: ['arc.chainShare', 'arc+plasma.returnDisrupt'] },
+  ],
   nodes: [
-    pairLane('arc+plasma', 'Plasma Bolts', 'radius', (r) => ({ text: `Plasma fields: ${30 + 6 * r}% of the hit a second`, mods: [{ stat: 'plasma.lendShare', op: 'add', value: 6 * r }] })),
-    PLASMA_BOLTS_A,
-    PLASMA_BOLTS_B,
-    bar(PLASMA_BOLTS_A, 'field-chain-power', 'Field Chain Power', 'radius', (r) => ({ text: `Plasma fields: +${4 * r}% of the hit a second`, mods: [{ stat: 'plasma.lendShare', op: 'add', value: 4 * r }] })),
-    bar(PLASMA_BOLTS_B, 'disruptor-bolt-power', 'Disruptor Bolt Power', 'shield', (r) => ({ text: `Plasma field radius +${5 * r}%`, mods: [{ stat: 'plasma.lendRadius', op: 'pct', value: 5 * r }] })),
+    pairLane('arc+plasma', 'Plasma Bolts', 'radius', (r) => ({ text: `End field +${6 * r}% of the bolt`, mods: [{ stat: 'plasma.lendShare', op: 'add', value: 6 * r }] })),
+    FIELD_CHAIN,
+    DISRUPTOR_BOLT,
+    bar(FIELD_CHAIN, 'strong-chain-fields', 'Strong Chain Fields', 'radius', (r) => ({ text: `Chain field strength +${5 * r}%`, mods: [{ stat: 'arc+plasma.chainShare', op: 'add', value: 5 * r }] })),
+    bar(DISRUPTOR_BOLT, 'held-disruption', 'Held Disruption', 'shield', (r) => ({ text: `Shield down +${r2(0.1 * r)} s more per returned jump`, mods: [{ stat: 'arc+plasma.returnDisrupt', op: 'add', value: r2(0.1 * r) }] })),
   ],
 };
 

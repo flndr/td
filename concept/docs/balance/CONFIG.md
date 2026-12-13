@@ -178,10 +178,14 @@ data each time, so an applied configuration shows in them. `config reference --w
 `src/rpg/balance/targets/index.ts`, each set with its source and marked `target` or `hypothesis`:
 
 - **The owner's table of guns against enemies** (`OWNER_GUN_TABLE`, `gunTable()`): TARGET. From
-  `BFG_ENEMY_SYSTEM_OWNER_SPEC.md` 6.1, made the target by the owner's decisions. Plasma dropped. The "Arc / Beam"
-  column is met when at least one of the two guns reaches it; footnotes 1 (Arc, chains) and 2 (Beam, sustained)
-  kept per row.
-- **The brief's weapon expectations, element expectations, bands** (section 13): HYPOTHESIS. Plasma dropped.
+  `BFG_ENEMY_SYSTEM_OWNER_SPEC.md` 6.1, made the target by the owner's decisions. Seven guns in six columns
+  (`GUN_COLUMNS`): the "Arc / Beam" column is met when at least one of the two guns reaches it; footnotes 1 (Arc,
+  chains) and 2 (Beam, sustained) kept per row. The Plasma column is the owner's own, back since the owner's
+  decision of 13 December 2026 to add Plasma as the seventh gun (`concept/docs/next/PLASMA_BUILD.md`); it overtakes
+  the decision of 12 December 2026 (`BFG_OWNER_DECISIONS.md`: six guns, the Plasma column dropped). Plasma's column
+  reads + everywhere but Bulwark ~ and Sentinel ++.
+- **The brief's weapon expectations, element expectations, bands** (section 13): HYPOTHESIS. The weapon table has its
+  own Plasma row (Effective, Effective, Effective, Situational, Strong), kept as the brief's.
 - **The brief's threat table** (12.1) beside the game's threat, health and speed (`threatComparison()`).
 - **The brief's starting limits** (14) beside the game's limits, each with its tunable path (`limitComparison()`).
 - `sourceDifferences()` lists every place two sources differ, computed from the data now.
@@ -191,7 +195,7 @@ data each time, so an applied configuration shows in them. `config reference --w
 - Owner's table against the brief's (on the five enemies the brief's columns stand for: Swarm, Runner, Tank as the
   Juggernaut, Armour as the Bulwark, Shield as the Sentinel): one cell, **Gunner against Tank**: the owner says ~
   (situational), the brief says Weak (-). Every other cell agrees (Arc / Beam: the better of the brief's Arc and
-  Beam). Neither is chosen.
+  Beam; Plasma: all five of the brief's Plasma row agree with the owner's Plasma column). Neither is chosen.
 - Threat, brief 12.1 against the game (waves data): Swarm 0.1 / 0.3, Runner 1.5 / 2, Juggernaut 10 / 3.5, Bulwark
   5 / 3.5, Sentinel 4 / 3, Revenant 4 / 2.3, Splitter 3 / 2.5, Broodmother 8 / 5, Medic 3 / 4, Guardian 5 / 7.5.
   Grunt, Phantom and Carrier agree. Health and speed multipliers agree for all thirteen.

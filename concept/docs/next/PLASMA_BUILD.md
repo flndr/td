@@ -138,10 +138,36 @@ and behaves exactly as before (its hash too).
 
 **The second-weapon lane Plasma lends** lives in each pairing with Plasma as the second weapon: `x:<gun>+plasma/lane`
 (5 steps). The general lane is `plasma.lendShare` +6 a step (36 to 60%); a pairing whose gateway is about something
-else strengthens that instead. The gateway node is `s:plasma/gateway`; its mechanic `plasma.lend` is the general lent
-field (hits leave a field of `plasma.lendShare` of the hit a second, `plasma.lendRadius`, `plasma.lendTime`, x
-`plasma.lendShield` to shields whatever the tower's own multiplier, one every `plasma.lendGuard` per tower); a pairing
-may grant it as its gateway or make its own fields.
+else strengthens that instead. The gateway node is `s:plasma/gateway`; it grants `plasma.lend`, which lays NOTHING by
+itself (the lead's ruling): it only pays the tower's plasma fields every 0.25 s under the stacking rule. Each
+pairing's own gateway mechanic decides which hits leave a field and calls the one helper:
+
+```ts
+import { lendField, type LendOpts } from '../plasma/shared';   // src/rpg/sim/mechanics/plasma/shared.ts
+lendField(ctx, x, y, hitAmount, opts?: LendOpts): Zone | null
+interface LendOpts {
+  r?: number;            // radius in tiles (a line: its half-width) instead of {plasma.lendRadius} (2 = half a tile)
+  seconds?: number;      // instead of {plasma.lendTime} (1.5 s)
+  share?: number;        // multiplier on {plasma.lendShare} % of hitAmount a second (2 = double strength)
+  follow?: Foe | null;   // the field rides on this enemy and ends when it dies
+  x1?: number; y1?: number;   // a line field from (x, y) to (x1, y1), half-width r
+  free?: boolean;        // true: outside the "one every {plasma.lendGuard} s per tower" guard (default false)
+  name?: string;         // its look and the damage's name, default 'plasma.lend'; use '<gun>+plasma.<what>'
+}
+```
+
+Rules inside the helper, whatever the options: damage a second = hitAmount x {plasma.lendShare}% x share; shields take
+x{plasma.lendShield} (2.5) whatever the tower's own multiplier (the helper passes 2.5 / the tower's shieldMult, the
+core multiplies back and keeps the total in 0.5..3); at most one field every {plasma.lendGuard} (0.5) s per tower
+unless `free` (a `free` field neither waits for the guard nor starts it); the stacking rule (only the strongest of the
+tower's fields counts on an enemy, and the fields of at most two towers count on an enemy at once); damage cause
+`zone` (ignores armour, does not hold the shield's clock, the elements' zone share 0.4); the damage is dealt by
+`plasma.lend`, so its build source is the second weapon's for the meter and the telemetry. It returns the zone
+(kind `field`, look = name; move it by writing x, y, x1, y1, end it with `end()`), or null when no field was made (the
+guard, no damage, the core's 8 zones per tower). Every option is supported, line fields under the stacking rule
+included (an enemy within the half-width of the segment stands in it). The field's damage is fixed when it is laid:
+to make one stronger later, lay a new one (the strongest counts). `hitAmount` is what the pairing calls "the hit"
+(for example `hit.amount * (hit.crit ? hit.critMult : 1)`, or a shell's damage).
 
 **The six placeholder pairings** (PAIRS-A: gunner, cannon, missile; PAIRS-B: railgun, arc, beam). Each is a block
 marked `PLACEHOLDER (Plasma skeleton ...)` just above `export const PAIRS` at the end of the PRIMARY gun's file, and

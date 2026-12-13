@@ -1,5 +1,5 @@
 // invest.search (owner: INVEST): the build space is far too large to run whole (owner's brief 8.5), so it is sampled:
-// representative builds (the 18 forms), a pairwise-covering set (every pair of options of two choices at least once),
+// representative builds (the 21 forms), a pairwise-covering set (every pair of options of two choices at least once),
 // seeded random builds (a Latin sample), and a simple seeded hill climb over build keys that looks for builds that do
 // well in every situation at once; small spaces chosen by name are run whole. Every build stands at the same level
 // (the same gold, experience and points: equal investment). The search reports what it found, with the dominance
@@ -191,7 +191,7 @@ export async function investSearch(o: SearchOptions, runner: Runner): Promise<Be
       description: 'The fifteen builds with the highest mean threat share over the situations, with how many evaluated builds each dominates.',
     },
     {
-      id: 'representative', title: 'The representative builds (the 18 forms, no second weapon, no element)', rowLabel: 'build', columns: cols, rows: ev.filter((e) => e.source === 'representative').map(rowOf),
+      id: 'representative', title: 'The representative builds (the 21 forms, no second weapon, no element)', rowLabel: 'build', columns: cols, rows: ev.filter((e) => e.source === 'representative').map(rowOf),
       description: 'The reference points of the search: each form with its lanes as the bots spend them.',
     },
   ];

@@ -207,8 +207,9 @@ const PRIMARY: NodeDef[] = [
 /* =====================================================================================================
  * Secondary tree s:plasma: the gateway only. As a second weapon Plasma adds "Plasma".
  * A lent field: radius 2 (half a tile), 1.5 s, 30% of the hit that made it a second, x2.5 to shields whatever the
- * tower's own multiplier; one tower makes at most one every 0.5 s. Each X+plasma pairing's gateway says which hits
- * leave a field (and may grant plasma.lend for the general rule); its lane strengthens that (the general lane:
+ * tower's own multiplier; one tower makes at most one every 0.5 s. The gateway grants plasma.lend, which lays nothing
+ * by itself (the lead's ruling): each X+plasma pairing's gateway mechanic says which hits leave a field and calls
+ * lendField (src/rpg/sim/mechanics/plasma/shared.ts); its lane strengthens that (the general lane:
  * plasma.lendShare +6 a step, 36 to 60%).
  * ===================================================================================================== */
 
@@ -222,14 +223,14 @@ const SEC_STATS: StatDef[] = [
 
 const SEC_MECHANICS: MechanicDef[] = [
   { id: 'plasma.lend', name: 'Plasma Mastery',
-    text: 'The tower\'s hits leave a plasma field of radius {plasma.lendRadius} under their target for {plasma.lendTime}: every enemy in it takes {plasma.lendShare} of the hit a second, {plasma.lendShield} against shields whatever the tower\'s own. At most one field every {plasma.lendGuard}.',
+    text: 'Plasma fields this tower leaves (its pairing says which hits leave one): radius {plasma.lendRadius}, {plasma.lendTime}, {plasma.lendShare} of the hit a second to every enemy in it, {plasma.lendShield} against shields whatever the tower\'s own. At most one field every {plasma.lendGuard} unless the pairing says otherwise.',
     stats: ['plasma.lendShare', 'plasma.lendRadius', 'plasma.lendTime', 'plasma.lendShield', 'plasma.lendGuard'] },
 ];
 
 const SEC_NODES: NodeDef[] = [
   {
     id: 's:plasma/gateway', kind: 'gateway', name: 'Plasma Mastery', glyph: 'gateway', col: 2.5, row: 0,
-    ranks: [{ text: 'Plasma: the tower\'s hits leave small plasma fields that hurt shields hardest' }],
+    ranks: [{ text: 'Plasma: small plasma fields that hurt shields hardest, where the pairing says' }],
     cost: [RULES.gateway.cost], requires: [{ level: RULES.gateway.level }], grants: ['plasma.lend'],
   },
 ];
@@ -432,7 +433,7 @@ const LINE = synergy('plasma+railgun', 'plasma-line', 'Plasma Line', 'pierce', 1
 const BREACH = synergy('plasma+railgun', 'breach-shot', 'Breach Shot', 'armor', 3.5, 'One big enemy', {
   text: 'The shot stays inside its target: +50% damage, and its field rides on the target for 2 s',
   mods: [{ stat: 'plasma+railgun.breach', op: 'add', value: 50 }, { stat: 'plasma+railgun.rideTime', op: 'add', value: 2 }],
-}, ['plasma+railgun.breach'], 'No piercing', ['plasma+railgun.pierce']);
+}, ['plasma+railgun.breach'], 'No piercing', ['railgun.passThrough', 'plasma+railgun.pierce']);
 
 const PLASMA_RAILGUN: PairDef = {
   id: 'plasma+railgun', primary: 'plasma', secondary: 'railgun',

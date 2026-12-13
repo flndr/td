@@ -63,7 +63,7 @@ export interface KeystoneOptions extends CommonOptions {
 export const KEYSTONES_KIND = 'invest.keystones';
 /** Level whose element points (7) pay exactly the shortest way to a keystone; 40 gives 14 (13 for a whole branch). */
 export const KEYSTONE_LEVEL = 26;
-export const FULL_CARRIERS = ['gunner/spec/rapid', 'cannon/spec/cluster', 'missile/spec/swarm', 'railgun/spec/mass', 'arc/spec/chain', 'beam/spec/sweep'];
+export const FULL_CARRIERS = ['gunner/spec/rapid', 'cannon/spec/cluster', 'missile/spec/swarm', 'railgun/spec/mass', 'arc/spec/chain', 'beam/spec/sweep', 'plasma/spec/field'];
 const QUICK_CARRIERS = ['gunner/spec/rapid'];
 const QUICK_PROBES = ['column', 'armour', 'shield'];
 
@@ -220,7 +220,7 @@ export async function investKeystones(o: KeystoneOptions, runner: Runner): Promi
         key: `${k.element}-${k.branch}`, label: k.name, group: k.element,
         cells: Object.fromEntries(carriers.map((c) => [`gain:${c}`, comparisonCell(grid.compare(rowKey(c, `${k.element}-${k.branch}`, L), rowKey(c, `${k.element}-root`, L), [...(KEYSTONE_INTENDED[k.node.id] ?? [])], 'threatShare'), grid.repro(rowKey(c, `${k.element}-${k.branch}`, L), [...(KEYSTONE_INTENDED[k.node.id] ?? [])]))])),
       })),
-      description: `The gain of each keystone over its element's root, in its intended situation, on each carrier of the sample (one form of each gun, chosen to cover the deliveries: fast bullets, shells, homing missiles, piercing rails, chains, a beam). Same level ${L}, same seeds.`,
+      description: `The gain of each keystone over its element's root, in its intended situation, on each carrier of the sample (one form of each gun, chosen to cover the deliveries: fast bullets, shells, homing missiles, piercing rails, chains, a beam, lobbed orbs that leave plasma fields). Same level ${L}, same seeds.`,
     });
   }
 

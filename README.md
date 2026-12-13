@@ -80,14 +80,17 @@ combinations. The direction is written down in
 |---|---|
 | https://flndr.github.io/td/ | The landing page: the weapons, how a tower grows, what a run is like. |
 | https://flndr.github.io/td/rpg/ | **The game.** One page, made for a phone held upright; a run is saved on the device. |
+| https://flndr.github.io/td/lab/ | The Balance Lab: the game's own fight run in the browser, a stored test or one you build, the game's numbers against a changed copy, side by side ([`concept/docs/balance/LAB.md`](concept/docs/balance/LAB.md)). |
+| https://flndr.github.io/td/lab/report/ | The latest published balance report: the summary page of the balancing framework, a committed snapshot in [`balance/published/`](balance/published/README.md) (refresh: `bun scripts/balance.ts report --summary`, then `bun scripts/balance-publish.ts`, then commit). |
+| https://flndr.github.io/td/preview/plasma/ | The Plasma preview: a possible seventh gun and its three forms, each firing on a piece of lane. Previews are built from `src/site/preview/`; how to add one: [`concept/docs/PREVIEWS.md`](concept/docs/PREVIEWS.md). |
 | https://flndr.github.io/td/book/ | The design book: every weapon with its lanes, forms and upgrades, the 30 pairings with their synergies, the eight elements with their trees, the six guns' rhythms, the 13 enemies with their offspring, how they defend themselves, modifiers and tiers, the six bosses, the campaign's 100 waves with every wave listed, the nine targeting modes, the upgrades renamed on 12 December 2026, and what is still open. It is built from the same data the game fights with. |
 
 https://flndr.github.io/td/version.txt names the commit the site was built from.
 
 Two earlier games live in this repository too, under their old name Age of Defense: one about a single machine
 and its mastery tree, and the first one with eight tower types and six ages. Their source stays here, but the
-site no longer builds or serves them (their old addresses `play/`, `classic/`, `lab/` ... answer with the
-site's 404 page).
+site no longer builds or serves them (their old addresses `play/`, `classic/`, `machine/` ... answer with the
+site's 404 page; `lab/` is now the Balance Lab).
 
 ## Running it locally
 
@@ -103,7 +106,7 @@ bun run build:rpggame  # typecheck, then the game into dist-rpggame/ (one index.
 bun run build:rpgbook  # typecheck, then the design book into dist-rpgbook/index.html (one file, plus its pictures in img/)
 bun run build:rpg      # typecheck, then the tower screens as a page of their own into dist-rpg/
 bun run dev:site       # Vite dev server for the website pages
-bun run site           # builds everything (this game, the book, the website) and assembles site-out/
+bun run site           # builds everything (this game, the book, the Balance Lab, the website, the previews) and assembles site-out/
 ```
 
 `VITE_QA=1 bunx vite build --config vite.rpggame.config.ts --outDir <folder>` makes a test build: it keeps the
@@ -170,7 +173,7 @@ engine, no server: the whole game is static files.
 | `src/rpg/audio/` | Sound, synthesized in the browser (no sound files). |
 | `src/rpg/book/` | The design book, generated from the data (and the plan for the next update from `concept/docs/next/data/`); the concept art it shows is in `src/rpg/book/public/img/`. |
 | `art/rpg/`, `public/art/rpg/` | The art pipeline and its output (below). |
-| `src/site/`, `site/`, `scripts/site-assemble.ts` | The website. The landing page reads the weapons, their forms, what each adds as a second weapon and the rules' numbers from the game's data at build time. |
+| `src/site/`, `site/`, `scripts/site-assemble.ts` | The website. The landing page reads the weapons, their forms, what each adds as a second weapon and the rules' numbers from the game's data at build time. Its workshop links the Balance Lab, the published balance report (`balance/published/`) and the previews (`src/site/preview/`, [`concept/docs/PREVIEWS.md`](concept/docs/PREVIEWS.md)). |
 | `concept/docs/` | Vision, design, the fight's rules, balance reports, playtests and the lead's notes. |
 | `src/` outside `rpg/` and `site/` | The earlier games (the machine game in `src/mastery/`, the classic game, the lab). |
 
@@ -197,7 +200,8 @@ push, because the branch gets many work-in-progress commits.
    published.
 2. Installs with Bun, typechecks and runs the unit tests.
 3. Builds and assembles everything with `bun scripts/site-assemble.ts --build` (the same as `bun run site`): the
-   website at the root, the game under `rpg/`, the design book under `book/`.
+   website at the root, the game under `rpg/`, the design book under `book/`, the Balance Lab under `lab/`, the
+   published balance report under `lab/report/`, the previews under `preview/<id>/`.
 4. Deploys the result.
 
 **To publish a commit:**

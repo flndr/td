@@ -1,0 +1,10 @@
+{
+  "id": "plasma-vs-sentinels",
+  "description": "Micro: a Plasma tower at level 20 with no form (its points over the four lanes, as the matrix's plain gun) against six shielded Sentinels of wave 25, two seconds apart: shields at x2.5, and a shield its shot breaks stays down (Disrupted).",
+  "mode": "micro",
+  "tags": ["examples", "micro", "plasma"],
+  "wave": 25,
+  "towers": [{ "build": "plasma/ranks/root+speed@5+power@5+reach@5+spread@4", "level": 20 }],
+  "enemies": [{ "enemy": "sentinel", "count": 6, "every": 2 }],
+  "stop": { "time": 60 }
+}

@@ -462,6 +462,10 @@ button.bk-prow:active { background: rgba(255, 255, 255, 0.05); }
 .bk-lanes li, .bk-ups li { margin-top: 5px; }
 .bk-form { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--hair); }
 .bk-form-pic { width: 96px; }
+.bk-whead { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 14px; align-items: center; }
+.bk-whead .bk-lead { margin: 0; }
+.bk-plain-pic { width: 112px; }
+@media (min-width: 760px) { .bk-whead { grid-template-columns: 150px minmax(0, 1fr); } .bk-plain-pic { width: 150px; } }
 .bk-form-n { font-family: var(--head); font-size: 18px; font-weight: 700; }
 .bk-form p { margin: 3px 0 0; }
 .bk-best { display: inline-block; margin-left: 4px; padding: 1px 8px; border-radius: 99px; border: 1px solid rgba(111, 227, 154, 0.6); color: #6fe39a; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; vertical-align: 2px; }
@@ -593,6 +597,16 @@ button.bk-prow:active { background: rgba(255, 255, 255, 0.05); }
 .s-m { color: #ff8a99; background: rgba(255, 138, 153, 0.1); }
 .s-n { color: var(--muted2); }
 .bk-mx td.is-dif { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.6); }
+.bk-mxbox { overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; margin-top: 12px; }
+.bk-mxbox .bk-mx { margin-top: 0; min-width: 340px; }
+.bk-mxbox .bk-mx thead th { overflow-wrap: normal; word-break: keep-all; }
+@media (max-width: 520px) {
+  .bk-mxbox .bk-mx thead th { font-size: 10.5px; letter-spacing: 0; }
+  .bk-mxbox .bk-mx thead th:first-child { width: 94px; }
+  .bk-mxbox .bk-mx tbody th { font-size: 12.5px; }
+  .bk-mxbox .bk-mx td { font-size: 14px; }
+}
+.bk-mxbox .bk-mx tbody th, .bk-mxbox .bk-mx thead th:first-child { position: sticky; left: 0; z-index: 1; background: var(--bg, #0b0f16); }
 .bk-mx-key { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--muted); margin-top: 8px !important; }
 .bk-mx-key span { display: inline-flex; align-items: center; gap: 6px; }
 .bk-mx-key b { display: inline-block; min-width: 26px; text-align: center; border-radius: 5px; font-family: var(--head); }

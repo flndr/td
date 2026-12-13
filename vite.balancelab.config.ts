@@ -1,7 +1,7 @@
 // The Balance Lab build (owner: LAB; concept/docs/balance/LAB.md): balance-lab.html with script, style and fonts
 // inlined into ONE file, dist-balancelab/index.html, that opens from anywhere and loads nothing from another host.
 // The page's worker is the page's own script (handed to a worker from a blob: URL), so the engine ships once.
-// Developer only: not part of the public website (scripts/site-assemble.ts does not know it).
+// A developer page; the website publishes it at lab/ (scripts/site-assemble.ts builds it and copies it there).
 import { defineConfig } from 'vite';
 import preact from '@preact/preset-vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';

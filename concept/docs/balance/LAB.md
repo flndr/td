@@ -26,7 +26,8 @@ bun run dev:balancelab          # development server: http://localhost:8975/bala
 `dist-balancelab/index.html` opens from anywhere (a file, any static host, the hosted page viewer): it loads
 nothing from another host, starts no download, reads no clipboard, and keeps working when local storage is
 missing. The page's worker is the page's own script, handed to a worker from a `blob:` URL, so the engine ships
-once. The lab is not part of the public website (`scripts/site-assemble.ts` does not know it).
+once. The website publishes it at `lab/` (https://flndr.github.io/td/lab/): `scripts/site-assemble.ts --build` builds
+it and copies it there, beside the latest published summary at `lab/report/`.
 
 Code: `src/rpg/balance/lab/` (`core/` is the browser-safe part: the run path, the build key pickers, the
 benchmark list, the worker; `ui/` is the page), `balance-lab.html`, `vite.balancelab.config.ts`, the test

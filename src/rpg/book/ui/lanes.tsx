@@ -53,7 +53,7 @@ export function LaneWeapon({ w }: { w: WeaponId }): JSX.Element {
             {f.band ? <p class="bk-small">Its own rhythm: {bandText(f.band, level1(w).salvo > 1)}.</p> : null}
             <p>{f.ranks[0]?.text}</p>
             {f.tradeoff ? <p class="bk-price">Price: {f.tradeoff}</p> : null}
-            {f.grants?.map((g) => { const m = MECHS.get(g); return m ? <p key={g} class="bk-small"><b>{m.name}:</b> {mechText(m, f.ranks[0]?.mods)}</p> : null; })}
+            {f.grants?.map((g) => { const m = MECHS.get(g); return m ? <p key={g} class="bk-small"><b>{m.name}:</b> {mechText(m, f.ranks[0]?.mods, d.base)}</p> : null; })}
             <ul class="bk-ups">
               {sh.upgrades(f).map((u) => <li key={u.id}><b>{u.name}</b> · {lastText(u)} <span class="bk-small">(at {u.ranks.length} ranks)</span></li>)}
             </ul>

@@ -6,7 +6,7 @@ import {
 import { loadConfig } from '../io/configs';
 import { writeJson } from '../io/json';
 import { userPath } from '../io/paths';
-import { BRIEF_BANDS, gunTable, limitComparison, sourceDifferences, threatComparison, TARGETS } from '../targets';
+import { BRIEF_BANDS, GUN_COLUMNS, gunTable, limitComparison, sourceDifferences, threatComparison, TARGETS } from '../targets';
 import type { BalanceCommand } from '../run/types';
 
 const USAGE = `balance config <subcommand> ...
@@ -105,9 +105,9 @@ function targets(args: string[]): number {
   console.log('Targets and hypotheses (never applied to the game):');
   for (const t of TARGETS) console.log(`  [${t.kind}] ${t.title}: ${t.source}`);
   const g = data.gunTable;
-  console.log("\nThe owner's table of guns against enemies (TARGET; Arc and Beam cover 'arc/beam' together):");
-  console.log(`  ${'enemy'.padEnd(12)} ${['gunner', 'cannon', 'missile', 'arc/beam', 'railgun'].map((c) => c.padEnd(9)).join('')}`);
-  for (const r of g.rows) console.log(`  ${r.enemy.padEnd(12)} ${Object.values(r.grades).map((x) => x.padEnd(9)).join('')}${r.arcBeamNote ? `arc/beam: ${r.arcBeamNote}` : ''}`);
+  console.log("\nThe owner's table of guns against enemies (TARGET; Arc and Beam cover 'arc/beam' together; Plasma its own column):");
+  console.log(`  ${'enemy'.padEnd(12)} ${GUN_COLUMNS.map((c) => c.padEnd(9)).join('')}`);
+  for (const r of g.rows) console.log(`  ${r.enemy.padEnd(12)} ${GUN_COLUMNS.map((c) => r.grades[c].padEnd(9)).join('')}${r.arcBeamNote ? `arc/beam: ${r.arcBeamNote}` : ''}`);
   console.log(`\nBands (HYPOTHESIS): ${BRIEF_BANDS.map((b) => `${b.grade} ${b.name} ${b.min}-${b.max}%`).join(', ')}`);
   console.log('\nThreat: brief section 12.1 (HYPOTHESIS) | the game (waves data)');
   for (const r of data.threat) console.log(`  ${r.enemy.padEnd(12)} threat ${String(r.brief.threat).padEnd(5)}| ${String(r.game).padEnd(5)} health ${String(r.brief.hp).padEnd(4)}| ${String(r.gameHp).padEnd(4)} speed ${String(r.brief.speed).padEnd(4)}| ${r.gameSpeed}`);

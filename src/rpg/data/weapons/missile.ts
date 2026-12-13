@@ -675,28 +675,70 @@ const MISSILE_BEAM: PairDef = {
 };
 
 
-/* ---------- missile+plasma: Plasma Missiles ----------
- * PLACEHOLDER (Plasma skeleton, 13 December 2026): written by GUN only so that the data lint (every pairing present)
- * and the tests pass. PAIRS-A replaces this whole block (its lane, synergies, bars, stats and mechanics) with the
- * real pairing (concept/docs/next/PLASMA_PREVIEW.md section 4). Until then the gateway grants Plasma's general lent
- * field (plasma.lend: hits leave small plasma fields) and the synergies do nothing. */
-const PLASMA_MISSILES_A = synergy('missile+plasma', 'plasma-carpet', 'Plasma Carpet', 'radius', 1.5, 'Crowds', { text: 'Placeholder: not built yet' }, [], 'Placeholder');
-const PLASMA_MISSILES_B = synergy('missile+plasma', 'disruptor-warhead', 'Disruptor Warhead', 'shield', 3.5, 'One big enemy', { text: 'Placeholder: not built yet' }, [], 'Placeholder');
+/* ---------- missile+plasma: Plasma Missiles (Plasma mastery's lent field: plasma.lendShare, lendTime, lendShield) ----------
+ * Every missile leaves a plasma field where it strikes, as wide as its blast (mechanics/plasma/shared.ts lendField:
+ * x2.5 against shields, the stacking rule). Numbers of the gateway, the lane and the two synergies are the
+ * proposal's (PLASMA_PREVIEW.md section 4). DERIVED, not measured (named without a number; nobody tunes them):
+ * - the synergies' tradeoffs: Plasma Carpet "Damage -20%" as Orbital Strike (the launcher's other crowd synergy that
+ *   leaves lasting damage on the ground); Disruptor Warhead "Damage -15%" as Overhead Detonation and Shockwave
+ *   Warhead (the launcher's smallest damage cost: its +25% counts only on Disrupted enemies);
+ * - the bars: Carpet Heat +4 points of field a step (two thirds of the lane's +6); Open Wounds +5 points of damage to
+ *   Disrupted enemies a step (+25% at full, the synergy's own figure again);
+ * - Plasma Carpet's joining: a missile of the same salvo that strikes within {missile+plasma.carpetReach} of the
+ *   strip's end stretches the strip to it (6, a tile and a half, about the spread of one salvo's impacts on a group: the
+ *   proposal says only that a salvo's fields join). */
+const PLASMA_CARPET = synergy('missile+plasma', 'plasma-carpet', 'Plasma Carpet', 'trail', 1.5, 'Crowds', {
+  text: 'A salvo\'s fields join into one strip along the lane that lies 2 s',
+  mods: [{ stat: 'damage', op: 'mul', value: 0.8 }],
+}, ['missile+plasma.carpet'], 'Damage -20%');
+const DISRUPTOR_WARHEAD = synergy('missile+plasma', 'disruptor-warhead', 'Disruptor Warhead', 'shield', 3.5, 'One big enemy', {
+  text: 'A shield a missile breaks stays down 3 s, and a Disrupted enemy takes +25% from this tower',
+  mods: [
+    { stat: 'missile+plasma.disrupt', op: 'add', value: 3 },
+    { stat: 'missile+plasma.disruptedDamage', op: 'add', value: 25 },
+    { stat: 'damage', op: 'mul', value: 0.85 },
+  ],
+}, ['missile+plasma.disruptor'], 'Damage -15%');
+
 const PLASMA_MISSILES: PairDef = {
   id: 'missile+plasma', primary: 'missile', secondary: 'plasma',
   name: 'Plasma Missiles',
   text: 'Every missile leaves a field of plasma where it strikes.',
-  role: 'Placeholder: plasma fields under the tower\'s hits.',
+  role: 'Lasting damage where the missiles strike; hurts shields hardest.',
   bullets: [],
-  gateway: { text: 'Hits leave a plasma field: 30% of the hit a second for 1.5 s', grants: ['plasma.lend'] },
-  stats: [],
-  mechanics: [],
+  gateway: {
+    text: 'Each impact leaves a field as wide as its blast for 1.5 s: 30% of the missile a second',
+    grants: ['missile+plasma.impact'],
+  },
+  stats: [
+    { id: 'missile+plasma.carpetTime', label: 'Plasma strip duration', unit: 's', digits: 1, base: 2, min: 0, conditional: true },
+    { id: 'missile+plasma.carpetReach', label: 'Plasma strip joins within', digits: 1, base: 6, min: 0, conditional: true },
+    { id: 'missile+plasma.disrupt', label: 'Shield kept down by a missile', unit: 's', digits: 1, base: 0, min: 0, conditional: true },
+    { id: 'missile+plasma.disruptedDamage', label: 'Damage to Disrupted enemies', unit: '%', base: 0, min: 0, conditional: true },
+  ],
+  mechanics: [
+    {
+      id: 'missile+plasma.impact', name: 'Plasma Missiles',
+      text: 'Every missile leaves a plasma field where it strikes, as wide as its blast ({missile.blast}; {plasma.lendRadius} for a missile with no blast), for {plasma.lendTime}: every enemy in it takes {plasma.lendShare} of the missile a second, {plasma.lendShield} against shields.',
+      stats: ['missile.blast', 'plasma.lendRadius', 'plasma.lendTime', 'plasma.lendShare', 'plasma.lendShield'],
+    },
+    {
+      id: 'missile+plasma.carpet', name: 'Plasma Carpet',
+      text: 'The missiles of one salvo lay one strip of plasma instead of separate fields: each missile that strikes within {missile+plasma.carpetReach} of the strip\'s end stretches it to where it struck, and the strip lies {missile+plasma.carpetTime} from the last of them.',
+      stats: ['missile+plasma.carpetReach', 'missile+plasma.carpetTime'],
+    },
+    {
+      id: 'missile+plasma.disruptor', name: 'Disruptor Warhead',
+      text: 'A shield a missile breaks cannot regrow for {missile+plasma.disrupt}: the enemy stays Disrupted, whoever hits it next. A Disrupted enemy, whoever disrupted it, takes +{missile+plasma.disruptedDamage} damage from this tower.',
+      stats: ['missile+plasma.disrupt', 'missile+plasma.disruptedDamage'],
+    },
+  ],
   nodes: [
-    pairLane('missile+plasma', 'Plasma Missiles', 'radius', (r) => ({ text: `Plasma fields: ${30 + 6 * r}% of the hit a second`, mods: [{ stat: 'plasma.lendShare', op: 'add', value: 6 * r }] })),
-    PLASMA_MISSILES_A,
-    PLASMA_MISSILES_B,
-    bar(PLASMA_MISSILES_A, 'plasma-carpet-power', 'Plasma Carpet Power', 'radius', (r) => ({ text: `Plasma fields: +${4 * r}% of the hit a second`, mods: [{ stat: 'plasma.lendShare', op: 'add', value: 4 * r }] })),
-    bar(PLASMA_MISSILES_B, 'disruptor-warhead-power', 'Disruptor Warhead Power', 'shield', (r) => ({ text: `Plasma field radius +${5 * r}%`, mods: [{ stat: 'plasma.lendRadius', op: 'pct', value: 5 * r }] })),
+    pairLane('missile+plasma', 'Plasma Missiles', 'radius', (r) => ({ text: `Impact field +${6 * r}% a second`, mods: [{ stat: 'plasma.lendShare', op: 'add', value: 6 * r }] })),
+    PLASMA_CARPET,
+    DISRUPTOR_WARHEAD,
+    bar(PLASMA_CARPET, 'carpet-heat', 'Carpet Heat', 'trail', (r) => ({ text: `Plasma strip +${4 * r}% a second`, mods: [{ stat: 'plasma.lendShare', op: 'add', value: 4 * r }] })),
+    bar(DISRUPTOR_WARHEAD, 'open-wounds', 'Open Wounds', 'shield', (r) => ({ text: `Disrupted enemies take +${5 * r}%`, mods: [{ stat: 'missile+plasma.disruptedDamage', op: 'add', value: 5 * r }] })),
   ],
 };
 

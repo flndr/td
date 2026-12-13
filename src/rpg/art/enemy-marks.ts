@@ -69,6 +69,8 @@ export const STATUS_MARKS: Record<string, string> = {
   marked: '<circle cx="12" cy="13" r="7.4"/><path d="M12 2.2v4M12 19.8v2.6M1.6 13h3.2M19.2 13h3.2"/><circle fill="currentColor" stroke="none" cx="12" cy="13" r="2.4"/>',
   exposed: '<path d="M12 2.6 20.2 7.3v9.4L12 21.4 3.8 16.7V7.3z" stroke-dasharray="3.2 2.6"/><path d="M12 7.4v6.2"/><path d="M12 17.4h.01" stroke-width="3"/>',
   shredded: '<g transform="translate(0 0)"><path d="M3.5 9.5 12 4.5l8.5 5v3.2L12 7.8l-8.5 4.9z"/><path d="M3.5 16.3 12 11.3l8.5 5v3.2L12 14.6l-8.5 4.9z"/></g><path d="M14.6 2.4 10.6 11l3 1.4-3.4 9.4" stroke-width="1.7"/>',
+  // Disrupted (Plasma): the shield's hexagon broken into two halves along a crack; it cannot regrow for a while
+  disrupted: '<path d="M10.4 2.9 3.6 6.8v9.4l6.8 3.9-1.2-4.7 2.2-4.2-2.4-2.8z"/><path d="M13.6 2.9l6.8 3.9v9.4l-6.8 3.9-1.2-4.7 2.2-4.2-2.4-2.8z"/>',
 };
 
 

@@ -68,6 +68,19 @@ is `SUITE` in `src/rpg/balance/regress/suite.ts`.
 | Enemy mechanics | `rg-en-healing`, `-regeneration`, `-protection`, `-cloaking`, `-spawning`, `-modifiers`, `-boss-harvester`, `-boss-colossus`, `-boss-hive` | healing received; regeneration and shield return; damage protection took; cloaking (targets lost, seconds without a target); offspring released per parent; every modifier and the three tiers; three bosses (seconds alive, damage taken, the Colossus's phases, the Hive's young) |
 | Balance | `rg-ctr-*` (three counter pairs), `rg-inv-*` (two equal-investment pairs), `rg-wave-05`, `-15`, `-25`, `-35`, `rg-game-generalist`, `rg-game-economy` | natural counters and equal investment as **relations** (below); campaign waves 5, 15, 25 and 35 against a defence of their level; gold over waves 1 to 8 played by two policies (gold at the end, spent on towers and training, towers built) |
 
+**Plasma, the seventh gun (13 December 2026): eleven scenarios PENDING.** `balance/scenarios/regress/plasma.json`
+holds `rg-base-plasma-shot` (the shot and its misses), `rg-base-plasma-shields` (shields at x2.5: shield removed and
+regained), `rg-base-plasma-disrupted` (a plain Plasma beside the top of the straight lane and a plain Gunner further
+down against Sentinels: the shield and health the Gunner removes, the shield the Sentinels regain), `rg-form-plasma-lance`,
+`-field`, `-storm` (the standard form scenario), `rg-form-plasma-lance-shields` (the Lance against Sentinels and
+Guardians), `rg-lend-plasma` (a Missile Launcher with Plasma Mastery and its lane, no synergy: the damage of the
+second weapon), `rg-syn-plasma-arc` (Charged Plasma), `rg-syn-railgun-plasma` (Plasma Slugs) and
+`rg-el-plasma-frost-field` (Frost on the Plasma Field: build-up, freezes, zones, frost damage). Their entries are
+`PLASMA_PENDING` in `src/rpg/balance/regress/suite.ts`, outside `SUITE`, so `regress` runs the 66 of before until
+the gun's forms and pairings have landed; then they join `SUITE` and get their baselines
+(`regress --update --only=<ids> --reason="new scenario: ..."`), and the suite has 77 scenarios. Until then
+`bun scripts/balance.ts simulate rg-form-plasma-field` (or `run regress`) runs them without a baseline.
+
 **Standard figures** of every scenario (means over its seeds): time to stop, cleared (share of seeds), enemies
 eliminated, escaped and left, offspring born, threat eliminated and escaped, gate lost, damage dealt, kills, gold
 earned, waves cleared, effects dropped, and each tower's damage when there are two or more.

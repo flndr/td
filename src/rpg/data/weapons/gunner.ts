@@ -634,28 +634,67 @@ const GUNNER_RAILGUN: PairDef = {
 };
 
 
-/* ---------- gunner+plasma: Plasma Rounds ----------
- * PLACEHOLDER (Plasma skeleton, 13 December 2026): written by GUN only so that the data lint (every pairing present)
- * and the tests pass. PAIRS-A replaces this whole block (its lane, synergies, bars, stats and mechanics) with the
- * real pairing (concept/docs/next/PLASMA_PREVIEW.md section 4). Until then the gateway grants Plasma's general lent
- * field (plasma.lend: hits leave small plasma fields) and the synergies do nothing. */
-const PLASMA_ROUNDS_A = synergy('gunner+plasma', 'plasma-belt', 'Plasma Belt', 'radius', 1.5, 'Crowds', { text: 'Placeholder: not built yet' }, [], 'Placeholder');
-const PLASMA_ROUNDS_B = synergy('gunner+plasma', 'disruptor-round', 'Disruptor Round', 'shield', 3.5, 'One big enemy', { text: 'Placeholder: not built yet' }, [], 'Placeholder');
+/* ---------- gunner+plasma: Plasma Rounds (Plasma mastery's lent field: plasma.lendShare, lendRadius, lendTime, lendShield) ----------
+ * Every few bullets a plasma round: a hard hit that breaks shields at x2.5 and leaves a small plasma field under its
+ * target (the lent field of mechanics/plasma/shared.ts lendField: x2.5 against shields, the stacking rule). Numbers
+ * of the gateway, the lane and the two synergies are the proposal's (PLASMA_PREVIEW.md section 4). DERIVED, not
+ * measured (the proposal names them without a number; nobody tunes them):
+ * - the synergies' tradeoffs: Plasma Belt "Damage -10%" as every Gunner crowd synergy (Thunderstorm, Saturation
+ *   Barrage, Swarm Fire, Kinetic Spike); Disruptor Round "Plasma fields -30%" as Boosted Rounds pays with its own
+ *   pairing's effect (charge per hit -30%);
+ * - the bars: Belt Fields +4 points of field damage a step (two thirds of the general lent lane's +6, as Deep Lock's
+ *   +4 against its lane's +5); Lasting Disruption +0.4 s a step (+2 s at full, under the Lance's Long Disruption +3). */
+const PLASMA_BELT = synergy('gunner+plasma', 'plasma-belt', 'Plasma Belt', 'radius', 1.5, 'Crowds', {
+  text: 'Every 4th bullet is a plasma round, and their fields are 50% wider',
+  mods: [
+    { stat: 'gunner+plasma.roundEvery', op: 'add', value: -4 },
+    { stat: 'plasma.lendRadius', op: 'pct', value: 50 },
+    { stat: 'damage', op: 'mul', value: 0.9 },
+  ],
+}, [], 'Damage -10%');
+const DISRUPTOR_ROUND = synergy('gunner+plasma', 'disruptor-round', 'Disruptor Round', 'shield', 3.5, 'One big enemy', {
+  text: 'Plasma rounds deal x5, and a shield one breaks stays down 3 s',
+  mods: [
+    { stat: 'gunner+plasma.roundMult', op: 'add', value: 2 },
+    { stat: 'gunner+plasma.disrupt', op: 'add', value: 3 },
+    { stat: 'plasma.lendShare', op: 'mul', value: 0.7 },
+  ],
+}, ['gunner+plasma.disruptor'], 'Plasma fields -30%');
+
 const PLASMA_ROUNDS: PairDef = {
   id: 'gunner+plasma', primary: 'gunner', secondary: 'plasma',
   name: 'Plasma Rounds',
-  text: 'Every few bullets a plasma round hits a shield hard and leaves a small field of plasma under its target.',
-  role: 'Placeholder: plasma fields under the tower\'s hits.',
+  text: 'Every few bullets a plasma round hits shields hard and leaves a small plasma field under its target.',
+  role: 'Opens shields for the board and leaves lasting damage under the target.',
   bullets: [],
-  gateway: { text: 'Hits leave a plasma field: 30% of the hit a second for 1.5 s', grants: ['plasma.lend'] },
-  stats: [],
-  mechanics: [],
+  gateway: {
+    text: 'Every 8th bullet is a plasma round: x3 damage, x2.5 to shields, a field of 30% of it a second for 1.5 s',
+    grants: ['gunner+plasma.round'],
+  },
+  stats: [
+    { id: 'gunner+plasma.roundEvery', label: 'Hits per plasma round', base: 8, lowerIsBetter: true, min: 2, integer: true, conditional: true },
+    { id: 'gunner+plasma.roundMult', label: 'Plasma round damage', unit: 'x', digits: 1, base: 3, min: 0, conditional: true },
+    { id: 'gunner+plasma.roundShield', label: 'Plasma round against shields', unit: 'x', digits: 1, base: 2.5, min: 0.5, max: 3, conditional: true },
+    { id: 'gunner+plasma.disrupt', label: 'Shield kept down by a plasma round', unit: 's', digits: 1, base: 0, min: 0, conditional: true },
+  ],
+  mechanics: [
+    {
+      id: 'gunner+plasma.round', name: 'Plasma Rounds',
+      text: 'Every {gunner+plasma.roundEvery}th bullet that hits is a plasma round: it deals {gunner+plasma.roundMult} damage and {gunner+plasma.roundShield} to shields, and leaves a plasma field of radius {plasma.lendRadius} under its target for {plasma.lendTime}: every enemy in it takes {plasma.lendShare} of the round a second, {plasma.lendShield} against shields.',
+      stats: ['gunner+plasma.roundEvery', 'gunner+plasma.roundMult', 'gunner+plasma.roundShield', 'plasma.lendRadius', 'plasma.lendTime', 'plasma.lendShare', 'plasma.lendShield'],
+    },
+    {
+      id: 'gunner+plasma.disruptor', name: 'Disruptor Round',
+      text: 'A shield a plasma round breaks cannot regrow for {gunner+plasma.disrupt}: the enemy stays Disrupted, whoever hits it next.',
+      stats: ['gunner+plasma.disrupt'],
+    },
+  ],
   nodes: [
-    pairLane('gunner+plasma', 'Plasma Rounds', 'radius', (r) => ({ text: `Plasma fields: ${30 + 6 * r}% of the hit a second`, mods: [{ stat: 'plasma.lendShare', op: 'add', value: 6 * r }] })),
-    PLASMA_ROUNDS_A,
-    PLASMA_ROUNDS_B,
-    bar(PLASMA_ROUNDS_A, 'plasma-belt-power', 'Plasma Belt Power', 'radius', (r) => ({ text: `Plasma fields: +${4 * r}% of the hit a second`, mods: [{ stat: 'plasma.lendShare', op: 'add', value: 4 * r }] })),
-    bar(PLASMA_ROUNDS_B, 'disruptor-round-power', 'Disruptor Round Power', 'shield', (r) => ({ text: `Plasma field radius +${5 * r}%`, mods: [{ stat: 'plasma.lendRadius', op: 'pct', value: 5 * r }] })),
+    pairLane('gunner+plasma', 'Plasma Rounds', 'radius', (r) => ({ text: `Plasma round damage +${20 * r}%`, mods: [{ stat: 'gunner+plasma.roundMult', op: 'pct', value: 20 * r }] })),
+    PLASMA_BELT,
+    DISRUPTOR_ROUND,
+    bar(PLASMA_BELT, 'belt-fields', 'Belt Fields', 'radius', (r) => ({ text: `Round fields +${4 * r}% a second`, mods: [{ stat: 'plasma.lendShare', op: 'add', value: 4 * r }] })),
+    bar(DISRUPTOR_ROUND, 'lasting-disruption', 'Lasting Disruption', 'shield', (r) => ({ text: `Shields stay down +${r2(0.4 * r)} s`, mods: [{ stat: 'gunner+plasma.disrupt', op: 'add', value: r2(0.4 * r) }] })),
   ],
 };
 

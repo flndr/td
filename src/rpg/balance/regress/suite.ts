@@ -76,6 +76,26 @@ export const SUITE: readonly SuiteEntry[] = [
   })),
 ];
 
+/** Plasma, the seventh gun (13 December 2026): the shot, the shield multiplier, Disrupted keeping a shield down for
+ *  another tower, each form, the Lance on shields, the lane Plasma lends as a second weapon, two pairings and an
+ *  element on Plasma (balance/scenarios/regress/plasma.json). PENDING until the gun is whole: these entries are not
+ *  in SUITE (so `regress` runs the 66 of before) until their baselines are made once the gun's forms and pairings
+ *  have landed; then they join SUITE (concept/docs/balance/REGRESS.md, "Adding a scenario"). */
+export const PLASMA_PENDING: readonly SuiteEntry[] = [
+  { scenario: 'rg-base-plasma-shot', section: 'base', covers: 'Plasma: the shot', extra: [ATTACKS, fig('missed', 'telemetry.damage.lost.missedShots', 'shots that missed')] },
+  { scenario: 'rg-base-plasma-shields', section: 'base', covers: 'Plasma: shields at x2.5', extra: [ATTACKS, fig('shieldDamage', 'telemetry.damage.total.shield', 'shield removed', 'damage'), en('sentinel', 'repair.shield', 'shield regained', 'damage')] },
+  { scenario: 'rg-base-plasma-disrupted', section: 'base', covers: 'Plasma: Disrupted keeps a shield down for another tower', extra: [tw(1, 'damage.shield', 'shield the Gunner removed', 'damage'), tw(1, 'damage.health', 'health the Gunner removed', 'damage'), en('sentinel', 'repair.shield', 'shield regained', 'damage')] },
+  ...['plasma/lance', 'plasma/field', 'plasma/storm'].map((f): SuiteEntry => ({
+    scenario: `rg-form-${f.replace('/', '-')}`, section: 'forms', covers: `form ${f}`, extra: [ATTACKS, EDPS, tw(0, 'kills', 'kills', 'enemies')],
+  })),
+  { scenario: 'rg-form-plasma-lance-shields', section: 'forms', covers: 'form plasma/lance against shields', extra: [ATTACKS, EDPS, fig('shieldDamage', 'telemetry.damage.total.shield', 'shield removed', 'damage'), en('sentinel', 'repair.shield', 'shield regained', 'damage')] },
+  { scenario: 'rg-lend-plasma', section: 'forms', covers: 'Plasma as a second weapon: its lane', extra: [ATTACKS, EDPS, tw(0, 'bySource.secondary.effective', 'damage of the second weapon', 'damage')] },
+  ...['plasma-arc', 'railgun-plasma'].map((p): SuiteEntry => ({
+    scenario: `rg-syn-${p}`, section: 'forms', covers: `synergy ${p.replace('-', ' with ')}`, extra: [ATTACKS, EDPS, tw(0, 'bySource.secondary.effective', 'damage of the second weapon', 'damage'), tw(0, 'bySource.keystone.effective', 'damage of keystones', 'damage')],
+  })),
+  { scenario: 'rg-el-plasma-frost-field', section: 'elements', covers: 'an element on Plasma (Frost on the Plasma Field)', extra: [el('frost', 'buildup.added', 'build-up added'), el('frost', 'freeze.count', 'freezes'), el('frost', 'zones.made', 'zones made'), el('frost', 'damage.effective', 'frost damage', 'damage')] },
+];
+
 /** Relations guarded on top of the single figures: the counter must stay the counter, and the equal-investment
  *  pairs keep their order (the ratio a / b of the means, against the same ratio of the baselines). */
 export const RELATIONS: readonly RelationDef[] = [

@@ -18,8 +18,8 @@ const { THREE } = K;
 export const LIGHT = { orange: 0xff8a1c, cyan: 0x2fe4ff, purple: 0xb45cff, white: 0xfff3e0,
   /** white-blue of electric arcs (hotter than the cyan strips) */ arcWhite: 0xd6f7ff,
   /** the Beam's lens: hot orange rim, near-white core */ lensRim: 0xff9a3c, lensCore: 0xffe2b8,
-  /** PREVIEW (art/rpg/weapons/plasma.js, not in the game): the Plasma gun's own glow (cell, coils, muzzles), and the
-   *  second candidate that lost the comparison. Only the Plasma preview uses these keys. */ plasma: 0xff3a8c, plasmaAlt: 0x35ffc4 };
+  /** the Plasma gun's own glow (art/rpg/weapons/plasma.js: cell, coils, muzzles; hot rose-pink), and the second
+   *  candidate that lost the comparison (art/rpg/next/preview.js glow 'plasmaAlt') */ plasma: 0xff3a8c, plasmaAlt: 0x35ffc4 };
 /** Default emissive strength of strips (the renderer tone-maps it to a hot core with a coloured rim). */
 export const GLOW_I = { orange: 3.2, cyan: 3.0, purple: 3.4, white: 2.4, arcWhite: 5.5, lensRim: 3.6, lensCore: 5, plasma: 3.6, plasmaAlt: 3.4 };
 

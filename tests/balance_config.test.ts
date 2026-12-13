@@ -8,7 +8,7 @@ import {
   ConfigError, LEFT_OUT, activeConfig, applyConfig, configHash, diffConfigs, findTunable, parseConfig, productionConfig, productionSnapshot,
   referenceGrunt, referenceGunner, registry, snapshot, tunables, validateConfig, withConfig, type BalanceConfig,
 } from '../src/rpg/balance/config';
-import { TARGETS, threatComparison, limitComparison, gunTable, sourceDifferences } from '../src/rpg/balance/targets';
+import { BRIEF_WEAPON_TABLE, GUN_COLUMNS, TARGETS, threatComparison, limitComparison, gunTable, sourceDifferences } from '../src/rpg/balance/targets';
 import { WEAPONS } from '../src/rpg/data';
 import { ENEMIES } from '../src/rpg/data/enemies';
 import { BUDGET, ELITE_FOLD, WAVE_NUMBERS } from '../src/rpg/data/waves';
@@ -262,7 +262,14 @@ describe('reference entities and targets', () => {
   test('targets: the owner\'s gun table, the brief\'s tables, threat and limits beside the game\'s', () => {
     const t = gunTable();
     expect(t.rows.length).toBe(13);
-    expect(t.weapons).toEqual(['gunner', 'cannon', 'missile', 'arc', 'beam', 'railgun']);
+    expect(t.weapons).toEqual(['gunner', 'cannon', 'missile', 'arc', 'beam', 'railgun', 'plasma']);
+    // the owner's Plasma column (section 6.1), back since the owner's decision of 13 December 2026
+    expect(GUN_COLUMNS).toEqual(['gunner', 'cannon', 'missile', 'arc/beam', 'railgun', 'plasma']);
+    expect(t.rows.map((r) => r.grades.plasma).join(' ')).toBe('+ + + + ~ ++ + + + + + + +');
+    expect(TARGETS.find((x) => x.id === 'owner-gun-table')!.note).toMatch(/13 December 2026/);
+    // the brief's Plasma row (section 13) agrees with the owner's column on its five enemies: no difference listed
+    expect(BRIEF_WEAPON_TABLE.plasma).toEqual(['+', '+', '+', '~', '++']);
+    expect(sourceDifferences().some((d) => d.topic.startsWith('plasma '))).toBe(false);
     expect(TARGETS.every((x) => x.source.length > 0 && (x.kind === 'target' || x.kind === 'hypothesis'))).toBe(true);
     const th = threatComparison();
     expect(th.find((r) => r.enemy === 'grunt')!.game).toBe(1);

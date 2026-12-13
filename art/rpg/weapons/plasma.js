@@ -1,14 +1,12 @@
-// Plasma (PREVIEW, not in the game): glowing bolts of plasma made in a visible containment cell and fed forward
-// through coils. This module is NOT listed in tower.js (WEAPON_MODULES), so no bake, queue or manifest command
-// picks it up; the preview pictures are made by art/rpg/next/preview.js. To adopt it: list it in WEAPON_MODULES and
-// add `plasma` to src/rpg/contract.ts (the ids below are the forms the lead fixed).
+// Plasma, the seventh gun: glowing shots of plasma made in a visible containment cell and fed forward through coils.
+// Listed in tower.js (WEAPON_MODULES) and baked like every weapon. Heads keyed by the PATHS ids (HEADS at the end):
 //   plain  twin short, thick emitter barrels wound with glowing coils, fed from a caged containment cell that sits
 //          between the housing and the barrels like a glowing breech
-//   lance  Plasma Lance: one long heavy barrel inside a cage of containment rings and four rails, fed by an enlarged
+//   heavy  Plasma Lance: one long heavy barrel inside a cage of containment rings and four rails, fed by an enlarged
 //          cell; a heavy counterweight at the back
-//   field  Plasma Field: a low wide mortar: a short, wide launcher tube tilted up on trunnions, ending in an open
+//   containment  Plasma Field: a low wide mortar: a short, wide launcher tube tilted up on trunnions, ending in an open
 //          bowl that holds a big glowing plasma sphere in four claws
-//   storm  Plasma Storm: four short coil barrels spread in a fan from a wide manifold, a cell lying across the
+//   flurry  Plasma Storm: four short coil barrels spread in a fan from a wide manifold, a cell lying across the
 //          front, and heavy venting: radiator stacks on both cheeks and twin exhaust stacks on the roof
 // Glow: every head keeps the family's orange and cyan strips; the plasma parts (cell, coils, muzzles) glow in the
 // Plasma colour (R.LIGHT.plasma; setGlow('plasmaAlt') switches to the losing candidate for comparison pictures).
@@ -345,10 +343,11 @@ function storm() {
   return { head, muzzles, hp };
 }
 
-/** The Plasma heads: plain and its three forms (ids fixed by the lead). */
+/** The Plasma heads: plain and its three forms, keyed by the PATHS ids of src/rpg/contract.ts (as every weapon's:
+ *  `heavy` carries the keystone Plasma Lance, `containment` Plasma Field, `flurry` Plasma Storm). */
 export const HEADS = {
   plain: { name: 'Plasma', build: plain },
-  lance: { name: 'Plasma Lance', build: lance },
-  field: { name: 'Plasma Field', build: field },
-  storm: { name: 'Plasma Storm', build: storm },
+  heavy: { name: 'Plasma Lance', build: lance },
+  containment: { name: 'Plasma Field', build: field },
+  flurry: { name: 'Plasma Storm', build: storm },
 };

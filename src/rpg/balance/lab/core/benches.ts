@@ -107,7 +107,7 @@ export const LAB_BENCHES: readonly LabBench[] = [
     run: (ctx) => investKeystones({ quick: true, config: ctx.config, command: `bun scripts/balance.ts invest keystones --quick${cfgFlag(ctx.configRef.id)}` }, ctx.run),
   },
   {
-    id: 'invest-forms', kind: 'invest.forms', title: 'The 18 forms at equal level',
+    id: 'invest-forms', kind: 'invest.forms', title: 'The 21 forms at equal level',
     about: 'Every gun plain and in each of its three forms at the same level in five situations, beside a sample of synergies (sections 3.2, 16).',
     size: '420 runs, about 35 s',
     command: (c) => `bun scripts/balance.ts invest forms --quick${cfgFlag(c)}`,
@@ -129,7 +129,7 @@ export const LAB_BENCHES: readonly LabBench[] = [
   },
   {
     id: 'matrix-formation', kind: 'matrix.formation', title: 'Forms against formations',
-    about: 'The 18 forms at level 20 against the 17 formations on the straight lane at two densities: targeting, density, overkill (sections 6.2, 8.1).',
+    about: 'The 21 forms at level 20 against the 17 formations on the straight lane at two densities: targeting, density, overkill (sections 6.2, 8.1).',
     size: '612 runs, about 20 s',
     command: (c) => `bun scripts/balance.ts matrix formation --quick${cfgFlag(c)}`,
     run(ctx) {

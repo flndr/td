@@ -5,7 +5,7 @@ Also including the variations." Nothing here is built and nothing in the game ha
 **proposed, not measured**. On 12 December 2026 the owner decided to keep six guns and drop the Plasma column; this
 page does not change that decision, it shows what a yes would mean.
 
-The same content as data, for the page builder: `data/plasma.json`.
+The same content as data, for the page builder: `data/plasma.json`. The page is part of the website (https://flndr.github.io/td/preview/plasma/), built from `src/site/preview/plasma/` (see `concept/docs/PREVIEWS.md`).
 
 Two words used below:
 

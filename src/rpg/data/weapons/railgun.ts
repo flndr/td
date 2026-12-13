@@ -456,28 +456,55 @@ const BEAM: PairDef = {
 };
 
 
-/* ---------- railgun+plasma: Plasma Slugs ----------
- * PLACEHOLDER (Plasma skeleton, 13 December 2026): written by GUN only so that the data lint (every pairing present)
- * and the tests pass. PAIRS-B replaces this whole block (its lane, synergies, bars, stats and mechanics) with the
- * real pairing (concept/docs/next/PLASMA_PREVIEW.md section 4). Until then the gateway grants Plasma's general lent
- * field (plasma.lend: hits leave small plasma fields) and the synergies do nothing. */
-const PLASMA_SLUGS_A = synergy('railgun+plasma', 'plasma-wake', 'Plasma Wake', 'radius', 1.5, 'Crowds', { text: 'Placeholder: not built yet' }, [], 'Placeholder');
-const PLASMA_SLUGS_B = synergy('railgun+plasma', 'disruptor-slug', 'Disruptor Slug', 'shield', 3.5, 'One big enemy', { text: 'Placeholder: not built yet' }, [], 'Placeholder');
+/* ---------- railgun+plasma: Plasma Slugs (Plasma's lent field: plasma.lendShare, plasma.lendRadius, plasma.lendTime,
+ * plasma.lendShield) ----------
+ * concept/docs/next/PLASMA_PREVIEW.md section 4: "The slug is sheathed in plasma: it hits shields at full damage
+ * instead of half, and every enemy it pierces is left standing in a small field." The gateway, the lane and both
+ * synergies carry the proposal's numbers: shields x1 instead of x0.5, a field of 20% of the slug a second for 1.5 s
+ * at every enemy pierced (the lent field: radius 2, x2.5 against shields; plasma.lendShare 30 -> 20), the lane +4% a
+ * step; Plasma Wake 40% a second along the whole line for 2 s; Disruptor Slug shields x2 and a broken shield down 4 s.
+ * The fields are lent fields (mechanics/plasma/shared.ts lendField): the stacking rule, the second weapon's damage.
+ * DERIVED, NOT MEASURED (the proposal names no trade-off and no bar): Plasma Wake's trade-off, damage x0.7, is Held
+ * Line's (the other line kept lit after the slug: 100% a second for 0.6 s, damage x0.7; the wake is 40% a second for
+ * 2 s); Disruptor Slug's, one pierce fewer, is Return Stroke's and Rail Gatling's (the one-big-enemy synergies of
+ * this gun). The bars add a fifth of the synergy's number a step, as Hotter Line (+20 on 100) and Ground Power (+2
+ * on 10): the wake +8% a step on 40, the shield kept down +0.8 s a step on 4 s. */
+const PLASMA_WAKE = synergy('railgun+plasma', 'plasma-wake', 'Plasma Wake', 'radius', 1.5, 'Crowds',
+  rk('The slug\'s whole line stays filled with plasma for 2 s: 40% of the slug a second to all on it',
+    add('railgun+plasma.wake', 40), mul('damage', 0.7)),
+  ['railgun+plasma.wake'], 'Damage -30%');
+const DISRUPTOR_SLUG = synergy('railgun+plasma', 'disruptor-slug', 'Disruptor Slug', 'shield', 3.5, 'One big enemy',
+  rk('Shields take x2 from slugs, and a shield a slug breaks stays down 4 s',
+    mul('shieldMult', 2), add('railgun+plasma.disrupt', 4), add('railgun.pierce', -1)),
+  ['railgun+plasma.disruptor'], 'Pierces 1 enemy fewer');
+
 const PLASMA_SLUGS: PairDef = {
   id: 'railgun+plasma', primary: 'railgun', secondary: 'plasma',
   name: 'Plasma Slugs',
   text: 'The slug is sheathed in plasma: it hits shields at full damage instead of half, and every enemy it pierces is left standing in a small field.',
-  role: 'Placeholder: plasma fields under the tower\'s hits.',
+  role: 'Mends the half damage to shields; leaves plasma along the line.',
   bullets: [],
-  gateway: { text: 'Hits leave a plasma field: 30% of the hit a second for 1.5 s', grants: ['plasma.lend'] },
-  stats: [],
-  mechanics: [],
+  gateway: {
+    text: 'Shields x1, not x0.5; pierced enemies stand in fields: 20% of the slug a second, 1.5 s',
+    mods: [add('shieldMult', 0.5), add('plasma.lendShare', -10)],
+    grants: ['railgun+plasma.sheath'],
+  },
+  stats: [
+    { id: 'railgun+plasma.wake', label: 'Plasma wake damage a second', unit: '%', base: 0, min: 0, conditional: true },
+    { id: 'railgun+plasma.wakeTime', label: 'Plasma wake duration', unit: 's', digits: 1, base: 2, min: 0, conditional: true },
+    { id: 'railgun+plasma.disrupt', label: 'Broken shield kept down', unit: 's', digits: 1, base: 0, min: 0, conditional: true },
+  ],
+  mechanics: [
+    { id: 'railgun+plasma.sheath', name: 'Plasma Slugs', text: 'Slugs deal {shieldMult} damage to shields. Every enemy a slug pierces is left standing in a plasma field of radius {plasma.lendRadius} for {plasma.lendTime}: every enemy in it takes {plasma.lendShare} of the slug a second, {plasma.lendShield} against shields whatever the tower\'s own.', stats: ['shieldMult', 'plasma.lendRadius', 'plasma.lendTime', 'plasma.lendShare', 'plasma.lendShield'] },
+    { id: 'railgun+plasma.wake', name: 'Plasma Wake', text: 'The slug\'s whole line, from the tower to the end of its range, stays filled with plasma for {railgun+plasma.wakeTime}: every enemy on it takes {railgun+plasma.wake} of the slug a second, {plasma.lendShield} against shields.', stats: ['railgun+plasma.wake', 'railgun+plasma.wakeTime', 'plasma.lendShield'] },
+    { id: 'railgun+plasma.disruptor', name: 'Disruptor Slug', text: 'Slugs deal {shieldMult} damage to shields, and a shield a slug breaks stays down {railgun+plasma.disrupt}: it is Disrupted and cannot regrow, whoever hits it next.', stats: ['shieldMult', 'railgun+plasma.disrupt'] },
+  ],
   nodes: [
-    pairLane('railgun+plasma', 'Plasma Slugs', 'radius', (r) => ({ text: `Plasma fields: ${30 + 6 * r}% of the hit a second`, mods: [{ stat: 'plasma.lendShare', op: 'add', value: 6 * r }] })),
-    PLASMA_SLUGS_A,
-    PLASMA_SLUGS_B,
-    bar(PLASMA_SLUGS_A, 'plasma-wake-power', 'Plasma Wake Power', 'radius', (r) => ({ text: `Plasma fields: +${4 * r}% of the hit a second`, mods: [{ stat: 'plasma.lendShare', op: 'add', value: 4 * r }] })),
-    bar(PLASMA_SLUGS_B, 'disruptor-slug-power', 'Disruptor Slug Power', 'shield', (r) => ({ text: `Plasma field radius +${5 * r}%`, mods: [{ stat: 'plasma.lendRadius', op: 'pct', value: 5 * r }] })),
+    pairLane('railgun+plasma', 'Plasma Slugs', 'radius', (r) => rk(`Pierced fields +${4 * r}% of the slug`, add('plasma.lendShare', 4 * r))),
+    PLASMA_WAKE,
+    DISRUPTOR_SLUG,
+    bar(PLASMA_WAKE, 'hot-wake', 'Hot Wake', 'radius', (r) => rk(`Plasma wake +${8 * r}% of the slug`, add('railgun+plasma.wake', 8 * r))),
+    bar(DISRUPTOR_SLUG, 'deep-disruption', 'Deep Disruption', 'shield', (r) => rk(`Broken shields stay down +${r2(0.8 * r)} s`, add('railgun+plasma.disrupt', r2(0.8 * r)))),
   ],
 };
 

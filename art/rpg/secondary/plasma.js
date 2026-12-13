@@ -1,5 +1,5 @@
-// Plasma as a secondary mastery (PREVIEW, not in the game: NOT listed in tower.js SECONDARY_MODULES, so no bake or
-// queue builds it; art/rpg/next/preview.js renders it). Hardware with purple light, mounted through the hard points:
+// Plasma as a secondary mastery (listed in tower.js SECONDARY_MODULES, baked like every secondary). Hardware with
+// purple light, mounted through the hard points:
 //   - a caged containment cell on the free side (sides[0]) on a bracket, glowing purple
 //   - upright cell canisters on the two roof spots (the first larger), hosed together and to the side cell
 //   - purple-lit rails along every barrel: two thin rails over the top of the barrel's envelope between two clamp

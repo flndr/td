@@ -576,7 +576,7 @@ right beside the lane never fires (its dead zone) and the player is not told.
 A possible seventh gun, shown to the owner as an artifact: the tower and three forms (Plasma Lance, Plasma Field,
 Plasma Storm) modelled in the game's art pipeline (`art/rpg/weapons/plasma.js`, `art/rpg/secondary/plasma.js`,
 `art/rpg/next/preview.js`; not registered for baking), the proposal in `concept/docs/next/PLASMA_PREVIEW.md` and
-`concept/docs/next/data/plasma.json`, the page's build script in `concept/docs/next/plasma-preview-build.ts.txt`.
+`concept/docs/next/data/plasma.json`, the page's source in `src/site/preview/` (see `concept/docs/PREVIEWS.md`).
 Waiting for the owner's word: "add Plasma" or "leave it". Adding it is about the work of one gun (twelve new pairings
 are the biggest part) and about 2.75 hours of baking.
 

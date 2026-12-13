@@ -48,12 +48,12 @@ describe('matrix.tower-enemy', () => {
   const first = assembleTowerEnemy(plan, runPlan(plan));
 
   test('a tiny matrix is reproducible: same seeds, same hash', () => {
-    expect(plan.runs.length).toBe(36);
+    expect(plan.runs.length).toBe(42);
     const again = assembleTowerEnemy(plan, runPlan(plan));
     expect(again.hash).toBe(first.hash);
     expect(again.repro[0].resultHash).toBe(first.repro[0].resultHash);
     expect(first.kind).toBe('matrix.tower-enemy');
-    expect(first.runs).toBe(36);
+    expect(first.runs).toBe(42);
   });
 
   test('a known strong pair beats a known weak pair in the game as it is', () => {
@@ -80,6 +80,9 @@ describe('matrix.tower-enemy', () => {
     expect(c.target).toBe(owner.railgun);
     expect(typeof c.meets === 'boolean' || c.meets === null).toBe(true);
     expect(cell(first, `${plainKey('beam', 20)}@20`, 'bulwark').target).toBe(owner['arc/beam']);
+    // Plasma has its own column again (the owner's decision of 13 December 2026)
+    expect(cell(first, `${plainKey('plasma', 20)}@20`, 'bulwark').target).toBe(owner.plasma);
+    expect(owner.plasma).toBe('~');
     const v = first.tables.find((t) => t.id === 'verdicts')!.rows[0].cells;
     expect(Number(v.meets) + Number(v.misses) + Number(v.noVerdict)).toBe(Number(v.cells));
     expect(JSON.stringify(first)).not.toMatch(/Infinity|NaN/);
@@ -87,18 +90,18 @@ describe('matrix.tower-enemy', () => {
     expect(cols.find((c) => c.key === 'sheetDps')!.provenance).toBe('game');
   });
 
-  test('the owner-table: the six guns, judged only there', () => {
+  test('the owner-table: the seven guns, judged only there', () => {
     const o = first.tables.find((t) => t.id === 'owner-table')!;
-    expect(o.rows.map((r) => r.key)).toEqual(['gunner', 'cannon', 'missile', 'railgun', 'arc', 'beam'].map((w) => `plain@20|${w}`));
+    expect(o.rows.map((r) => r.key)).toEqual(['gunner', 'cannon', 'missile', 'railgun', 'arc', 'beam', 'plasma'].map((w) => `plain@20|${w}`));
     expect(o.rows.every((r) => Object.keys(r.cells).length === 2)).toBe(true);
     const grades = first.tables.find((t) => t.id === 'grades')!;
     expect(grades.rows.every((r) => Object.values(r.cells).every((c) => (c as BenchCell).meets === null))).toBe(true);
     const v = first.tables.find((t) => t.id === 'verdicts')!.rows[0].cells;
-    expect(Number(v.cells)).toBe(12);
+    expect(Number(v.cells)).toBe(14);
     expect(Number(v.missByOne) + Number(v.missByTwo)).toBe(Number(v.misses));
     expect(gradeDistance('>++', '+')).toBe(1);
     expect(gradeDistance('<-', '++')).toBe(3);
-    expect(first.tables.find((t) => t.id === 'saturation')!.rows[0].cells.cells).toBe(12);
+    expect(first.tables.find((t) => t.id === 'saturation')!.rows[0].cells.cells).toBe(14);
   });
 
   test('every measured or derived figure carries its spread over the seeds (STATS)', () => {

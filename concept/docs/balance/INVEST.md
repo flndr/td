@@ -12,7 +12,7 @@ one `BenchmarkResult` (`src/rpg/balance/bench/types.ts`):
 | kind | what it compares |
 | --- | --- |
 | `invest.equal` | alternative defences under the same budget: many plain towers or few trained ones, spread or concentrated experience, one lane or four, the form early or late, an element or a further tower |
-| `invest.forms` | the 18 forms and the plain gun of each weapon at the same level and points, in the situations their chip names and in others; second weapons and synergies on a sample |
+| `invest.forms` | the 21 forms and the plain gun of each weapon at the same level and points, in the situations their chip names and in others; second weapons and synergies on a sample |
 | `invest.keystones` | the 24 element keystones at 7 element points, against the element's root alone and no element; per element point; on several carriers; strictly dominated branches; one whole branch or two keystones at level 40 |
 | `invest.marginal` | what each lane step, form, upgrade rank and element step adds for what it costs |
 | `invest.search` | representative builds, pairwise coverage, seeded random builds, a seeded hill climb, small spaces run whole; the dominance front |
@@ -62,7 +62,7 @@ campaign's own waves.
 | waves | three campaign waves in a row, called early | the game's own waves | as the game sends them |
 
 Health, armour, speed and threat are the game's own for the wave. The counts, spacing and toughness are INVEST's
-design: chosen (measured on 2026-12-13) so that the median of the 18 forms at level 20 against wave 25 eliminates
+design: chosen (measured on 2026-12-13, with the six guns' 18 forms) so that the median of the forms at level 20 against wave 25 eliminates
 about half to three quarters of each mix (a tower is pressed, not idle and not swamped). Crowd situations press with
 numbers. Single-target situations (armour, shield, heal, boss) press with spaced, tougher enemies, so that a
 single-target gun meets one to three at a time: "toughness" is a multiple of the enemy's own test-spawn health at the
@@ -115,16 +115,20 @@ difference, `?` too few seeds).
   when both give the same points). Table `lane-orders` shows both with `vsGameOrder` (purpose minus game order,
   paired); the `forms` table's headline row of a form is the order with the higher share in its intended situations,
   named in `laneOrder` and `lanes`. `intended` is INVEST's reading of the game's chip (`best`: Crowds → crowd and column, Armour → armour,
-  Bosses → boss ...), a hypothesis. `vsPlainIntended` / `vsPlainUnrelated` compare the form with the same gun and the
+  Bosses → boss, Shields → shield, hidden enemies → fast (the situation with the Phantoms, who walk among Runners)
+  ...), a hypothesis. Plasma's forms read: Plasma Lance "Shields, bosses" → shield, boss (Power first); Plasma Field
+  "Crowds, hidden enemies" → crowd, column, fast (Speed and Spread first); Plasma Storm "Crowds" → crowd, column
+  (Speed and Spread first). `vsPlainIntended` / `vsPlainUnrelated` compare the form with the same gun and the
   same points in its lanes and no form, paired by seed (owner's brief 3.4: ahead in its intended situations, behind
-  outside them). The synergy sample is STATS `pairwiseCoverage` over gun, second weapon, synergy and form (full) or
+  outside them). The synergy sample is STATS `pairwiseCoverage` over gun, second weapon (the six others), synergy and form (full) or
   a seeded `latinSample` of four (quick); each synergy is compared with the same form at the same level alone.
 - **keystones**: one row per keystone on the main carrier (the Gatling) at level 26, where the level's seven element
   points are exactly the shortest way to a keystone. `scenario` and `reproduce` name the run in its intended
   situation. `gainIntended` is keystone minus the element's root alone (paired); `threatPerPoint` and
   `damagePerPoint` are STATS `marginalUpgradeEfficiency` per element point. `branches` lists branches of one element
   that another branch beats in every probe situation (STATS `strictlyDominatedBranches`, tolerance 0.02 of share).
-  The full setting adds the interplay table (six carriers, one form of each gun) and level 40 (whole branch against
+  The full setting adds the interplay table (seven carriers, one form of each gun: the Plasma Field for Plasma, whose
+  orbs leave lasting fields, a delivery no other carrier has) and level 40 (whole branch against
   two keystones). The intended situation of a keystone (`KEYSTONE_INTENDED`) is INVEST's reading of the branch's
   focus and the element's counters: the game states none.
 - **equal**: one table per family and wave; row labels start with the family and wave (`gold w25: ...`); `vsFirst` compares each alternative with the family's first (paired);

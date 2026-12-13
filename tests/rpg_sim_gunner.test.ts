@@ -953,3 +953,170 @@ describe('integration: the default registry', () => {
     });
   }
 });
+
+/* ------------------------------------------------------------------ gunner+plasma (PAIRS-A) */
+
+describe('gunner+plasma (with the Plasma mastery owner\'s plasma.lend, which pays the lent fields)', () => {
+  const PLASMA_OWNER = ALL_MECHANICS.filter((m) => m.id === 'plasma.lend');
+  const BELT = 'x:gunner+plasma/plasma-belt';
+  const DISRUPTOR = 'x:gunner+plasma/disruptor-round';
+  const pb = (nodes: Buy[] = []) => bench({ secondary: 'plasma', nodes, also: PLASMA_OWNER });
+  /** The rounds among a target's attack hits: every n-th, at roundMult (its crit on top). */
+  const roundsOf = (hits: FightEvent[], n: number) => hits.filter((_, i) => (i + 1) % n === 0);
+  const fieldHits = (evs: FightEvent[], id: number) => hitsOn(evs, id, 'zone').filter((h) => h.name === 'gunner+plasma.round');
+
+  test('Plasma Rounds (gateway): every roundEvery-th hit deals roundMult and leaves a lent field of lendShare of it a second', () => {
+    const { f, t, s } = pb();
+    expect(t.sheet.has['gunner+plasma.round']).toBe(true);
+    expect(t.sheet.has['plasma.lend']).toBe(true);
+    const target = foe(f, 7.2);
+    const near = foe(f, 7.0);
+    const evs = collect(f, 60 * 3);
+    const n = Math.max(2, Math.round(s['gunner+plasma.roundEvery']));
+    expect(n).toBe(baseOf('gunner+plasma.roundEvery'));
+    const hits = hitsOn(evs, target.id, 'attack');
+    expect(hits.length).toBeGreaterThan(2 * n);
+    hits.forEach((h, i) => {
+      const per = (i + 1) % n === 0 ? s.damage * s['gunner+plasma.roundMult'] : s.damage;
+      expect([per, per * s.critMult].some((v) => close(h.amount, v))).toBe(true);
+    });
+    // the field: lendShare % of the round a second, paid every quarter second to every enemy in it, the strongest of
+    // the tower's fields only (a crit round lays a stronger one)
+    const tick = s['plasma.lendShare'] / 100 * 0.25;
+    const round = s.damage * s['gunner+plasma.roundMult'];
+    const fh = fieldHits(evs, near.id);
+    expect(fh.length).toBeGreaterThan(3);
+    for (const h of fh) expect([round * tick, round * s.critMult * tick].some((v) => close(h.amount, v))).toBe(true);
+    // at most one field's damage per enemy per quarter second (the stacking rule)
+    const times = fh.map((h) => h.time);
+    expect(new Set(times).size).toBe(times.length);
+  });
+
+  test('Plasma Rounds: the field lies lendTime, radius lendRadius, under the round\'s target', () => {
+    const { f, s } = pb();
+    const target = foe(f, 7.2);
+    const r = units(s['plasma.lendRadius']);
+    let seen = false;
+    for (let i = 0; i < 60 * 2; i++) {
+      f.step(); f.drainEvents();
+      for (const z of f.fields) if (z.look === 'gunner+plasma.round') {
+        seen = true;
+        expect(z.r).toBeCloseTo(r, 9);
+        expect(z.until - z.born).toBeCloseTo(s['plasma.lendTime'], 6);
+        expect(Math.hypot(z.x - target.x, z.y - target.y)).toBeLessThan(1e-6);
+      }
+    }
+    expect(seen).toBe(true);
+  });
+
+  test('Plasma Rounds: a round hits shields at roundShield (the Gunner\'s own is x1), other bullets at x1', () => {
+    const { f, s } = pb();
+    expect(s['gunner+plasma.roundShield']).toBe(baseOf('gunner+plasma.roundShield'));
+    const e = foe(f, 7.2, { shield: 1e12 });
+    const hits = hitsOn(collect(f, 60 * 2), e.id, 'attack');
+    const n = s['gunner+plasma.roundEvery'];
+    hits.forEach((h, i) => {
+      const per = (i + 1) % n === 0 ? s.damage * s['gunner+plasma.roundMult'] * s['gunner+plasma.roundShield'] : s.damage;
+      expect([per, per * s.critMult].some((v) => close(h.amount, v))).toBe(true);
+    });
+    expect(e.disrupted ?? 0).toBe(0);
+  });
+
+  test('lane: plasma rounds hit harder, read from the data', () => {
+    const { f, s } = pb([['x:gunner+plasma/lane', 5]]);
+    expect(s['gunner+plasma.roundMult']).toBeCloseTo(baseOf('gunner+plasma.roundMult') * (1 + modOf('x:gunner+plasma/lane', 'gunner+plasma.roundMult', 'pct', 5) / 100), 9);
+    for (let r = 1; r <= 5; r++) {
+      const one = pb([['x:gunner+plasma/lane', r]]).s;
+      expect(one['gunner+plasma.roundMult']).toBeCloseTo(baseOf('gunner+plasma.roundMult') * (1 + modOf('x:gunner+plasma/lane', 'gunner+plasma.roundMult', 'pct', r) / 100), 9);
+    }
+    const e = foe(f, 7.2);
+    const rounds = roundsOf(hitsOn(collect(f, 60 * 2), e.id, 'attack'), s['gunner+plasma.roundEvery']);
+    expect(rounds.length).toBeGreaterThan(0);
+    for (const h of rounds) expect([1, s.critMult].some((c) => close(h.amount, s.damage * s['gunner+plasma.roundMult'] * c))).toBe(true);
+  });
+
+  test('Plasma Belt: rounds every 4th hit, fields wider; its bar makes them hotter', () => {
+    const { f, t, s } = pb([BELT, ['x:gunner+plasma/belt-fields', 3]]);
+    expect(t.sheet.has['gunner+plasma.round']).toBe(true);
+    expect(s['gunner+plasma.roundEvery']).toBe(baseOf('gunner+plasma.roundEvery') + modOf(BELT, 'gunner+plasma.roundEvery'));
+    expect(s['plasma.lendRadius']).toBeCloseTo(baseOf('plasma.lendRadius') * (1 + modOf(BELT, 'plasma.lendRadius', 'pct') / 100), 9);
+    expect(s['plasma.lendShare']).toBe(baseOf('plasma.lendShare') + modOf('x:gunner+plasma/belt-fields', 'plasma.lendShare', 'add', 3));
+    const plain = pb().s;
+    expect(s.damage / plain.damage).toBeCloseTo(modOf(BELT, 'damage', 'mul') * (1 + 0.15), 9);   // the bar's 3 paid steps: +15%
+    const e = foe(f, 7.2);
+    const near = foe(f, 7.0);
+    const evs = collect(f, 60 * 2);
+    const hits = hitsOn(evs, e.id, 'attack');
+    const n = s['gunner+plasma.roundEvery'];
+    hits.forEach((h, i) => {
+      const per = (i + 1) % n === 0 ? s.damage * s['gunner+plasma.roundMult'] : s.damage;
+      expect([per, per * s.critMult].some((v) => close(h.amount, v))).toBe(true);
+    });
+    const round = s.damage * s['gunner+plasma.roundMult'], tick = s['plasma.lendShare'] / 100 * 0.25;
+    const fh = fieldHits(evs, near.id);
+    expect(fh.length).toBeGreaterThan(0);
+    for (const h of fh) expect([round * tick, round * s.critMult * tick].some((v) => close(h.amount, v))).toBe(true);
+    expect(f.fields.filter((z) => z.look === 'gunner+plasma.round').every((z) => close(z.r, units(s['plasma.lendRadius'])))).toBe(true);
+  });
+
+  test('Disruptor Round: rounds deal x5; a shield a round breaks stays Disrupted disrupt seconds; its bar adds to it', () => {
+    const { f, t, s } = pb([DISRUPTOR, ['x:gunner+plasma/lasting-disruption', 5]]);
+    expect(t.sheet.has['gunner+plasma.disruptor']).toBe(true);
+    expect(s['gunner+plasma.roundMult']).toBe(baseOf('gunner+plasma.roundMult') + modOf(DISRUPTOR, 'gunner+plasma.roundMult'));
+    expect(s['gunner+plasma.disrupt']).toBeCloseTo(baseOf('gunner+plasma.disrupt') + modOf(DISRUPTOR, 'gunner+plasma.disrupt') + modOf('x:gunner+plasma/lasting-disruption', 'gunner+plasma.disrupt', 'add', 5), 9);
+    expect(s['plasma.lendShare']).toBeCloseTo(baseOf('plasma.lendShare') * modOf(DISRUPTOR, 'plasma.lendShare', 'mul'), 9);
+    // a shield the bullets before a round cannot break even if all crit, and the round then can
+    const n = s['gunner+plasma.roundEvery'];
+    const e = foe(f, 7.2, { shield: s.damage * (n - 1) * s.critMult * 1.01 });
+    expect(s['gunner+plasma.roundMult'] * s['gunner+plasma.roundShield']).toBeGreaterThan((n - 1) * s.critMult * 1.01 - (n - 1));
+    let downAt = -1, disrupted = 0, idx = -1, count = 0;
+    for (let i = 0; i < 60 * 3 && downAt < 0; i++) {
+      f.step();
+      for (const ev of f.drainEvents()) {
+        if (isHit(ev) && ev.enemy === e.id && ev.cause === 'attack') count++;
+        if (ev.type === 'shieldDown' && ev.enemy === e.id) { downAt = ev.time; idx = count + 1; }   // before its hit
+      }
+    }
+    f.step(); f.drainEvents();                                // EnemyView.disrupted is refreshed with the next tick
+    disrupted = e.disrupted ?? 0;
+    expect(downAt).toBeGreaterThan(0);
+    expect(idx % n).toBe(0);                                  // the round broke it
+    expect(disrupted).toBeGreaterThan(s['gunner+plasma.disrupt'] - 0.05);
+    expect(e.shield).toBe(0);
+    expect(disrupted).toBeLessThanOrEqual(s['gunner+plasma.disrupt'] + 1e-9);
+  });
+
+  test('without Disruptor Round a broken shield is not Disrupted; a Gunner without Plasma lays no field and fires no round', () => {
+    const { f, s } = pb();
+    const n = s['gunner+plasma.roundEvery'];
+    const e = foe(f, 7.2, { shield: s.damage * (n + 2) });
+    skip(f, 60 * 3);
+    expect(e.shield).toBe(0);
+    expect(e.disrupted ?? 0).toBe(0);
+    for (const sec of [undefined, 'cannon'] as const) {
+      const b = bench(sec ? { secondary: sec } : {});
+      expect(Object.keys(b.t.sheet.has).some((m) => m.startsWith('gunner+plasma') || m.startsWith('plasma.'))).toBe(false);
+      const x = foe(b.f, 7.2);
+      const evs = collect(b.f, 60 * 2);
+      expect(b.f.fields.length).toBe(0);
+      expect(evs.some((ev) => ev.name.startsWith('gunner+plasma') || ev.name.startsWith('plasma.'))).toBe(false);
+      if (!sec) for (const h of hitsOn(evs, x.id, 'attack')) expect([b.s.damage, b.s.damage * b.s.critMult].some((v) => close(h.amount, v))).toBe(true);
+    }
+  });
+
+  test('gunner+plasma synergy builds fight a crowd with every weapon\'s mechanics (the real registry)', () => {
+    for (const nodes of [[GATLING, ['x:gunner+plasma/lane', 5], BELT, ['x:gunner+plasma/belt-fields', 5]], [SNIPER, ['x:gunner+plasma/lane', 5], DISRUPTOR, ['x:gunner+plasma/lasting-disruption', 5]]] as Buy[][]) {
+      const f = createTestFight({ seed: 5, waypoints: LANE });
+      const p = f.place('gunner', ...SIDE);
+      if (!p.ok) throw new Error(p.reason);
+      f.setLevel(p.tower.id, 40);
+      expect(f.pickSecondary(p.tower.id, 'plasma').ok).toBe(true);
+      for (const n of nodes) { const [id, k] = Array.isArray(n) ? n : [n, 1]; for (let i = 0; i < k; i++) expect(f.buy(p.tower.id, id).ok).toBe(true); }
+      for (let k = 0; k < 12; k++) f.spawn('mite', { d: 5 + k * 0.25, hp: 2e4, speed: 0.2, off: ((k % 3) - 1) * 0.15, shield: 5e3 });
+      const evs = collect(f, 60 * 10);
+      expect(evs.filter(isHit).length).toBeGreaterThan(20);
+      expect(evs.some((e) => isHit(e) && e.cause === 'zone' && e.name === 'gunner+plasma.round')).toBe(true);
+      expect(f.stats.kills).toBeGreaterThan(0);
+    }
+  });
+});

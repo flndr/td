@@ -3,18 +3,21 @@
 import type { JSX } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { PairId, WeaponId } from '../../contract';
-import { MECHS, PAIRS, mechText, WEAPON_IDS, W, anchor, isStub, pairOf, wname, NODES } from '../derive';
+import { GUN_COUNT, MECHS, PAIRS, PAIR_COUNT, countWord, mechText, WEAPON_IDS, W, anchor, isStub, pairDone, wname, NODES } from '../derive';
 import { jump, menuOpen, openPair, query, searchOpen } from '../state';
 import { RosterChapter, RulesChapter, WeaponChapter } from './chapters';
 import { ElementsChapter, elementDocs } from './elements';
 import { PairSheet, PairingsChapter } from './pairs';
 import { BossesChapter, CampaignChapter, DefencesChapter, EnemiesChapter, StrongerChapter, TargetingChapter, foeDocs } from './foes';
-import { RhythmSection } from './guns';
+import { RHYTHM_TITLE, RhythmSection } from './guns';
 import { OpenChapter } from './open';
 import { ARCHETYPE_IDS, BOSS_IDS, CAMPAIGN_WAVES, FAMILIES, TARGET_MODES } from '../foes';
 import { RenamesChapter } from './renames';
 import { ELEMENT_IDS, designedCount, elStub, elName } from '../elements';
 import { RENAMED_ON, RENAMES } from '../renames';
+
+/** "The seven weapons": the chapter's title counts the guns of the data. */
+const WEAPONS_TITLE = `The ${countWord(GUN_COUNT)} weapons`;
 
 interface Entry { id: string; label: string; depth: 0 | 1 | 2; note?: string }
 
@@ -25,8 +28,8 @@ function contents(): Entry[] {
     { id: 'rules-lanes', label: 'What a tower can buy', depth: 1 },
     { id: 'rules-open', label: 'Open decisions for the owner', depth: 1 },
     { id: 'roster', label: '2 · The roster', depth: 0 },
-    { id: 'weapons', label: '3 · The six weapons', depth: 0 },
-    { id: 'guns-rhythm', label: 'Six guns, six rhythms', depth: 1 },
+    { id: 'weapons', label: `3 · ${WEAPONS_TITLE}`, depth: 0 },
+    { id: 'guns-rhythm', label: RHYTHM_TITLE, depth: 1 },
   ];
   WEAPON_IDS.forEach((w, i) => {
     e.push({ id: `w-${w}`, label: `3.${i + 1} ${wname(w)}`, depth: 1, note: isStub(w) ? 'being designed' : undefined });
@@ -37,7 +40,7 @@ function contents(): Entry[] {
   });
   e.push(
     { id: 'pairings', label: '4 · The pairings', depth: 0 },
-    { id: 'pairings-list', label: 'All thirty, as a list', depth: 1 },
+    { id: 'pairings-list', label: `All ${PAIR_COUNT}, as a list`, depth: 1 },
     { id: 'elements', label: '5 · Elements', depth: 0 },
     { id: 'el-rules', label: 'The rules', depth: 1 },
     { id: 'el-meters', label: 'The eight meters', depth: 1 },
@@ -55,6 +58,7 @@ function contents(): Entry[] {
     { id: 'camp-formations', label: 'Formations', depth: 1 },
     { id: 'targeting', label: '11 · Targeting', depth: 0 },
     { id: 'renamed', label: `12 · Renamed on ${RENAMED_ON}`, depth: 0 },
+    { id: 'renamed-words', label: 'One word, one meaning', depth: 1 },
     { id: 'open', label: '13 · Still open', depth: 0 },
     { id: 'open-table', label: "The owner's table (target)", depth: 1 },
   );
@@ -179,7 +183,7 @@ function Search(): JSX.Element | null {
 /* ---------- the book ---------- */
 
 const CHAPTERS = ['rules', 'roster', 'weapons', ...WEAPON_IDS.map((w) => `w-${w}`), 'pairings', 'elements', 'foes', 'defences', 'stronger', 'bosses', 'campaign', 'targeting', 'renamed', 'open'];
-const TITLES: Record<string, string> = { rules: 'The idea and the rules', roster: 'The roster', weapons: 'The six weapons', pairings: 'The pairings', elements: 'Elements', foes: 'Enemies', defences: 'Defences', stronger: 'Stronger versions', bosses: 'Bosses', campaign: 'The campaign', targeting: 'Targeting', renamed: 'Renamed upgrades', open: 'Still open' };
+const TITLES: Record<string, string> = { rules: 'The idea and the rules', roster: 'The roster', weapons: WEAPONS_TITLE, pairings: 'The pairings', elements: 'Elements', foes: 'Enemies', defences: 'Defences', stronger: 'Stronger versions', bosses: 'Bosses', campaign: 'The campaign', targeting: 'Targeting', renamed: 'Renamed upgrades', open: 'Still open' };
 
 export function App(): JSX.Element {
   const [cur, setCur] = useState('top');
@@ -210,7 +214,7 @@ export function App(): JSX.Element {
   useEffect(() => { document.documentElement.classList.toggle('bk-lock-m', menuOpen.value); }, [menuOpen.value]);
   const curTitle = cur.startsWith('w-') ? wname(cur.slice(2) as WeaponId) : TITLES[cur] ?? 'Design book';
   const designed = WEAPON_IDS.filter((w) => !isStub(w)).length;
-  const pairs = WEAPON_IDS.flatMap((p) => WEAPON_IDS.filter((s) => s !== p && pairOf(p, s))).length;
+  const pairs = WEAPON_IDS.flatMap((p) => WEAPON_IDS.filter((s) => s !== p && pairDone(p, s))).length;
   return (
     <>
       <header class="bk-bar">
@@ -236,10 +240,10 @@ export function App(): JSX.Element {
         <div id="top" class="bk-cover">
           <p class="bk-kicker">BFG · the design the game runs on</p>
           <h1>Design book</h1>
-          <p class="bk-lead">Every weapon with its lanes, forms and upgrades, the thirty pairings with their synergies, the {ELEMENT_IDS.length} elements with their trees, the {ARCHETYPE_IDS.length} enemies, {BOSS_IDS.length} bosses and the campaign of {CAMPAIGN_WAVES} waves, all read from the game's data: the same data the playable game fights with, so a number changed there changes here.</p>
+          <p class="bk-lead">Every weapon with its lanes, forms and upgrades, the {PAIR_COUNT} pairings with their synergies, the {ELEMENT_IDS.length} elements with their trees, the {ARCHETYPE_IDS.length} enemies, {BOSS_IDS.length} bosses and the campaign of {CAMPAIGN_WAVES} waves, all read from the game's data: the same data the playable game fights with, so a number changed there changes here.</p>
           <div class="bk-facts">
-            <div><span class="bk-fact-n">{designed}/6</span><span>weapons designed</span></div>
-            <div><span class="bk-fact-n">{pairs}/30</span><span>pairings designed</span></div>
+            <div><span class="bk-fact-n">{designed}/{GUN_COUNT}</span><span>weapons designed</span></div>
+            <div><span class="bk-fact-n">{pairs}/{PAIR_COUNT}</span><span>pairings designed</span></div>
             <div><span class="bk-fact-n">{designedCount()}/{ELEMENT_IDS.length}</span><span>elements in the game</span></div>
             <div><span class="bk-fact-n">{ARCHETYPE_IDS.length}</span><span>enemies</span></div>
             <div><span class="bk-fact-n">{BOSS_IDS.length}</span><span>bosses</span></div>
@@ -253,8 +257,8 @@ export function App(): JSX.Element {
         <RosterChapter />
         <section id="weapons" class="bk-chapter bk-part">
           <p class="bk-kicker">Chapter 3</p>
-          <h2>The six weapons</h2>
-          <p>Per weapon: its rhythm, its lanes, its three forms with their upgrades, and what it adds as somebody else's second weapon. First, the six side by side.</p>
+          <h2>{WEAPONS_TITLE}</h2>
+          <p>Per weapon: its rhythm, its lanes, its three forms with their upgrades, and what it adds as somebody else's second weapon. First, the {countWord(GUN_COUNT)} side by side.</p>
           <RhythmSection />
         </section>
         {WEAPON_IDS.map((w, i) => <WeaponChapter key={w} w={w} index={i} />)}

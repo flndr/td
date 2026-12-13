@@ -8,7 +8,7 @@
 import type { JSX } from 'preact';
 import { ELEMENT_IDS, type ElementId } from '../contract';
 import { ELEMENTS } from '../data';
-import { ST_FROZEN, ST_HIDDEN, ST_PROTECTED, ST_PULLED, ST_SLOWED, ST_STUNNED, ST_WARN, type EnemyView } from '../sim';
+import { ST_DISRUPTED, ST_FROZEN, ST_HIDDEN, ST_PROTECTED, ST_PULLED, ST_SLOWED, ST_STUNNED, ST_WARN, type EnemyView } from '../sim';
 import { EMark, elStyle } from '../ui/emark';
 import { IcCross, big } from './common';
 import { EnemyMark, FMark, TIER_WORD, archOf, armourWord, cap, enemyDef, enemyName, familyOf, modLine, modName, modsOf, tierOf } from './foes';
@@ -41,6 +41,9 @@ export function dropEnemy(): void { selectedEnemy.value = null; enemyDetails.val
 interface Fact { key: string; mark: [Parameters<typeof FMark>[0]['set'], string]; chip: string; words: string; cls: string }
 function factsOf(e: EnemyView): Fact[] {
   const out: Fact[] = [];
+  // Disrupted (Plasma) first: it lasts seconds and says why the shield is not coming back
+  const dis = disruptedOf(e);
+  if (dis > 0) out.push({ key: 'disrupted', mark: ['status', 'disrupted'], cls: 'is-disrupted', chip: `Disrupted ${secs(dis)} s`, words: `Disrupted: its shield cannot regrow for ${secs(dis)} s` });
   const hits = e.armourHits ?? (e.armor > 0 ? undefined : 0);
   if (e.armor > 0 || (hits ?? 0) > 0) {
     const w = hits !== undefined ? armourWord(hits) : 'Armour';
@@ -64,6 +67,11 @@ function factsOf(e: EnemyView): Fact[] {
   const left = e.offspringLeft ?? -1;
   if (left > 0) out.push({ key: 'young', mark: ['young', youngOf(archOf(e))], cls: 'is-spawn', chip: `${left} left`, words: `Can still release ${left} ${left === 1 ? 'offspring' : 'offspring'}` });
   return out;
+}
+/** Seconds the enemy stays Disrupted (its shield cannot regrow), 0 when not. */
+function disruptedOf(e: EnemyView): number {
+  const d = e.disrupted ?? 0;
+  return d > 0 ? d : (e.status & ST_DISRUPTED) ? 0.1 : 0;
 }
 const youngOf = (id: string): string => (id === 'splitter' ? 'splitling' : id === 'carrier' ? 'drone' : id === 'broodmother' || id === 'hive' ? 'hatchling' : 'spark');
 
@@ -159,7 +167,7 @@ export function EnemyDetails(): JSX.Element | null {
           <ul class="rg-ed-list">
             <li><b>Health {big(e.hp)}</b> of {big(e.maxHp)}</li>
             {e.maxShield > 0 && <li><b>Shield {big(e.shield)}</b> of {big(e.maxShield)}: it comes back 1 s after the last hit</li>}
-            {facts.map((x) => <li key={x.key} class="is-fact"><FMark set={x.mark[0]} id={x.mark[1]} size={15} /><span>{x.words}</span></li>)}
+            {facts.map((x) => <li key={x.key} class={`is-fact ${x.cls === 'is-disrupted' ? 'is-disrupted' : ''}`}><FMark set={x.mark[0]} id={x.mark[1]} size={15} /><span>{x.words}</span></li>)}
             {e.speed !== undefined && <li><b>Speed {e.speed.toFixed(1)}</b> tiles a second{frozen ? ' · frozen now' : (e.status & ST_SLOWED) ? ' · slowed now' : ''}{pulled ? ' · pulled back now' : ''}</li>}
             {boss && (
               <li class="is-fact"><FMark set="tier" id="boss" size={15} />

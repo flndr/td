@@ -531,28 +531,62 @@ const CANNON_RAILGUN: PairDef = {
 };
 
 
-/* ---------- cannon+plasma: Plasma Shells ----------
- * PLACEHOLDER (Plasma skeleton, 13 December 2026): written by GUN only so that the data lint (every pairing present)
- * and the tests pass. PAIRS-A replaces this whole block (its lane, synergies, bars, stats and mechanics) with the
- * real pairing (concept/docs/next/PLASMA_PREVIEW.md section 4). Until then the gateway grants Plasma's general lent
- * field (plasma.lend: hits leave small plasma fields) and the synergies do nothing. */
-const PLASMA_SHELLS_A = synergy('cannon+plasma', 'crater-field', 'Crater Field', 'radius', 1.5, 'Crowds', { text: 'Placeholder: not built yet' }, [], 'Placeholder');
-const PLASMA_SHELLS_B = synergy('cannon+plasma', 'molten-core', 'Molten Core', 'shield', 3.5, 'One big enemy', { text: 'Placeholder: not built yet' }, [], 'Placeholder');
+/* ---------- cannon+plasma: Plasma Shells (Plasma mastery's lent field: plasma.lendShare, lendTime, lendShield) ----------
+ * Every blast leaves its crater full of plasma for a moment: a lent field as wide as the blast (mechanics/plasma/
+ * shared.ts lendField: x2.5 against shields, the stacking rule). Numbers of the gateway, the lane and the two
+ * synergies are the proposal's (PLASMA_PREVIEW.md section 4). DERIVED, not measured (named without a number; nobody
+ * tunes them):
+ * - the synergies' tradeoffs: Crater Field "Blast damage -20%" as Lance Emitters (the other Cannon crowd synergy that
+ *   lays lasting damage pays with its blast); Molten Core "Blast radius halved" as Breaching Charge (the Cannon's
+ *   other single-target synergy that puts the shell's effect into its target);
+ * - the bars: Deep Craters +4 points of crater field a step (two thirds of the lane's +6); Molten Heat +0.2x
+ *   strength a step (+1x at full, half the synergy's own x2). */
+const CRATER_FIELD = synergy('cannon+plasma', 'crater-field', 'Crater Field', 'radius', 1.5, 'Crowds', {
+  text: 'Crater fields last 3 s and are 50% wider',
+  mods: [
+    { stat: 'plasma.lendTime', op: 'add', value: 1.5 },
+    { stat: 'cannon+plasma.width', op: 'pct', value: 50 },
+    { stat: 'cannon.blast', op: 'mul', value: 0.8 },
+  ],
+}, [], 'Blast damage -20%');
+const MOLTEN_CORE = synergy('cannon+plasma', 'molten-core', 'Molten Core', 'burn', 3.5, 'One big enemy', {
+  text: 'The shell\'s plasma sticks to its target: the field rides on it for 3 s at double strength',
+  mods: [{ stat: 'cannon.blastRadius', op: 'mul', value: 0.5 }],
+}, ['cannon+plasma.molten'], 'Blast radius halved');
+
 const PLASMA_SHELLS: PairDef = {
   id: 'cannon+plasma', primary: 'cannon', secondary: 'plasma',
   name: 'Plasma Shells',
   text: 'Every shell leaves its crater full of plasma for a moment.',
-  role: 'Placeholder: plasma fields under the tower\'s hits.',
+  role: 'Lasting damage where the shells land; hurts shields hardest.',
   bullets: [],
-  gateway: { text: 'Hits leave a plasma field: 30% of the hit a second for 1.5 s', grants: ['plasma.lend'] },
-  stats: [],
-  mechanics: [],
+  gateway: {
+    text: 'The blast leaves a field as wide as itself for 1.5 s: 30% of the shell a second',
+    grants: ['cannon+plasma.crater'],
+  },
+  stats: [
+    { id: 'cannon+plasma.width', label: 'Crater field width', unit: '%', base: 100, min: 0, conditional: true },
+    { id: 'cannon+plasma.coreTime', label: 'Molten Core duration', unit: 's', digits: 1, base: 3, min: 0, conditional: true },
+    { id: 'cannon+plasma.coreStrength', label: 'Molten Core strength', unit: 'x', digits: 1, base: 2, min: 0, conditional: true },
+  ],
+  mechanics: [
+    {
+      id: 'cannon+plasma.crater', name: 'Plasma Shells',
+      text: 'Every blast leaves a plasma field in its crater for {plasma.lendTime}, {cannon+plasma.width} as wide as the blast ({cannon.blastRadius}): every enemy in it takes {plasma.lendShare} of the shell a second, {plasma.lendShield} against shields.',
+      stats: ['plasma.lendTime', 'cannon+plasma.width', 'cannon.blastRadius', 'plasma.lendShare', 'plasma.lendShield'],
+    },
+    {
+      id: 'cannon+plasma.molten', name: 'Molten Core',
+      text: 'A shell that lands on an enemy leaves its plasma on it instead of in the crater: the field rides on that enemy for {cannon+plasma.coreTime} at {cannon+plasma.coreStrength} strength. A shell that lands on empty ground leaves its crater field.',
+      stats: ['cannon+plasma.coreTime', 'cannon+plasma.coreStrength'],
+    },
+  ],
   nodes: [
-    pairLane('cannon+plasma', 'Plasma Shells', 'radius', (r) => ({ text: `Plasma fields: ${30 + 6 * r}% of the hit a second`, mods: [{ stat: 'plasma.lendShare', op: 'add', value: 6 * r }] })),
-    PLASMA_SHELLS_A,
-    PLASMA_SHELLS_B,
-    bar(PLASMA_SHELLS_A, 'crater-field-power', 'Crater Field Power', 'radius', (r) => ({ text: `Plasma fields: +${4 * r}% of the hit a second`, mods: [{ stat: 'plasma.lendShare', op: 'add', value: 4 * r }] })),
-    bar(PLASMA_SHELLS_B, 'molten-core-power', 'Molten Core Power', 'shield', (r) => ({ text: `Plasma field radius +${5 * r}%`, mods: [{ stat: 'plasma.lendRadius', op: 'pct', value: 5 * r }] })),
+    pairLane('cannon+plasma', 'Plasma Shells', 'radius', (r) => ({ text: `Crater field +${6 * r}% a second`, mods: [{ stat: 'plasma.lendShare', op: 'add', value: 6 * r }] })),
+    CRATER_FIELD,
+    MOLTEN_CORE,
+    bar(CRATER_FIELD, 'deep-craters', 'Deep Craters', 'radius', (r) => ({ text: `Crater field +${4 * r}% a second`, mods: [{ stat: 'plasma.lendShare', op: 'add', value: 4 * r }] })),
+    bar(MOLTEN_CORE, 'molten-heat', 'Molten Heat', 'burn', (r) => ({ text: `Molten Core strength +${r2(0.2 * r)}x`, mods: [{ stat: 'cannon+plasma.coreStrength', op: 'add', value: r2(0.2 * r) }] })),
   ],
 };
 

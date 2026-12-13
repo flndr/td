@@ -1,9 +1,10 @@
-// Chapter 12: every upgrade renamed on 12 December 2026, in one place (data: ../renames.ts), and the short note each
-// weapon's chapter carries.
+// Chapter 12: every upgrade renamed on 12 December 2026, in one place (data: ../renames.ts), the short note each
+// weapon's chapter carries, and the words the Plasma brought or reuses, one meaning each (../words.ts).
 import type { JSX } from 'preact';
 import type { WeaponId } from '../../contract';
 import { REMOVED, RENAMED_ON, RENAMES, renamesFor } from '../renames';
 import { jump } from '../state';
+import { WORDS, gameNames, usesOf } from '../words';
 
 export function RenamesChapter(): JSX.Element {
   return (
@@ -25,7 +26,30 @@ export function RenamesChapter(): JSX.Element {
           </li>
         ))}
       </ul>
+      <Words />
     </section>
+  );
+}
+
+/** The words list: one word, one meaning, with the names in the game that use it. */
+function Words(): JSX.Element {
+  const names = gameNames();
+  return (
+    <>
+      <h3 id="renamed-words">One word, one meaning: the Plasma's words</h3>
+      <p>The Plasma came with words of its own and reuses some the game already had. Each keeps one meaning in the whole game.</p>
+      <ul class="bk-renames">
+        {WORDS.map((w) => {
+          const uses = usesOf(w, names);
+          return (
+            <li key={w.word}>
+              <p class="bk-ren-n"><b>{w.word}</b></p>
+              <p class="bk-ren-w">{w.means}{uses.length ? <> In the game: {uses.join(', ')}.</> : null}</p>
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
 }
 

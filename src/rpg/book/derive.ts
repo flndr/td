@@ -1,4 +1,4 @@
-// The design book's view of the data: trees, nodes, stats and mechanics looked up across all six weapon files and
+// The design book's view of the data: trees, nodes, stats and mechanics looked up across all the weapon files and
 // their pairings, and plain-word renderings of requirements and modifiers. Everything here is read from
 // src/rpg/data (WEAPONS, PAIRS, RULES) and the contract; nothing about a weapon is written in this file.
 import { CORE_STATS, PIPELINE_STATS, PATHS, WEAPON_IDS, type MechanicDef, type Mod, type NodeDef, type NodeId, type NodeKind, type PairDef, type PairId, type Req, type StatDef, type StatId, type TreeId, type WeaponDef, type WeaponId } from '../contract';
@@ -11,6 +11,23 @@ export const wname = (id: WeaponId): string => WEAPONS[id]?.name ?? id;
 export const isStub = (id: WeaponId): boolean => !WEAPONS[id] || !!WEAPONS[id].stub;
 export const pairOf = (p: WeaponId, s: WeaponId): PairDef | undefined => PAIRS[`${p}+${s}` as PairId];
 export const pairsOf = (p: WeaponId): PairDef[] => WEAPON_IDS.filter((s) => s !== p).map((s) => pairOf(p, s)).filter((x): x is PairDef => !!x);
+
+/** How many guns the game has, and how many directional pairings that makes (each gun with each other as its
+ *  second weapon). Every count of guns or pairings in the book's texts is one of these. */
+export const GUN_COUNT = WEAPON_IDS.length;
+export const PAIR_COUNT = GUN_COUNT * (GUN_COUNT - 1);
+const NUMBER_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+/** A count in words up to twelve ("seven"), in digits above; `cap` starts it with a capital. */
+export function countWord(n: number, cap = false): string {
+  const t = NUMBER_WORDS[n] ?? String(n);
+  return cap ? t.charAt(0).toUpperCase() + t.slice(1) : t;
+}
+/** A pairing that is only a stand-in so far (a gun's skeleton writes one with "Placeholder" texts until its owner
+ *  writes the real pairing): the book shows it as being built, not as designed. */
+export const isPlaceholder = (p: PairDef | undefined): boolean =>
+  !!p && arr(p.nodes).some((n) => /placeholder/i.test(n.tradeoff ?? '') || arr(n.ranks).some((r) => /placeholder/i.test(r?.text ?? '')));
+/** A pairing that is designed: in the data and not a stand-in. */
+export const pairDone = (p: WeaponId, s: WeaponId): boolean => { const d = pairOf(p, s); return !!d && !isPlaceholder(d); };
 
 /* ---------- trees ---------- */
 
@@ -171,14 +188,15 @@ export function fmt(def: StatDef | undefined, v: number): string {
 }
 
 /** A mechanic's text with {stat.id} replaced by the stat's value: its base, with `mods` applied by the contract's
- *  rule (base + adds) x (1 + pcts / 100) x muls, so a node's card shows the numbers that node alone gives. A
- *  value that is still 0 prints as the stat's name in brackets. */
-export function mechText(m: MechanicDef, mods: Mod[] = []): string {
+ *  rule (base + adds) x (1 + pcts / 100) x muls, so a node's card shows the numbers that node alone gives. `base`
+ *  is the weapon's own base numbers where it has them (a gun's shields multiplier, for one, is its own, not the
+ *  core's 1). A value that is still 0 prints as the stat's name in brackets. */
+export function mechText(m: MechanicDef, mods: Mod[] = [], base?: Record<StatId, number>): string {
   return String(m.text ?? '').replace(/\{([^}]+)\}/g, (_, id: string) => {
     const s = STATS.get(id);
     if (!s) return `[${id}?]`;
     const own = mods.filter((x) => x.stat === id);
-    let v = (s.base ?? 0) + sum(own.filter((x) => x.op === 'add').map((x) => x.value));
+    let v = (base?.[id] ?? s.base ?? 0) + sum(own.filter((x) => x.op === 'add').map((x) => x.value));
     v *= 1 + sum(own.filter((x) => x.op === 'pct').map((x) => x.value)) / 100;
     for (const x of own) if (x.op === 'mul') v *= x.value;
     return v === 0 && !own.length ? `[${s.label.toLowerCase()}]` : fmt(s, v);

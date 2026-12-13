@@ -10,7 +10,7 @@ import {
   COMBOS, EL, ELEMENT_IDS, ELEMENT_LIMITS, ELEMENT_RULES, KEYSTONES_REACHABLE, POINT_LEVELS, POINTS_TOTAL, STEP_WORD, STEPS_PER_TREE,
   baseOf, branchesOf, designedCount, elMechText, elName, elStub, mechOf, rootOf, stepCost,
 } from '../elements';
-import { RULES, wname } from '../derive';
+import { RULES, nodeName, wname } from '../derive';
 import { jump } from '../state';
 import { Chip, Pending } from './common';
 
@@ -48,6 +48,7 @@ function Rules(): JSX.Element {
         <li><b>{POINTS_TOTAL} points buy one whole branch, or {words(KEYSTONES_REACHABLE)} keystones by the shortest way</b>{KEYSTONES_REACHABLE < R.branches ? <>, never all {words(R.branches)} ({R.branches * R.keystonePath} points)</> : null}. The whole tree would cost {all}.</li>
         <li><b>Changed or removed between waves only</b>, free: the element points come back. Not while a wave is running.</li>
         <li><b>Damage decides, not fire rate.</b> How strongly a tower applies its element depends on its damage: a hit applies the share of the tower's damage a second that it is, so a fast gun and a slow one fill a meter at about the same pace. Others reached by a blast, a chain or a pierce get a smaller share (a blast {pct(L.apply.share.explosion)}, a chain {pct(L.apply.share.chain)}, a pierce {pct(L.apply.pierce)}).</li>
+        <li><b>Every gun carries an element the same way</b>, with no element code of its own: what an attack reaches decides the share. On the {wname('plasma')}, its shots are the main target, the other shots of a {nodeName('p:plasma/storm')} fan are second projectiles ({pct(L.apply.share.projectile)}), the Storm's blasts are explosions ({pct(L.apply.share.explosion)}) and every tick of a plasma field is a weapon's zone ({pct(L.apply.share.zone)}): so a field keeps applying the tower's element to everyone standing in it.</li>
         <li><b>Elemental damage is sized from the damage that got through armour</b> (and the shield); the build-up is not cut by armour.</li>
         <li><b>Up to {L.contributions} towers share one meter</b> on an enemy, and the strongest decides what happens at a threshold or a death. A fifth tower pushes out the weakest.</li>
         <li><b>Champions and bosses resist.</b> A Champion takes {pct(resist.champion)} of the build-up, a boss {pct(resist.boss)}; every other enemy takes all of it. Freezing counts as a stun under the boss rule.</li>

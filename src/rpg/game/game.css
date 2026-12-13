@@ -113,7 +113,8 @@ p.rg-bar-t b { color: var(--gold); }
 .rg-bar.is-boss .rg-bar-t b { color: var(--bad); }
 .rg-bar-go { flex: none; min-width: 92px; }
 .rg-bar-x { flex: none; }
-.rg-tray { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; flex: none; }
+/* seven weapons in one row at one height (the board never moves); the row follows the weapon count */
+.rg-tray { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 3px; flex: none; }
 .rg-wpn {
   position: relative; min-height: 52px; height: 52px; display: grid; justify-items: center; align-content: end; gap: 0; padding: 2px 1px 3px;
   border-radius: 10px; border: 1.5px solid var(--edge); background: linear-gradient(180deg, rgba(24, 37, 62, 0.9), rgba(12, 20, 36, 0.95)); min-width: 0;
@@ -495,6 +496,8 @@ button.rg-msg { min-height: 44px; border-radius: 0 10px 10px 0; border: 1.5px so
 .rg-en-c .rp-mk { color: var(--c); }
 .rg-en-c.is-regen { --c: var(--d-regen); } .rg-en-c.is-cloak { --c: var(--d-cloak); } .rg-en-c.is-prot { --c: #9fd0ff; } .rg-en-c.is-spawn { --c: var(--d-spawn); }
 .rg-en-c.is-cloak.is-warn { border-style: dashed; }
+.rg-en-c.is-disrupted { --c: #ff6aa8; }
+.rg-ed-list li.is-fact.is-disrupted .rp-mk { color: #ff6aa8; }
 .rg-en-bar.is-hp > i > b { position: absolute; top: -1px; bottom: -1px; width: 2px; background: #070c17; }
 .rg-ed-h b { display: inline-flex; align-items: center; gap: 6px; }
 .rg-ed-h b .rp-mk { color: #ff9a8a; }

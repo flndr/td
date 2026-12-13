@@ -27,8 +27,9 @@ const generalist: AdaptiveDef = {
   roster(rng) {
     const order = shuffled(WEAPON_IDS, rng);
     return (k) => {
-      const w = order[k % 6];
-      const round = Math.floor(k / 6);
+      // every gun of the game in turn (seven since Plasma, 13 December 2026: the list is WEAPON_IDS)
+      const w = order[k % order.length];
+      const round = Math.floor(k / order.length);
       const others = WEAPON_IDS.filter((o) => o !== w && PAIRS[`${w}+${o}`]);
       const second: WeaponId | null = k % 2 === 1 ? others[(k >> 1) % others.length] : null;
       const element = k % 3 === 2 ? READY_ELEMENTS[Math.floor(k / 3) % READY_ELEMENTS.length] : null;

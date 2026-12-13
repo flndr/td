@@ -88,7 +88,7 @@ export function formKey(weapon: WeaponId, form: string, extra = ''): string {
   return `${weapon}/spec/${form}${extra}`;
 }
 
-/** Every form of the game: 18 (six guns, three forms each). */
+/** Every form of the game: 21 (seven guns, three forms each). */
 export function allForms(guns: readonly WeaponId[] = Object.keys(PATHS) as WeaponId[]): { weapon: WeaponId; form: string; name: string; best: string }[] {
   return guns.flatMap((w) => PATHS[w].map((p) => ({
     weapon: w, form: p.id, name: `${WEAPONS[w].name} ${p.keystoneName}`,
@@ -164,7 +164,7 @@ export function carrierWithElement(carrier: string, level: number, el: ElementId
   return ranksKey(a);
 }
 
-/** Every synergy of the game (60: 30 pairings, two each): weapon, second weapon, slug, its `best` chip. */
+/** Every synergy of the game (84: 42 pairings, two each): weapon, second weapon, slug, its `best` chip. */
 export function allSynergies(): { weapon: WeaponId; second: WeaponId; slug: string; best: string }[] {
   const out: { weapon: WeaponId; second: WeaponId; slug: string; best: string }[] = [];
   for (const p of Object.values(PAIRS)) {

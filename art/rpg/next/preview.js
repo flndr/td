@@ -1,10 +1,11 @@
-// PREVIEW renders of the Plasma gun (art/rpg/weapons/plasma.js) and the Plasma hardware (art/rpg/secondary/plasma.js),
-// which are NOT registered in tower.js: no bake, queue or manifest command sees them. Everything here returns
+// PREVIEW renders of a gun or hardware before it is registered for baking (made for the Plasma gun,
+// art/rpg/weapons/plasma.js, and its hardware, art/rpg/secondary/plasma.js, now baked like every weapon; the site's
+// preview page uses these pictures; for a future gun, point the imports below at its modules). Everything here returns
 // data: URLs for bake.ts `run` to write under --out (a scratch folder); nothing is written to public/ or the cache.
 //
 //   flock <lock> nice -n 10 bun art/rpg/bake.ts run /art/rpg/next/preview.js shot '{"spec":"plain","facing":1}' --out <dir>
-//   ... preview.js look '{"spec":"lance"}'                 whole tower as the portrait shows it, cropped (look-<id>.png)
-//   ... preview.js board '{"spec":"field"}'                16 facings, shadows, frames json (board/<id>.*)
+//   ... preview.js look '{"spec":"heavy"}'                 whole tower as the portrait shows it, cropped (look-<id>.png)
+//   ... preview.js board '{"spec":"containment"}'                16 facings, shadows, frames json (board/<id>.*)
 //   ... preview.js look '{"weapon":"gunner","spec":"rapid","secondary":"plasma"}'   Plasma hardware on another gun
 // Options everywhere: glow: 'plasma' | 'plasmaAlt' (the two candidate glows).
 import * as K from '../../kit/index.js';
@@ -48,7 +49,7 @@ export async function shot({ weapon = 'plasma', spec = 'plain', secondary = null
 }
 
 /** The four Plasma heads side by side at one or more facings (quick lab sheet). */
-export async function sheet({ facings = [1, 4, 12], size = 360, ss = 1, glow = 'plasma', specs = ['plain', 'lance', 'field', 'storm'], secondary = null, weapon = 'plasma' } = {}) {
+export async function sheet({ facings = [1, 4, 12], size = 360, ss = 1, glow = 'plasma', specs = ['plain', 'heavy', 'containment', 'flurry'], secondary = null, weapon = 'plasma' } = {}) {
   const win = { x0: -0.8, z0: -1.35, w: 2.1, h: 1.85 };
   const Wd = size, Hd = Math.round(size * win.h / win.w);
   const c = document.createElement('canvas'); c.width = Wd * specs.length; c.height = Hd * facings.length;

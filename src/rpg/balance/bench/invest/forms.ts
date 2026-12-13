@@ -1,4 +1,4 @@
-// invest.forms (owner: INVEST): the 18 forms and the plain gun of each weapon at the same level and points, each in
+// invest.forms (owner: INVEST): the 21 forms and the plain gun of each weapon at the same level and points, each in
 // the situations its chip names and in unrelated ones; the same for second weapons and synergies on a sample.
 // Owner's brief 3.4 (specialised towers ahead in their intended scenarios, behind outside them), 6.2 (equal
 // investment: different weapon specialisations), 8.5 (sampling), 10.5.
@@ -16,7 +16,7 @@ import { investmentOf, type DefenceInvestment } from './measure';
 import { intendedOfBest, paceWave, SITUATION_IDS } from './palette';
 
 export interface FormsOptions extends CommonOptions {
-  /** Guns to include (default all six). */
+  /** Guns to include (default all seven). */
   guns?: WeaponId[];
   /** The level every tower stands at (default 20: forms from 12, synergies from 20). */
   level?: number;
@@ -31,11 +31,11 @@ export interface FormsOptions extends CommonOptions {
 export const FORMS_KIND = 'invest.forms';
 const QUICK_SITUATIONS = ['crowd', 'column', 'armour', 'shield', 'boss'];
 
-/** The synergy sample: rows of [weapon, second weapon (index among the other five), synergy (0 or 1), form]. With
+/** The synergy sample: rows of [weapon, second weapon (index among the other guns: six), synergy (0 or 1), form]. With
  *  `count` null: STATS pairwiseCoverage over the four choices (every pair of options of two choices appears at least
  *  once); with a number: STATS latinSample of that many (each option used as evenly as possible). */
 export function synergySample(guns: readonly WeaponId[], count: number | null, seed: number): { weapon: WeaponId; second: WeaponId; slug: string; best: string; form: string }[] {
-  const sizes = [guns.length, 5, 2, 3];
+  const sizes = [guns.length, WEAPON_IDS.length - 1, 2, 3];
   const rows = count === null ? pairwiseCoverage(sizes, { seed }) : latinSample(sizes, count, seed);
   const syn = allSynergies();
   const out = rows.map(([wi, si, k, fi]) => {

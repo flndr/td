@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BFG – tower interface proposals</title>
+<meta name="claude:search" content="Three clickable proposals for the tower interface of BFG, a tower defence game played on a phone. The page first shows what is wrong on the fight screen today, with numbered screenshots. Then you tap through three phone-size mock-ups: select a tower, spend its points, train it, change what it aims at and place new towers, Plasma included. A comparison, a recommendation and four decisions follow.">
+<style>
+/*PAGE_CSS*/
+/*PROTO_CSS*/
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <p class="eyebrow">BFG · the fight screen</p>
+  <h1>Tower interface: three proposals you can tap</h1>
+  <p class="lead">You said the screen during a fight is hard to play. You do not see all actions, the points button in the corner tells you little, and the upgrade buttons sit in the way at the bottom. I played the game as it is today on a phone-size screen, wrote down what goes wrong, and built three ways to fix it. Each one is a phone you can use right here on this page.</p>
+  <p class="quote">Your rule for all three: a small mark on each tower, a tap on the tower to spend its points in its own sheet, and no row of upgrade buttons at the bottom.</p>
+  <ul class="jump" aria-label="On this page">
+    <li><a href="#today"><b>1</b> What is wrong today</a></li>
+    <li><a href="#marks"><b>2</b> The mark on each tower</a></li>
+    <li><a href="#try"><b>3</b> Try the three directions</a></li>
+    <li><a href="#compare"><b>4</b> Comparison and my pick</a></li>
+  </ul>
+</header>
+
+<section id="today">
+  <h2><span class="sec-n">1</span>What is wrong today</h2>
+  <p class="sub">Every picture is the real game, at the two sizes you play it: 390 × 590 (inside the Claude app) and 390 × 760 (an iPhone in Safari). The late board has 22 towers at mixed levels, eight of them with something to spend.</p>
+  <div class="facts">
+    <div class="fact"><b>6 of 11</b><span>buttons of a selected tower are off the screen</span></div>
+    <div class="fact"><b>894 px</b><span>is the width of the row of actions, on a screen 378 px wide</span></div>
+    <div class="fact"><b>under 4 px</b><span>is the gold dot that marks unspent points</span></div>
+    <div class="fact"><b>5 taps + a scroll</b><span>to give a tower its form</span></div>
+  </div>
+  <div class="gal" id="gal">
+    <div class="gal-row" tabindex="0" aria-label="Screens of the game today. Scroll sideways.">
+      <figure class="fig"><figcaption>Late board, nothing selected <span>1 of 8</span></figcaption>
+        <div class="shot"><img src="img/now/late.webp" width="780" height="1180" alt="The game today: a board with 22 towers and a gold button that says 24 points" loading="lazy"><i class="pin" style="left:85%;top:17.5%">1</i><i class="pin" style="left:70%;top:46%">2</i><i class="pin" style="left:37%;top:13.5%">3</i><i class="pin" style="left:22.5%;top:41%">4</i></div>
+        <ol><li>The points button gives one total for the whole board. It covers the top right corner and does not say which towers.</li><li>The mark for unspent points is a gold dot under 4 px wide. One point and nine points look the same.</li><li>This Missile has 10 element points to spend. Nothing on the board says so.</li><li>Level numbers are about 7 px tall.</li></ol></figure>
+      <figure class="fig"><figcaption>A tower selected <span>2 of 8</span></figcaption>
+        <div class="shot"><img src="img/now/panel.webp" width="780" height="1180" alt="The game today: the panel of a selected Missile tower" loading="lazy"><i class="pin" style="left:93%;top:90.5%">1</i><i class="pin" style="left:70%;top:90.5%">2</i><i class="pin" style="left:58%;top:84.5%">3</i><i class="pin" style="left:14%;top:90.5%">4</i></div>
+        <ol><li>The row of actions is 894 px wide. Six of eleven buttons are off the screen: the fourth lane, Train, Target, Train max, Move and Sell. A small arrow is the only hint.</li><li>The lane buttons show an icon and a number. No name, nothing about what the next step gives. One tap spends a point.</li><li>Name and numbers are 11 to 12 px. What the tower aims at is not here.</li><li>This button opens a full screen and stops the fight.</li></ol></figure>
+      <figure class="fig"><figcaption>The same tower after two swipes <span>3 of 8</span></figcaption>
+        <div class="shot"><img src="img/now/swipe.webp" width="780" height="1180" alt="The game today: the row of actions scrolled to its end" loading="lazy"><i class="pin" style="left:41%;top:90.5%">1</i><i class="pin" style="left:80%;top:90.5%">2</i><i class="pin" style="left:30%;top:84%">3</i></div>
+        <ol><li>Train max is two swipes away, apart from Train, with Target between them.</li><li>Move and Sell come last. The order also changes: Target is third on a tower without points and eighth on a tower with points.</li><li>A passing message has replaced the tower's name and numbers.</li></ol></figure>
+      <figure class="fig"><figcaption>Choosing what it aims at <span>4 of 8</span></figcaption>
+        <div class="shot"><img src="img/now/target.webp" width="780" height="1180" alt="The game today: nine targeting buttons in two rows" loading="lazy"><i class="pin" style="left:50%;top:83.5%">1</i><i class="pin" style="left:7%;top:97%">2</i></div>
+        <ol><li>All nine modes, every time. Getting here takes one or two swipes and two taps.</li><li>Order and Hunt, "where", "else First": rules you have to work out.</li></ol></figure>
+      <figure class="fig"><figcaption>Spending points <span>5 of 8</span></figcaption>
+        <div class="shot"><img src="img/now/build.webp" width="780" height="1180" alt="The game today: the full screen Build page of a tower" loading="lazy"><i class="pin" style="left:50%;top:4.5%">1</i><i class="pin" style="left:60%;top:77.5%">2</i><i class="pin" style="left:88%;top:48%">3</i></div>
+        <ol><li>The Build screen covers the whole fight and stops it. Wave, gate and gold are gone.</li><li>The page is 990 px tall in a window of 482 px. Form, second weapon and synergy are below the fold.</li><li>The lanes themselves read well here. All three proposals keep them.</li></ol></figure>
+      <figure class="fig"><figcaption>Placing by tap <span>6 of 8</span></figcaption>
+        <div class="shot"><img src="img/now/tap.webp" width="780" height="1180" alt="The game today: a Cannon chosen from the tray, a tower already standing in the middle of the board" loading="lazy"><i class="pin" style="left:60%;top:27%">1</i><i class="pin" style="left:31%;top:79.8%">2</i><i class="pin" style="left:91%;top:79.8%">3</i></div>
+        <ol><li>A tap on a weapon puts a tower on a pad the game chose. The gold Place button places it there.</li><li>The weapon's description covers its price for four seconds.</li><li>After placing you stay in placing until you press Done. The wave bar and Call now are gone meanwhile.</li></ol></figure>
+      <figure class="fig"><figcaption>Placing by drag <span>7 of 8</span></figcaption>
+        <div class="shot"><img src="img/now/drag.webp" width="780" height="1180" alt="The game today: a Gunner dragged onto a pad with its range ring" loading="lazy"><i class="pin" style="left:76%;top:16.5%">1</i><i class="pin" style="left:54%;top:83.5%">2</i></div>
+        <ol><li>The reach is shown. What it covers and what it costs are not: the price is in the bar under your hand.</li><li>How to cancel is said in small words, and only while the finger is over the tray.</li></ol></figure>
+      <figure class="fig"><figcaption>On a taller phone <span>8 of 8</span></figcaption>
+        <div class="shot"><img src="img/now/tall.webp" width="780" height="1520" alt="The game today at 390 by 760: the board fills the width" loading="lazy"><i class="pin" style="left:9%;top:20.5%">1</i><i class="pin" style="left:91%;top:93.5%">2</i></div>
+        <ol><li>At 390 × 760 the board fills the width. Towers in the outer columns and their level numbers are cut by the edge of the screen.</li><li>The row of actions is cut the same way. A taller screen does not help.</li></ol></figure>
+    </div>
+    <div class="gal-nav"><button type="button" data-g="-1" aria-label="Previous screen">‹ Previous</button><button type="button" data-g="1" aria-label="Next screen">Next ›</button><span id="galpos">1 of 8</span></div>
+  </div>
+  <ul class="also">
+    <li>The points button counts weapon points only. It steps through the towers in the order you built them, so the selection jumps across the board.</li>
+    <li>Training every tower means selecting each one. With 22 towers that is 22 taps, 22 swipes and 22 more taps.</li>
+    <li>While a tower is selected or a weapon is in the hand, the next wave and Call now are hidden.</li>
+    <li>A seventh weapon makes each button of the tray 50 px wide, and all seven show the same price.</li>
+  </ul>
+</section>
+
+<section id="marks">
+  <h2><span class="sec-n">2</span>The mark on each tower</h2>
+  <p class="sub">No button in the corner. Every tower carries its own mark where its level already is. All three directions below use the same marks.</p>
+  <div class="marks">
+    <div style="display:grid;gap:10px">
+      <div class="cmp">
+        <figure><img src="img/mark-today.webp" width="570" height="480" alt="Today: small level numbers and tiny gold dots" loading="lazy"><figcaption><b>Today.</b> A dot on towers 21 and 26.</figcaption></figure>
+        <figure><img src="img/mark-new.webp" width="570" height="480" alt="Proposed: gold tabs with numbers, a tab in the element's colour, a dashed gem" loading="lazy"><figcaption><b>Proposed.</b> The same towers, same zoom.</figcaption></figure>
+      </div>
+      <ul class="rules">
+        <li><b>One size on the screen.</b> Tabs are 13 px tall with 11 px numbers, zoomed in or out. Level numbers grow to 11 px as well.</li>
+        <li><b>Never over the gun.</b> Tabs stand above the level, over the foot of the tower.</li>
+        <li><b>A new tab pops once</b> when a tower gains a level. Nothing else moves, so 24 towers at 3x stay calm.</li>
+        <li><b>Finding the next tower.</b> Tap any tower with a tab. Its panel has a Next button that jumps to the nearest tower that still has something to spend. No total anywhere.</li>
+      </ul>
+    </div>
+    <ul class="legend" id="legend"></ul>
+  </div>
+</section>
+
+<section id="try">
+  <h2><span class="sec-n">3</span>Try the three directions</h2>
+  <p class="sub">Each phone is a working mock-up at the real size, on a still picture of your board with your tower art. Enemies walk and towers gain levels so that you can feel a busy late run. The numbers are made up. All three have seven weapons in the dock, Plasma last.</p>
+  <div class="dirtabs" role="tablist" aria-label="Direction">
+    <button type="button" role="tab" data-d="A" aria-selected="true"><b>A</b><span>Card, then sheet</span></button>
+    <button type="button" role="tab" data-d="B" aria-selected="false"><b>B</b><span>Tag on the tower</span></button>
+    <button type="button" role="tab" data-d="C" aria-selected="false"><b>C</b><span>Tower page</span></button>
+  </div>
+  <div class="dirgrid">
+    <article class="dir is-on" data-d="A">
+      <div class="dir-head"><span class="dl">A</span><h3>Card, then sheet</h3><p>The dock becomes the tower. Every action in one fixed row. Skills open above it and the fight goes on.</p></div>
+      <div class="phonewrap"><div class="frame" data-d="A"><div class="fullbar"><span>A · Card, then sheet</span><button type="button" data-full="0">Close ✕</button></div><div class="mount"></div></div></div>
+      <div class="ctrl"><button type="button" class="btn" data-board="late" aria-pressed="true">Late board</button><button type="button" class="btn" data-board="early" aria-pressed="false">Early board</button><button type="button" class="btn" data-reset="1">Start again</button><button type="button" class="btn" data-full="1">Full screen</button></div>
+      <ol class="todo"><li class="todo-h">Try this</li>
+        <li class="t" data-ev="select">Tap the Missile near the top, the one with ★4. The dock turns into its card.</li>
+        <li class="t" data-ev="open spend">Tap Skills, then + on a lane.</li>
+        <li class="t" data-ev="hold">Hold + to spend the rest.</li>
+        <li class="t" data-ev="next">Tap Next: it jumps to the nearest tower with something to spend.</li>
+        <li class="t" data-ev="form">Find the Railgun with ★5, right of the middle, and take a form.</li>
+        <li class="t" data-ev="aim">Tap Aim and pick another mode.</li>
+        <li class="t" data-ev="train trainall">Train a tower. Then tap the gold at the top and train them all.</li>
+        <li class="t" data-ev="place-plasma">Drag Plasma from the dock onto a lit pad.</li>
+        <li class="t" data-ev="cancel">Drag a weapon out and bring it back to the dock: nothing is spent.</li></ol>
+      <div class="bw"><p><b>Best at</b>Seeing every action at once, always in the same place, under your thumb. The whole board stays in view until you open the skills.</p><p><b>Worst at</b>Showing the board while you spend: the skills cover its lower two thirds on the small screen. The next wave is in the top bar only.</p></div>
+    </article>
+    <article class="dir" data-d="B">
+      <div class="dir-head"><span class="dl">B</span><h3>Tag on the tower</h3><p>The actions appear at the tower itself. The dock, the wave bar and the weapons never change.</p></div>
+      <div class="phonewrap"><div class="frame" data-d="B"><div class="fullbar"><span>B · Tag on the tower</span><button type="button" data-full="0">Close ✕</button></div><div class="mount"></div></div></div>
+      <div class="ctrl"><button type="button" class="btn" data-board="late" aria-pressed="true">Late board</button><button type="button" class="btn" data-board="early" aria-pressed="false">Early board</button><button type="button" class="btn" data-reset="1">Start again</button><button type="button" class="btn" data-full="1">Full screen</button></div>
+      <ol class="todo"><li class="todo-h">Try this</li>
+        <li class="t" data-ev="select">Tap a tower. Its tag opens beside it and the dock stays as it is.</li>
+        <li class="t" data-ev="open spend">Tap Skills in the tag and spend a point.</li>
+        <li class="t" data-ev="aim">Close the skills. Tap the aim button: each tap takes the next of three modes. Hold it for all nine.</li>
+        <li class="t" data-ev="train">Hold Train to buy level after level.</li>
+        <li class="t" data-ev="place">Tap a weapon, then a lit pad. The tower stands at once. Undo takes it back.</li>
+        <li class="t" data-ev="move">Tap Move, then a lit pad.</li>
+        <li class="t" data-ev="trainall">Tap the gold at the top and train them all.</li></ol>
+      <div class="bw"><p><b>Best at</b>Keeping your eyes on the tower. The wave bar, Call now and the weapons stay on screen the whole time.</p><p><b>Worst at</b>Reach and cover. For a tower at the top your thumb has to travel there. The tag hides the neighbours, and its place changes with every tower.</p></div>
+    </article>
+    <article class="dir" data-d="C">
+      <div class="dir-head"><span class="dl">C</span><h3>Tower page</h3><p>A tap opens the tower's whole page: numbers, skills and actions. The fight waits until you go back.</p></div>
+      <div class="phonewrap"><div class="frame" data-d="C"><div class="fullbar"><span>C · Tower page</span><button type="button" data-full="0">Close ✕</button></div><div class="mount"></div></div></div>
+      <div class="ctrl"><button type="button" class="btn" data-board="late" aria-pressed="true">Late board</button><button type="button" class="btn" data-board="early" aria-pressed="false">Early board</button><button type="button" class="btn" data-reset="1">Start again</button><button type="button" class="btn" data-full="1">Full screen</button></div>
+      <ol class="todo"><li class="todo-h">Try this</li>
+        <li class="t" data-ev="select">Tap a tower. Its page opens and the fight waits.</li>
+        <li class="t" data-ev="spend">Spend a point with +. Hold + for more.</li>
+        <li class="t" data-ev="next">Tap Next to spend at the bottom to walk through the towers.</li>
+        <li class="t" data-ev="form">Open the Railgun with ★5 and take a form.</li>
+        <li class="t" data-ev="aim">Tap Aim: all nine modes on the page.</li>
+        <li class="t" data-ev="train">Train with +1 or Max.</li>
+        <li class="t" data-ev="place">Go back to the fight. Tap a weapon, tap a lit pad, tap Place.</li></ol>
+      <div class="bw"><p><b>Best at</b>Feeling like a character sheet. Big buttons, room for every number, and a calm place to spend many points across many towers.</p><p><b>Worst at</b>Staying in the fight. Every tap on a tower hides the board and stops the game, even when you only wanted a look at its level.</p></div>
+    </article>
+  </div>
+</section>
+
+<section id="compare">
+  <h2><span class="sec-n">4</span>Comparison and my pick</h2>
+  <p class="sub">Taps for the jobs you do most. A hold counts as one touch. Green marks the least effort in each row.</p>
+  <div class="tw"><table>
+    <thead><tr><th scope="col">Job</th><th scope="col">Today</th><th scope="col">A · Card, then sheet</th><th scope="col">B · Tag on the tower</th><th scope="col">C · Tower page</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Spend 3 points in a lane</th><td>4 taps, on buttons without names</td><td class="best"><b>3 touches</b>: tower, Skills, hold +</td><td class="best"><b>3 touches</b>: tower, Skills, hold +</td><td class="best"><b>3 touches</b>: tower, hold +, back to the fight</td></tr>
+      <tr><th scope="row">Then the same on the next tower</th><td>4 taps: the corner button, 3 lanes</td><td class="best"><b>2 touches</b>: Next, hold +</td><td class="best"><b>2 touches</b>: Next, hold +</td><td class="best"><b>2 touches</b>: Next, hold +</td></tr>
+      <tr><th scope="row">Give a tower its form</th><td class="worst">5 taps and a scroll, the fight stopped</td><td class="best"><b>4 taps</b>, the fight goes on</td><td class="best"><b>4 taps</b>, the fight goes on</td><td>4 taps, the fight stopped</td></tr>
+      <tr><th scope="row">Train one tower as far as the gold goes</th><td class="worst">2 taps and 2 swipes</td><td class="best"><b>2 taps</b>: tower, Max</td><td class="best"><b>2 touches</b>: tower, hold Train</td><td>3 taps: tower, Max, back</td></tr>
+      <tr><th scope="row">Train all 22 towers one level</th><td class="worst">44 taps and 22 swipes</td><td class="best"><b>2 taps</b>: gold, Train every tower</td><td class="best"><b>2 taps</b></td><td class="best"><b>2 taps</b></td></tr>
+      <tr><th scope="row">Change what a tower aims at</th><td class="worst">3 taps and 1 or 2 swipes</td><td>3 taps: tower, Aim, mode</td><td class="best"><b>2 taps</b>: tower, aim button</td><td>4 taps: tower, Aim, mode, back</td></tr>
+      <tr><th scope="row">Place a tower</th><td>1 drag, or 3 to 4 taps</td><td>1 drag, or 3 taps. 2 for each further one</td><td class="best">1 drag, or <b>2 taps</b>. 1 for each further one</td><td>1 drag, or 3 taps. 2 for each further one</td></tr>
+    </tbody></table></div>
+  <p class="sub">What stays in view.</p>
+  <div class="tw"><table>
+    <thead><tr><th scope="col">While you</th><th scope="col">Today</th><th scope="col">A</th><th scope="col">B</th><th scope="col">C</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">look at a tower</th><td>Whole board, top bar. 5 of 11 actions</td><td class="best">Whole board, top bar. <b>Every action</b></td><td>Board with a 262 × 86 px tag over the neighbours, top bar, wave bar, weapons. Every action but Train max</td><td class="worst">Top bar only. The fight waits</td></tr>
+      <tr><th scope="row">spend points</th><td class="worst">Nothing of the fight. It is stopped</td><td>Top bar and the top third of the board. The fight goes on. The board slides up if your tower would be hidden</td><td class="best">Top bar and the top half of the board. The fight goes on</td><td class="worst">Top bar only. The fight waits</td></tr>
+      <tr><th scope="row">place a tower</th><td>Board, top bar. No wave bar</td><td>Board, top bar. Price and cover at the pad</td><td>Board, top bar. Price and cover at the pad</td><td>Board, top bar. Price and cover at the pad</td></tr>
+    </tbody></table></div>
+
+  <div class="pick">
+    <p class="eyebrow" style="color:var(--gold)">My pick</p>
+    <h3>Build A, and take two things from the others.</h3>
+    <p>A answers your complaint most directly. You tap a tower and see everything it can do: Skills, Train, Max, Aim, Move, Sell. Always six buttons, always in the same place, all under your thumb, and the board is not covered. The points are spent in the tower's own sheet, which opens above the card while the fight goes on, and stays open while you go from tower to tower with Next.</p>
+    <ul>
+      <li><b>From B:</b> placing by tap that stands at once, with Undo. It is the fastest way to put down several towers.</li>
+      <li><b>From C:</b> opening straight on what is ready. A tower with a form to choose opens on the forms, not on the lanes. A and B already do this in the mock-ups.</li>
+    </ul>
+    <p>B looks neat on an early board but fights the late board: the tag lies over the very towers you want to tap next. C is the nicest sheet, but stopping the game on every tap is the opposite of killing many waves fast.</p>
+  </div>
+
+  <h3>Four decisions only you can make</h3>
+  <ol class="decide">
+    <li><h3>Which direction?</h3><p>A, B or C. You can also mix: A's card with B's placing is what I would build.</p><p class="mine"><b>My pick:</b> A.</p></li>
+    <li><h3>A one-tap "next step" on the small card?</h3><p>Today the card has no upgrade button at all, as you asked. A single gold button that says "Power +1" and spends one point would save a tap on every tower. It also puts one upgrade button back at the bottom.</p><p class="mine"><b>My pick:</b> leave it out. Hold + in the sheet is fast enough.</p></li>
+    <li><h3>Does the fight go on while you spend?</h3><p>In A and B it does, and you see the top of the board. In C it waits. Today it waits, with a setting to change that.</p><p class="mine"><b>My pick:</b> it goes on. Keep the setting for players who want it to wait.</p></li>
+    <li><h3>Placing by tap: ask first, or place at once?</h3><p>A and C show the tower and its reach on the pad and ask with a Place button. B places at once and gives you Undo for five seconds with all the gold back.</p><p class="mine"><b>My pick:</b> at once, with Undo.</p></li>
+  </ol>
+  <h3>Smaller things I decided, and you may overrule</h3>
+  <ul class="fake" style="color:#d3dcec">
+    <li>Numbers on towers grow to 11 px. They are easier to read and cover a little more of each tower's foot than today.</li>
+    <li>Each weapon has three usual aim modes, its own first. All nine are one tap further, with a switch to set every tower of that weapon. A new tower starts on the mode you chose last for that weapon.</li>
+    <li>Training all towers sits behind the gold in the top bar: "one level each" or "as far as the gold goes, lowest towers first". Nothing is spent before you tap.</li>
+    <li>Nothing ever spends your points by itself. The gold frame only shows the lane you picked last.</li>
+  </ul>
+  <h3>What is made up in the mock-ups</h3>
+  <ul class="fake">
+    <li>The board is one still picture of the real board. Towers are drawn from the game's own art, but do not turn or fire. Enemies walk the lane and disappear. There are no leaks, bosses or lost games.</li>
+    <li>Gold, damage, prices, training costs and how fast towers gain levels are rough stand-ins. The names of lanes, forms, upgrades, pairings and elements are the game's own. Plasma's upgrades and pairings are placeholders.</li>
+    <li>The element tree is shown as three bars, one for each branch. The real tree's sheets for single steps are left out. A second weapon does not change the tower's picture. Changing or removing an element, starting a tower over, copying a build, the wave panel, the enemy card, zoom and sound are not in the mock-ups.</li>
+  </ul>
+</section>
+
+<footer>BFG tower interface proposals. Screens of today's game were taken from a test build of the current version. Font: Chakra Petch, shipped with this page under the Open Font Licence.</footer>
+</div>
+<script>
+/*PROTO_JS*/
+/*PAGE_JS*/
+</script>
+</body>
+</html>

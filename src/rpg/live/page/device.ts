@@ -6,7 +6,7 @@ import { signal } from '@preact/signals';
 import {
   liveRenderSupport, loadLiveRenderer, liveBoardPpt, liveQuality, liveQualityKey, LIVE_RENDER_VERSION,
   type LiveBoardData, type LiveBoardSet, type LiveCombo, type LivePortraitData, type LivePortraitSet, type LiveQualityName,
-  type LiveRenderer, type LiveSupport,
+  type LiveRenderer, type LiveSupport, type LiveThread,
 } from '../render';
 import { openKeep, pictureBytes, type Keep, type KeepKey, type KeptSet } from '../keep';
 import type { TowerBoardArt } from '../../art';
@@ -27,7 +27,8 @@ export const repeats = signal(5);
 export const late = signal(true);
 
 export function settingsText(): string {
-  return `quality ${quality.value}, budget ${budget.value} ms a slice, ${repeats.value} runs each, ${late.value ? 'late towers (1.3 x)' : 'level 1 towers'}, renderer version ${LIVE_RENDER_VERSION}`;
+  const where = runsOn.value ? `renders on the ${runsOn.value === 'worker' ? 'worker thread' : 'page\'s own thread'}` : 'renderer not loaded';
+  return `${where} (asked: ${thread.value}), quality ${quality.value}, budget ${budget.value} ms a slice, ${repeats.value} runs each, ${late.value ? 'late towers (1.3 x)' : 'level 1 towers'}, renderer version ${LIVE_RENDER_VERSION}`;
 }
 
 /* ---------------------------------------------------------------- the board's tile on this screen */
@@ -66,19 +67,28 @@ export function support(): LiveSupport {
 
 export const lost = signal<string | null>(null);
 /** The time the renderer's chunk took to load and start, measured once in this visit. */
+/** Where the renderer runs: RENDER's choice ('auto': a worker where the browser can, else the page's own thread),
+ *  or forced. The stutter test means most on the page's own thread. */
+export const thread = signal<LiveThread>('auto');
+/** The thread the renderer of the current choice actually runs on, once loaded. */
+export const runsOn = signal<'main' | 'worker' | null>(null);
+/** The time the renderer's code took to load and start, per thread, measured once in this visit. */
 export const chunkMs = signal<number | null>(null);
-let rendererP: Promise<LiveRenderer> | null = null;
+const renderers = new Map<LiveThread, Promise<LiveRenderer>>();
 export function renderer(): Promise<LiveRenderer> {
-  if (!rendererP) {
+  const t = thread.value;
+  let p = renderers.get(t);
+  if (!p) {
     const t0 = performance.now();
-    rendererP = loadLiveRenderer().then((r) => {
+    p = loadLiveRenderer({ thread: t }).then((r) => {
       chunkMs.value = performance.now() - t0;
       r.onLost((why) => { lost.value = why; });
       return r;
     });
-    rendererP.catch(() => { rendererP = null; });
+    renderers.set(t, p);
+    p.catch(() => { renderers.delete(t); });
   }
-  return rendererP;
+  return p.then((r) => { if (thread.value === t) runsOn.value = r.thread; return r; });
 }
 
 export function liveCombo(c: Combo): LiveCombo { return { weapon: 'gunner', spec: c.spec, secondary: c.secondary }; }

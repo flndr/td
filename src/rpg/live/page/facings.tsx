@@ -26,7 +26,7 @@ function target(t: number, W: number, H: number): { x: number; y: number } {
 }
 
 /** One tower at any angle: its last picture, copied out of the renderer (the renderer may reuse its canvas). */
-interface AnyTower { angle: number; pic: HTMLCanvasElement | null; sh: HTMLCanvasElement | null; fr: LiveFrame | null }
+interface AnyTower { angle: number; pic: HTMLCanvasElement | null; sh: HTMLCanvasElement | null; fr: LiveFrame | null; pending: boolean }
 function copyOut(src: CanvasImageSource, w: number, h: number, into: HTMLCanvasElement | null): HTMLCanvasElement {
   const c = into && into.width === w && into.height === h ? into : document.createElement('canvas');
   c.width = w; c.height = h;
@@ -44,7 +44,7 @@ async function runGrid(canvas: HTMLCanvasElement, n: number, prep: Prepared, r: 
   canvas.width = W; canvas.height = H;
   canvas.style.width = `${W / t.dpr}px`; canvas.style.height = `${H / t.dpr}px`;
   const g = canvas.getContext('2d')!;
-  const any: AnyTower[] = Array.from({ length: n }, () => ({ angle: NaN, pic: null, sh: null, fr: null }));
+  const any: AnyTower[] = Array.from({ length: n }, () => ({ angle: NaN, pic: null, sh: null, fr: null, pending: false }));
   const ppt = devicePpt();
   let renders = 0, time = 0;
   const frames = await recordFrames(secs, (dt) => {
@@ -60,13 +60,15 @@ async function runGrid(canvas: HTMLCanvasElement, n: number, prep: Prepared, r: 
       }
       const T = any[i];
       let d = a - T.angle; d = ((d + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
-      if (r && (!T.fr || !(Math.abs(d) < ANY_STEP))) {
-        // the renderer's frame() is one synchronous render: its promise is settled at once, read it on the next turn
+      if (r && !T.pending && (!T.fr || !(Math.abs(d) < ANY_STEP))) {
+        // on the page's thread frame() is one render done in the call; in a worker the picture comes back later.
+        // One request a tower at a time: a tower waits for its picture before it asks again.
+        T.pending = true;
         void r.frame(liveCombo(c), { ppt, angle: a, quality: 'fast' }).then((fr) => {
           T.pic = copyOut(fr.picture.image, fr.picture.width, fr.picture.height, T.pic);
           T.sh = copyOut(fr.shadow.image, fr.shadow.width, fr.shadow.height, T.sh);
           T.fr = fr;
-        }).catch(() => { /* counted below as no picture */ });
+        }).catch(() => { /* counted below as no picture */ }).finally(() => { T.pending = false; });
         T.angle = a;
         renders++;
       }

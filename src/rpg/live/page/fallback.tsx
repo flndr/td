@@ -4,6 +4,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { failureText, type LiveFailure } from '../game';
+import { loadLiveRenderer, setLivePretend } from '../render';
 import { bakedPortrait, comboName, loadBaked, loadImage } from './combos';
 import { picked } from './side';
 import { boardTile, buildLook, drawLook, lost, renderer, support } from './device';
@@ -28,6 +29,15 @@ export function Fallback(): JSX.Element {
     void renderer().then((r) => { if (!gone) setState(lost.value ? `lost: ${lost.value}` : r.state); }, (e) => { if (!gone) setState(`failed to load: ${String(e)}`); });
     return () => { gone = true; };
   }, [lost.value]);
+
+  const [answer, setAnswer] = useState('');
+  // pretending goes through RENDER's own switch: while it is on, the renderer answers "cannot" to every caller
+  useEffect(() => {
+    if (!pretend) { setLivePretend(null); setAnswer(''); return; }
+    setLivePretend(`pretending: ${failureText(why)}`);
+    void loadLiveRenderer().then(() => setAnswer('The renderer still answered: it was already loaded before.'), (e: unknown) => setAnswer(`The renderer now answers: ${e instanceof Error ? e.message : String(e)}`));
+    return () => { setLivePretend(null); };
+  }, [pretend, why]);
 
   useEffect(() => {
     if (!pretend) return;
@@ -85,7 +95,7 @@ export function Fallback(): JSX.Element {
       {pretend && (
         <div style={{ marginTop: '8px' }}>
           <div class="lp-msg" role="status"><i />{failureText(why)}</div>
-          <p class="lp-tiny">The game's own words for this reason, shown once on its message line.</p>
+          <p class="lp-tiny">The game's own words for this reason, shown once on its message line. {answer}</p>
           <div class="lp-pair" style={{ marginTop: '8px' }}>
             <div><div class="lp-cap">On the board, baked</div><canvas ref={board} class="lp-canvas" style={{ width: 'auto' }} /></div>
             <div><div class="lp-cap">On its page, baked</div><canvas ref={port} class="lp-canvas" style={{ width: 'auto' }} /></div>

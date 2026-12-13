@@ -8,7 +8,7 @@ import { COMBOS, comboName } from './combos';
 import { picked } from './side';
 import {
   QUALITIES, browserMemory, budget, chunkMs, devicePpt, freshKeep, keep, keptBoard, makeBoard, makePortrait,
-  quality, repeats, settingsText, support, boardKey, portraitSize,
+  quality, repeats, runsOn, settingsText, thread, support, boardKey, portraitSize,
 } from './device';
 import { bytes, exactBytes, ms, settle, timing, type Timing } from './measure';
 import { lateBoardCombos } from './late';
@@ -34,7 +34,10 @@ export function Settings(): JSX.Element {
       <div class="lp-fine">Quality of the device pictures</div>
       <Seg value={quality.value} options={QUALITIES} label={(v) => (v === 'phone' ? 'Phone' : v === 'fast' ? 'Fast' : 'As baked')} onChange={(v) => { quality.value = v; }} />
       <QualityLine />
-      <div class="lp-fine" style={{ marginTop: '6px' }}>Time the renderer may hold the page a slice, while the fight runs</div>
+      <div class="lp-fine" style={{ marginTop: '6px' }}>Where the renderer runs</div>
+      <Seg value={thread.value} options={['auto', 'main', 'worker'] as const} label={(v) => (v === 'auto' ? 'Its choice' : v === 'main' ? 'Page thread' : 'Worker')} onChange={(v) => { thread.value = v; runsOn.value = null; }} />
+      <p class="lp-tiny">{runsOn.value ? `Now on the ${runsOn.value === 'worker' ? 'worker thread: the page\'s own thread only receives the pictures' : 'page\'s own thread: every render holds the page'}.` : 'Not loaded yet: it loads with the first picture made.'} A worker is used where the browser can render there; a frame without its own origin may not allow one.</p>
+      <div class="lp-fine" style={{ marginTop: '6px' }}>Time the renderer may hold its thread a slice, while the fight runs</div>
       <Seg value={budget.value} options={[4, 8, 12, 16]} label={(v) => `${v} ms`} onChange={(v) => { budget.value = v; }} />
       <div class="lp-fine" style={{ marginTop: '6px' }}>Runs of each timed measurement</div>
       <Seg value={repeats.value} options={[3, 5, 9]} label={(v) => `${v} runs`} onChange={(v) => { repeats.value = v; }} />
@@ -146,9 +149,9 @@ export function Measured(): JSX.Element {
           <TimingRows name="Board set" t={one.board} />
           <TimingRows name="Portrait" t={one.portrait} />
           <TimingRows name="Both" t={one.both} />
-          <span>Board sets' slices</span><span class="lp-tiny">{one.slices}</span>
         </div>
       )}
+      {one && <p class="lp-tiny">Board sets: {one.slices}.</p>}
       {one && <p class="lp-tiny">Measured here <Tag kind="measured" /></p>}
 
       <h3>A full late board of 24</h3>

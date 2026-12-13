@@ -4,7 +4,7 @@
 // them. Owner: PAGE.
 import { signal } from '@preact/signals';
 import {
-  liveRenderSupport, loadLiveRenderer, liveBoardPpt, liveQuality, liveQualityKey, LIVE_RENDER_VERSION,
+  liveRenderSupport, loadLiveRenderer, liveBoardPpt, liveQuality, liveQualityKey, onLiveNote, LIVE_RENDER_VERSION,
   type LiveBoardData, type LiveBoardSet, type LiveCombo, type LivePortraitData, type LivePortraitSet, type LiveQualityName,
   type LiveRenderer, type LiveSupport, type LiveThread,
 } from '../render';
@@ -55,6 +55,19 @@ export function exactPpt(): number {
   return liveBoardPpt(t.css, t.dpr);
 }
 
+/* ---------------------------------------------------------------- what is happening, for the owner's eyes */
+
+/** What the page is doing right now, in words with the seconds since the page opened: shown wherever a device
+ *  picture is still missing, and copied with the results. */
+export const diag = signal<string[]>([]);
+const opened = performance.now();
+export function note(text: string): void {
+  diag.value = [...diag.value.slice(-59), `${((performance.now() - opened) / 1000).toFixed(1)} s  ${text}`];
+}
+/** The set being made right now: its steps done and to do, when it started, and on which thread. */
+export const making = signal<{ what: string; done: number; steps: number; since: number; thread: string } | null>(null);
+onLiveNote(note);
+
 /* ---------------------------------------------------------------- RENDER */
 
 let supportCache: LiveSupport | null = null;
@@ -80,13 +93,15 @@ export function renderer(): Promise<LiveRenderer> {
   let p = renderers.get(t);
   if (!p) {
     const t0 = performance.now();
+    note(`Loading the renderer (${t === 'auto' ? 'its choice of thread' : t === 'main' ? 'page thread' : 'worker'})…`);
     p = loadLiveRenderer({ thread: t }).then((r) => {
       chunkMs.value = performance.now() - t0;
+      note(`The renderer is ready on the ${r.thread === 'worker' ? 'worker' : 'page\'s own thread'} after ${((performance.now() - t0) / 1000).toFixed(1)} s.`);
       r.onLost((why) => { lost.value = why; });
       return r;
     });
     renderers.set(t, p);
-    p.catch(() => { renderers.delete(t); });
+    p.catch((e: unknown) => { note(`The renderer did not load: ${e instanceof Error ? e.message : String(e)}`); renderers.delete(t); });
   }
   return p.then((r) => { if (thread.value === t) runsOn.value = r.thread; return r; });
 }
@@ -99,7 +114,11 @@ type SetData = LiveBoardData | LivePortraitData;
 let keepP: Promise<Keep<SetData>> | null = null;
 /** The page's own store (its own database name, so that the page never touches the game's). */
 export function keep(): Promise<Keep<SetData>> {
-  if (!keepP) keepP = openKeep<SetData>({ name: 'bfg-live-towers-page', version: LIVE_RENDER_VERSION });
+  if (!keepP) {
+    note('Opening the store of kept pictures…');
+    keepP = openKeep<SetData>({ name: 'bfg-live-towers-page', version: LIVE_RENDER_VERSION });
+    keepP.then((k) => note(k.mode === 'store' ? 'The store is open (the browser keeps the pictures between visits).' : `The store keeps pictures for this visit only: ${k.why ?? 'no reason given'}`), (e: unknown) => note(`The store did not open: ${String(e)}`));
+  }
   return keepP;
 }
 /** A second store on the same database with an empty memory: its answers come from the browser's store. */
@@ -119,35 +138,61 @@ export function portraitSize(): number {
 }
 
 /** Makes a board set now (never from the store), timed from its start to its end (a wait in the queue left out). */
-export async function makeBoard(c: Combo, facings: 16 | 32 | 64, pace: 'frame' | 'now', ppt = devicePpt()): Promise<{ set: LiveBoardSet; ms: number }> {
+/** Follows a job for the owner's eyes: `making` while it runs, a line in `diag` when it ends. */
+async function followed<T>(what: string, r: LiveRenderer, job: { done: Promise<T>; onProgress(cb: (p: { done: number; steps: number }) => void): () => void }): Promise<T> {
+  const since = performance.now();
+  const mine = { what, done: 0, steps: 0, since, thread: r.thread };
+  making.value = mine;
+  let said = 0;
+  const off = job.onProgress((p) => {
+    making.value = { what, done: p.done, steps: p.steps, since, thread: r.thread };
+    if (performance.now() - said > 5000) { said = performance.now(); note(`${what}: step ${p.done} of ${p.steps} on the ${r.thread === 'worker' ? 'worker' : 'page\'s own thread'}.`); }
+  });
+  note(`${what}: asked of the renderer.`);
+  try {
+    const v = await job.done;
+    note(`${what}: made in ${((performance.now() - since) / 1000).toFixed(1)} s on the ${r.thread === 'worker' ? 'worker' : 'page\'s own thread'}.`);
+    return v;
+  } catch (e) {
+    note(`${what}: not made: ${e instanceof Error ? e.message : String(e)}`);
+    throw e;
+  } finally {
+    off();
+    if (making.value && making.value.since === since && making.value.what === what) making.value = null;
+  }
+}
+const comboText = (c: Combo): string => `${c.spec}${c.secondary ? ` + ${c.secondary}` : ''}`;
+
+export async function makeBoard(c: Combo, facings: 16 | 32 | 64, pace: 'frame' | 'now', ppt = devicePpt(), signal?: AbortSignal): Promise<{ set: LiveBoardSet; ms: number }> {
   const r = await renderer();
   const t0 = performance.now();
-  const set = await r.board(liveCombo(c), { ppt, facings, quality: quality.value, budgetMs: budget.value, pace }).done;
+  const set = await followed(`Board set ${comboText(c)} (${facings} facings, ${ppt} px a tile)`, r, r.board(liveCombo(c), { ppt, facings, quality: quality.value, budgetMs: budget.value, pace, signal }));
   // the renderer's own count from start to end leaves out any wait behind another job in its queue
   return { set, ms: Number.isFinite(set.data.ms.elapsedMs) ? set.data.ms.elapsedMs : performance.now() - t0 };
 }
 
-export async function makePortrait(c: Combo, pace: 'frame' | 'now', size = portraitSize()): Promise<{ set: LivePortraitSet; ms: number }> {
+export async function makePortrait(c: Combo, pace: 'frame' | 'now', size = portraitSize(), signal?: AbortSignal): Promise<{ set: LivePortraitSet; ms: number }> {
   const r = await renderer();
   const t0 = performance.now();
-  const set = await r.portrait(liveCombo(c), { size, quality: quality.value, budgetMs: budget.value, pace }).done;
+  const set = await followed(`Portrait ${comboText(c)} (${size} px)`, r, r.portrait(liveCombo(c), { size, quality: quality.value, budgetMs: budget.value, pace, signal }));
   return { set, ms: Number.isFinite(set.data.ms.elapsedMs) ? set.data.ms.elapsedMs : performance.now() - t0 };
 }
 
 /** A board set through the store: kept pictures when there are, else made now and kept. */
-export async function keptBoard(c: Combo, facings: 16 | 32 | 64 = 16, pace: 'frame' | 'now' = 'frame', ppt = devicePpt()): Promise<KeptSet<LiveBoardData>> {
+export async function keptBoard(c: Combo, facings: 16 | 32 | 64 = 16, pace: 'frame' | 'now' = 'frame', ppt = devicePpt(), signal?: AbortSignal): Promise<KeptSet<LiveBoardData>> {
   const k = await keep();
   const set = await k.getOrMake(boardKey(c, ppt, facings), async () => {
-    const { set: s } = await makeBoard(c, facings, pace, ppt);
+    const { set: s } = await makeBoard(c, facings, pace, ppt, signal);
     return { data: s.data, pictures: s.pictures };
   });
+  if (set.from !== 'made') note(`Board set ${comboText(c)}: ${set.from === 'memory' ? 'kept in this visit' : 'read from the browser\'s store'}.`);
   return set as KeptSet<LiveBoardData>;
 }
 
-export async function keptPortrait(c: Combo, pace: 'frame' | 'now' = 'frame', size = portraitSize()): Promise<KeptSet<LivePortraitData>> {
+export async function keptPortrait(c: Combo, pace: 'frame' | 'now' = 'frame', size = portraitSize(), signal?: AbortSignal): Promise<KeptSet<LivePortraitData>> {
   const k = await keep();
   const set = await k.getOrMake(portraitKey(c, size), async () => {
-    const { set: s } = await makePortrait(c, pace, size);
+    const { set: s } = await makePortrait(c, pace, size, signal);
     return { data: s.data, pictures: s.pictures };
   });
   return set as KeptSet<LivePortraitData>;

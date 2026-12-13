@@ -4,7 +4,7 @@
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
 import { LIVE_RENDER_VERSION } from '../render';
-import { chunkMs, deviceDescription, settingsText } from './device';
+import { chunkMs, deviceDescription, settingsText, diag } from './device';
 import { results } from './results';
 import { sizesLines } from './download';
 import { lookLines } from './look';
@@ -35,6 +35,9 @@ export function resultText(): string {
     out.push(`- ${x.title} (at ${x.at}${x.settings ? `; ${x.settings}` : ''})`);
     for (const l of x.lines) out.push(`    ${l}`);
   }
+  out.push('', 'What happened in this visit (seconds since the page opened):');
+  for (const l of diag.value) out.push(`  ${l}`);
+  if (!diag.value.length) out.push('  nothing yet');
   out.push('', 'Counted at build (not measured here):');
   for (const l of sizesLines()) out.push(`  ${l}`);
   for (const l of lookLines()) out.push(`  ${l}`);

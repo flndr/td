@@ -17,7 +17,7 @@ import {
   CHUNK_LIMIT_MS, SET_LIMIT_MS, type Combo, type LiveFailure,
 } from './game';
 import {
-  liveRenderSupport, loadLiveRenderer, liveQuality, LIVE_RENDER_VERSION,
+  liveRenderSupport, loadLiveRenderer, liveQuality, onLiveNote, LIVE_RENDER_VERSION,
   type LiveBoardData, type LivePortraitData, type LiveRenderer, type LiveJob, type LiveQuality,
 } from './render';
 import { openKeep, boardKey, portraitKey, type Keep, type KeepKey, type KeptSet } from './keep';
@@ -78,6 +78,8 @@ const seen = new Set<string>();
 export function connectLive(h: LiveHooks): void {
   if (hooks) return;
   hooks = h;
+  // the trial build tells what the renderer does behind the board (which thread, a switch of thread)
+  if (TRIAL_NOTES && h.note) onLiveNote((text) => h.note?.(text));
   effect(() => {
     const on = h.setting.value.towers === 'device';
     if (on === (trial.setting === 'device')) return;

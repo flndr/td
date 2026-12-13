@@ -3,7 +3,7 @@
 // dynamic import in loadLiveRenderer(). Published in concept/docs/next/LIVE_TOWERS_BUILD.md, "What the others read:
 // RENDER".
 import { LiveRenderError } from './common';
-import type { LivePicture, LiveRenderer, LiveSupport } from './types';
+import type { LiveBoardOptions, LiveBoardSet, LiveCombo, LiveJob, LivePicture, LivePortraitOptions, LivePortraitSet, LiveProgress, LiveRenderer, LiveSupport } from './types';
 
 export * from './types';
 export { LIVE_RENDER_VERSION, LIVE_SCOPE, LIVE_QUALITY, liveCovers, liveQuality, liveQualityKey, liveBoardPpt, liveFacing, LiveRenderError } from './common';
@@ -80,8 +80,94 @@ export function loadLiveRenderer(o: { thread?: LiveThread } = {}): Promise<LiveR
   if (!s.ok) return Promise.reject(new LiveRenderError('unsupported', s.why ?? 'cannot render'));
   const t = o.thread ?? 'auto';
   if (t === 'main' || t === 'worker') return loadOn(t);
-  if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined') return loadOn('main');
-  return loadOn('worker').catch(() => loadOn('main'));
+  if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined') { say('No worker to render in on this browser: rendering on the page\'s own thread.'); return loadOn('main'); }
+  if (!auto) {
+    const t0 = Date.now();
+    auto = loadOn('worker').then(
+      (w) => { say(`The render worker started in ${((Date.now() - t0) / 1000).toFixed(1)} s.`); return watched(w); },
+      (e: unknown) => { say(`The render worker did not start (${e instanceof Error ? e.message : String(e)}): rendering on the page's own thread.`); return loadOn('main'); },
+    );
+    auto.catch(() => { auto = null; });
+  }
+  return auto;
+}
+let auto: Promise<LiveRenderer> | null = null;
+
+/* What the renderer does behind the caller's back (which thread, a switch of thread), in plain words: for a
+ * page's or a trial build's status line. */
+const noteSubs = new Set<(text: string) => void>();
+export function onLiveNote(cb: (text: string) => void): () => void { noteSubs.add(cb); return () => { noteSubs.delete(cb); }; }
+function say(text: string): void { for (const cb of noteSubs) { try { cb(text); } catch { /* the listener's own error */ } } }
+
+/** A worker that makes no progress for this long on any of its jobs is given up. The first progress of a visit
+ *  may take longer (the code starts, the shaders are compiled). */
+export const LIVE_STALL_MS = 20_000;
+export const LIVE_STALL_FIRST_MS = 30_000;
+
+/**
+ * The worker renderer, watched. Its jobs run on the worker as long as the worker makes progress. When it makes
+ * none for LIVE_STALL_MS on any job, or reports its context lost, it is closed, the jobs it still owed start
+ * again on the page's own thread, and so does every later job. The caller sees one renderer whose `thread`
+ * changes from 'worker' to 'main'.
+ */
+function watched(worker: LiveRenderer): LiveRenderer {
+  let cur = worker;
+  let gaveUp = false;
+  let mainP: Promise<LiveRenderer> | null = null;
+  let last = Date.now();
+  let seen = false;
+  let owed = 0;
+  const lostSubs = new Set<(why: string) => void>();
+  const toMain = (why: string): Promise<LiveRenderer> => {
+    if (!gaveUp) {
+      gaveUp = true;
+      say(`${why}: rendering on the page's own thread instead.`);
+      try { worker.close(); } catch { /* already gone */ }
+      loading.delete('worker');
+    }
+    return (mainP ??= loadOn('main').then((r) => { cur = r; r.onLost((w) => { for (const cb of lostSubs) { try { cb(w); } catch { /* the listener's own error */ } } }); return r; }));
+  };
+  function job<T>(start: (r: LiveRenderer, signal: AbortSignal) => LiveJob<T>, signal?: AbortSignal): LiveJob<T> {
+    const progress: LiveProgress = { steps: 0, done: 0, slices: 0, busyMs: 0, elapsedMs: 0, longestSliceMs: 0, overBudget: 0, firstSliceMs: 0 };
+    const subs = new Set<(p: LiveProgress) => void>();
+    const ac = new AbortController();
+    if (signal) { if (signal.aborted) ac.abort(); else signal.addEventListener('abort', () => ac.abort(), { once: true }); }
+    const follow = (j: LiveJob<T>, onTick?: () => void): void => {
+      j.onProgress((p) => { onTick?.(); Object.assign(progress, p); for (const cb of subs) { try { cb(progress); } catch { /* the listener's own error */ } } });
+    };
+    const onMain = async (r: LiveRenderer): Promise<T> => { const j = start(r, ac.signal); follow(j); const v = await j.done; Object.assign(progress, j.progress); return v; };
+    const done = (async (): Promise<T> => {
+      if (gaveUp) return onMain(await toMain(''));
+      const j = start(worker, ac.signal);
+      if (owed++ === 0) last = Date.now();
+      follow(j, () => { last = Date.now(); seen = true; });
+      let timer: ReturnType<typeof setInterval> | undefined;
+      const stalled = new Promise<'stall'>((res) => {
+        timer = setInterval(() => { if (gaveUp || Date.now() - last > (seen ? LIVE_STALL_MS : LIVE_STALL_FIRST_MS)) res('stall'); }, 500);
+      });
+      const end = await Promise.race([j.done.then((v) => ({ v }), (e: unknown) => ({ e })), stalled]);
+      clearInterval(timer);
+      owed--; last = Date.now();
+      if (end !== 'stall' && 'v' in end) { Object.assign(progress, j.progress); return end.v; }
+      if (ac.signal.aborted) throw new LiveRenderError('cancelled', 'cancelled');
+      if (end !== 'stall' && !gaveUp && !(end.e instanceof LiveRenderError && end.e.code === 'lost')) throw end.e;
+      const why = end === 'stall' ? `The render worker made no progress for ${Math.round((seen ? LIVE_STALL_MS : LIVE_STALL_FIRST_MS) / 1000)} s` : 'The render worker lost its drawing context';
+      j.cancel();
+      return onMain(await toMain(why));
+    })();
+    done.catch(() => undefined);
+    return { done, progress, onProgress(cb) { subs.add(cb); return () => { subs.delete(cb); }; }, cancel() { ac.abort(); } };
+  }
+  return {
+    get state() { return gaveUp && cur === worker ? 'ready' : cur.state; }, // while it moves to the page's thread it is not lost
+    get thread() { return cur.thread; },
+    onLost(cb) { lostSubs.add(cb); return () => { lostSubs.delete(cb); }; },
+    board: (combo: LiveCombo, o: LiveBoardOptions) => job<LiveBoardSet>((r, signal) => r.board(combo, { ...o, signal }), o.signal),
+    portrait: (combo: LiveCombo, o: LivePortraitOptions = {}) => job<LivePortraitSet>((r, signal) => r.portrait(combo, { ...o, signal }), o.signal),
+    frame: (combo, o) => cur.frame(combo, o),
+    free() { cur.free(); },
+    close() { cur.close(); },
+  };
 }
 
 /** A picture as a Blob (PNG by default), for keeping. */

@@ -102,9 +102,17 @@ function unpose(t: Tower): void { markOccluders(t.root, false); t.turn.visible =
 
 // ---------------------------------------------------------------- the renderer
 
+// The wait before the next slice. On the page: the next display frame, or 120 ms when none comes (a browser may
+// hold frames back, in a frame inside another page or while it saves power: that must never stop a job). In a
+// worker there is no display frame to keep free, and a worker's frame callback is not to be relied on: the next
+// task.
+const inWorker = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope !== 'undefined';
 const nextFrame = (): Promise<void> => new Promise((r) => {
-  if (typeof requestAnimationFrame === 'function' && typeof document !== 'undefined' && document.visibilityState !== 'hidden') requestAnimationFrame(() => setTimeout(r, 0));
-  else setTimeout(r, 0);
+  if (inWorker || typeof requestAnimationFrame !== 'function' || typeof document === 'undefined' || document.visibilityState === 'hidden') { setTimeout(r, 0); return; }
+  let went = false;
+  const go = (): void => { if (!went) { went = true; r(); } };
+  requestAnimationFrame(() => setTimeout(go, 0));
+  setTimeout(go, 120);
 });
 const nextTask = (): Promise<void> => new Promise((r) => { const ch = new MessageChannel(); ch.port1.onmessage = () => { ch.port1.close(); r(); }; ch.port2.postMessage(0); });
 const now = (): number => performance.now();

@@ -7,7 +7,7 @@ import { signal } from '@preact/signals';
 import type { LiveBoardData, LivePortraitData } from '../render';
 import type { KeptSet } from '../keep';
 import { COMBOS, SECONDARIES, SEC_NAME, SPECS, SPEC_NAME, bakedPortrait, comboName, loadBaked, loadImage, type Combo, type Secondary, type Spec } from './combos';
-import { boardTile, buildLook, deviceArt, devicePpt, drawLook, keptBoard, keptPortrait, late, quality, support, type Look } from './device';
+import { boardTile, buildLook, deviceArt, devicePpt, diag, drawLook, keptBoard, keptPortrait, late, making, quality, support, type Look } from './device';
 import { ms } from './measure';
 import { Busy, Err, Section, Seg, Tag, useJob } from './ui';
 
@@ -102,6 +102,7 @@ export function SideBySide(): JSX.Element {
   // load both sides whenever the combination, the size or the quality changes
   useEffect(() => {
     let gone = false;
+    const stop = new AbortController();
     const t = boardTile();
     setPair(null);
     void job.run('Loading the baked pictures and making the device pictures…', async () => {
@@ -116,18 +117,18 @@ export function SideBySide(): JSX.Element {
       setPair({ baked, device: null, deviceFrom: '', deviceMs: null, Se: t.Se, dpr: t.dpr, ppt: devicePpt() });
       if (!s.ok) return;
       const t0 = performance.now();
-      const set: KeptSet<LiveBoardData> = await keptBoard(c, 16, 'frame');
+      const set: KeptSet<LiveBoardData> = await keptBoard(c, 16, 'frame', undefined, stop.signal);
       const dt = performance.now() - t0;
       if (gone) return;
       const device = buildLook(deviceArt(set.data), set.images, t.Se);
       setPair({ baked, device, deviceFrom: set.from, deviceMs: dt, Se: t.Se, dpr: t.dpr, ppt: set.data.ppt });
-      const p: KeptSet<LivePortraitData> = await keptPortrait(c, 'frame');
+      const p: KeptSet<LivePortraitData> = await keptPortrait(c, 'frame', undefined, stop.signal);
       if (gone) return;
       const layers = p.data.layers.map((n) => p.picture(n)).filter((x): x is CanvasImageSource => !!x);
       await paintPortrait(refs.dP.current, layers, p.data.size, p.data.box, Math.min(170, col / 2 - 6), t.dpr);
       setPortraitNote(`${p.data.size} x ${p.data.size} px (${p.from === 'made' ? 'made now' : p.from === 'memory' ? 'kept in this visit' : 'from the browser\'s store'})`);
     }, true);
-    return () => { gone = true; };
+    return () => { gone = true; stop.abort(); };
   }, [c.spec, c.secondary, late.value, quality.value]);
 
   // paint
@@ -145,6 +146,13 @@ export function SideBySide(): JSX.Element {
     paintFacings(refs.dF.current, pair.device, Se, dpr, shift, col);
   }, [pair, facing, over, flip, shift]);
 
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (pair?.device) return;
+    const id = setInterval(() => setTick((x) => x + 1), 500);
+    return () => clearInterval(id);
+  }, [pair?.device]);
+
   useEffect(() => {
     if (!turn) return;
     const id = setInterval(() => setShift((x) => (x + 1) % 16), 140);
@@ -153,8 +161,12 @@ export function SideBySide(): JSX.Element {
 
   const big = pair ? Math.min(3, col / (cellSize(pair.Se).W / pair.dpr)) : 3;
   // said in every "Made here" place while it is empty, so an empty box always carries its reason
-  const notMade = pair?.device ? null : !s.ok ? `Cannot be made on this device: ${s.why ?? 'no reason given'}.` : job.error ? `Not made: ${job.error}` : 'Being made now…';
+  const mk = making.value;
+  const live = mk ? `${mk.what}: step ${mk.done} of ${mk.steps || '?'}, ${Math.round((performance.now() - mk.since) / 1000)} s, on the ${mk.thread === 'worker' ? 'worker' : 'page\'s own thread'}.` : 'Waiting for the renderer or the store.';
+  const notMade = pair?.device ? null : !s.ok ? `Cannot be made on this device: ${s.why ?? 'no reason given'}.` : job.error ? `Not made: ${job.error}` : `Being made now. ${live}`;
   const Why = (): JSX.Element | null => (notMade ? <p class="lp-warn lp-fine" style={{ margin: '4px 0' }}>{notMade}</p> : null);
+  // the last things that happened, under the first empty box: what to read out when a picture does not come
+  const Log = (): JSX.Element | null => (notMade ? <div class="lp-tiny" style={{ margin: '4px 0' }}>{diag.value.slice(-7).map((l, i) => <div key={i}>{l}</div>)}</div> : null);
   return (
     <Section id="side" n={1} title="Side by side">
       <p class="lp-fine">Pick a combination. Left or top: the baked picture the game ships today. Right or below: the same tower made on this device. Both are reduced to the board's tile size by the board's own drawing code.</p>
@@ -186,7 +198,7 @@ export function SideBySide(): JSX.Element {
       <h3>At board size</h3>
       <div class="lp-pair">
         <div><div class="lp-cap">Baked</div><canvas ref={refs.bS} class="lp-canvas" style={{ width: 'auto' }} /></div>
-        <div><div class="lp-cap">Made here</div><Why /><canvas ref={refs.dS} class="lp-canvas" style={{ width: 'auto' }} /></div>
+        <div><div class="lp-cap">Made here</div><Why /><Log /><canvas ref={refs.dS} class="lp-canvas" style={{ width: 'auto' }} /></div>
       </div>
       <div class="lp-row">
         <button type="button" class="lp-btn" aria-label="Turn left" onClick={() => setFacing((f) => (f + 15) % 16)}>Turn left</button>

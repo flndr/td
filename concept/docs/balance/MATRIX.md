@@ -23,7 +23,12 @@ Code: `src/rpg/balance/bench/matrix/` (browser-safe: no files, no processes), th
 
 Nothing here changes a game number, and nothing here says which number to change. Every column is marked
 **measured** (out of runs of the game's fight), **derived** (computed by STATS from measured numbers), **target**
-(the owner's table) or **hypothesis** (the brief's tables, bands and words).
+(the owner's table), **hypothesis** (the brief's tables, bands and words) or **game** (a number of the game's own
+data or model as it stands: the sheet's DPS, a formation's spacing).
+
+Every measured or derived figure is a cell with its spread over the seeds: `value` (the mean over seeds), `n` (seeds),
+`low` and `high` (STATS' t interval, null with one seed) and `sd`; comparisons also carry STATS' `verdict`. The quick
+setting runs one seed, so its cells have no interval; the full setting runs three.
 
 ## Commands
 
@@ -71,7 +76,7 @@ with the result hash to compare. The benchmark also holds those scenarios (`scen
 
 | type | setting | rows | columns | variations a cell | seeds | runs | time (2 jobs, shared machine) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| tower-enemy | quick | levels 1 and 20: 6 plain, 18 forms | 13 archetypes | lanes straight, bends; densities 1, 4, 16 | 1 | 2340 | about 31 s |
+| tower-enemy | quick | levels 1 and 20: 6 plain, 18 forms | 13 archetypes | lanes straight, bends; densities 1, 4, 16 | 1 | 2340 | 31 s on a quiet machine, 83 s with other agents' batches running |
 | tower-enemy | full | levels 1, 12, 20, 40: 6 plain at each, 18 forms at 12, 20, 40 | 13 archetypes | lanes game, straight, short, bends, long; densities 1, 4, 16 | 3 | 45630 | see the report below |
 | element-enemy | quick | 2 carriers x (none, 8 elements x root and 3 branches) | 9 archetypes | lane straight; density 16 | 1 | 594 | under a minute |
 | element-enemy | full | the same | 13 archetypes | lanes game, straight, bends; densities 16, 32 | 3 | 15444 | see below |
@@ -163,7 +168,16 @@ branch with its keystone. "Expected" columns are the archetypes the element's pi
 `counters`, read as archetypes here) and the brief's words: claims, never targets with a grade.
 
 **Formation cells** add: target switches, grouping (other enemies within one tile, sampled at full detail), the area
-and chain shares of the damage, the overkill share, and the element's spreads, explosions and chains.
+and chain shares of the damage, the overkill share, and the element's spreads, explosions and chains (`triggers`).
+Each formation column says its spacing (`spacing` in the cells table and in the grade column's description):
+`dense` (the hand-made `dense-swarm`, packed tighter than the game spaces Swarm), `realistic` (the game's thirteen,
+laid out by its wave generator's rule) or `hand-made` (the other three, neither). The table `spacing` gives each row
+its best relative effectiveness in a dense column (key `dense`) beside its best in a realistic one (key
+`realistic`), for FINDINGS' rule on builds strong only in unrealistic formations.
+
+**The lasting share** (`lastingShare`, derived, in tower-enemy, element-enemy and formation): damage over time
+(causes `dot` and `link`, the elements' `dot`) plus zone damage (cause `zone`, the elements' `zone`) over the tower's
+effective damage, from the telemetry's damage by cause, per seed over its runs.
 
 ## In code
 

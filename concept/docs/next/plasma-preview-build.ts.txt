@@ -1,0 +1,422 @@
+// Builds the Plasma preview page from the design data and whatever the artist has finished.
+// Run: bun /tmp/claude-0/s/158573741181/scratchpad/plasma/page-src/build.ts
+// Reads  /home/user/td/concept/docs/next/data/plasma.json, the artist's out/ folder, the game's own world art and fonts.
+// Writes /tmp/claude-0/s/158573741181/scratchpad/plasma/page/ (index.html + the images and fonts it uses, nothing else).
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, copyFileSync, statSync, readdirSync } from 'fs';
+import { join, dirname } from 'path';
+
+const SRC = dirname(import.meta.path);
+const ROOT = '/tmp/claude-0/s/158573741181/scratchpad/plasma';
+const ART = join(ROOT, 'art/out');
+const PAGE = join(ROOT, 'page');
+const TD = '/home/user/td';
+const D = JSON.parse(readFileSync(join(TD, 'concept/docs/next/data/plasma.json'), 'utf8'));
+
+const wrote: string[] = [];
+const missing: string[] = [];
+const has = (rel: string) => existsSync(join(ART, rel));
+function need(rel: string): boolean { if (has(rel)) return true; missing.push(rel); return false; }
+
+rmSync(PAGE, { recursive: true, force: true });
+mkdirSync(join(PAGE, 'img'), { recursive: true });
+mkdirSync(join(PAGE, 'fonts'), { recursive: true });
+
+function sh(args: string[]) {
+  const r = Bun.spawnSync(['nice', '-n', '10', ...args], { stderr: 'pipe' });
+  if (r.exitCode !== 0) throw new Error(args.join(' ') + '\n' + r.stderr.toString());
+}
+const WEBP = ['-quality', '90', '-define', 'webp:alpha-quality=100', '-define', 'webp:method=6'];
+function copy(fromAbs: string, rel: string) { copyFileSync(fromAbs, join(PAGE, rel)); wrote.push(rel); return rel; }
+/** Crop frames out of an atlas into one row; returns the new frames [x, y, w, h, ax, ay]. */
+function strip(src: string, frames: number[][], rel: string, scale = 1): number[][] {
+  const args = ['convert', src];
+  const out: number[][] = [];
+  let x = 0;
+  for (const f of frames) {
+    const w = Math.max(1, Math.round(f[2])), h = Math.max(1, Math.round(f[3]));
+    args.push('(', '-clone', '0', '-crop', `${w}x${h}+${Math.round(f[0])}+${Math.round(f[1])}`, '+repage');
+    if (scale !== 1) args.push('-resize', `${Math.round(scale * 100)}%`);
+    args.push('-bordercolor', 'none', '-border', '1', ')'); // 1 px of air: filtering never bleeds between frames
+    const sw = scale === 1 ? w : Math.round(w * scale), shh = scale === 1 ? h : Math.round(h * scale);
+    out.push([x + 1, 1, sw, shh, f[4] * scale, f[5] * scale]);
+    x += sw + 2;
+  }
+  args.push('-delete', '0', '-background', 'none', '+append', ...WEBP, join(PAGE, rel));
+  sh(args);
+  wrote.push(rel);
+  return out;
+}
+
+// ---------------------------------------------------------------- the artist's colour
+const recolour = (t: string) => t.replace(/deep magenta \(#C0148C\)/g, 'deep pink').replace(/lighter pink-magenta \(#FF8FE0\)/g, 'lighter pink').replace(/magenta \(#FF5FD2\)/g, 'pink').replace(/white-magenta/g, 'white-pink').replace(/magenta/g, 'pink').replace(/Magenta/g, 'Pink');
+const you = (t: string) => t
+  .replace(/The owner decided on 12 December 2026 to keep six guns and drop the Plasma column\. This page does not change that: it shows what a seventh gun would be if the owner says yes\./g, 'On 12 December 2026 you decided to keep six guns and drop the Plasma column. This page does not change that: it shows what a seventh gun would be if you say yes.')
+  .replace(/The owner['’]s specification/g, 'Your specification').replace(/the owner['’]s specification/g, 'your specification')
+  .replace(/The owner['’]s/g, 'Your').replace(/the owner['’]s/g, 'your')
+  .replace(/The owner/g, 'You').replace(/the owner/g, 'you')
+  .replace(/; the lead rules\./g, '. Say so if you want another name.');
+const esc = (s: unknown) => you(recolour(String(s ?? ''))).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+const HEX = /^#[0-9a-f]{6}$/i;
+function mix(a: string, b: string, t: number) {
+  const p = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const A = p(a), B = p(b);
+  return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join('').toUpperCase();
+}
+type Tint = { core: string; main: string; deep: string };
+function tintOf(v: any): Tint | null {
+  if (typeof v === 'string' && HEX.test(v)) return { core: mix(v, '#ffffff', 0.88), main: v.toUpperCase(), deep: mix(v, '#000000', 0.3) };
+  if (v && typeof v === 'object') {
+    const main = [v.main, v.hex, v.colour, v.color, v.glow].find((x) => typeof x === 'string' && HEX.test(x));
+    if (main) return { core: HEX.test(v.core ?? '') ? v.core : mix(main, '#ffffff', 0.88), main, deep: HEX.test(v.deep ?? '') ? v.deep : mix(main, '#000000', 0.3) };
+  }
+  return null;
+}
+let artJson: any = null;
+if (need('art.json')) { try { artJson = JSON.parse(readFileSync(join(ART, 'art.json'), 'utf8')); } catch { artJson = null; } }
+let colour: Tint = { core: D.colour.core, main: D.colour.main, deep: D.colour.deep };
+let colourAlt: Tint | null = null;
+let colourFrom = 'the design';
+const headWords: Record<string, string> = {};
+if (artJson) {
+  // tolerant reading: the chosen glow and its alternative, wherever the artist put them
+  const walk = (o: any, path: string[]) => {
+    if (!o || typeof o !== 'object') return;
+    for (const [k, v] of Object.entries(o)) {
+      const key = [...path, k].join('.').toLowerCase();
+      const t = tintOf(v);
+      if (t && /alt/.test(key) && !colourAlt) colourAlt = t;
+      else if (t && /(glow|colou?r|chosen|plasma)/.test(key) && colourFrom === 'the design') { colour = t; colourFrom = 'the artist'; }
+      if (v && typeof v === 'object' && !Array.isArray(v)) {
+        const vv = v as any;
+        if (['plain', 'lance', 'field', 'storm'].every((h) => typeof vv[h] === 'string')) for (const h of ['plain', 'lance', 'field', 'storm']) headWords[h] = vv[h];
+        walk(v, [...path, k]);
+      }
+    }
+  };
+  walk(artJson, []);
+}
+const stormTint: Tint = { core: '#FFFFFF', main: mix(colour.main, '#ffffff', 0.35), deep: colour.main };
+const colourWhy: string = artJson?.glow?.why ?? '';
+const variety: Record<string, string> = artJson?.variety ?? {};
+
+// ---------------------------------------------------------------- fonts (Chakra Petch, SIL OFL: shipped with its licence)
+const fonts: string[] = [];
+for (const w of [500, 600, 700]) {
+  const f = join(TD, `public/fonts/ChakraPetch-${w}-latin.woff2`);
+  if (existsSync(f)) { copy(f, `fonts/ChakraPetch-${w}-latin.woff2`); fonts.push(`@font-face{font-family:'Chakra Petch';font-style:normal;font-weight:${w};font-display:swap;src:url(fonts/ChakraPetch-${w}-latin.woff2) format('woff2')}`); }
+}
+if (fonts.length) copy(join(TD, 'public/fonts/OFL.txt'), 'fonts/OFL.txt');
+
+// ---------------------------------------------------------------- the game's world art (board piece, enemies)
+const { WORLD_ART } = await import(join(TD, 'src/rpg/art/world.ts'));
+const W: any = WORLD_ART;
+const pub = (p: string) => join(TD, 'public', p);
+// a piece of the dark board: columns 2 to 7, rows 3.4 to 7.0 (tile 4,4 for the tower, lane row 5 below it)
+const BX0 = 2.5, BX1 = 6.5, BY0 = 3.45, BY1 = 6.45;
+const bppt = W.board.ppt;
+const boardRel = 'img/board.webp';
+sh(['convert', pub(W.board.image), '-crop', `${Math.round((BX1 - BX0) * bppt)}x${Math.round((BY1 - BY0) * bppt)}+${Math.round(BX0 * bppt)}+${Math.round((BY0 + 0.5) * bppt)}`, '+repage', '-quality', '88', join(PAGE, boardRel)]);
+wrote.push(boardRel);
+
+const LANE_UNITS = ['sentinel', 'guardian', 'grunt', 'phantom', 'swarm', 'runner'];
+const units: Record<string, any> = {};
+for (const id of LANE_UNITS) {
+  const u = W.units[id];
+  const f = u.facings === 16 ? 8 : 4; // west
+  const frames = Array.from({ length: u.frames }, (_, i) => u.sprites[f * u.frames + i]);
+  const fr = strip(pub(u.image), frames, `img/u-${id}.webp`);
+  const sfr = strip(pub(u.shadowImage), [u.shadow.frames[f]], `img/u-${id}.sh.webp`);
+  units[id] = { src: `img/u-${id}.webp`, sh: `img/u-${id}.sh.webp`, frames: fr, shadow: sfr[0], shScale: u.shadow.scale, ppt: u.ppt, stride: u.stride, top: (u.tops ? u.tops[f] : u.top), radius: u.radius };
+}
+// the 13 enemies of the owner's table: one small picture each
+const icons: Record<string, string> = {};
+for (const row of D.table) {
+  const id = row.enemy.toLowerCase();
+  const u = W.units[id];
+  if (!u) continue;
+  const f = u.facings === 16 ? 2 : 1;
+  const fr = u.sprites[f * u.frames];
+  const rel = `img/e-${id}.webp`;
+  sh(['convert', pub(u.image), '-crop', `${fr[2]}x${fr[3]}+${fr[0]}+${fr[1]}`, '+repage', '-resize', '112x112>', ...WEBP, join(PAGE, rel)]);
+  wrote.push(rel); icons[row.enemy] = rel;
+}
+
+// ---------------------------------------------------------------- the artist's tower atlases (only the facings the demo uses)
+const HEADS = ['plain', 'lance', 'field', 'storm'] as const;
+const FACINGS = [0, 1, 2, 3, 4, 5, 6, 7, 8]; // east, through south, to west: the lane lies below the tower
+let base: any = null;
+if (need('board/base.webp') && need('board/base.json')) {
+  const bj = JSON.parse(readFileSync(join(ART, 'board/base.json'), 'utf8'));
+  const fr = strip(join(ART, 'board/base.webp'), [bj.frame], 'img/t-base.webp');
+  base = { src: 'img/t-base.webp', frame: fr[0], ppt: bj.ppt ?? 312 };
+}
+const heads: Record<string, any> = {};
+for (const h of HEADS) {
+  const ok = need(`board/${h}.webp`) && need(`board/${h}.shadow.webp`) && need(`board/${h}.json`);
+  if (!ok) continue;
+  const j = JSON.parse(readFileSync(join(ART, `board/${h}.json`), 'utf8'));
+  const fr = strip(join(ART, `board/${h}.webp`), FACINGS.map((f) => j.frames[f]), `img/t-${h}.webp`);
+  const sfr = strip(join(ART, `board/${h}.shadow.webp`), FACINGS.map((f) => j.shadows[f]), `img/t-${h}.sh.webp`);
+  heads[h] = { src: `img/t-${h}.webp`, sh: `img/t-${h}.sh.webp`, frames: fr, shadows: sfr, shScale: j.shadowScale ?? 2, ppt: j.ppt ?? 312, muzzles: FACINGS.map((f) => j.muzzles[f]), grounds: FACINGS.map((f) => j.grounds[f]) };
+}
+
+// ---------------------------------------------------------------- pictures
+const pic = (rel: string, as: string, required = true): string | null => {
+  if (required ? !need(rel) : !has(rel)) return null;
+  return copy(join(ART, rel), as);
+};
+const looks: Record<string, string | null> = {};
+for (const h of HEADS) looks[h] = pic(`look-${h}.webp`, `img/look-${h}.webp`);
+const lookAlt = pic('look-plain-alt.webp', 'img/look-plain-alt.webp');
+const lineup = pic('lineup.webp', 'img/lineup.webp');
+const lineupPlasma = pic('lineup-plasma.webp', 'img/lineup-plasma.webp');
+let boardSize: string | null = null, boardPhone: string | null = null;
+if (need('board-size.png')) { sh(['convert', join(ART, 'board-size.png'), '-quality', '92', '-define', 'webp:method=6', join(PAGE, 'img/board-size.webp')]); wrote.push('img/board-size.webp'); boardSize = 'img/board-size.webp';
+  // the phone block (39 CSS px tiles) on its own, when the sheet has the layout it has today (2142 x 1458)
+  const id = Bun.spawnSync(['identify', '-format', '%w %h', join(ART, 'board-size.png')]).stdout.toString().trim();
+  if (id === '2142 1458') { sh(['convert', join(ART, 'board-size.png'), '-crop', '650x670+1468+108', '+repage', '-quality', '92', join(PAGE, 'img/board-size-phone.webp')]); wrote.push('img/board-size-phone.webp'); boardPhone = 'img/board-size-phone.webp'; }
+}
+const lookArc = pic('look-plain+arc.webp', 'img/look-plain-arc.webp', false);
+const lookGunner = pic('look-gunner-rapid+plasma.webp', 'img/look-gunner-rapid-plasma.webp', false);
+const dims = (rel: string | null) => {
+  if (!rel) return '';
+  const r = Bun.spawnSync(['identify', '-format', '%w %h', join(PAGE, rel)]);
+  const [w, h] = r.stdout.toString().trim().split(' ').map(Number);
+  return w && h ? ` width="${w}" height="${h}"` : '';
+};
+const natW = (rel: string | null) => { if (!rel) return 0; const r = Bun.spawnSync(['identify', '-format', '%w', join(PAGE, rel)]); return Number(r.stdout.toString()) || 0; };
+const LOOKMAX = Math.max(1, ...HEADS.map((h) => natW(looks[h])));
+const scaleStyle = (rel: string | null) => rel ? ` style="width:${(natW(rel) / LOOKMAX * 100).toFixed(1)}%"` : '';
+const img = (rel: string | null, alt: string, cls = '', lazy = true) => rel ? `<img src="${rel}" alt="${esc(alt)}"${dims(rel)}${cls ? ` class="${cls}"` : ''}${lazy ? ' loading="lazy"' : ''} decoding="async">` : '';
+
+// ---------------------------------------------------------------- content
+const B = D.base, N = B.numbers;
+const forms: Record<string, any> = Object.fromEntries(D.forms.map((f: any) => [f.id, f]));
+const PROPOSED = '<span class="prop">proposed</span>';
+const gradeWord: Record<string, string> = { '++': 'very good', '+': 'good', '~': 'workable only with the right form' };
+const gradeCls: Record<string, string> = { '++': 'g2', '+': 'g1', '~': 'g0' };
+
+type V = { id: string; name: string; line: string; tagline: string; best: string; changes: string; numbers: string[]; good: string[]; weak: string[]; ups: { name: string; text: string; ranks: string[] }[]; upsTitle: string; caption: string; look: string };
+const plainNumbers = [
+  `${N.damage} damage a shot, ${N.rate} shots a second: ${B.directDps} a second on one target`,
+  `Its band: ${D.bands.plain.min} to ${D.bands.plain.max} shots a second`,
+  `Range ${N.rangeTiles} tiles`,
+  `Shields x${N.shieldMult}; a shield it breaks stays down ${N['plasma.disrupt']} s (Disrupted)`,
+  `Shot speed ${B.shotSpeedTiles} tiles a second, aimed at where the target will be`,
+  `Critical hits: ${N.crit}% chance, x${N.critMult}`,
+  `Targets: ${B.defaultTargeting}`,
+];
+const V: V[] = [
+  { id: 'plain', name: D.name, tagline: D.tagline, line: B.line, best: 'Shields', changes: B.deliveryNote,
+    numbers: plainNumbers, good: [D.identityLong.forWhat], weak: [D.identityLong.badAt],
+    ups: D.lanes.map((l: any) => ({ name: l.name, text: l.rule, ranks: [l.steps[0], l.steps[l.steps.length - 1]] })), upsTitle: 'Its four lanes (10 steps each)',
+    caption: 'Watch the shields. Each shot flashes a Sentinel’s shield pink; when the shield breaks, the enemy carries the broken pink ring and its shield cannot come back for 2 s. The gun turns to the next shielded Sentinel and the broken ones walk on bare.',
+    look: D.plainLook },
+  ...['lance', 'field', 'storm'].map((id) => {
+    const f = forms[id];
+    const cap: Record<string, string> = {
+      lance: 'Watch the muzzle gather its glow, then one heavy shot. The Guardian’s shield cracks into shards and stays down 4 s: the flickering broken ring and the Disrupted timer show it. The next shots go straight into its health.',
+      field: 'Watch the slow orb arc onto the lane and burst into a field that lies there 3 s. Every enemy walking in glows at its feet and loses health. A Phantom that fades out cannot be aimed at, yet the field keeps burning it.',
+      storm: 'Watch each fan of five shots spread into the swarm. Every shot pops on the first enemy it meets, and its small blast hurts the ones around it. Shots that meet nobody fade at the end of their range.',
+    };
+    return { id, name: f.name, tagline: f.tagline, line: f.tagline, best: f.best, changes: f.whatChanges, numbers: f.numbers, good: f.goodAgainst, weak: f.weakAgainst, ups: f.upgrades, upsTitle: 'Its three upgrades (3 ranks each)', caption: cap[id], look: f.look } as V;
+  }),
+];
+
+const list = (a: string[], cls = '') => `<ul${cls ? ` class="${cls}"` : ''}>${a.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
+
+const tiles = V.map((v, i) => `<button type="button" class="tile" id="pick-${v.id}" data-v="${v.id}" aria-pressed="${i === 0}" aria-controls="v-${v.id}">
+  ${looks[v.id] ? `<span class="tpic"><img src="${looks[v.id]}" alt=""${dims(looks[v.id])}${scaleStyle(looks[v.id])} decoding="async"></span>` : `<span class="noart" aria-hidden="true"></span>`}
+  <b>${esc(v.name)}</b><small>${esc(v.best)}</small></button>`).join('');
+
+const panels = V.map((v, i) => `<article class="var" id="v-${v.id}" data-v="${v.id}"${i ? ' hidden' : ''} aria-label="${esc(v.name)}">
+  <div class="vhead">
+    <div class="vpic">${looks[v.id] ? img(looks[v.id], `${v.name}: the tower, a gunmetal base with the ${v.name} head and its pink glow`, 'big', i !== 0).replace('<img ', `<img${scaleStyle(looks[v.id])} `) : ''}</div>
+    <div class="vintro">
+      <h3>${esc(v.name)}</h3>
+      <p class="lead">${esc(v.id === 'plain' ? B.line : v.tagline)}</p>
+      ${headWords[v.id] ? `<p class="artist">The shape, in the artist\u2019s words: ${esc(headWords[v.id])}</p>` : ''}
+    </div>
+  </div>
+  <figure class="lane" data-v="${v.id}">
+    <div class="cv"><canvas style="aspect-ratio:${BX1 - BX0}/${BY1 - BY0}" aria-label="${esc(`${v.name} firing on a piece of lane`)}" role="img"></canvas>
+      <button type="button" class="playbtn" id="play-${v.id}" aria-label="Pause the demonstration">Pause</button></div>
+    <figcaption><p>${esc(v.caption)}</p><p class="fine">An illustration of how it would look, not a simulation of its strength.</p></figcaption>
+  </figure>
+  <div class="cols">
+    <section><h4>${v.id === 'plain' ? 'How it shoots' : 'What changes against the plain gun'}</h4><p>${esc(v.changes)}</p>
+      <details><summary>The look, as designed</summary><p class="fine">${esc(v.look)}</p></details></section>
+    <section><h4>Numbers ${PROPOSED}</h4>${list(v.numbers, 'nums')}${v.id === 'plain' ? `<details><summary>Why these numbers</summary><p class="fine">${esc(B.derivation)}</p></details>` : ''}</section>
+    <section><h4>Good against</h4>${list(v.good, 'good')}<h4>Weak against</h4>${list(v.weak, 'weak')}</section>
+    <section><h4>${esc(v.upsTitle)}</h4><ol class="ups">${v.ups.map((u) => `<li><b>${esc(u.name)}</b><span>${esc(u.text)}</span></li>`).join('')}</ol>${v.id === 'plain' ? `<p class="fine">${esc(B.shape)}</p>` : ''}</section>
+  </div>
+</article>`).join('');
+
+// rhythm strip: shots a second on a log scale
+const LMIN = 0.4, LMAX = 40;
+const pos = (r: number) => ((Math.log(r) - Math.log(LMIN)) / (Math.log(LMAX) - Math.log(LMIN))) * 100;
+const rhythm = D.compare.map((c: any) => {
+  const me = c.weapon === 'Plasma';
+  if (!c.band) return `<li class="rh cont"><span class="rn">${esc(c.weapon)}</span><span class="rt"><i class="rb" style="left:${pos(30).toFixed(1)}%;right:0"></i></span><span class="rv">${esc(c.rhythm)}</span></li>`;
+  const a = pos(c.band.min), b = pos(c.band.max);
+  const pulse = c.band.min <= 2 ? ` style="--p:${(1 / c.band.min).toFixed(3)}s"` : '';
+  return `<li class="rh${me ? ' me' : ''}"><span class="rn">${esc(c.weapon)}</span><span class="rt"><i class="rb" style="left:${a.toFixed(1)}%;width:${Math.max(1.5, b - a).toFixed(1)}%"><em class="${pulse ? 'pl' : 'st'}"${pulse}></em></i></span><span class="rv">${esc(c.rhythm)}</span></li>`;
+}).join('');
+const ticks = [0.5, 1, 2, 5, 10, 20].map((t) => `<span style="left:${pos(t).toFixed(1)}%">${t}</span>`).join('');
+const compareList = D.compare.filter((c: any) => c.vsPlasma).map((c: any) => `<li><b>${esc(c.weapon)}</b> <span class="sx">shields x${esc(c.shields.replace('x', ''))}</span><p>${esc(c.role)}</p><p class="vs">${esc(c.vsPlasma)}</p></li>`).join('');
+
+const tableRows = D.table.map((r: any) => `<li class="er ${gradeCls[r.grade]}">
+  ${icons[r.enemy] ? `<img src="${icons[r.enemy]}" alt=""${dims(icons[r.enemy])} loading="lazy" decoding="async">` : '<span></span>'}
+  <div><p class="en"><b>${esc(r.enemy)}</b><span class="gr" aria-label="grade ${esc(r.grade)}, ${esc(gradeWord[r.grade])}">${esc(r.grade)}</span><span class="gw">${esc(gradeWord[r.grade])}</span></p>
+  <p>${esc(r.why)}</p><p class="fm">Forms: ${esc(r.forms)}</p></div></li>`).join('');
+
+const pairing = (p: any) => `<li class="pr${p.highlight ? ' hi' : ''}"><p class="pn"><b>${esc(p.name)}</b><span>${esc(cap(p.primary))} with ${esc(cap(p.secondary))} as second weapon</span></p><p>${esc(p.text)}</p>${p.whyFun ? `<p class="fun">${esc(p.whyFun)}</p>` : ''}
+  <p class="fine">Gateway: ${esc(p.gateway)}. Lane: ${esc(p.lane)}.</p>
+  <ul class="syn">${p.synergies.map((s: any) => `<li><b>${esc(s.name)}</b> <span class="best">${esc(s.best)}</span> ${esc(s.text)}</li>`).join('')}</ul></li>`;
+function cap(s: string) { const m: Record<string, string> = { plasma: 'Plasma', gunner: 'Gunner', cannon: 'Cannon', missile: 'Missile Launcher', railgun: 'Railgun', arc: 'Arc', beam: 'Beam' }; return m[s] ?? s; }
+const hiPairs = D.pairings.filter((p: any) => p.highlight);
+
+const EL_COL: Record<string, string> = { Fire: '#FF5A2A', Frost: '#5FD8FF', Poison: '#5FE05A', Corrosion: '#C8E02A', Electricity: '#FFF07A', Gravity: '#A07BFF', Radiation: '#FFA12A', Void: '#8A7BFF' };
+const elements = D.elements.map((e: any) => `<li class="el${e.highlight ? ' hi' : ''}" style="--ec:${EL_COL[e.element] ?? '#ccc'}"><p class="eh"><i aria-hidden="true"></i><b>${esc(e.element)}</b>${e.highlight ? '<span class="tag">a showpiece to try first</span>' : ''}</p>
+  <p class="show">Showpiece: ${esc(e.showpiece)}</p><p>${esc(e.text)}</p>
+  <details><summary>On each form</summary><dl>${['plain', 'lance', 'field', 'storm'].map((k) => `<dt>${esc(k === 'plain' ? 'Plasma' : forms[k].name)}</dt><dd>${esc(e.forms[k])}</dd>`).join('')}</dl></details></li>`).join('');
+
+const sizeCls = (s: string) => /^None/.test(s) ? 's0' : /Large/.test(s) ? 's3' : /Medium/.test(s) ? 's2' : /Small/.test(s) ? 's1' : 'sx';
+const cost = D.cost.map((c: any) => `<tr class="${c.what === 'In all' ? 'all' : ''}"><th scope="row">${esc(c.what)}</th><td><span class="sz ${sizeCls(c.size)}">${esc(c.size)}</span></td><td>${esc(c.note)}</td></tr>`).join('');
+const choices = D.choices.map((c: any, i: number) => `<li class="ch"><h3>${esc(c.question)}</h3><ol class="opt">${c.options.map((o: string) => `<li>${esc(o)}</li>`).join('')}</ol><p class="rec"><b>Recommended:</b> ${esc(c.recommendation)}</p></li>`).join('');
+
+const second = D.secondLane;
+const secondPics = [lookArc && img(lookArc, 'The Plasma tower carrying the Arc as its second weapon', 'pic'), lookGunner && img(lookGunner, 'The Gatling carrying Plasma as its second weapon', 'pic')];
+
+const hexChip = (t: Tint, label: string) => `<span class="chip"><i style="background:${t.main}"></i>${esc(label)} ${esc(t.main)}</span>`;
+
+// ---------------------------------------------------------------- the lane's art data for the script
+const LANE = { colour, stormTint, board: { src: boardRel, tiles: [BX1 - BX0, BY1 - BY0] }, tower: { at: [4.5 - BX0, 4.5 - BY0], base, heads, facings: FACINGS }, laneY: 5.5 - BY0, units };
+
+const css = readFileSync(join(SRC, 'style.css'), 'utf8');
+const js = readFileSync(join(SRC, 'app.js'), 'utf8');
+const search = 'A preview of Plasma, a possible seventh gun for the BFG tower defence game, with its three variations: Plasma Lance, Plasma Field and Plasma Storm. Pick a variation to see its large render and an animated piece of lane where it fires at shielded, hidden and swarming enemies. Dark navy game look with a pink plasma glow, numbers marked as proposals, family comparison, enemy grades and the cost of adding the gun.';
+
+const html = `<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>BFG – Plasma gun preview</title>
+<meta name="claude:search" content="${esc(search)}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+${looks.plain ? `<link rel="preload" as="image" href="${looks.plain}">` : ''}
+<style>
+${fonts.join('\n')}
+:root{--pm:${colour.main};--pc:${colour.core};--pd:${colour.deep}}
+${css}
+</style>
+</head>
+<body>
+<header class="band hero">
+  <div class="wrap herogrid">
+    <div class="htext">
+      <p class="kicker">BFG · a possible seventh gun</p>
+      <h1>${esc(D.name)}</h1>
+      <p class="notin">A preview of a gun that is not in the game. Nothing is built.</p>
+      <p class="ident">${esc(D.identity)}</p>
+      <p class="notice"><b>Every number on this page is proposed, not measured.</b> ${esc(D.decisionNote)}</p>
+      <nav class="jump" aria-label="Sections"><a href="#variations">Variations</a><a href="#size">Real size</a><a href="#family">Family</a><a href="#for">What it is for</a><a href="#more">More variety</a><a href="#cost">What it takes</a><a href="#decide">Decision</a></nav>
+    </div>
+    <div class="hpic">${img(looks.plain, 'The Plasma tower: a gunmetal base and head with two pink-lit barrels', 'big', false)}</div>
+  </div>
+</header>
+
+<main>
+<section class="band" id="variations" aria-labelledby="h-var">
+  <div class="wrap">
+    <h2 id="h-var">Four towers: the gun and its three forms</h2>
+    <p class="sub">At level 12 a Plasma tower takes one of three forms. Tap one to see it fire.</p>
+    <div class="tiles" role="group" aria-label="Choose a variation">${tiles}</div>
+    ${panels}
+  </div>
+</section>
+
+${boardSize ? `<section class="band alt" id="size" aria-labelledby="h-size"><div class="wrap narrow">
+  <h2 id="h-size">At real size</h2>
+  <p class="sub">This is how small the four towers are on a phone: the game\u2019s phone tile is 39 CSS px. The picture is shown at its true size, rows Plasma, Lance, Field and Storm, in four facings.</p>
+  ${boardPhone ? `<div class="sizephone">${img(boardPhone, 'The four Plasma towers at real phone size on the dark board, four facings each').replace('<img ', `<img style="width:${Math.round(natW(boardPhone) / 2)}px" `)}</div>` : ''}
+  <details${boardPhone ? '' : ' open'}><summary>Both tile sizes, with labels</summary><div class="sizepic">${img(boardSize, 'The four Plasma towers on the game board at real size, in four facings, at two tile sizes').replace('<img ', `<img style="width:${Math.round(natW(boardSize) / 2)}px;max-width:none" `)}</div></details>
+</div></section>` : ''}
+
+<section class="band" id="family" aria-labelledby="h-fam"><div class="wrap">
+  <h2 id="h-fam">In the family of guns</h2>
+  ${lineup ? `<div class="lineup">${img(lineup, 'The seven guns side by side: Gunner, Cannon, Missile Launcher, Railgun, Arc, Beam and Plasma')}</div>` : ''}
+  ${lineupPlasma ? `<div class="lineup">${img(lineupPlasma, 'The four Plasma towers side by side: Plasma, Plasma Lance, Plasma Field and Plasma Storm')}</div>` : ''}
+  <h3>Seven rhythms on one scale</h3>
+  <p class="sub">Shots a second, slow on the left, fast on the right (each step of the scale multiplies). Each bar is the gun’s band: the range it always stays in, whatever is bought. ${esc(D.bands.why)}</p>
+  <div class="rhythm"><div class="axis" aria-hidden="true">${ticks}</div><ul>${rhythm}</ul></div>
+  <p class="fine">A blinking dot keeps the gun’s slowest rhythm; faster guns are shown as a steady light.</p>
+  <h3>How it differs from the six</h3>
+  <ul class="cmp">${compareList}</ul>
+</div></section>
+
+<section class="band alt" id="for" aria-labelledby="h-for"><div class="wrap">
+  <h2 id="h-for">What it is for: the 13 enemies</h2>
+  <p class="sub">Your table of guns against enemies, its Plasma column. ++ very good, + good, ~ workable only with the right form. Each grade comes from a mechanic of the gun, never from a bonus against a named enemy.</p>
+  <ul class="etable">${tableRows}</ul>
+</div></section>
+
+<section class="band" id="more" aria-labelledby="h-more"><div class="wrap">
+  <h2 id="h-more">More variety</h2>
+  ${lookAlt && looks.plain ? `<h3>Two colours for the glow</h3>
+  <div class="two"><figure>${img(looks.plain, 'The Plasma tower in the chosen glow')}<figcaption>${hexChip(colour, 'Chosen, rose-pink:')}</figcaption></figure>
+  <figure>${img(lookAlt, 'The Plasma tower in the second colour candidate')}<figcaption>${colourAlt ? hexChip(colourAlt, 'Second candidate, mint:') : 'Second candidate'}</figcaption></figure></div>
+  <p class="fine">${esc(colourWhy || D.colour.note)}</p>` : ''}
+  <h3>As a second weapon, both ways</h3>
+  <p>${esc(second.signature)} ${esc(second.gateway.name)}, from level ${esc(second.gateway.level)} for ${esc(second.gateway.cost)} points: ${esc(second.gateway.text)}.</p>
+  ${secondPics.some(Boolean) ? `<div class="two">${secondPics.filter(Boolean).map((p, i) => `<figure>${p}<figcaption>${esc(i === 0 && lookArc ? (variety['look-plain+arc.webp'] ?? 'Plasma carrying the Arc as its second weapon') : (variety['look-gunner-rapid+plasma.webp'] ?? 'A Gunner carrying Plasma as its second weapon'))}</figcaption></figure>`).join('')}</div>` : ''}
+  <p class="fine">${esc(second.how)}</p>
+  <h3>Twelve pairings: three to try first</h3>
+  <ul class="pairs">${hiPairs.map(pairing).join('')}</ul>
+  <details class="all"><summary>Show all twelve pairings</summary><ul class="pairs">${D.pairings.map(pairing).join('')}</ul><p class="fine">${esc(D.pairingWords)}</p></details>
+  <h3>The eight elements on Plasma</h3>
+  <p class="fine">${esc(D.elementsRule)}</p>
+  <ul class="els">${elements}</ul>
+</div></section>
+
+<section class="band alt" id="cost" aria-labelledby="h-cost"><div class="wrap">
+  <h2 id="h-cost">What adding it would take</h2>
+  <p class="sub">About one gun built from scratch: roughly 2,500 to 3,000 new lines and 2.7 hours of baking art.</p>
+  <div class="tw"><table class="cost"><thead><tr><th scope="col">Part</th><th scope="col">Size</th><th scope="col">What it means</th></tr></thead><tbody>${cost}</tbody></table></div>
+  <h3>What it would not need</h3>
+  ${list(D.notNeeded, 'nope')}
+  <h3>Three open choices</h3>
+  <ol class="choices">${choices}</ol>
+  <details><summary>Words, one meaning each</summary><dl class="words">${D.words.map((w: any) => `<dt>${esc(w.word)}</dt><dd>${esc(w.use)}</dd>`).join('')}</dl></details>
+</div></section>
+
+<section class="band decide" id="decide" aria-labelledby="h-dec"><div class="wrap narrow">
+  <h2 id="h-dec">The decision</h2>
+  <p class="big1">Your call. Reply with one of two: <b>“add Plasma”</b> or <b>“leave it”</b>.</p>
+  <p class="fine">${esc(D.decisionNote)}</p>
+</div></section>
+</main>
+<footer class="band foot"><div class="wrap"><p class="fine">BFG design preview. Pictures made in the game’s own art pipeline; enemies and board from the game. Font: Chakra Petch, SIL Open Font License (fonts/OFL.txt). Glow colour from ${esc(colourFrom)}.</p></div></footer>
+<script>
+{
+const LANE = ${JSON.stringify(LANE)};
+${js}
+}
+</script>
+</body>
+</html>
+`;
+writeFileSync(join(PAGE, 'index.html'), html);
+wrote.unshift('index.html');
+
+// ---------------------------------------------------------------- report
+let total = 0;
+const walkSize = (d: string) => { for (const f of readdirSync(d, { withFileTypes: true })) { const p = join(d, f.name); if (f.isDirectory()) walkSize(p); else total += statSync(p).size; } };
+walkSize(PAGE);
+console.log(`Wrote ${wrote.length} files to ${PAGE} (${(total / 1024).toFixed(0)} KB in all):`);
+for (const f of wrote) console.log('  ' + f + '  ' + (statSync(join(PAGE, f)).size / 1024).toFixed(1) + ' KB');
+console.log(missing.length ? `Missing pictures (sections left out): ${missing.join(', ')}` : 'No expected picture missing.');
+const optional = ['look-plain+arc.webp', 'look-gunner-rapid+plasma.webp'].filter((f) => !has(f));
+if (optional.length) console.log(`Optional pictures not there: ${optional.join(', ')}`);
+console.log(`Glow colour from ${colourFrom}: ${colour.main}`);

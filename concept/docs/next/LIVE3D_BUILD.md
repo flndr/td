@@ -241,3 +241,15 @@ What FACES needs from STAGE's `portrait`:
 
 What FACES needs from BOARD: the setting's signal and value for "Live 3D", and a signal (or promise) that says the
 stage is loaded and working, and that it has failed (then FACES shows the baked pictures, as with "Pictures").
+
+Built (FACES, as it stands): `src/rpg/ui/stills.ts` (the visit's cache: one draw per combination and bucket, one draw
+a turn, kept as a decoded PNG `blob:` URL; three failures in a row or an empty still stop it and every picture stays
+baked), `src/rpg/ui/portrait.tsx` (`stillArt`: the still in the baked framing, the baked boxes times `px / 1536` when
+the baked picture has every part of the tower, else the still's own box measured at alpha above 200; the baked
+picture until the still is there), `src/rpg/game/faces.ts` (on = `towers3d === 'live'` and `stage3` ready; the maker
+is `stage.portrait(kind, px).canvas`), two lines in `src/rpg/game/main.tsx` (`connectFaces()`, `__game.stills()`
+for the checks). Tests: `tests/rpg_ui_stills.test.ts`.
+
+For STAGE: FACES copies every still at once into a PNG of its own, so the stage need not keep its still canvases
+for the visit (up to 4 MB each at 1024 px); dropping them after the call is fine. The stills have no glow round the
+lit parts (the baked portraits have a soft bloom on orange, cyan and purple lights): the owner may want it.

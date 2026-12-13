@@ -169,7 +169,16 @@ scene.add(land);
 /* ---------------------------------------------------------------- towers */
 
 interface Kind { weapon: string; spec: string; secondary: string | null; rate: number; dmg: number; reach: number; colour: number; thick: number }
-// what a stand-in shot of each gun looks like and does here (not the game's numbers)
+// How a stand-in shot of a gun flies here: a bolt that travels down the barrel's line, a ray that is there at once
+// (Railgun, Arc), or a beam that stays while the gun is on its target. Not the game's numbers.
+type Shot = 'bolt' | 'ray' | 'beam';
+const shotOf = (k: Kind): { shot: Shot; speed: number; len: number } =>
+  k.weapon === 'beam' ? { shot: 'beam', speed: 0, len: 0 }
+    : k.weapon === 'railgun' || k.weapon === 'arc' ? { shot: 'ray', speed: 0, len: 0 }
+      : k.weapon === 'cannon' ? { shot: 'bolt', speed: 14, len: 0.2 }
+        : k.weapon === 'missile' ? { shot: 'bolt', speed: 8, len: 0.28 }
+          : k.weapon === 'plasma' ? { shot: 'bolt', speed: 10, len: 0.15 }
+            : { shot: 'bolt', speed: 26, len: 0.4 };
 const KINDS: Kind[] = [
   { weapon: 'gunner', spec: 'rapid', secondary: 'arc', rate: 9, dmg: 5, reach: 2.9, colour: 0xffb347, thick: 0.012 },
   { weapon: 'cannon', spec: 'heavy', secondary: null, rate: 0.8, dmg: 80, reach: 3.3, colour: 0xff8a1c, thick: 0.035 },
@@ -184,13 +193,17 @@ const KINDS: Kind[] = [
   { weapon: 'gunner', spec: 'precision', secondary: null, rate: 1.2, dmg: 60, reach: 4.2, colour: 0xffd9a0, thick: 0.014 },
   { weapon: 'railgun', spec: 'plain', secondary: null, rate: 0.5, dmg: 140, reach: 4.6, colour: 0x9fe8ff, thick: 0.03 },
 ];
+/** A tower. Its head turns (yaw) AND tips (pitch) about the pivot, so the barrel's line can pass through a target
+ *  on the ground. muzzles: where shots leave, in the head's own frame (nose +Z, origin at the pivot). */
 interface Tower {
-  kind: Kind; name: string; root: THREE.Group; turn: THREE.Group; yaw: number; cool: number;
-  muzzle: THREE.Vector3; eye: THREE.Vector3; target: Foe | null;
+  kind: Kind; name: string; root: THREE.Group; turn: THREE.Group; pivot: THREE.Vector3;
+  yaw: number; pitch: number; cool: number; onTarget: boolean;
+  muzzles: THREE.Vector3[]; muzzleY: number; near: number; nextMuzzle: number; eye: THREE.Vector3; target: Foe | null; beam: THREE.Mesh | null;
 }
-const partCache = new Map<string, { turn: THREE.Group; name: string; muzzle: THREE.Vector3; eye: THREE.Vector3 }>();
+interface Parts { turn: THREE.Group; name: string; muzzles: THREE.Vector3[]; eye: THREE.Vector3 }
+const partCache = new Map<string, Parts>();
 let baseParts: THREE.Group | null = null;
-function towerParts(k: Kind): { turn: THREE.Group; name: string; muzzle: THREE.Vector3; eye: THREE.Vector3 } {
+function towerParts(k: Kind): Parts {
   const key = `${k.weapon}/${k.spec}/${k.secondary}`;
   let p = partCache.get(key);
   if (p) return p;
@@ -201,13 +214,13 @@ function towerParts(k: Kind): { turn: THREE.Group; name: string; muzzle: THREE.V
   if (k.secondary && SECONDS[k.secondary]) g.add(SECONDS[k.secondary].build(h.hp));
   for (const ch of g.children) ch.scale.setScalar(W.SCALE ?? 1);
   g.updateMatrixWorld(true);
-  // where shots leave (the first muzzle of the model, else the front of its box) and where the operator's eye sits
   const box = new THREE.Box3().setFromObject(g);
-  const muzzle = new THREE.Vector3(0, (box.min.y + box.max.y) / 2, box.max.z);
-  if (h.muzzles && h.muzzles[0]) h.muzzles[0].getWorldPosition(muzzle);
-  // well above the roof, over the pivot: the gun lies below and ahead, the field beyond it
+  // every muzzle of the model; a model without any fires from the middle of its front
+  const muzzles = (h.muzzles ?? []).map((m) => m.getWorldPosition(new THREE.Vector3()));
+  if (!muzzles.length) muzzles.push(new THREE.Vector3(0, (box.min.y + box.max.y) / 2, box.max.z));
+  // the operator's eye: well above the roof, over the pivot; the gun lies below and ahead, the field beyond it
   const eye = new THREE.Vector3(0, box.max.y + 0.17, Math.max(0, Math.min(0.12, box.max.z * 0.12)));
-  p = { turn: merged(g), name: `${H.name}${k.secondary ? ` + ${SECONDS[k.secondary]?.NAME ?? k.secondary}` : ''}`, muzzle, eye };
+  p = { turn: merged(g), name: `${H.name}${k.secondary ? ` + ${SECONDS[k.secondary]?.NAME ?? k.secondary}` : ''}`, muzzles, eye };
   partCache.set(key, p);
   return p;
 }
@@ -216,10 +229,13 @@ function makeTower(k: Kind, c: number, r: number): Tower {
   if (!baseParts) baseParts = merged(makeBase() as THREE.Group);
   const root = cloneOf(baseParts), turn = cloneOf(p.turn);
   turn.position.set(PIVOT[0], PIVOT[1], PIVOT[2]);
+  turn.rotation.order = 'YXZ'; // turn first, then tip
   root.add(turn);
   world(c + 0.5, r + 0.5, root.position);
   scene.add(root);
-  return { kind: k, name: p.name, root, turn, yaw: 0, cool: Math.random(), muzzle: p.muzzle, eye: p.eye, target: null };
+  const muzzleY = p.muzzles.reduce((a, m) => a + m.y, 0) / p.muzzles.length;
+  return { kind: k, name: p.name, root, turn, pivot: root.position.clone().add(turn.position), yaw: 0, pitch: 0, cool: Math.random(), onTarget: false,
+    muzzles: p.muzzles, muzzleY, near: Math.max(...p.muzzles.map((m) => m.z)) + 0.3, nextMuzzle: 0, eye: p.eye, target: null, beam: null };
 }
 
 /* ---------------------------------------------------------------- the lane and who walks it */
@@ -257,24 +273,32 @@ function spawn(k: FoeKind): void {
 const ORDER = [0, 1, 1, 0, 2, 0, 1, 3, 0, 1, 2, 0, 0, 4, 1, 1, 0, 2, 3, 0, 1, 0, 5];
 let nextSpawn = 0.3, order = 0;
 
-/* ---------------------------------------------------------------- shots: a streak from the muzzle to the target */
+/* ---------------------------------------------------------------- shots: they leave the muzzle along the barrel's line */
 
 interface Streak { mesh: THREE.Mesh; life: number; max: number }
-const streakGeo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0, 0.5);
+const streakGeo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0, 0.5); // from its origin along +Z
 const streaks: Streak[] = [];
-const streakMats = new Map<number, THREE.MeshBasicMaterial>();
+const shotMats = new Map<number, THREE.MeshBasicMaterial>();
+const shotMat = (colour: number): THREE.MeshBasicMaterial => {
+  let m = shotMats.get(colour);
+  if (!m) { m = new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.95, fog: false }); shotMats.set(colour, m); }
+  return m;
+};
 const flashes: { mesh: THREE.Mesh; life: number }[] = [];
 const flashGeo = new THREE.SphereGeometry(1, 10, 8);
-function streak(from: THREE.Vector3, to: THREE.Vector3, colour: number, thick: number, life: number): void {
-  let mat = streakMats.get(colour);
-  if (!mat) { mat = new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.95, fog: false }); streakMats.set(colour, mat); }
+const tmpTo = new THREE.Vector3();
+/** A line of light from a point along a direction, for a moment (a ray) or for one frame (a beam). */
+function lineAlong(mesh: THREE.Mesh, from: THREE.Vector3, dir: THREE.Vector3, len: number, thick: number): void {
+  mesh.position.copy(from);
+  mesh.lookAt(tmpTo.copy(from).add(dir));
+  mesh.scale.set(thick, thick, Math.max(0.001, len));
+  mesh.visible = true;
+}
+function ray(from: THREE.Vector3, dir: THREE.Vector3, len: number, colour: number, thick: number, life: number): void {
   let s = streaks.find((x) => x.life <= 0);
-  if (!s) { s = { mesh: new THREE.Mesh(streakGeo, mat), life: 0, max: 1 }; s.mesh.frustumCulled = false; scene.add(s.mesh); streaks.push(s); }
-  s.mesh.material = mat;
-  s.mesh.position.copy(from);
-  s.mesh.lookAt(to);
-  s.mesh.scale.set(thick, thick, from.distanceTo(to));
-  s.mesh.visible = true;
+  if (!s) { s = { mesh: new THREE.Mesh(streakGeo, shotMat(colour)), life: 0, max: 1 }; s.mesh.frustumCulled = false; scene.add(s.mesh); streaks.push(s); }
+  s.mesh.material = shotMat(colour);
+  lineAlong(s.mesh, from, dir, len, thick);
   s.life = s.max = life;
 }
 function flash(at: THREE.Vector3, colour: number, size: number): void {
@@ -285,6 +309,39 @@ function flash(at: THREE.Vector3, colour: number, size: number): void {
   f.mesh.scale.setScalar(size);
   f.mesh.visible = true;
   f.life = 0.16;
+}
+/** A bolt: it starts at the muzzle and flies down the barrel's line at its speed; it strikes where that line ends. */
+interface Bolt { mesh: THREE.Mesh; live: boolean; from: THREE.Vector3; dir: THREE.Vector3; gone: number; len: number; speed: number; body: number; thick: number; foe: Foe | null; dmg: number; colour: number; by: Tower | null }
+const bolts: Bolt[] = [];
+function bolt(from: THREE.Vector3, dir: THREE.Vector3, len: number, k: Kind, foe: Foe | null, by: Tower | null): void {
+  const sh = shotOf(k);
+  let b = bolts.find((x) => !x.live);
+  if (!b) { b = { mesh: new THREE.Mesh(streakGeo, shotMat(k.colour)), live: false, from: new THREE.Vector3(), dir: new THREE.Vector3(), gone: 0, len: 0, speed: 1, body: 0.2, thick: 0.02, foe: null, dmg: 0, colour: 0, by: null }; b.mesh.frustumCulled = false; scene.add(b.mesh); bolts.push(b); }
+  b.mesh.material = shotMat(k.colour);
+  b.live = true; b.from.copy(from); b.dir.copy(dir); b.gone = 0; b.len = len; b.speed = sh.speed; b.body = sh.len; b.thick = k.thick * 1.6; b.foe = foe; b.dmg = k.dmg; b.colour = k.colour; b.by = by;
+  b.mesh.visible = false;
+}
+const stats = { fired: 0, worstAim: 0, worstMiss: 0, struck: 0 };
+const tailAt = new THREE.Vector3(), headAt = new THREE.Vector3();
+function stepShots(dt: number): void {
+  for (const b of bolts) {
+    if (!b.live) continue;
+    b.gone += b.speed * dt;
+    const head = Math.min(b.gone, b.len), tail = Math.max(0, head - b.body);
+    lineAlong(b.mesh, tailAt.copy(b.from).addScaledVector(b.dir, tail), b.dir, Math.max(0.02, head - tail), b.thick);
+    if (b.gone < b.len) continue;
+    b.live = false; b.mesh.visible = false;
+    headAt.copy(b.from).addScaledVector(b.dir, b.len);
+    flash(headAt, b.colour, 0.05 + b.dmg / 700);
+    if (b.foe && b.foe.dying <= 0) {
+      const miss = Math.hypot(headAt.x - b.foe.pos.x, headAt.z - b.foe.pos.z);
+      stats.struck++; if (miss > stats.worstMiss) stats.worstMiss = miss;
+      b.foe.hp -= b.dmg;
+      if (b.foe.hp <= 0) b.foe.dying = 0.22;
+    }
+  }
+  for (const s of streaks) if (s.life > 0) { s.life -= dt; if (s.life <= 0) s.mesh.visible = false; }
+  for (const f of flashes) if (f.life > 0) { f.life -= dt; (f.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, f.life / 0.16); f.mesh.scale.multiplyScalar(1 + dt * 5); if (f.life <= 0) f.mesh.visible = false; }
 }
 
 /* ---------------------------------------------------------------- cameras: the overview and the operator's seat */
@@ -309,7 +366,7 @@ function overview(): void {
 
 let seat: Tower | null = null;       // the tower the player sits on, or null in the overview
 let own = false;                     // false: the tower aims and the player looks along; true: the player aims
-let lookYaw = 0, lookPitch = -0.16;  // where the player looks: relative to the gun while the tower aims, absolute while the player aims
+let lookYaw = 0, lookPitch = 0;      // while the tower aims: how far the player looks away from where the gun is aimed
 let lastTouch = 0;
 const FP_FOV = 72;
 function sit(t: Tower | null): void {
@@ -319,7 +376,7 @@ function sit(t: Tower | null): void {
   camera.updateProjectionMatrix();
   // from a seat the haze begins close by; from above the whole field is clear
   fog.near = t ? 9 : 40; fog.far = t ? 62 : 130;
-  if (t) { lookYaw = own ? t.yaw : 0; lookPitch = -0.16; } else overview();
+  if (t) { lookYaw = 0; lookPitch = 0; camYaw = t.yaw; camPitch = -0.16; } else overview();
   refresh();
 }
 
@@ -332,18 +389,18 @@ canvas.addEventListener('pointermove', (ev) => {
   drag.x = ev.clientX; drag.y = ev.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
   if (!seat) return;
   const k = (FP_FOV * Math.PI / 180) / Math.max(320, window.innerHeight);
-  lookYaw -= dx * k * 1.15;
-  lookPitch = Math.max(-0.9, Math.min(0.5, lookPitch - dy * k * 1.15));
+  if (own) { camYaw -= dx * k * 1.15; camPitch = Math.max(-1.1, Math.min(0.5, camPitch - dy * k * 1.15)); }
+  else { lookYaw -= dx * k * 1.15; lookPitch = Math.max(-0.8, Math.min(0.8, lookPitch - dy * k * 1.15)); }
   lastTouch = performance.now();
 });
-const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), hitPoint = new THREE.Vector3(), groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.3);
+const picker = new THREE.Raycaster(), ndc = new THREE.Vector2(), hitPoint = new THREE.Vector3(), groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.3);
 canvas.addEventListener('pointerup', (ev) => {
   const d = drag; drag = null;
   if (!d || d.moved > 10 || seat) return;
   // a tap in the overview: sit on the tower under the finger
   ndc.set((ev.clientX / window.innerWidth) * 2 - 1, -(ev.clientY / window.innerHeight) * 2 + 1);
-  ray.setFromCamera(ndc, camera);
-  if (!ray.ray.intersectPlane(groundPlane, hitPoint)) return;
+  picker.setFromCamera(ndc, camera);
+  if (!picker.ray.intersectPlane(groundPlane, hitPoint)) return;
   let best: Tower | null = null, bd = 0.75;
   for (const t of towers) { const dd = Math.hypot(t.root.position.x - hitPoint.x, t.root.position.z - hitPoint.z); if (dd < bd) { bd = dd; best = t; } }
   if (best) sit(best);
@@ -369,10 +426,10 @@ function refresh(): void {
     return;
   }
   const s = seat;
-  hint.textContent = own ? `${s.name}: you aim. Drag to turn the gun; it fires at what is in your sights.` : `${s.name}: the tower aims. Drag to look around.`;
+  hint.textContent = own ? `${s.name}: you aim. Drag to move the ring; the gun follows and fires at what is in it.` : `${s.name}: the tower aims. Drag to look around.`;
   add('Previous', () => sit(towers[(towers.indexOf(s) + towers.length - 1) % towers.length]));
   add('Next', () => sit(towers[(towers.indexOf(s) + 1) % towers.length]));
-  add(own ? 'Tower aims' : 'I aim', () => { own = !own; lookYaw = own ? s.yaw + lookYaw : 0; refresh(); });
+  add(own ? 'Tower aims' : 'I aim', () => { own = !own; lookYaw = 0; lookPitch = 0; refresh(); });
   add('Overview', () => sit(null));
   bar.classList.add('row');
 }
@@ -395,13 +452,71 @@ refresh();
 
 /* ---------------------------------------------------------------- every frame */
 
-const TURN = 3.2; // radians a second
-const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), q1 = new THREE.Quaternion(), eul = new THREE.Euler(0, 0, 0, 'YXZ');
+const YAW_RATE = 3.4, PITCH_RATE = 2.4; // radians a second
+const ON_TARGET = 0.02;                 // a gun fires only when its barrel's line is within about one degree of the target
+const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), axis = new THREE.Vector3(), q1 = new THREE.Quaternion();
+const eul = new THREE.Euler(0, 0, 0, 'YXZ'), eAim = new THREE.Euler(0, 0, 0, 'YXZ');
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
-function muzzleWorld(t: Tower, out: THREE.Vector3): THREE.Vector3 {
-  return out.copy(t.muzzle).applyAxisAngle(THREE.Object3D.DEFAULT_UP, t.yaw).add(t.turn.position).add(t.root.position);
+/** The direction the barrel points: turned by yaw, tipped down by pitch. */
+function barrel(t: Tower, out: THREE.Vector3): THREE.Vector3 {
+  return out.set(Math.sin(t.yaw) * Math.cos(t.pitch), -Math.sin(t.pitch), Math.cos(t.yaw) * Math.cos(t.pitch));
 }
-function step(dt: number): void {
+function muzzleWorld(t: Tower, i: number, out: THREE.Vector3): THREE.Vector3 {
+  return out.copy(t.muzzles[i % t.muzzles.length]).applyEuler(eAim.set(t.pitch, t.yaw, 0)).add(t.pivot);
+}
+/** Turns and tips the head towards a point, as fast as it can; says how far off the barrel's line still is. The
+ *  tip is solved so that the line through the muzzles (which sit above the pivot) passes through the point. */
+function aimAt(t: Tower, at: THREE.Vector3, dt: number, quick = 1): number {
+  const dx = at.x - t.pivot.x, dz = at.z - t.pivot.z, d = Math.hypot(dx, dz), h = at.y - t.pivot.y;
+  const wantYaw = Math.atan2(dx, dz);
+  const R = Math.max(0.05, Math.hypot(d, h));
+  const wantPitch = Math.max(-0.3, Math.min(0.6, Math.asin(Math.max(-1, Math.min(1, t.muzzleY / R))) - Math.atan2(h, d)));
+  const dy = wrap(wantYaw - t.yaw), sy = YAW_RATE * quick * dt;
+  t.yaw += Math.abs(dy) < sy ? dy : Math.sign(dy) * sy;
+  const dp = wantPitch - t.pitch, sp = PITCH_RATE * quick * dt;
+  t.pitch += Math.abs(dp) < sp ? dp : Math.sign(dp) * sp;
+  return Math.max(Math.abs(wrap(wantYaw - t.yaw)), Math.abs(wantPitch - t.pitch));
+}
+const bodyOf = (f: Foe, out: THREE.Vector3): THREE.Vector3 => out.copy(f.pos).setY(f.pos.y + f.kind.hit);
+// in reach, and not under the gun's own barrel: what stands nearer than the muzzle cannot be shot at
+const inReach = (t: Tower, f: Foe, k = 1): boolean => {
+  if (f.dying > 0) return false;
+  const d = Math.hypot(f.pos.x - t.pivot.x, f.pos.z - t.pivot.z);
+  return d <= t.kind.reach * k && d >= t.near;
+};
+const sight = new THREE.Vector3(), sightDir = new THREE.Vector3(), eyeAt = new THREE.Vector3();
+let camYaw = 0, camPitch = -0.16; // where the seat's camera looks (yaw as a gun's: 0 is +Z; pitch positive is up)
+
+function fire(t: Tower, foe: Foe | null, dt: number): void {
+  const sh = shotOf(t.kind);
+  barrel(t, axis);
+  if (sh.shot === 'beam') {
+    // a beam stays on while the gun is on its target: from the muzzle along the barrel to the target's distance
+    if (!t.beam) { t.beam = new THREE.Mesh(streakGeo, shotMat(t.kind.colour)); t.beam.frustumCulled = false; scene.add(t.beam); }
+    muzzleWorld(t, 0, v1);
+    const len = foe ? Math.max(0.2, bodyOf(foe, v2).sub(v1).dot(axis)) : t.kind.reach;
+    lineAlong(t.beam, v1, axis, len, t.kind.thick);
+    if (foe) { foe.hp -= t.kind.dmg * t.kind.rate * dt; if (foe.hp <= 0) foe.dying = 0.22; }
+    return;
+  }
+  if (t.cool > 0) return;
+  t.cool = 1 / t.kind.rate;
+  muzzleWorld(t, t.nextMuzzle++, v1);
+  // the shot travels the barrel's line as far as the target is away along it
+  const len = foe ? Math.max(0.3, bodyOf(foe, v2).sub(v1).dot(axis)) : t.kind.reach;
+  if (foe) {
+    stats.fired++;
+    const off = Math.acos(Math.max(-1, Math.min(1, bodyOf(foe, v2).sub(v1).normalize().dot(axis))));
+    if (off > stats.worstAim) stats.worstAim = off;
+  }
+  flash(v1, t.kind.colour, 0.035 + t.kind.thick);
+  if (sh.shot === 'ray') {
+    ray(v1, axis, len, t.kind.colour, t.kind.thick, 0.09);
+    if (foe) { flash(v2.copy(v1).addScaledVector(axis, len), t.kind.colour, 0.08 + t.kind.dmg / 900); foe.hp -= t.kind.dmg; if (foe.hp <= 0) foe.dying = 0.22; }
+  } else bolt(v1, axis, len, t.kind, foe, t);
+}
+
+function step(dt: number, now: number): void {
   // who comes
   nextSpawn -= dt;
   if (nextSpawn <= 0 && foes.length < 46) { spawn(FOES[ORDER[order++ % ORDER.length]]); nextSpawn = 0.55 + Math.random() * 0.5; }
@@ -424,57 +539,71 @@ function step(dt: number): void {
   }
   // who shoots
   for (const t of towers) {
-    const mine = seat === t && own;
-    const tp = t.root.position;
-    let best: Foe | null = null, score = -1;
-    for (const f of foes) {
-      if (f.dying > 0) continue;
-      const dx = f.pos.x - tp.x, dz = f.pos.z - tp.z, dist = Math.hypot(dx, dz);
-      if (dist > t.kind.reach) continue;
-      if (mine) {
-        // the player's sights: the foe nearest to the line of the gun, within a few degrees
-        const off = Math.abs(wrap(Math.atan2(dx, dz) - t.yaw));
-        if (off < 0.11 && (best === null || off < score)) { best = f; score = off; }
-      } else if (f.d > score) { best = f; score = f.d; }
-    }
-    t.target = best;
-    if (mine) t.yaw = lookYaw;
-    else if (best) {
-      const d = wrap(Math.atan2(best.pos.x - tp.x, best.pos.z - tp.z) - t.yaw), s = TURN * dt;
-      t.yaw += Math.abs(d) < s ? d : Math.sign(d) * s;
-    }
-    t.turn.rotation.y = t.yaw;
     t.cool -= dt;
-    if (!best || t.cool > 0) continue;
-    if (!mine && Math.abs(wrap(Math.atan2(best.pos.x - tp.x, best.pos.z - tp.z) - t.yaw)) > 0.09) continue;
-    t.cool = 1 / t.kind.rate;
-    muzzleWorld(t, v1);
-    v2.copy(best.pos); v2.y += best.kind.hit;
-    streak(v1, v2, t.kind.colour, t.kind.thick, t.kind.rate > 20 ? 0.05 : 0.07);
-    if (t.kind.dmg >= 30) flash(v2, t.kind.colour, 0.1 + t.kind.dmg / 900);
-    best.hp -= t.kind.dmg;
-    if (best.hp <= 0) best.dying = 0.22;
+    if (t.beam) t.beam.visible = false;
+    if (seat === t && own) {
+      // The player aims: the gun points where the sights point (the place on the ground under the ring, or far out
+      // when the player looks over the field), and fires at an enemy its barrel's line passes through.
+      sightDir.set(Math.sin(camYaw) * Math.cos(camPitch), Math.sin(camPitch), Math.cos(camYaw) * Math.cos(camPitch));
+      const s = sightDir.y < -0.03 ? Math.min(12, (0.22 - eyeAt.y) / sightDir.y) : 9;
+      sight.copy(eyeAt).addScaledVector(sightDir, s);
+      const off = aimAt(t, sight, dt, 2.4);
+      barrel(t, axis); muzzleWorld(t, 0, v1);
+      let best: Foe | null = null, bd = 1e9;
+      for (const f of foes) {
+        if (!inReach(t, f)) continue;
+        bodyOf(f, v2).sub(v1);
+        const along = v2.dot(axis);
+        if (along < 0.3) continue;
+        const beside = Math.sqrt(Math.max(0, v2.lengthSq() - along * along));
+        if (beside < 0.12 + f.kind.hit * 0.9 && beside < bd) { best = f; bd = beside; }
+      }
+      t.target = best; t.onTarget = off < 0.06;
+      if (best && t.onTarget) fire(t, best, dt);
+    } else {
+      // The tower aims: it keeps the target it has while that one is in reach, else takes the one furthest along.
+      if (!t.target || !inReach(t, t.target, 1.05) || !foes.includes(t.target)) {
+        let best: Foe | null = null, far = -1;
+        for (const f of foes) if (inReach(t, f) && f.d > far) { best = f; far = f.d; }
+        t.target = best;
+      }
+      t.onTarget = false;
+      if (t.target) { t.onTarget = aimAt(t, bodyOf(t.target, v2), dt) < ON_TARGET; if (t.onTarget) fire(t, t.target, dt); }
+      else { const dp = -t.pitch, sp = PITCH_RATE * dt; t.pitch += Math.abs(dp) < sp ? dp : Math.sign(dp) * sp; }
+    }
+    t.turn.rotation.set(t.pitch, t.yaw, 0);
   }
-  for (const s of streaks) if (s.life > 0) { s.life -= dt; if (s.life <= 0) s.mesh.visible = false; }
-  for (const f of flashes) if (f.life > 0) { f.life -= dt; (f.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, f.life / 0.16); f.mesh.scale.multiplyScalar(1 + dt * 5); if (f.life <= 0) f.mesh.visible = false; }
+  stepShots(dt);
+  void now;
 }
 
-let last = performance.now(), acc = 0, frames = 0, worst = 0;
+let last = performance.now(), acc = 0, frames = 0, worst = 0, slow = 1;
 function frame(now: number): void {
-  const ms = now - last, dt = Math.min(0.05, ms / 1000);
+  const ms = now - last, dt = Math.min(0.05, ms / 1000) * slow;
   last = now;
-  step(dt);
   if (seat) {
     const t = seat;
-    // while the tower aims, a look to the side drifts back to the gun once the finger has been away for a moment
-    if (!own && !drag && now - lastTouch > 1400) { lookYaw *= Math.max(0, 1 - dt * 3); lookPitch += (-0.16 - lookPitch) * Math.min(1, dt * 3); }
-    const yaw = own ? lookYaw : t.yaw + lookYaw;
-    v1.copy(t.eye).applyAxisAngle(THREE.Object3D.DEFAULT_UP, t.yaw).add(t.turn.position).add(t.root.position);
-    camera.position.copy(v1);
-    eul.set(lookPitch, yaw + Math.PI, 0); // a camera looks down its -Z; a head's nose is +Z
+    // the seat turns with the head but does not tip with it
+    eyeAt.copy(t.eye).applyAxisAngle(THREE.Object3D.DEFAULT_UP, t.yaw).add(t.pivot);
+  }
+  step(dt, now);
+  if (seat) {
+    const t = seat;
+    eyeAt.copy(t.eye).applyAxisAngle(THREE.Object3D.DEFAULT_UP, t.yaw).add(t.pivot);
+    if (!own) {
+      // The tower aims: the operator looks at what the gun is aimed at, so the ring sits on the target and the barrel
+      // below points at the same place. A look to the side drifts back once the finger has been away for a moment.
+      if (!drag && now - lastTouch > 1400) { const k = Math.max(0, 1 - (ms / 1000) * 3); lookYaw *= k; lookPitch *= k; }
+      let wy = t.yaw, wp = -0.16;
+      if (t.target && t.target.dying <= 0) { bodyOf(t.target, v2).sub(eyeAt); wy = Math.atan2(v2.x, v2.z); wp = Math.atan2(v2.y, Math.hypot(v2.x, v2.z)); }
+      const k = Math.min(1, (ms / 1000) * 9);
+      camYaw += wrap(wy + lookYaw - camYaw) * k;
+      camPitch += (Math.max(-1.1, Math.min(0.5, wp + lookPitch)) - camPitch) * k;
+    }
+    camera.position.copy(eyeAt);
+    eul.set(camPitch, camYaw + Math.PI, 0); // a camera looks down its -Z; a gun's yaw 0 is +Z
     camera.quaternion.copy(q1.setFromEuler(eul));
-    const want = maxSharp;
-    if (want !== ratio) { ratio = want; resize(); }
+    if (maxSharp !== ratio) { ratio = maxSharp; resize(); }
   } else {
     controls.update();
     // full sharpness only when the view is close (the owner's rule)
@@ -494,8 +623,23 @@ function frame(now: number): void {
 requestAnimationFrame(frame);
 
 // for the checks of this page
+(window as unknown as { __fieldBolts: unknown }).__fieldBolts = (): number => bolts.filter((x) => x.live && x.gone > 0.15 && x.by === seat).length;
 (window as unknown as { __field: unknown }).__field = {
   info: () => ({ towers: towers.length, foes: foes.length, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, seat: seat ? seat.name : null, own }),
   sit: (i: number | null) => sit(i === null ? null : towers[i % towers.length]),
-  aim: (on: boolean) => { own = on; if (seat) lookYaw = on ? seat.yaw : 0; refresh(); },
+  aim: (on: boolean) => { own = on; lookYaw = 0; lookPitch = 0; refresh(); },
+  slow: (k: number) => { slow = k; },
+  // how well the guns aim and the shots fly: the worst angle between a barrel's line and its target at the moment
+  // of firing (degrees), and the worst distance by which a bolt's end missed the middle of its target (tiles)
+  check: () => {
+    const r = { fired: stats.fired, struck: stats.struck, worstAimDegrees: +(stats.worstAim * 180 / Math.PI).toFixed(2), worstMissTiles: +stats.worstMiss.toFixed(3), boltsFlying: bolts.filter((b) => b.live).length,
+      seat: seat ? { yaw: +seat.yaw.toFixed(3), pitch: +seat.pitch.toFixed(3), onTarget: seat.onTarget, target: seat.target ? seat.target.kind.name : null, ringOffDegrees: 0 } : null };
+    if (seat && seat.target) {
+      bodyOf(seat.target, v2).sub(eyeAt).normalize();
+      sightDir.set(Math.sin(camYaw) * Math.cos(camPitch), Math.sin(camPitch), Math.cos(camYaw) * Math.cos(camPitch));
+      r.seat!.ringOffDegrees = +(Math.acos(Math.max(-1, Math.min(1, v2.dot(sightDir)))) * 180 / Math.PI).toFixed(2);
+    }
+    stats.fired = 0; stats.struck = 0; stats.worstAim = 0; stats.worstMiss = 0;
+    return r;
+  },
 };

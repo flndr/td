@@ -24,14 +24,14 @@ export interface MsgAction {
   valid?: () => boolean;
 }
 
-interface Live { id: number; m: MsgAction; at: number; until: number }
+interface Live { id: number; m: MsgAction; at: number; until: number; /** the plain message on the line when it came */ toast: number }
 const action = signal<Live | null>(null);
 let actionId = 0;
 
 /** Shows a message with a button for a few seconds; replaces any earlier one. */
 export function sayAction(m: MsgAction): void {
   const now = performance.now();
-  action.value = { id: ++actionId, m, at: now, until: now + (m.seconds ?? UNDO_SECONDS) * 1000 };
+  action.value = { id: ++actionId, m, at: now, until: now + (m.seconds ?? UNDO_SECONDS) * 1000, toast: toasts.value[0]?.id ?? 0 };
 }
 /** The action line goes (nothing runs). */
 export function clearAction(): void { action.value = null; }
@@ -45,20 +45,25 @@ function liveAction(now: number): Live | null {
   return a;
 }
 
-/** The line itself (mounted once, by the stage's overlays). */
+/** A plain level-up needs no words: the tower's own tab pops. The first-time hint about levels stays. */
+const shown = (t: Toast): boolean => !(t.kind === 'level' && !t.hint);
+
+/** The line itself (mounted once, by the stage's overlays). Only its buttons take touches: the board under it
+ *  stays playable. */
 export function MsgLine(): JSX.Element | null {
   void rev.value;
   const now = performance.now();
   const t0 = toasts.value[0];
-  const t = t0 && t0.until > now ? t0 : null;
+  const t = t0 && t0.until > now && shown(t0) ? t0 : null;
   const a = liveAction(now);
-  // the action keeps the line against routine news; a refusal or a leak takes it while it lasts
-  if (a && !(t && t.kind === 'bad')) {
-    const kind = a.m.kind ?? 'gold';
+  if (a) {
+    // the button stays while the action holds; a newer plain message takes the words beside it at once
+    const newer = t && t.id !== a.toast ? t : null;
+    const kind = newer ? newer.kind : a.m.kind ?? 'gold';
     return (
       <div class="rg-line" role="status" aria-live="polite">
-        <div key={`a${a.id}`} class={`rg-line-in is-${kind} has-act`}>
-          <span class="rg-line-t">{a.m.text}</span>
+        <div class={`rg-line-in is-${kind} has-act`}>
+          <span key={newer ? `t${newer.id}` : `a${a.id}`} class="rg-line-t">{newer ? newer.text : a.m.text}</span>
           <button type="button" class="rg-btn rg-line-act" onClick={() => { if (action.value === a) action.value = null; a.m.act(); }}>
             {a.m.label}
           </button>
@@ -68,12 +73,14 @@ export function MsgLine(): JSX.Element | null {
   }
   if (!t) return null;
   if (t.kind === 'level' && t.tower !== undefined && t.tower >= 0) {
+    // a hint about one tower: its own small button shows that tower; the words take no touches
     const id = t.tower;
     return (
-      <div class="rg-line" aria-live="polite">
-        <button key={t.id} type="button" class="rg-line-in is-level is-tap" onClick={() => selectTower(id)}>
+      <div class="rg-line" role="status" aria-live="polite">
+        <div key={t.id} class="rg-line-in is-level has-act">
           <span class="rg-line-t">{t.text}</span>
-        </button>
+          <button type="button" class="rg-btn rg-line-act" aria-label="Show this tower" onClick={() => selectTower(id)}>Show</button>
+        </div>
       </div>
     );
   }

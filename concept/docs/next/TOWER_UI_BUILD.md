@@ -142,8 +142,9 @@ the game where they describe the old one.
 ## What the others read: HUD
 
 **Plain messages: nothing new.** Keep calling `say(text, kind?, tower?, seconds?, hint?)` and `hintOnce(...)` from
-`src/rpg/game/store.ts` exactly as today. HUD draws `toasts` on the one message line: a 'level' message with a
-`tower` is a button that selects that tower, as in the dock today.
+`src/rpg/game/store.ts` exactly as today. HUD draws `toasts` on the one message line. A plain level-up ('level'
+without `hint`) is NOT shown: the tower's own tab pops (the lead's call); a 'level' hint with a `tower` gets a
+small "Show" button that selects that tower.
 
 **A message with an action (Undo)**, in new `src/rpg/game/msg.tsx`:
 
@@ -163,13 +164,14 @@ export function clearAction(): void;             // the action line goes (nothin
 
 Example for PLACING: `sayAction({ text: \`${name} placed for ${cost} gold.\`, label: 'Undo', act: () => done(fight.<SIM's
 take back>()), valid: () => fight.<SIM's quote>().ok })`. The action line keeps its 5 seconds against routine
-news ('info', 'gold', 'wave', 'level', 'weapon'): those wait under it. A 'bad' message (a refusal or a leak) takes the
-line while it lasts; the action line comes back after it if its time and `valid()` still hold. A new `sayAction`
+news: while it lives its button stays on the line, and any newer plain message takes the words beside it at once
+(e.g. "Not here: use a lit pad." with Undo still there while `valid()` holds). A new `sayAction`
 replaces the old one (the fight only takes back the last thing anyway). The undo slot CARD keeps in the store is
 the record; `sayAction` is only how it is shown, so call both.
 
-**Where the line is:** the top of the stage, 4 px under the top bar, one line (two if long), 32 px tall, 44 px with
-a button; only its button takes touches. Never over the card, the dock, the drawer's own area or a tower's name.
+**Where the line is:** the top of the stage, 4 px under the top bar; a plain message is a 28 px pill (two lines
+only if long), 44 px only with a button. Its body takes no touches (taps on pads and towers under it reach the
+board); only its button does. Never over the card, the dock, the drawer's own area or a tower's name.
 `MsgLine` is mounted by HUD inside `Overlays.Stage`; nobody else mounts it.
 
 **The gold sheet** (`src/rpg/game/hud.tsx`): `export const goldOpen = signal<boolean>(false)`. It closes by itself

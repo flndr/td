@@ -8,7 +8,7 @@ import type { BalanceCommand } from '../run/types';
 
 export const command: BalanceCommand = {
   name: 'replay',
-  summary: 'replay a recorded session (JSON log) with step() and check it ends in the recorded state',
+  summary: 'Replay a recorded session (a JSON log) with step() and check that it ends in the recorded state.',
   usage: `bun scripts/balance.ts replay <session.json> [--json] [--out=file.json]
 
 Plays a session log back on a fresh fight, one tick at a time: every command at the tick it was given, then on to

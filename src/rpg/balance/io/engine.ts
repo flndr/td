@@ -11,16 +11,17 @@ import { ROOT } from './paths';
 export const ENGINE_DIRS = ['src/rpg/sim', 'src/rpg/data', 'src/rpg/model'] as const;
 
 let cached = '';
-/** 16 hexadecimal digits over the engine's sources (`fresh`: read the files again). */
-export function engineHash(fresh = false): string {
-  if (cached && !fresh) return cached;
+/** 16 hexadecimal digits over the engine's sources (`fresh`: read the files again; `root`: another checkout). */
+export function engineHash(fresh = false, root: string = ROOT): string {
+  if (cached && !fresh && root === ROOT) return cached;
   const parts: string[] = [];
   for (const d of ENGINE_DIRS) {
     for (const ext of ['.ts', '.tsx', '.json']) {
-      for (const file of listFiles(join(ROOT, d), ext)) parts.push(`${relative(ROOT, file)}\n${readFileSync(file, 'utf8')}`);
+      for (const file of listFiles(join(root, d), ext)) parts.push(`${relative(root, file)}\n${readFileSync(file, 'utf8')}`);
     }
   }
   parts.sort();
-  cached = stableHash(parts.join('\n\u0000\n'));
-  return cached;
+  const h = stableHash(parts.join('\n\u0000\n'));
+  if (root === ROOT) cached = h;
+  return h;
 }

@@ -2,6 +2,7 @@
 // ./registry (defineMechanic, defineTag, shotFlag, units) and ./contract (types).
 export * from './contract';
 export { createFight, createTestFight, loadFight } from './fight';
+export { createTelemetry, TelemetryRecorder, type RawTelemetry, type TelemetryDetail } from './telemetry';
 export { coverage, dataMechanics, dataStats, defineMechanic, defineTag, shotFlag, units } from './registry';
 export { BOARD_COLS, BOARD_ROWS, SCENERY_TILES, WAYPOINTS } from './board';
 export { makeWave } from './waves';

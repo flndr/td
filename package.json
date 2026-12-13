@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "sim": "bun run scripts/sim.ts",
+    "balance": "bun scripts/balance.ts",
     "test": "bun test",
     "build:play": "tsc --noEmit && VITE_MACHINES=1 vite build --outDir dist-play --emptyOutDir",
     "build:lab": "tsc --noEmit && vite build --config vite.lab.config.ts",

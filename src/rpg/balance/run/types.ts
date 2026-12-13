@@ -7,6 +7,7 @@ import type { WeaponId } from '../../contract';
 import type { TargetMode } from '../../sim/contract';
 import type { ScenarioMode } from '../scenario/types';
 import type { BalanceConfig } from '../config/types';
+import type { FightTelemetry } from '../telemetry/types';
 
 /** The result format's version. Bumped when a field changes meaning; readers check it. */
 export const RESULT_SCHEMA = 1;
@@ -124,8 +125,9 @@ export interface RunResult {
   towers: TowerResult[];
   /** Damage by enemy kind (archetype id): dealt to them, how many spawned, killed and escaped. */
   byEnemy: Record<string, { spawned: number; killed: number; escaped: number; threat: number }>;
-  /** ENGINE's structured telemetry (src/rpg/balance/telemetry), null while it is off or not there. */
-  telemetry: Record<string, unknown> | null;
+  /** ENGINE's structured telemetry (src/rpg/balance/telemetry collectTelemetry; concept/docs/balance/TELEMETRY.md),
+   *  null with detail 'off'. Its threat figures are the outcome's when it is on. */
+  telemetry: FightTelemetry | null;
   /** The end state's hash (FightTest.stateHash() when the fight has it, else the runner's own of the public view). */
   stateHash: string;
   /** A hash of this result without `hash` and `perf`: equal results have equal hashes. */

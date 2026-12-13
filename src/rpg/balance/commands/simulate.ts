@@ -14,7 +14,7 @@ const SPEC = { seed: 'integer', seeds: 'numbers', config: 'list', detail: 'strin
 
 export const command: BalanceCommand = {
   name: 'simulate',
-  summary: 'run one scenario (an id or a file) on the game\'s fight: --seed, --seeds, --config, --detail, --json, --out',
+  summary: 'Run one scenario (an id or a file) on the game\'s fight and print what happened.',
   usage: `bun scripts/balance.ts simulate <scenario id | file.json | file.json#id> [options]
 
 Runs one stored scenario (balance/scenarios/**) or every scenario of a file, on the game's own fight, and prints

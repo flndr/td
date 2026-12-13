@@ -23,7 +23,8 @@ export const SCENARIO_MODES: readonly ScenarioMode[] = ['micro', 'formation', 'i
 
 /** Lanes: 'game' is the game's own board and lane (with its scenery). The others are custom lanes on the same
  *  10 x 14 board (no scenery): 'straight' (one leg down the middle, about 16 tiles), 'short' (about 8 tiles),
- *  'bends' (a zigzag of 4 corners, about 33 tiles), 'long' (a tight serpentine, about 70 tiles). */
+ *  'bends' (a zigzag of 4 corners, about 29 tiles), 'long' (a tight serpentine, about 55 tiles). The game's lane
+ *  is about 39 tiles. */
 export type LaneShape = 'game' | 'straight' | 'short' | 'bends' | 'long';
 export const LANE_SHAPES: readonly LaneShape[] = ['game', 'straight', 'short', 'bends', 'long'];
 
@@ -99,7 +100,7 @@ export interface WaveRangeSpec {
 
 /** When the run stops. The first condition met ends it. */
 export interface StopSpec {
-  /** Seconds of fight time (default 60 for micro, formation and invest; 600 for stress; none for wave and game,
+  /** Seconds of fight time (default 60 for micro, formation and invest; 120 for stress; none for wave and game,
    *  which stop when their waves are done; every run has the hard cap of RunOptions.maxTicks). */
   time?: number;
   /** Stop once this many waves have been cleared (wave and game modes; default: `waves.to - waves.from + 1`). */

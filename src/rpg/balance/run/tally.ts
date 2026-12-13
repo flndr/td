@@ -3,10 +3,10 @@
 // the outcome's counts either way. Threat is the game's own (src/rpg/sim/waves/generate.ts unitThreat and the wave's
 // spec): every enemy carries the threat it was bought for, offspring and a boss's guard carry none (their threat is
 // inside their parent's or boss's), so introduced = eliminated + escaped + remaining.
-import { MODIFIER_IDS, type ArchetypeId, type BossId, type ModifierId, type OffspringId, type TierId } from '../../contract';
-import { ARCHETYPE_IDS, BOSSES, FORMATIONS, OFFSPRING, SPEED_EXP } from '../../data/waves';
+import { MODIFIER_IDS, type EnemyId, type ModifierId, type TierId } from '../../contract';
+import { FORMATIONS } from '../../data/waves';
+import { testThreat } from '../../sim/telemetry';
 import type { EnemyView, FightEvent } from '../../sim/contract';
-import { budget, unitThreat } from '../../sim/waves/generate';
 import { campaignWave } from '../../sim/waves/index';
 
 interface Seen { arch: string; threat: number; child: boolean; gone: boolean }
@@ -14,17 +14,10 @@ export interface EnemyLine { spawned: number; killed: number; escaped: number; t
 
 const modList = (mask: number): ModifierId[] => MODIFIER_IDS.filter((_, i) => (mask & (1 << i)) !== 0);
 
-/** Threat of one hand-made enemy (no wave spec behind it). */
-export function threatOfEnemy(id: string, tier: TierId = 'normal', mods: readonly ModifierId[] = [], wave = 1): number {
-  if ((ARCHETYPE_IDS as readonly string[]).includes(id)) return unitThreat(id as ArchetypeId, mods, tier);
-  if (id in OFFSPRING) { const y = OFFSPRING[id as OffspringId]; return y.hp * Math.pow(y.speed, SPEED_EXP); }
-  const b = BOSSES[id as BossId];
-  if (b) {
-    const ws = Object.keys(b.waves).map(Number);
-    const w = ws.includes(wave) ? wave : ws[0];
-    return w ? b.waves[w] * budget(w) : 0;
-  }
-  return 0;
+/** Threat of one hand-made enemy (no wave spec behind it): ENGINE's testThreat (an archetype's unitThreat, a boss
+ *  its first campaign wave's share, offspring 0), the same the telemetry counts. */
+export function threatOfEnemy(id: string, tier: TierId = 'normal', mods: readonly ModifierId[] = [], _wave = 1): number {
+  return testThreat(id as EnemyId, mods, tier);
 }
 
 export class Tally {

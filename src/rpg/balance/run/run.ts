@@ -14,6 +14,7 @@ import { createTestFight, loadFight } from '../../sim/fight';
 import { TICK, type EnemyKind, type FightTest, type SpawnOpts } from '../../sim/contract';
 import { GATE, START_GOLD } from '../../sim/rules';
 import { createTelemetry } from '../../sim/telemetry';
+import { collectTelemetry } from '../telemetry/collect';
 import { placeBuild, pointsSpent, type Placed } from '../scenario/build';
 import { boardWaypoints } from '../scenario/lanes';
 import type { BalanceScenario, EnemyGroupSpec } from '../scenario/types';
@@ -64,14 +65,15 @@ export function expandSchedule(groups: readonly EnemyGroupSpec[], wave = 1): Sch
   return out.map((x, i) => ({ x, i })).sort((a, b) => a.x.t - b.x.t || a.i - b.i).map((y) => y.x);
 }
 
-/** The hash of a result: everything but `hash` and `perf`, and without wall-clock fields anywhere (wallMs,
- *  maxTickMs: they differ from machine to machine). */
+/** Wall-clock fields: they differ from machine to machine, so no hash reads them. */
+const WALL_CLOCK = new Set(['wallMs', 'maxTickMs', 'msPerTick']);
+/** The hash of a result: everything but `hash` and `perf`, and without wall-clock fields anywhere (WALL_CLOCK). */
 export function resultHash(r: Omit<RunResult, 'hash'> | RunResult): string {
   const strip = (v: unknown): unknown => {
     if (Array.isArray(v)) return v.map(strip);
     if (v && typeof v === 'object') {
       const o: Record<string, unknown> = {};
-      for (const [k, x] of Object.entries(v as Record<string, unknown>)) if (k !== 'wallMs' && k !== 'maxTickMs') o[k] = strip(x);
+      for (const [k, x] of Object.entries(v as Record<string, unknown>)) if (!WALL_CLOCK.has(k)) o[k] = strip(x);
       return o;
     }
     return v;
@@ -177,7 +179,7 @@ function runApplied(s: BalanceScenario, options: RunOptions, cfgHash: string, cf
     if (waves && !player && waves.callEarly && f.enemies.length === 0 && f.canCall && f.wave < toWave) { f.callWave(); holdWaves(); }
   }
   reader.close();
-  const raw = tm ? tm.close(f) : null;
+  const tel = tm ? collectTelemetry(tm.close(f)) : null;
 
   // the towers at the end
   const byId = new Map(placed.map((x) => [x.p.tower.id, x]));
@@ -198,7 +200,7 @@ function runApplied(s: BalanceScenario, options: RunOptions, cfgHash: string, cf
   });
 
   const alive = f.enemies.filter((e) => e.alive).length;
-  const th = raw?.threat;
+  const th = tel?.threat;
   const outcome: RunOutcome = {
     stoppedBy,
     cleared: !f.over && next >= sched.length && alive === 0 && (!waves || cleared() >= waveTarget),
@@ -208,7 +210,7 @@ function runApplied(s: BalanceScenario, options: RunOptions, cfgHash: string, cf
     time: f.time, ticks: f.tick,
     enemies: { introduced: tally.introduced, eliminated: tally.eliminated, escaped: tally.escaped, remaining: tally.introduced - tally.eliminated - tally.escaped, offspring: tally.offspring },
     threat: th
-      ? { introduced: th.introduced, eliminated: th.killed + th.unborn + th.dropped, escaped: th.escaped, remaining: th.remaining }
+      ? { introduced: th.introduced, eliminated: th.eliminated, escaped: th.escaped, remaining: th.remaining }
       : { introduced: tally.threatIn, eliminated: tally.threatOut, escaped: tally.threatEscaped, remaining: tally.threatIn - tally.threatOut - tally.threatEscaped },
     gate: { start: f.gateMax, end: f.gate, lost: Math.round(tally.gateLost * 10) / 10 },
     gold: { start: gold0, earned: f.stats.goldEarned, end: f.gold },
@@ -222,7 +224,7 @@ function runApplied(s: BalanceScenario, options: RunOptions, cfgHash: string, cf
     engine: options.engine ?? '',
     seed, detail, outcome, towers,
     byEnemy: tally.byEnemy,
-    telemetry: raw ? (raw as unknown as Record<string, unknown>) : null,
+    telemetry: tel,
     stateHash: fightHash(f),
     perf: { ms, msPerTick: ms / Math.max(1, f.tick), peakEnemies: tally.peak },
   };

@@ -42,9 +42,11 @@ export interface SessionLog {
   startHash: string;
   speed: 1 | 2 | 3;
   commands: RecordedCommand[];
-  /** The tick and state hash when the log was taken. */
+  /** The tick and state hash when the log was taken, and frame()'s real-time remainder then (seconds of fight time
+   *  owed to the next frame: not game state, but the fight's stateHash counts it, so the replayer carries it over). */
   endTick: number;
   endHash: string;
+  endAcc?: number;
 }
 
 /** A recording in progress. */
@@ -77,17 +79,20 @@ export function recordFight(fight: FightApi): Recorder {
   };
   const commands: RecordedCommand[] = [];
   const own: string[] = [];
+  let depth = 0;
   for (const name of RECORDED_COMMANDS) {
     const orig = F[name] as AnyFn | undefined;
     if (typeof orig !== 'function') continue;
     F[name] = (...args: unknown[]) => {
-      commands.push({ tick: f.tick, cmd: name, args: JSON.parse(JSON.stringify(args.map((a) => (isEnemy(a) ? { enemy: a.id } : a)))) as unknown[] });
-      return orig.apply(f, args);
+      // a command the fight gives itself (buy calls setBuild) is part of the outer one: not kept
+      if (depth === 0) commands.push({ tick: f.tick, cmd: name, args: JSON.parse(JSON.stringify(args.map((a) => (isEnemy(a) ? { enemy: a.id } : a)))) as unknown[] });
+      depth++;
+      try { return orig.apply(f, args); } finally { depth--; }
     };
     own.push(name);
   }
   F.__recording = true;
-  const log = (): SessionLog => ({ format: 'bfg-session', version: 1, ...head, commands: commands.slice(), endTick: f.tick, endHash: fightHash(f) });
+  const log = (): SessionLog => ({ format: 'bfg-session', version: 1, ...head, commands: commands.slice(), endTick: f.tick, endHash: fightHash(f), endAcc: priv(f, 'acc', 0) });
   return {
     log,
     json: () => JSON.stringify(log()),
@@ -118,6 +123,7 @@ export function replaySession(log: SessionLog): { fight: FightTest; hash: string
     fn.apply(f, args);
   });
   run(log.endTick);
+  if (log.endAcc !== undefined && 'acc' in f) (f as unknown as { acc: number }).acc = log.endAcc;
   const hash = fightHash(f);
   return { fight: f, hash, same: hash === log.endHash };
 }

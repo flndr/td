@@ -66,7 +66,7 @@ export async function sheet({ facings = [1, 4, 12], size = 360, ss = 1, glow = '
 /**
  * The whole tower as the game's portrait shows it: portrait camera, light and look (TOWER_LOOK), weapon aimed as
  * PORTRAIT.aim, soft contact shadow; one render of the whole tower (the portrait's layers composited give the same
- * picture). Cropped to the drawn box (shadow above alpha 8 included) plus `margin` px, transparent background.
+ * picture). Cropped to the drawn box (alpha above 24, shadow excluded) plus `margin` px, transparent background.
  * ppt: pixels per tile (default the portrait's 1536 / 1.76).
  */
 export async function look({ weapon = 'plasma', spec = 'plain', secondary = null, glow = 'plasma', ppt = PORTRAIT.size / PORTRAIT.win.w, margin = 24, name } = {}) {
@@ -75,9 +75,17 @@ export async function look({ weapon = 'plasma', spec = 'plain', secondary = null
   const win = { x0: -0.75, z0: -1.3, w: 2.05, h: 1.9 };
   const S = blurShadow(renderTower(t.root, win, ppt, { quality: 1, ss: 2 }), 18 * ppt / (PORTRAIT.size / PORTRAIT.win.w));
   const L = withGround(S, 0.62);
-  const bm = alphaBox(S), bs = alphaBox(L, 8);
-  const x0 = Math.max(0, Math.min(bm.x, bs.x) - margin), y0 = Math.max(0, Math.min(bm.y, bs.y) - margin);
-  const x1 = Math.min(L.W, Math.max(bm.x + bm.w, bs.x + bs.w) + margin), y1 = Math.min(L.H, Math.max(bm.y + bm.h, bs.y + bs.h) + margin);
+  // crop to the drawn tower (glow halo counts, shadow excluded) plus the margin; the soft shadow is cut at that edge
+  const bm = alphaBox(S);
+  const x0 = Math.max(0, bm.x - margin), y0 = Math.max(0, bm.y - margin);
+  const x1 = Math.min(L.W, bm.x + bm.w + margin), y1 = Math.min(L.H, bm.y + bm.h + margin);
+  // pure shadow pixels fade out toward the crop edge (no hard cut through the soft shadow)
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    const i = (y * L.W + x) * 4;
+    if (S.rgba[i + 3] > 24 || !L.rgba[i + 3]) continue;
+    const d = Math.min(x - x0, x1 - 1 - x, y - y0, y1 - 1 - y);
+    if (d < margin) L.rgba[i + 3] = Math.round(L.rgba[i + 3] * Math.max(0, d / margin));
+  }
   const full = toCanvas(L);
   const c = document.createElement('canvas'); c.width = x1 - x0; c.height = y1 - y0;
   c.getContext('2d').drawImage(full, x0, y0, c.width, c.height, 0, 0, c.width, c.height);

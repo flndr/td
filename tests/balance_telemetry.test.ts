@@ -221,6 +221,36 @@ describe('the state hash', () => {
   });
 });
 
+describe('scenario options (FightOptions.lastWave, noDefeat)', () => {
+  test('lastWave: no wave goes out by itself after it; noDefeat: the gate never ends the run', () => {
+    // no towers: waves 30 and 31 walk through and break the gate
+    const f = createTestFight({ seed: 1, lastWave: 31, noDefeat: true });
+    f.setWave!(30);
+    f.callWave();
+    f.run(60 * 240);
+    expect(f.wave).toBe(31);
+    expect(f.over).toBe(false);
+    expect(f.gate).toBe(0);
+    expect(f.stats.leaked).toBeGreaterThan(100);
+    expect(f.callWave().ok).toBe(true);   // a call still sends one
+    expect(f.wave).toBe(32);
+    // defaults: the gate ends the run
+    const g = createTestFight({ seed: 1 });
+    g.setWave!(30);
+    g.callWave();
+    g.run(60 * 240);
+    expect(g.over).toBe(true);
+  });
+  test('the frame accumulator is not state: frame() and step() reach the same hash', () => {
+    const a = createTestFight({ seed: 3 }), b = createTestFight({ seed: 3 });
+    a.callWave(); b.callWave();
+    let n = 0;
+    for (let k = 0; k < 200; k++) n += a.frame(0.021);
+    b.run(n);
+    expect(a.stateHash!()).toBe(b.stateHash!());
+  });
+});
+
 describe('muting (FightTest.mute)', () => {
   /** One tower against a target that never dies or moves: what it does in 10 s. */
   const fire = (key: string, mute: string[] | null) => {

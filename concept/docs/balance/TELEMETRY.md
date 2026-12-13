@@ -53,6 +53,8 @@ The functions, in the order a runner calls them:
 | `FightTest.mute(tower, what)` | the test fight | Switches off `'element'` and/or mechanic ids on one tower. |
 | `FightTest.setWave(n)` | the test fight | Between waves: the next wave sent is campaign wave `n`. |
 | `SpawnOpts.threat` | `FightTest.spawn` | The threat a hand-made enemy carries (default below). |
+| `FightOptions.lastWave` | `createFight`, `createTestFight` | After wave `lastWave` has been sent, no further wave goes out by itself (`callWave` still sends one). Default 0: none. |
+| `FightOptions.noDefeat` | `createFight`, `createTestFight` | The gate cannot end the run: a leak still costs its whole gate value (counted in `FightStats`, the `leak` event and the telemetry), the gate stays at 0 at worst. Default false. |
 
 The detail levels:
 
@@ -266,7 +268,8 @@ tower (place, level, experience, targeting, target, cooldowns, meters, build ran
 mechanic's cooldowns and state), every enemy (health, shield, armour, position, lane offset, speed, statuses and their
 timers, tags, burns, assists, ability state, repair history, boss phase and cycle, element meters, stacks, contributions,
 freeze, pull and cuts), projectiles, weapon fields and links, delayed actions, element zones and the queues waiting.
-It reads only. It costs about 0.1 ms with 70 enemies. It is stable across runs and machines (the same engine, IEEE-754,
+It reads only. It costs about 0.1 ms with 70 enemies. It leaves out `frame()`'s leftover real time (not game state):
+a game played through `frame()` and its replay through `step()` hash the same (tested). It is stable across runs and machines (the same engine, IEEE-754,
 little-endian; numbers are hashed as bits, never printed).
 
 ## Muting
@@ -277,6 +280,13 @@ elemental damage); `f.mute(towerId, ['cannon.blast'])` switches off weapon mecha
 unknown id is refused. The build, the sheet (stat bonuses its nodes give stay on it), the cost and the plain attack are
 unchanged (tested: the same number of attacks, the same plain damage against a target that never dies). Test fights
 only. The owner's brief section 11 comparison is: the same scenario with and without the mute, same seed.
+
+## Projectile speeds (CONFIG)
+
+The deliveries' numbers that were literals in `fight.ts` are in `PROJECTILES` in `src/rpg/sim/rules.ts`, with the same
+values: `bulletSpeed` 30, `shellBase` 0.35, `shellSpeed` 9 (a shell flies `shellBase + distance / shellSpeed`
+seconds), `missileTurn` 5, `missileTurnGrowth` 12. The fight reads the object at every use, so a changed value needs no
+`syncRules()`. A missile's own speed is a sheet stat (`missile.speed`, default 16 range units).
 
 ## The limits of the owner's brief section 14, in the engine
 

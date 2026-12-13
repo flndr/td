@@ -174,7 +174,7 @@ function plain() {
   const zbr = zm0 + 0.11;
   head.add(R.cbox(sep * 2, 0.03, 0.03, M.plate2, { c: 0.008, b: 0.004 }, 0, gy - 0.015, zbr));
   // feed hoses from the cheeks into the cell's caps
-  for (const sx of [-1, 1]) head.add(coolant([[sx * 0.17, 0.21, H.zb + 0.1], [sx * 0.2, 0.26, 0.0], [sx * 0.15, gy + 0.08, c0 + 0.01]], 0.013, [0.55]));
+  for (const sx of [-1, 1]) head.add(coolant([[sx * 0.2, 0.13, -0.2], [sx * 0.215, 0.15, -0.02], [sx * 0.15, gy + 0.05, c0 + 0.012]], 0.013, [0.5]));
   const muzzles = bs.map((b, i) => R.muzzle(head, (i ? 1 : -1) * sep, gy, b.zm + 0.01));
   const hp = R.hardPoints({
     top: [[-0.07, H.yt + 0.04, -0.17], [0.07, H.yt + 0.04, -0.17]], roofY: H.yt + 0.04,
@@ -218,7 +218,7 @@ function lance() {
   head.add(R.cbox(0.22, 0.13, 0.03, M.plate2, { c: 0.025, b: 0.008 }, 0, 0.08, cz - 0.05));
   head.add(R.onFace(R.strip(0.14, 0.016, 'orange'), [0, 0.18, cz - 0.066], [0, 0, -1]));
   head.add(R.bolts([-0.09, 0.105, cz - 0.066], [0.09, 0.105, cz - 0.066], 4, [0, 0, -1], 0.007));
-  for (const sx of [-1, 1]) head.add(coolant([[sx * 0.15, 0.21, H.zb + 0.08], [sx * 0.19, 0.27, -0.02], [sx * 0.16, gy + 0.1, c0 + 0.02]], 0.014, [0.55]));
+  for (const sx of [-1, 1]) head.add(coolant([[sx * 0.19, 0.13, -0.24], [sx * 0.205, 0.15, -0.04], [sx * 0.165, gy + 0.06, c0 + 0.014]], 0.014, [0.5]));
   const muzzles = [R.muzzle(head, 0, gy, b.zm + 0.01)];
   const hp = R.hardPoints({
     top: [[-0.07, H.yt + 0.04, -0.2], [0.07, H.yt + 0.04, -0.2]], roofY: H.yt + 0.04,

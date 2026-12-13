@@ -46,10 +46,10 @@ function portraitCmp(q: LiveQuality): SpriteOpts { return { quality: q.lights, s
  */
 export function rimLook(ppt: number): TowerLook {
   const R0 = TOWER_LOOK.rim;
+  if (Math.round(R0.width * ppt) >= 2) return {};   // wide enough to keep its own shape (portraits, 312 px a tile)
   const energy = (r: number): number => (r + 1) / 2;
   const at312 = energy(Math.max(1, Math.round(R0.width * 312))) * (ppt / 312);
-  const here = energy(Math.max(1, Math.round(R0.width * ppt)));
-  return { rim: { k: R0.k * Math.min(1, at312 / here) } };
+  return { rim: { k: R0.k * Math.min(1, at312 / energy(1)) } };
 }
 
 const qid = (q: LiveQuality): string => `s${q.samples}l${q.lights}${q.glow ? 'g' : ''}${q.layerShadows ? 'c' : ''}${q.rim ? 'r' : ''}${q.detail ? 'd' : ''}${q.shadowMap}`;
@@ -244,7 +244,7 @@ export function createLiveRenderer(): LiveRenderer {
       await preload(combo);
       const id = `live/${comboId(combo)}@p${size}.${qid(q)}.v${LIVE_RENDER_VERSION}`;
       const PPT = size / PORTRAIT_WIN.w;
-      const OPT = colourOpts(q), CMP = portraitCmp(q), look = rimLook(Math.min(312, PPT));
+      const OPT = colourOpts(q), CMP = portraitCmp(q), look = rimLook(PPT);
       const sigma = (PORTRAIT_BLUR_AT_1536 * size) / 1536;
       const soft = (s: Sprite): Sprite => blurShadow(s, sigma);
       const yaw = yawFor(PORTRAIT_AIM[0], PORTRAIT_AIM[1]);
@@ -326,6 +326,7 @@ export function createLiveRenderer(): LiveRenderer {
 
   return {
     get state() { return state; },
+    thread: 'main',
     onLost(cb) { lostSubs.add(cb); return () => { lostSubs.delete(cb); }; },
     board, portrait, frame, free,
     close() { if (state === 'closed') return; free(); state = 'closed'; try { gl.dispose(); gl.forceContextLoss(); } catch { /* already gone */ } },

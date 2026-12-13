@@ -27,7 +27,7 @@ export function newProgress(steps = 0): LiveProgress {
  * Runs the steps in slices. In each slice at least one step runs; further steps run while the time used in the
  * slice plus the expected time of the next step (the last measured step of its kind; unknown kinds are expected
  * to take the whole budget) stays within the budget. Between slices it waits with o.wait(). Before every step it
- * asks o.stop(); a reason rejects the run with that error. Steps may add further steps (produce()).
+ * asks o.stop(); a reason rejects the run with that error.
  */
 export async function runSteps(first: Step[], o: RunOptions, p: LiveProgress, tick: () => void): Promise<void> {
   const queue = [...first];

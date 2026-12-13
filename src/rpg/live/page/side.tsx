@@ -126,7 +126,7 @@ export function SideBySide(): JSX.Element {
       const layers = p.data.layers.map((n) => p.picture(n)).filter((x): x is CanvasImageSource => !!x);
       await paintPortrait(refs.dP.current, layers, p.data.size, p.data.box, Math.min(170, col / 2 - 6), t.dpr);
       setPortraitNote(`${p.data.size} x ${p.data.size} px (${p.from === 'made' ? 'made now' : p.from === 'memory' ? 'kept in this visit' : 'from the browser\'s store'})`);
-    });
+    }, true);
     return () => { gone = true; };
   }, [c.spec, c.secondary, late.value, quality.value]);
 
@@ -167,8 +167,8 @@ export function SideBySide(): JSX.Element {
       </div>
       <p><b>{comboName(c)}</b></p>
       <div class="lp-row">
-        <span class="lp-fine">Tower size:</span>
-        <Seg value={late.value ? 'late' : 'level 1'} options={['level 1', 'late'] as const} label={(v) => (v === 'late' ? 'Late (1.3 x)' : 'Level 1')} onChange={(v) => { late.value = v === 'late'; }} />
+        <span class="lp-fine">Tower size (late: 1.3 times, as the board grows it):</span>
+        <Seg value={late.value ? 'late' : 'level 1'} options={['level 1', 'late'] as const} label={(v) => (v === 'late' ? 'Late' : 'Level 1')} onChange={(v) => { late.value = v === 'late'; }} />
       </div>
       <Busy text={job.busy} />
       <Err text={job.error} />

@@ -361,3 +361,8 @@ export function liveStatus(): { setting: string; on: boolean; failed: LiveFailur
 }
 /** True when the trial makes this combination (the Gunner's). */
 export { inTrial };
+
+// the test build's handle (VITE_QA=1, or the dev server): what the trial is doing, for the browser checks
+if ((import.meta.env.VITE_QA || import.meta.env.DEV) && typeof window !== 'undefined') {
+  (window as unknown as { __live: unknown }).__live = { status: liveStatus };
+}

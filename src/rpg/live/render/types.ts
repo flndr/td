@@ -131,6 +131,9 @@ export interface LiveFrame {
 
 export interface LiveRenderer {
   readonly state: 'ready' | 'lost' | 'closed';
+  /** Where the renders run. 'worker': the page's main thread is never held by a render (only by receiving the
+   *  pictures); LiveProgress then counts the worker's time. 'main': LiveProgress counts the page's main thread. */
+  readonly thread: 'main' | 'worker';
   onLost(cb: (why: string) => void): () => void;
   board(combo: LiveCombo, o: LiveBoardOptions): LiveJob<LiveBoardSet>;
   portrait(combo: LiveCombo, o?: LivePortraitOptions): LiveJob<LivePortraitSet>;

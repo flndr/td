@@ -77,6 +77,9 @@ export class TowerArt {
     if (this.retry) { clearTimeout(this.retry); this.retry = null; }
     let waiting = false;
     for (const e of this.looks.values()) {
+      // the trial just turned on: the towers already drawn ask for their sets (nothing when it is off)
+      const s = headSpec(e.weapon, e.spec);
+      if (s) askBoard(e.weapon, s, e.secondary, e.S);
       const art = this.resolve(e.weapon, e.spec, e.secondary, e.S);
       if (art === e.art) continue;
       if (!art) { e.art = null; continue; }

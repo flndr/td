@@ -39,20 +39,35 @@ export function liveRenderSupport(): LiveSupport {
   return (support = { ok: true, why: null, webgl2: true, floatTargets, maxTexture });
 }
 
-let loading: Promise<LiveRenderer> | null = null;
+export type LiveThread = 'auto' | 'main' | 'worker';
+const loading = new Map<'main' | 'worker', Promise<LiveRenderer>>();
 
-/** Loads the renderer chunk and makes the renderer (one per page; later calls give the same one while it is
- *  usable). Rejects with LiveRenderError 'unsupported' or 'failed'. */
-export function loadLiveRenderer(): Promise<LiveRenderer> {
+function loadOn(thread: 'main' | 'worker'): Promise<LiveRenderer> {
+  const had = loading.get(thread);
+  if (had) return had.then((r) => (r.state === 'ready' ? r : Promise.reject(new LiveRenderError(r.state === 'lost' ? 'lost' : 'closed', `the renderer is ${r.state}`))));
+  const p = (thread === 'worker' ? import('./remote').then((m) => m.createRemoteRenderer()) : import('./engine').then((m) => m.createLiveRenderer()))
+    .catch((e: unknown) => {
+      loading.delete(thread);
+      if (e instanceof LiveRenderError) throw e;
+      throw new LiveRenderError('failed', `the renderer could not be loaded: ${e instanceof Error ? e.message : String(e)}`);
+    });
+  loading.set(thread, p);
+  return p;
+}
+
+/**
+ * Loads the renderer and makes it (one per page and thread; later calls give the same one while it is usable).
+ * thread 'auto' (the default): in a worker where the browser can render there (OffscreenCanvas with WebGL2 in a
+ * worker), else on the main thread. Rejects with LiveRenderError 'unsupported' or 'failed'.
+ */
+export function loadLiveRenderer(o: { thread?: LiveThread } = {}): Promise<LiveRenderer> {
   if (pretend) return Promise.reject(new LiveRenderError('unsupported', pretend));
   const s = liveRenderSupport();
   if (!s.ok) return Promise.reject(new LiveRenderError('unsupported', s.why ?? 'cannot render'));
-  if (loading) return loading.then((r) => (r.state === 'ready' ? r : Promise.reject(new LiveRenderError(r.state === 'lost' ? 'lost' : 'closed', `the renderer is ${r.state}`))));
-  loading = import('./engine').then(
-    (m) => m.createLiveRenderer(),
-    (e: unknown) => { loading = null; throw new LiveRenderError('failed', `the renderer could not be loaded: ${e instanceof Error ? e.message : String(e)}`); },
-  );
-  return loading;
+  const t = o.thread ?? 'auto';
+  if (t === 'main' || t === 'worker') return loadOn(t);
+  if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined') return loadOn('main');
+  return loadOn('worker').catch(() => loadOn('main'));
 }
 
 /** A picture as a Blob (PNG by default), for keeping. */

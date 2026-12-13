@@ -7,8 +7,8 @@ import { LIVE_QUALITY, liveQuality } from '../render';
 import { COMBOS, comboName } from './combos';
 import { picked } from './side';
 import {
-  QUALITIES, browserMemory, budget, chunkMs, devicePpt, freshKeep, keep, keptBoard, keptPortrait, makeBoard, makePortrait,
-  quality, repeats, setBytes, settingsText, support, boardKey, PORTRAIT_SIZE,
+  QUALITIES, browserMemory, budget, chunkMs, devicePpt, freshKeep, keep, keptBoard, makeBoard, makePortrait,
+  quality, repeats, settingsText, support, boardKey, portraitSize,
 } from './device';
 import { bytes, exactBytes, ms, settle, timing, type Timing } from './measure';
 import { lateBoardCombos } from './late';
@@ -62,7 +62,6 @@ export function Measured(): JSX.Element {
     const n = repeats.value, b: number[] = [], p: number[] = [], both: number[] = [];
     let longest = 0, over = 0, slices = 0;
     for (let i = 0; i < n; i++) {
-      job; // runs one after another, with a frame between them so the page can paint
       const r = await makeBoard(c, 16, 'now'); b.push(r.ms);
       longest = Math.max(longest, r.set.data.ms.longestSliceMs); over += r.set.data.ms.overBudget; slices += r.set.data.ms.slices;
       await settle();
@@ -76,7 +75,7 @@ export function Measured(): JSX.Element {
     const res = { board: timing(b), portrait: timing(p), both: timing(both), slices: `${slices} slices in all, the longest ${ms(longest)}, ${over} over the budget`, name: comboName(c) };
     setOne(res);
     record('one', 'Measured: one combination', settingsText(), [
-      `Combination: ${res.name}, board set at ${devicePpt()} px a tile, 16 facings; portrait ${PORTRAIT_SIZE} px`,
+      `Combination: ${res.name}, board set at ${devicePpt()} px a tile, 16 facings; portrait ${portraitSize()} px`,
       `Renderer chunk loaded and started in ${ms(chunkMs.value ?? NaN)} (once a visit)`,
       tLine('Board set', res.board), tLine('Portrait', res.portrait), tLine('Both', res.both), `Board sets (made without a fight running, slice after slice): ${res.slices}`,
     ]);
@@ -139,7 +138,7 @@ export function Measured(): JSX.Element {
       <Err text={job.error} />
 
       <h3>One combination</h3>
-      <p class="lp-fine">{comboName(c)} (pick another in section 1): the board set (16 facings with shadows), the portrait ({PORTRAIT_SIZE} px), and both. Made slice after slice with no fight running.</p>
+      <p class="lp-fine">{comboName(c)} (pick another in section 1): the board set (16 facings with shadows), the portrait ({portraitSize()} px), and both. Made slice after slice with no fight running.</p>
       <button type="button" class="lp-btn lp-gold" style={{ width: '100%' }} disabled={!s.ok || !!job.busy} onClick={runOne}>Measure one combination</button>
       {one && (
         <div class="lp-kv" style={{ marginTop: '8px' }}>
@@ -214,5 +213,3 @@ function MemoryBox(): JSX.Element {
   );
 }
 
-// for the copy text: the pictures of one set (unused import guard for setBytes in other sections)
-export { setBytes };

@@ -20,17 +20,23 @@ export function Seg<T extends string | number>({ value, options, label, onChange
   );
 }
 
-/** An async job with a busy line and its error in plain words. */
-export function useJob(): { busy: string | null; error: string | null; run: (label: string, f: () => Promise<void>) => Promise<void> } {
+/** An async job with a busy line and its error in plain words. A second call while one runs is ignored, unless
+ *  `latest` is set: then it runs too, and only the latest call's end clears the busy line (a newer choice wins). */
+export function useJob(): { busy: string | null; error: string | null; run: (label: string, f: () => Promise<void>, latest?: boolean) => Promise<void> } {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const alive = useRef(true);
+  const running = useRef(0);
+  const last = useRef(0);
   useEffect(() => () => { alive.current = false; }, []);
-  const run = async (label: string, f: () => Promise<void>) => {
-    if (busy) return;
+  const run = async (label: string, f: () => Promise<void>, latest = false) => {
+    if (running.current > 0 && !latest) return;
+    const id = ++last.current;
+    running.current++;
     setBusy(label); setError(null);
-    try { await f(); } catch (e) { if (alive.current) setError(plainError(e)); }
-    if (alive.current) setBusy(null);
+    try { await f(); } catch (e) { if (alive.current && id === last.current) setError(plainError(e)); }
+    running.current--;
+    if (alive.current && id === last.current) setBusy(null);
   };
   return { busy, error, run };
 }

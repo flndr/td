@@ -79,6 +79,7 @@ export function StutterTest(): JSX.Element {
 
   const run = () => job.run('Running the fight with nothing being made…', async () => {
     live.current.stop = false;
+    await settle(2); // the canvas shows once the page knows it is busy
     const a = await runOnce(false);
     if (live.current.stop) return;
     await settle(10);

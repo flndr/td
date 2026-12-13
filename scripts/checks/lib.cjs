@@ -187,6 +187,41 @@ async function phone(C, opts = {}) {
     towers() { return page.evaluate(() => window.__game.fight().towers.map((t) => ({ id: t.id, w: t.weapon, c: t.c, r: t.r, level: t.level, free: t.pointsFree }))); },
     gold() { return page.evaluate(() => window.__game.fight().gold); },
     // ---------------------------------------------------------------- the page
+    /** Can the buttons under `rootSel` be read? Each visible button's words against what is painted behind them
+     *  (the first painted background up the tree; a gradient counts as the mean of its colours). A button meant to
+     *  look dim (aria-disabled, is-off, is-lock, is-poor, is-full) needs 1.9 to 1, any other 3 to 1. Returns the
+     *  hard-to-read ones. Found the hard way: a Take button in an element's colour that never got the colour showed
+     *  dark words on the dark drawer on the owner's phone. */
+    async readable(rootSel) {
+      return page.evaluate((rootSel) => {
+        const lum = (c) => { const a = c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * a[0] + 0.7152 * a[1] + 0.0722 * a[2]; };
+        const parse = (t) => { const m = t.match(/rgba?\(([^)]+)\)/); if (!m) return null; const q = m[1].split(/[ ,/]+/).map(Number); return { rgb: q.slice(0, 3), a: q.length > 3 ? q[3] : 1 }; };
+        const behind = (el) => {
+          let rgb = [8, 12, 22]; const stack = [];
+          for (let e = el; e; e = e.parentElement) {
+            const cs = getComputedStyle(e); const img = cs.backgroundImage;
+            if (img && img !== 'none') { const cols = (img.match(/rgba?\([^)]+\)/g) || []).map(parse).filter(Boolean); if (cols.length) { stack.push({ rgb: [0, 1, 2].map((i) => cols.reduce((n, c) => n + c.rgb[i], 0) / cols.length), a: 1 }); break; } }
+            const bg = parse(cs.backgroundColor);
+            if (bg && bg.a > 0) { stack.push(bg); if (bg.a >= 0.99) break; }
+          }
+          for (const t of stack.reverse()) rgb = rgb.map((v, i) => v * (1 - t.a) + t.rgb[i] * t.a);
+          return rgb;
+        };
+        const bad = [];
+        for (const root of document.querySelectorAll(rootSel)) for (const btn of root.querySelectorAll('button')) {
+          const r = btn.getBoundingClientRect(); if (r.width < 2 || r.height < 2) continue;
+          const cs = getComputedStyle(btn); if (cs.visibility === 'hidden' || cs.display === 'none') continue;
+          const text = (btn.innerText || '').replace(/\s+/g, ' ').trim(); if (!text) continue;
+          const fg = parse(cs.color); if (!fg) continue;
+          const bg = behind(btn), op = parseFloat(cs.opacity) * fg.a;
+          const seen = fg.rgb.map((v, i) => v * op + bg[i] * (1 - op));
+          const l1 = lum(seen), l2 = lum(bg), ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+          const dim = btn.getAttribute('aria-disabled') === 'true' || ['is-off', 'is-lock', 'is-poor', 'is-full'].some((c) => btn.classList.contains(c));
+          if (ratio < (dim ? 1.9 : 3)) bad.push(`"${text.slice(0, 30)}" ${ratio.toFixed(2)} to 1`);
+        }
+        return bad;
+      }, rootSel);
+    },
     /** Looks at the page now: anything wider than the screen, or visible buttons under 44 px (reported, the
      *  touch targets actually used are judged at the end). Returns the list. */
     async layout(label) {

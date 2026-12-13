@@ -370,3 +370,10 @@ What cannot be split (said plainly): each step is one whole render, and a render
 first render of a visit also compiles the shaders (tens to hundreds of ms on a phone, one slice). A set at 16
 facings is about 3 renders a facing for a head and 4 for hardware, plus the base; the budget decides how many steps
 fit a slice, but a step longer than the budget is still done in one go and counted in `overBudget`.
+
+As built (first version): `frame()` does not wait for the board/portrait queue (it renders at once, between
+slices). The default `quality` of `frame()` is 'fast'. A scratch page of RENDER's draws every Gunner combination
+next to its baked picture with `drawTower` / `drawTowerShadow` unchanged.
+
+First version stands: 19:08 UTC (13 December 2026; gunner/heavy+arc whole at 96 px a tile, 16 facings, 'phone',
+muzzles within 0.08 px of the baked ones at 312).

@@ -5,7 +5,7 @@ import type { Frame } from './types';
 export interface PieceSize { w: number; h: number; ax: number; ay: number }
 export interface Layout { width: number; height: number; frames: Frame[] }
 
-const r2 = (v: number): number => Math.round(v * 100) / 100;
+const r2 = (v: number): number => Math.round(v * 100) / 100 || 0;
 
 /**
  * Shelf packing as art/kit/pack.js (tallest first, then input order; width chosen to keep the atlas roughly

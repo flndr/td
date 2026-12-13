@@ -274,8 +274,10 @@ function FormTab(): JSX.Element {
   );
 }
 
-function Take({ ok, onTake, cls, children }: { ok: boolean; onTake: () => void; cls: string; children: ComponentChildren }): JSX.Element {
-  return <button type="button" class={`sk-take${ok ? ' ' + cls : ' is-off'}`} aria-disabled={!ok} onClick={() => { if (ok) onTake(); }}>{children}</button>;
+/** `style`: an element's colour (elStyle) for cls "is-el" where no parent sets it: without it that style has no
+ *  colour to paint with and the button shows dark words on the dark drawer (seen on the owner's phone). */
+function Take({ ok, onTake, cls, style, children }: { ok: boolean; onTake: () => void; cls: string; style?: Record<string, string>; children: ComponentChildren }): JSX.Element {
+  return <button type="button" class={`sk-take${ok ? ' ' + cls : ' is-off'}`} style={style} aria-disabled={!ok} onClick={() => { if (ok) onTake(); }}>{children}</button>;
 }
 
 /* ---------------------------------------------------------------- 2nd weapon */
@@ -406,7 +408,7 @@ function Picker(): JSX.Element {
       {changing && !pick ? (
         <button type="button" class="sk-take" onClick={() => { ui.changing.value = false; }}>Keep {ELEMENTS[b.element!].name}</button>
       ) : (
-        <Take ok={!!o?.can && !o.chosen} cls="is-el" onTake={() => { if (pick && ui.pickElement(pick)) setPick(null); }}>
+        <Take ok={!!o?.can && !o.chosen} cls="is-el" style={pick ? elStyle(pick) : undefined} onTake={() => { if (pick && ui.pickElement(pick)) setPick(null); }}>
           {!d ? 'Choose one of the eight' : o?.chosen ? 'Its element now' : o?.can ? <>{changing ? 'Change to' : 'Take'} {d.name} · free</> : o?.blockers[0] ?? 'Not now'}
         </Take>
       )}

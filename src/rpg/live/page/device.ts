@@ -12,6 +12,7 @@ import { openKeep, pictureBytes, type Keep, type KeepKey, type KeptSet } from '.
 import type { TowerBoardArt } from '../../art';
 import { Sheet, blit, type PF } from '../../view/atlas';
 import { fitTile } from '../../view/marks';
+import { boardPpt, portraitPx } from '../game';
 import type { Combo } from './combos';
 
 /* ---------------------------------------------------------------- settings of this visit */
@@ -42,8 +43,13 @@ export function boardTile(): { css: number; dpr: number; S: number; Se: number }
   return { css: Se / dpr, dpr, S, Se };
 }
 
-/** The pixels a tile RENDER is asked for at this tower size (its own rule: liveBoardPpt). */
+/** The pixels a tile the game asks RENDER for on this screen (GAME's rule, src/rpg/live/game.ts boardPpt: 1.3 times
+ *  the level 1 tile, rounded up to RENDER's step, so that one set serves a tower at every level by reduction). */
 export function devicePpt(): number {
+  return boardPpt(boardTile().S);
+}
+/** RENDER's own rule for exactly this tile (liveBoardPpt), shown beside it. */
+export function exactPpt(): number {
   const t = boardTile();
   return liveBoardPpt(t.css, t.dpr);
 }
@@ -96,21 +102,26 @@ export function portraitKey(c: Combo, size: number): KeepKey {
   return { weapon: 'gunner', spec: c.spec, secondary: c.secondary, kind: 'portrait', ppt: size, facings: 1, quality: liveQualityKey(liveQuality(quality.value)), version: LIVE_RENDER_VERSION };
 }
 
-export const PORTRAIT_SIZE = 512;
+/** The portrait's size as the game asks for it on this screen (GAME's rule, portraitPx: the tower page's portrait at
+ *  this device pixel ratio). */
+export function portraitSize(): number {
+  return portraitPx(window.innerWidth || 390, Math.min(3, Math.max(1, window.devicePixelRatio || 1)));
+}
 
-/** Makes a board set now (never from the store), timed from the call to the set. */
+/** Makes a board set now (never from the store), timed from its start to its end (a wait in the queue left out). */
 export async function makeBoard(c: Combo, facings: 16 | 32 | 64, pace: 'frame' | 'now', ppt = devicePpt()): Promise<{ set: LiveBoardSet; ms: number }> {
   const r = await renderer();
   const t0 = performance.now();
   const set = await r.board(liveCombo(c), { ppt, facings, quality: quality.value, budgetMs: budget.value, pace }).done;
-  return { set, ms: performance.now() - t0 };
+  // the renderer's own count from start to end leaves out any wait behind another job in its queue
+  return { set, ms: Number.isFinite(set.data.ms.elapsedMs) ? set.data.ms.elapsedMs : performance.now() - t0 };
 }
 
-export async function makePortrait(c: Combo, pace: 'frame' | 'now', size = PORTRAIT_SIZE): Promise<{ set: LivePortraitSet; ms: number }> {
+export async function makePortrait(c: Combo, pace: 'frame' | 'now', size = portraitSize()): Promise<{ set: LivePortraitSet; ms: number }> {
   const r = await renderer();
   const t0 = performance.now();
   const set = await r.portrait(liveCombo(c), { size, quality: quality.value, budgetMs: budget.value, pace }).done;
-  return { set, ms: performance.now() - t0 };
+  return { set, ms: Number.isFinite(set.data.ms.elapsedMs) ? set.data.ms.elapsedMs : performance.now() - t0 };
 }
 
 /** A board set through the store: kept pictures when there are, else made now and kept. */
@@ -123,7 +134,7 @@ export async function keptBoard(c: Combo, facings: 16 | 32 | 64 = 16, pace: 'fra
   return set as KeptSet<LiveBoardData>;
 }
 
-export async function keptPortrait(c: Combo, pace: 'frame' | 'now' = 'frame', size = PORTRAIT_SIZE): Promise<KeptSet<LivePortraitData>> {
+export async function keptPortrait(c: Combo, pace: 'frame' | 'now' = 'frame', size = portraitSize()): Promise<KeptSet<LivePortraitData>> {
   const k = await keep();
   const set = await k.getOrMake(portraitKey(c, size), async () => {
     const { set: s } = await makePortrait(c, pace, size);

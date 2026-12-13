@@ -74,8 +74,15 @@ L.run(C, async () => {
   await P.tapEl('.sk-elb:has-text("Poison")');
   const takeT = await P.text('.sk-take');
   C.expect(/Take Poison · free/.test(takeT), `the button: "${takeT}"`);
+  // every element picked in turn: its Take button is painted in the element's colour and can be read
+  for (const name of ['Fire', 'Frost', 'Corrosion', 'Gravity', 'Radiation', 'Void', 'Poison']) {
+    await P.tapEl(`.sk-elb:has-text("${name}")`);
+    const hard = await P.readable('.sk-drawer');
+    C.expect(hard.length === 0, `${name} picked: every button of the drawer can be read${hard.length ? ` (hard to read: ${hard.join('; ')})` : ''}`);
+  }
   await P.shot('poison-picked');
   await P.tapEl('.sk-take');
+  { const hard = await P.readable('.sk-drawer'); C.expect(hard.length === 0, `the element's tree: every button can be read${hard.length ? ` (hard to read: ${hard.join('; ')})` : ''}`); }
   let x = await tw(id);
   C.expect(x.element === 'poison', `Poison is taken (${x.element})`);
   const brs = await page.locator('.sk-br').count();

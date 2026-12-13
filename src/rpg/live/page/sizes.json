@@ -1,0 +1,1609 @@
+{
+ "about": "Download count of towers rendered on the player's device against baked pictures. Made by scripts/live-sizes.ts; the guide is concept/docs/LIVE_TOWERS.md.",
+ "made": "2026-12-13T19:08:38.541Z",
+ "commit": "19a55af",
+ "three": "0.187.0",
+ "vite": "8.4.1",
+ "units": "bytes (1 kB = 1000 bytes). Code: raw = minified, gzip = level 9, brotli = quality 11. Pictures: the WebP file's own bytes (sent as they are).",
+ "wire": "GitHub Pages sends code gzip-compressed and does not offer brotli (checked on the live site on 13 December 2026: content-encoding gzip when brotli was accepted; cache-control max-age=600; WebP sent as it is). Brotli is what a host that offers it would send.",
+ "code": {
+  "kind": "measured",
+  "how": "Vite 8.4.1 build API (Rolldown, Oxc minifier), ES modules, target es2020 and safari14, tree-shaken; three.js and the shared code grouped in chunks of their own, each model module its own chunk loaded on demand. Entry: DEVICE_ENTRY in scripts/live-sizes.ts (assemble a tower, render its board set and portrait layers).",
+  "threeUsed": {
+   "raw": 746239,
+   "gzip": 186440,
+   "brotli": 151495
+  },
+  "threeAddons": {
+   "raw": 3802,
+   "gzip": 1606,
+   "brotli": 1377
+  },
+  "threeWhole": {
+   "raw": 742362,
+   "gzip": 185114,
+   "brotli": 150433
+  },
+  "threeFloor": {
+   "size": {
+    "raw": 528984,
+    "gzip": 129007,
+    "brotli": 106125
+   },
+   "note": "a WebGLRenderer drawing one lit box: the least any three.js renderer costs"
+  },
+  "threeNote": "Tree-shaking leaves almost all of three.js: art/kit/core.js hands the whole namespace on (export { THREE }) and the renderer needs most of the library anyway. Named imports could at best come near the floor.",
+  "shared": {
+   "raw": 86601,
+   "gzip": 34655,
+   "brotli": 30118
+  },
+  "sharedModules": [
+   "../../../tmp/claude-0/s/158573741181/scratchpad/live/sizes/entry-gunner/device.js",
+   "art/kit/core.js",
+   "art/kit/detail.js",
+   "art/kit/engine.js",
+   "art/kit/index.js",
+   "art/kit/materials.js",
+   "art/kit/nature.js",
+   "art/kit/pack.js",
+   "art/kit/rigs.js",
+   "art/kit/shapes.js",
+   "art/kit/terrain.js",
+   "art/kit/towerkit.js",
+   "art/rpg/base.js",
+   "art/rpg/board.js",
+   "art/rpg/fingerprint.js",
+   "art/rpg/kit.js",
+   "art/rpg/layers.js",
+   "art/rpg/parts.js",
+   "art/rpg/portrait.js",
+   "art/rpg/render.js",
+   "rolldown/runtime.js",
+   "vite/preload-helper.js"
+  ],
+  "gunner": {
+   "raw": 5132,
+   "gzip": 2171,
+   "brotli": 1889
+  },
+  "hardware": {
+   "cannon": {
+    "raw": 8084,
+    "gzip": 3410,
+    "brotli": 3129
+   },
+   "missile": {
+    "raw": 7407,
+    "gzip": 3023,
+    "brotli": 2718
+   },
+   "railgun": {
+    "raw": 7161,
+    "gzip": 3261,
+    "brotli": 2959
+   },
+   "arc": {
+    "raw": 2747,
+    "gzip": 1292,
+    "brotli": 1179
+   },
+   "beam": {
+    "raw": 10894,
+    "gzip": 4584,
+    "brotli": 4130
+   },
+   "plasma": {
+    "raw": 2923,
+    "gzip": 1400,
+    "brotli": 1277
+   }
+  },
+  "hardwareAll": {
+   "raw": 39216,
+   "gzip": 16970,
+   "brotli": 15392
+  },
+  "addedOnce": {
+   "size": {
+    "raw": 837972,
+    "gzip": 223266,
+    "brotli": 183502
+   },
+   "note": "three.js + shared + the Gunner: fetched once, the first time a Gunner is rendered; a second weapon's module is added the first time a tower with it is rendered"
+  },
+  "gunnerPrototype": {
+   "size": {
+    "raw": 877188,
+    "gzip": 240236,
+    "brotli": 198894
+   },
+   "files": 11,
+   "note": "three.js + shared + the Gunner + all six hardware modules: everything the prototype can load"
+  },
+  "gunnerPrototypeAsViteSplitsIt": {
+   "size": {
+    "raw": 876826,
+    "gzip": 240171,
+    "brotli": 198478
+   },
+   "files": 11,
+   "note": "the same entry without our grouping, as Vite splits it by itself"
+  },
+  "outlook": {
+   "kind": "measured (outlook: the other guns are not part of the prototype)",
+   "threeUsed": {
+    "raw": 746239,
+    "gzip": 186440,
+    "brotli": 151495
+   },
+   "shared": {
+    "raw": 111493,
+    "gzip": 42411,
+    "brotli": 36843
+   },
+   "guns": {
+    "gunner": {
+     "raw": 5146,
+     "gzip": 2176,
+     "brotli": 1911
+    },
+    "cannon": {
+     "raw": 9790,
+     "gzip": 3769,
+     "brotli": 3254
+    },
+    "missile": {
+     "raw": 7688,
+     "gzip": 3109,
+     "brotli": 2735
+    },
+    "railgun": {
+     "raw": 7148,
+     "gzip": 2889,
+     "brotli": 2509
+    },
+    "arc": {
+     "raw": 8817,
+     "gzip": 3612,
+     "brotli": 3207
+    },
+    "beam": {
+     "raw": 6221,
+     "gzip": 2526,
+     "brotli": 2177
+    },
+    "plasma": {
+     "raw": 10216,
+     "gzip": 4223,
+     "brotli": 3789
+    }
+   },
+   "hardware": {
+    "gunner": {
+     "own": {
+      "raw": 8974,
+      "gzip": 3631,
+      "brotli": 3277
+     },
+     "alsoLoads": [],
+     "alsoLoadsSize": {
+      "raw": 0,
+      "gzip": 0,
+      "brotli": 0
+     }
+    },
+    "cannon": {
+     "own": {
+      "raw": 8098,
+      "gzip": 3357,
+      "brotli": 3089
+     },
+     "alsoLoads": [],
+     "alsoLoadsSize": {
+      "raw": 0,
+      "gzip": 0,
+      "brotli": 0
+     }
+    },
+    "missile": {
+     "own": {
+      "raw": 7428,
+      "gzip": 3026,
+      "brotli": 2734
+     },
+     "alsoLoads": [],
+     "alsoLoadsSize": {
+      "raw": 0,
+      "gzip": 0,
+      "brotli": 0
+     }
+    },
+    "railgun": {
+     "own": {
+      "raw": 7177,
+      "gzip": 3270,
+      "brotli": 2966
+     },
+     "alsoLoads": [],
+     "alsoLoadsSize": {
+      "raw": 0,
+      "gzip": 0,
+      "brotli": 0
+     }
+    },
+    "arc": {
+     "own": {
+      "raw": 2756,
+      "gzip": 1286,
+      "brotli": 1183
+     },
+     "alsoLoads": [],
+     "alsoLoadsSize": {
+      "raw": 0,
+      "gzip": 0,
+      "brotli": 0
+     }
+    },
+    "beam": {
+     "own": {
+      "raw": 10909,
+      "gzip": 4577,
+      "brotli": 4149
+     },
+     "alsoLoads": [],
+     "alsoLoadsSize": {
+      "raw": 0,
+      "gzip": 0,
+      "brotli": 0
+     }
+    },
+    "plasma": {
+     "own": {
+      "raw": 2137,
+      "gzip": 1020,
+      "brotli": 941
+     },
+     "alsoLoads": [
+      "plasma.js"
+     ],
+     "alsoLoadsSize": {
+      "raw": 10216,
+      "gzip": 4223,
+      "brotli": 3789
+     }
+    }
+   },
+   "everything": {
+    "raw": 960237,
+    "gzip": 271322,
+    "brotli": 226259
+   },
+   "files": 18
+  },
+  "renderChunk": {
+   "kind": "measured",
+   "entry": "src/rpg/live/render/index.ts",
+   "files": 18,
+   "whole": {
+    "raw": 974081,
+    "gzip": 277163,
+    "brotli": 230261
+   },
+   "inTheMainBundle": {
+    "raw": 4780,
+    "gzip": 2422,
+    "brotli": 2093
+   },
+   "entryChunk": {
+    "size": {
+     "raw": 4780,
+     "gzip": 2422,
+     "brotli": 2093
+    },
+    "files": [
+     "index.js",
+     "preload-helper.js"
+    ],
+    "three": false
+   },
+   "engineOnce": {
+    "size": {
+     "raw": 834512,
+     "gzip": 220550,
+     "brotli": 180240
+    },
+    "files": [
+     {
+      "file": "engine.js",
+      "size": {
+       "raw": 834512,
+       "gzip": 220550,
+       "brotli": 180240
+      },
+      "three": true,
+      "modules": 25
+     }
+    ]
+   },
+   "onDemand": [
+    {
+     "what": "hardware arc",
+     "file": "arc.js",
+     "size": {
+      "raw": 2747,
+      "gzip": 1285,
+      "brotli": 1177
+     },
+     "alsoLoads": []
+    },
+    {
+     "what": "gun arc",
+     "file": "arc2.js",
+     "size": {
+      "raw": 8830,
+      "gzip": 3677,
+      "brotli": 3239
+     },
+     "alsoLoads": [
+      "parts.js"
+     ]
+    },
+    {
+     "what": "hardware beam",
+     "file": "beam.js",
+     "size": {
+      "raw": 10913,
+      "gzip": 4569,
+      "brotli": 4138
+     },
+     "alsoLoads": [
+      "parts.js"
+     ]
+    },
+    {
+     "what": "gun beam",
+     "file": "beam2.js",
+     "size": {
+      "raw": 6231,
+      "gzip": 2535,
+      "brotli": 2156
+     },
+     "alsoLoads": [
+      "parts.js"
+     ]
+    },
+    {
+     "what": "hardware cannon",
+     "file": "cannon.js",
+     "size": {
+      "raw": 8103,
+      "gzip": 3391,
+      "brotli": 3110
+     },
+     "alsoLoads": [
+      "parts.js"
+     ]
+    },
+    {
+     "what": "gun cannon",
+     "file": "cannon2.js",
+     "size": {
+      "raw": 9794,
+      "gzip": 3789,
+      "brotli": 3257
+     },
+     "alsoLoads": [
+      "parts.js"
+     ]
+    },
+    {
+     "what": "hardware gunner",
+     "file": "gunner.js",
+     "size": {
+      "raw": 8984,
+      "gzip": 3674,
+      "brotli": 3299
+     },
+     "alsoLoads": [
+      "parts.js"
+     ]
+    },
+    {
+     "what": "gun gunner",
+     "file": "gunner2.js",
+     "size": {
+      "raw": 5151,
+      "gzip": 2186,
+      "brotli": 1918
+     },
+     "alsoLoads": [
+      "parts.js"
+     ]
+    },
+    {
+     "what": "hardware missile",
+     "file": "missile.js",
+     "size": {
+      "raw": 7436,
+      "gzip": 3015,
+      "brotli": 2704
+     },
+     "alsoLoads": [
+      "parts.js"
+     ]
+    },
+    {
+     "what": "gun missile",
+     "file": "missile2.js",
+     "size": {
+      "raw": 7697,
+      "gzip": 3139,
+      "brotli": 2746
+     },
+     "alsoLoads": [
+      "parts.js"
+     ]
+    },
+    {
+     "what": "art/rpg/parts.js",
+     "file": "parts.js",
+     "size": {
+      "raw": 32211,
+      "gzip": 11476,
+      "brotli": 9964
+     },
+     "alsoLoads": []
+    },
+    {
+     "what": "gun plasma",
+     "file": "plasma.js",
+     "size": {
+      "raw": 10223,
+      "gzip": 4276,
+      "brotli": 3818
+     },
+     "alsoLoads": [
+      "parts.js"
+     ]
+    },
+    {
+     "what": "hardware plasma",
+     "file": "plasma2.js",
+     "size": {
+      "raw": 2122,
+      "gzip": 1006,
+      "brotli": 929
+     },
+     "alsoLoads": [
+      "plasma.js",
+      "parts.js"
+     ]
+    },
+    {
+     "what": "hardware railgun",
+     "file": "railgun.js",
+     "size": {
+      "raw": 7180,
+      "gzip": 3257,
+      "brotli": 2956
+     },
+     "alsoLoads": [
+      "parts.js"
+     ]
+    },
+    {
+     "what": "gun railgun",
+     "file": "railgun2.js",
+     "size": {
+      "raw": 7167,
+      "gzip": 2916,
+      "brotli": 2517
+     },
+     "alsoLoads": [
+      "parts.js"
+     ]
+    }
+   ],
+   "addedOnceForAGunner": {
+    "raw": 876654,
+    "gzip": 236634,
+    "brotli": 194215
+   },
+   "note": "as Vite splits it by itself; the entry is the small typed part the game imports (in the main bundle), the engine chunk with three.js is fetched once, the model chunks on demand"
+  },
+  "buildMs": 9930
+ },
+ "pictures": {
+  "kind": "counted from the manifest",
+  "checkedAgainstFiles": "every byte count equals its file in public/",
+  "baseBoard": 18200,
+  "basePortrait": 59932,
+  "oneGunnerCombination": {
+   "example": {
+    "withoutHardware": {
+     "key": "gunner/plain",
+     "board": {
+      "art/rpg/board/gunner/plain.webp": 266098,
+      "art/rpg/board/gunner/plain.shadow.webp": 73790
+     },
+     "portrait": {
+      "art/rpg/portrait/gunner/plain.webp": 134028
+     },
+     "boardBytes": 339888,
+     "portraitBytes": 134028
+    },
+    "withHardware": {
+     "key": "gunner/plain+arc",
+     "board": {
+      "art/rpg/board/gunner/plain.webp": 266098,
+      "art/rpg/board/gunner/plain+arc.webp": 250246,
+      "art/rpg/board/gunner/plain+arc.shadow.webp": 78462
+     },
+     "portrait": {
+      "art/rpg/portrait/gunner/plain.webp": 134028,
+      "art/rpg/portrait/gunner/plain+arc.webp": 93508
+     },
+     "boardBytes": 594806,
+     "portraitBytes": 227536
+    }
+   },
+   "note": "board: the head atlas and the one shadow atlas it draws (with a second weapon also the hardware atlas; its shadow atlas replaces the head's); portrait: the head layer (and the hardware layer). The shared bases apart.",
+   "boardWithoutHardware": {
+    "min": 338342,
+    "mean": 359734,
+    "max": 394188,
+    "n": 4
+   },
+   "boardWithHardware": {
+    "min": 538616,
+    "mean": 661339,
+    "max": 933226,
+    "n": 24
+   },
+   "portraitWithoutHardware": {
+    "min": 134028,
+    "mean": 143029,
+    "max": 147280,
+    "n": 4
+   },
+   "portraitWithHardware": {
+    "min": 217422,
+    "mean": 263711,
+    "max": 340528,
+    "n": 24
+   },
+   "averageOverAll28": {
+    "board": 379370,
+    "boardAndPortrait": 503244,
+    "note": "the Gunner whole divided by its 28 combinations (heads shared between combinations counted once)"
+   }
+  },
+  "guns": {
+   "gunner": {
+    "complete": true,
+    "heads": 4,
+    "hardwareSets": 24,
+    "hardwareSetsOf": 24,
+    "portraitLayers": 28,
+    "portraitLayersOf": 28,
+    "bytes": {
+     "heads": 1438934,
+     "hardware": 9183426,
+     "portraits": 3468480,
+     "board": 10622360,
+     "total": 14090840
+    },
+    "perHead": {
+     "min": 338342,
+     "mean": 359734,
+     "max": 394188,
+     "n": 4
+    },
+    "perHardwareSet": {
+     "min": 279892,
+     "mean": 382643,
+     "max": 623882,
+     "n": 24
+    },
+    "perPortraitHead": {
+     "min": 134028,
+     "mean": 143029,
+     "max": 147280,
+     "n": 4
+    },
+    "perPortraitHardware": {
+     "min": 70902,
+     "mean": 120682,
+     "max": 196240,
+     "n": 24
+    },
+    "comboBoardNoHardware": {
+     "min": 338342,
+     "mean": 359734,
+     "max": 394188,
+     "n": 4
+    },
+    "comboBoardWithHardware": {
+     "min": 538616,
+     "mean": 661339,
+     "max": 933226,
+     "n": 24
+    },
+    "comboPortraitNoHardware": {
+     "min": 134028,
+     "mean": 143029,
+     "max": 147280,
+     "n": 4
+    },
+    "comboPortraitWithHardware": {
+     "min": 217422,
+     "mean": 263711,
+     "max": 340528,
+     "n": 24
+    },
+    "combinations": 28,
+    "combinationsBaked": 28,
+    "combinationsWithPortraits": 28
+   },
+   "cannon": {
+    "complete": true,
+    "heads": 4,
+    "hardwareSets": 24,
+    "hardwareSetsOf": 24,
+    "portraitLayers": 28,
+    "portraitLayersOf": 28,
+    "bytes": {
+     "heads": 1691154,
+     "hardware": 8939590,
+     "portraits": 3693520,
+     "board": 10630744,
+     "total": 14324264
+    },
+    "perHead": {
+     "min": 354746,
+     "mean": 422789,
+     "max": 473970,
+     "n": 4
+    },
+    "perHardwareSet": {
+     "min": 270382,
+     "mean": 372483,
+     "max": 504082,
+     "n": 24
+    },
+    "perPortraitHead": {
+     "min": 142092,
+     "mean": 154113,
+     "max": 165930,
+     "n": 4
+    },
+    "perPortraitHardware": {
+     "min": 69666,
+     "mean": 128211,
+     "max": 196720,
+     "n": 24
+    },
+    "comboBoardNoHardware": {
+     "min": 354746,
+     "mean": 422789,
+     "max": 473970,
+     "n": 4
+    },
+    "comboBoardWithHardware": {
+     "min": 547618,
+     "mean": 707244,
+     "max": 884620,
+     "n": 24
+    },
+    "comboPortraitNoHardware": {
+     "min": 142092,
+     "mean": 154113,
+     "max": 165930,
+     "n": 4
+    },
+    "comboPortraitWithHardware": {
+     "min": 217962,
+     "mean": 282324,
+     "max": 356852,
+     "n": 24
+    },
+    "combinations": 28,
+    "combinationsBaked": 28,
+    "combinationsWithPortraits": 28
+   },
+   "missile": {
+    "complete": false,
+    "heads": 4,
+    "hardwareSets": 5,
+    "hardwareSetsOf": 24,
+    "portraitLayers": 9,
+    "portraitLayersOf": 28,
+    "bytes": {
+     "heads": 1745190,
+     "hardware": 2066074,
+     "portraits": 1268466,
+     "board": 3811264,
+     "total": 5079730
+    },
+    "perHead": {
+     "min": 396382,
+     "mean": 436298,
+     "max": 492354,
+     "n": 4
+    },
+    "perHardwareSet": {
+     "min": 291634,
+     "mean": 413215,
+     "max": 575414,
+     "n": 5
+    },
+    "perPortraitHead": {
+     "min": 135826,
+     "mean": 148764,
+     "max": 154968,
+     "n": 4
+    },
+    "perPortraitHardware": {
+     "min": 107598,
+     "mean": 134682,
+     "max": 180858,
+     "n": 5
+    },
+    "comboBoardNoHardware": {
+     "min": 396382,
+     "mean": 436298,
+     "max": 492354,
+     "n": 4
+    },
+    "comboBoardWithHardware": {
+     "min": 607106,
+     "mean": 761184,
+     "max": 980844,
+     "n": 5
+    },
+    "comboPortraitNoHardware": {
+     "min": 135826,
+     "mean": 148764,
+     "max": 154968,
+     "n": 4
+    },
+    "comboPortraitWithHardware": {
+     "min": 262422,
+     "mean": 280858,
+     "max": 334148,
+     "n": 5
+    },
+    "combinations": 28,
+    "combinationsBaked": 9,
+    "combinationsWithPortraits": 9
+   },
+   "railgun": {
+    "complete": false,
+    "heads": 4,
+    "hardwareSets": 5,
+    "hardwareSetsOf": 24,
+    "portraitLayers": 9,
+    "portraitLayersOf": 28,
+    "bytes": {
+     "heads": 1740442,
+     "hardware": 1881560,
+     "portraits": 1187046,
+     "board": 3622002,
+     "total": 4809048
+    },
+    "perHead": {
+     "min": 387178,
+     "mean": 435111,
+     "max": 462166,
+     "n": 4
+    },
+    "perHardwareSet": {
+     "min": 327246,
+     "mean": 376312,
+     "max": 465648,
+     "n": 5
+    },
+    "perPortraitHead": {
+     "min": 143100,
+     "mean": 153665,
+     "max": 173078,
+     "n": 4
+    },
+    "perPortraitHardware": {
+     "min": 100270,
+     "mean": 114477,
+     "max": 136396,
+     "n": 5
+    },
+    "comboBoardNoHardware": {
+     "min": 387178,
+     "mean": 435111,
+     "max": 462166,
+     "n": 4
+    },
+    "comboBoardWithHardware": {
+     "min": 639124,
+     "mean": 722373,
+     "max": 831118,
+     "n": 5
+    },
+    "comboPortraitNoHardware": {
+     "min": 143100,
+     "mean": 153665,
+     "max": 173078,
+     "n": 4
+    },
+    "comboPortraitWithHardware": {
+     "min": 243370,
+     "mean": 266029,
+     "max": 294056,
+     "n": 5
+    },
+    "combinations": 28,
+    "combinationsBaked": 9,
+    "combinationsWithPortraits": 9
+   },
+   "arc": {
+    "complete": false,
+    "heads": 4,
+    "hardwareSets": 24,
+    "hardwareSetsOf": 24,
+    "portraitLayers": 18,
+    "portraitLayersOf": 28,
+    "bytes": {
+     "heads": 1937032,
+     "hardware": 9484050,
+     "portraits": 2825016,
+     "board": 11421082,
+     "total": 14246098
+    },
+    "perHead": {
+     "min": 427434,
+     "mean": 484258,
+     "max": 534774,
+     "n": 4
+    },
+    "perHardwareSet": {
+     "min": 274854,
+     "mean": 395169,
+     "max": 508322,
+     "n": 24
+    },
+    "perPortraitHead": {
+     "min": 167166,
+     "mean": 172191,
+     "max": 176364,
+     "n": 4
+    },
+    "perPortraitHardware": {
+     "min": 108194,
+     "mean": 152590,
+     "max": 207478,
+     "n": 14
+    },
+    "comboBoardNoHardware": {
+     "min": 427434,
+     "mean": 484258,
+     "max": 534774,
+     "n": 4
+    },
+    "comboBoardWithHardware": {
+     "min": 640774,
+     "mean": 791542,
+     "max": 904764,
+     "n": 24
+    },
+    "comboPortraitNoHardware": {
+     "min": 167166,
+     "mean": 172191,
+     "max": 176364,
+     "n": 4
+    },
+    "comboPortraitWithHardware": {
+     "min": 276260,
+     "mean": 325150,
+     "max": 383842,
+     "n": 14
+    },
+    "combinations": 28,
+    "combinationsBaked": 28,
+    "combinationsWithPortraits": 18
+   },
+   "beam": {
+    "complete": true,
+    "heads": 4,
+    "hardwareSets": 24,
+    "hardwareSetsOf": 24,
+    "portraitLayers": 28,
+    "portraitLayersOf": 28,
+    "bytes": {
+     "heads": 1710060,
+     "hardware": 8908604,
+     "portraits": 4020370,
+     "board": 10618664,
+     "total": 14639034
+    },
+    "perHead": {
+     "min": 395558,
+     "mean": 427515,
+     "max": 460122,
+     "n": 4
+    },
+    "perHardwareSet": {
+     "min": 238906,
+     "mean": 371192,
+     "max": 468046,
+     "n": 24
+    },
+    "perPortraitHead": {
+     "min": 150708,
+     "mean": 158492,
+     "max": 164024,
+     "n": 4
+    },
+    "perPortraitHardware": {
+     "min": 103826,
+     "mean": 141100,
+     "max": 185288,
+     "n": 24
+    },
+    "comboBoardNoHardware": {
+     "min": 395558,
+     "mean": 427515,
+     "max": 460122,
+     "n": 4
+    },
+    "comboBoardWithHardware": {
+     "min": 614376,
+     "mean": 719633,
+     "max": 816232,
+     "n": 24
+    },
+    "comboPortraitNoHardware": {
+     "min": 150708,
+     "mean": 158492,
+     "max": 164024,
+     "n": 4
+    },
+    "comboPortraitWithHardware": {
+     "min": 264056,
+     "mean": 299592,
+     "max": 341384,
+     "n": 24
+    },
+    "combinations": 28,
+    "combinationsBaked": 28,
+    "combinationsWithPortraits": 28
+   },
+   "plasma": {
+    "complete": true,
+    "heads": 4,
+    "hardwareSets": 24,
+    "hardwareSetsOf": 24,
+    "portraitLayers": 28,
+    "portraitLayersOf": 28,
+    "bytes": {
+     "heads": 1672676,
+     "hardware": 9897854,
+     "portraits": 4534374,
+     "board": 11570530,
+     "total": 16104904
+    },
+    "perHead": {
+     "min": 377944,
+     "mean": 418169,
+     "max": 496306,
+     "n": 4
+    },
+    "perHardwareSet": {
+     "min": 268754,
+     "mean": 412411,
+     "max": 640706,
+     "n": 24
+    },
+    "perPortraitHead": {
+     "min": 149434,
+     "mean": 161658,
+     "max": 180676,
+     "n": 4
+    },
+    "perPortraitHardware": {
+     "min": 101200,
+     "mean": 161989,
+     "max": 235212,
+     "n": 24
+    },
+    "comboBoardNoHardware": {
+     "min": 377944,
+     "mean": 418169,
+     "max": 496306,
+     "n": 4
+    },
+    "comboBoardWithHardware": {
+     "min": 570722,
+     "mean": 745398,
+     "max": 1040998,
+     "n": 24
+    },
+    "comboPortraitNoHardware": {
+     "min": 149434,
+     "mean": 161658,
+     "max": 180676,
+     "n": 4
+    },
+    "comboPortraitWithHardware": {
+     "min": 250634,
+     "mean": 323647,
+     "max": 415888,
+     "n": 24
+    },
+    "combinations": 28,
+    "combinationsBaked": 28,
+    "combinationsWithPortraits": 28
+   }
+  },
+  "gunnerWhole": {
+   "board": 10622360,
+   "portraits": 3468480,
+   "total": 14090840,
+   "withBases": 14168972
+  },
+  "allSevenGuns": {
+   "bakedToday": {
+    "bytes": 83372050,
+    "kind": "counted from the manifest",
+    "completeGuns": [
+     "gunner",
+     "cannon",
+     "beam",
+     "plasma"
+    ]
+   },
+   "notBakedYet": {
+    "hardwareSets": 38,
+    "portraitLayers": 48,
+    "bytes": 21372812,
+    "kind": "extrapolated",
+    "how": "at the measured mean of the baked pieces of their kind: 387394 bytes a hardware set with its shadow, 138580 bytes a hardware portrait layer"
+   },
+   "whenAllBaked": {
+    "bytes": 104744862,
+    "kind": "extrapolated (counted where baked)"
+   },
+   "byTheArtGuidesAverages": {
+    "bytes": 103452050,
+    "kind": "extrapolated",
+    "how": "the missing pieces at art/rpg/README.md section 4's averages (368 KB a hardware set, 127 KB a hardware portrait layer)"
+   }
+  }
+ },
+ "visits": {
+  "how": "A visit in which the player meets n different tower combinations, every choice of n among the combinations equally likely: the exact expected bytes and files. Baked: the board base (and portrait base) and each picture once (a head and its shadow are shared between combinations). Device: three.js and the shared code once, a gun's and a second weapon's module once if any tower met uses it, no pictures. The Gunner has 28 combinations: 40 different Gunners cannot be met (counted as all 28).",
+  "basis": "scratch entry; withRendersChunk: the same with RENDER's real files",
+  "gunner": [
+   {
+    "combinations": 5,
+    "combinationsCounted": 5,
+    "outlook": false,
+    "baked": {
+     "board": 2599949,
+     "boardAndPortraits": 3630748,
+     "files": 13.5,
+     "filesWithPortraits": 21.9
+    },
+    "device": {
+     "code": {
+      "raw": 860228,
+      "gzip": 232897,
+      "brotli": 192237
+     },
+     "files": 8.4
+    }
+   },
+   {
+    "combinations": 15,
+    "combinationsCounted": 15,
+    "outlook": false,
+    "baked": {
+     "board": 6224714,
+     "boardAndPortraits": 8407556,
+     "files": 32.9,
+     "filesWithPortraits": 50.7
+    },
+    "device": {
+     "code": {
+      "raw": 875819,
+      "gzip": 239643,
+      "brotli": 198357
+     },
+     "files": 10.8
+    }
+   },
+   {
+    "combinations": 40,
+    "combinationsCounted": 28,
+    "outlook": false,
+    "baked": {
+     "board": 10640560,
+     "boardAndPortraits": 14168972,
+     "files": 57,
+     "filesWithPortraits": 86
+    },
+    "device": {
+     "code": {
+      "raw": 877188,
+      "gzip": 240236,
+      "brotli": 198894
+     },
+     "files": 11
+    }
+   }
+  ],
+  "withRendersChunk": {
+   "gunner": [
+    {
+     "combinations": 5,
+     "combinationsCounted": 5,
+     "outlook": false,
+     "baked": {
+      "board": 2599949,
+      "boardAndPortraits": 3630748,
+      "files": 13.5,
+      "filesWithPortraits": 21.9
+     },
+     "device": {
+      "code": {
+       "raw": 904306,
+       "gzip": 248438,
+       "brotli": 204903
+      },
+      "files": 9
+     }
+    },
+    {
+     "combinations": 15,
+     "combinationsCounted": 15,
+     "outlook": false,
+     "baked": {
+      "board": 6224714,
+      "boardAndPortraits": 8407556,
+      "files": 32.9,
+      "filesWithPortraits": 50.7
+     },
+     "device": {
+      "code": {
+       "raw": 923677,
+       "gzip": 256707,
+       "brotli": 212389
+      },
+      "files": 11.8
+     }
+    },
+    {
+     "combinations": 40,
+     "combinationsCounted": 28,
+     "outlook": false,
+     "baked": {
+      "board": 10640560,
+      "boardAndPortraits": 14168972,
+      "files": 57,
+      "filesWithPortraits": 86
+     },
+     "device": {
+      "code": {
+       "raw": 925378,
+       "gzip": 257433,
+       "brotli": 213047
+      },
+      "files": 12
+     }
+    }
+   ],
+   "allGunsOutlook": [
+    {
+     "combinations": 5,
+     "combinationsCounted": 5,
+     "outlook": true,
+     "baked": {
+      "board": 3348469,
+      "boardAndPortraits": 4735481,
+      "files": 15,
+      "filesWithPortraits": 25
+     },
+     "device": {
+      "code": {
+       "raw": 926818,
+       "gzip": 257462,
+       "brotli": 212735
+      },
+      "files": 11.4
+     }
+    },
+    {
+     "combinations": 15,
+     "combinationsCounted": 15,
+     "outlook": true,
+     "baked": {
+      "board": 9326530,
+      "boardAndPortraits": 13056960,
+      "files": 41,
+      "filesWithPortraits": 66.9
+     },
+     "device": {
+      "code": {
+       "raw": 963770,
+       "gzip": 272854,
+       "brotli": 226418
+      },
+      "files": 16.5
+     }
+    },
+    {
+     "combinations": 40,
+     "combinationsCounted": 40,
+     "outlook": true,
+     "baked": {
+      "board": 21483993,
+      "boardAndPortraits": 29803697,
+      "files": 97.8,
+      "filesWithPortraits": 155.6
+     },
+     "device": {
+      "code": {
+       "raw": 973904,
+       "gzip": 277089,
+       "brotli": 230194
+      },
+      "files": 18
+     }
+    }
+   ]
+  },
+  "breakEvenWithRendersChunk": {
+   "gzipBoard": 1,
+   "gzipWithPortraits": 1,
+   "brotliBoard": 1,
+   "brotliWithPortraits": 1
+  },
+  "allGunsOutlook": {
+   "kind": "outlook; 48 of the 196 combinations have pieces not baked yet, counted at the measured mean of their kind (extrapolated)",
+   "visits": [
+    {
+     "combinations": 5,
+     "combinationsCounted": 5,
+     "outlook": true,
+     "baked": {
+      "board": 3348469,
+      "boardAndPortraits": 4735481,
+      "files": 15,
+      "filesWithPortraits": 25
+     },
+     "device": {
+      "code": {
+       "raw": 913006,
+       "gzip": 251722,
+       "brotli": 208744
+      },
+      "files": 11.4
+     }
+    },
+    {
+     "combinations": 15,
+     "combinationsCounted": 15,
+     "outlook": true,
+     "baked": {
+      "board": 9326530,
+      "boardAndPortraits": 13056960,
+      "files": 41,
+      "filesWithPortraits": 66.9
+     },
+     "device": {
+      "code": {
+       "raw": 949933,
+       "gzip": 267032,
+       "brotli": 222417
+      },
+      "files": 16.5
+     }
+    },
+    {
+     "combinations": 40,
+     "combinationsCounted": 40,
+     "outlook": true,
+     "baked": {
+      "board": 21483993,
+      "boardAndPortraits": 29803697,
+      "files": 97.8,
+      "filesWithPortraits": 155.6
+     },
+     "device": {
+      "code": {
+       "raw": 960061,
+       "gzip": 271248,
+       "brotli": 226192
+      },
+      "files": 18
+     }
+    }
+   ]
+  }
+ },
+ "breakEven": {
+  "gunner": {
+   "gzipBoard": 1,
+   "gzipWithPortraits": 1,
+   "brotliBoard": 1,
+   "brotliWithPortraits": 1
+  },
+  "allGunsOutlook": {
+   "gzipBoard": 1,
+   "gzipWithPortraits": 1,
+   "brotliBoard": 1,
+   "brotliWithPortraits": 1
+  },
+  "smallestGunnerOnTheBoard": 356542,
+  "meaning": "the smallest number of different combinations met in a visit from which device rendering downloads fewer bytes than the baked pictures; null: not within the combinations there are"
+ },
+ "requests": {
+  "kind": "counted from the manifest",
+  "baked": {
+   "perCombination": {
+    "board": "the head atlas and its shadow atlas (2 files), with a second weapon the head atlas, the hardware atlas and its shadow atlas (3; the head atlas shared between the combinations of one head)",
+    "portrait": "1 layer, with a second weapon 2"
+   },
+   "once": "the board base (1), the portrait base (1)",
+   "gunnerWhole": 86
+  },
+  "device": {
+   "files": 11,
+   "asViteSplitsIt": 11,
+   "note": "once: three.js (with its two addons), the shared code, the entry and the bundler's helpers; then one file for the Gunner and one per second weapon met; no picture files for Gunners"
+  },
+  "visits": [
+   {
+    "combinations": 5,
+    "outlook": false,
+    "baked": 13.5,
+    "bakedWithPortraits": 21.9,
+    "device": 8.4
+   },
+   {
+    "combinations": 15,
+    "outlook": false,
+    "baked": 32.9,
+    "bakedWithPortraits": 50.7,
+    "device": 10.8
+   },
+   {
+    "combinations": 40,
+    "outlook": false,
+    "baked": 57,
+    "bakedWithPortraits": 86,
+    "device": 11
+   },
+   {
+    "combinations": 5,
+    "outlook": true,
+    "baked": 15,
+    "bakedWithPortraits": 25,
+    "device": 11.4
+   },
+   {
+    "combinations": 15,
+    "outlook": true,
+    "baked": 41,
+    "bakedWithPortraits": 66.9,
+    "device": 16.5
+   },
+   {
+    "combinations": 40,
+    "outlook": true,
+    "baked": 97.8,
+    "bakedWithPortraits": 155.6,
+    "device": 18
+   }
+  ]
+ },
+ "cache": {
+  "kind": "counted from the manifest",
+  "baked": "every WebP stays in the browser's HTTP cache; GitHub Pages marks it fresh for 10 minutes (max-age=600), after that each file costs one revalidation request (304 Not Modified while unchanged). All Gunner pictures: 14090840 bytes in 86 files.",
+  "device": "the code files stay in the HTTP cache the same way (877188 bytes minified, 11 files; the same revalidation after 10 minutes). The pictures made on the device are kept by KEEP: decoded in memory (w x h x 4 bytes a picture) and as PNG blobs in IndexedDB where the browser gives one; the next visit takes them from IndexedDB without rendering. Their exact bytes are counted by KEEP on the device (the page shows them).",
+  "keptDecoded": {
+   "kind": "counted from the manifest, scaled (extrapolated at sizes other than 312)",
+   "at312": {
+    "heads": 53374892,
+    "hardware": 334872908,
+    "all28": 388247800,
+    "note": "the frames' pixels x 4 as baked (shadows at half size as stored); each head set once"
+   },
+   "atPhonePpt": {
+    "ppt": 120,
+    "all28": 57433107,
+    "note": "x (120 / 312)^2; the frames would be packed into atlases, which add their gaps"
+   },
+   "portraits": {
+    "size": 512,
+    "perLayer": 1048576,
+    "all28": 30408704,
+    "note": "RENDER's default portrait size; the base, 4 head and 24 hardware layers"
+   }
+  }
+ },
+ "page": {
+  "sentence": "Rendering the Gunner on the device adds 236.6 kB of code once as GitHub Pages sends it (194.2 kB with brotli), and about 3.5 kB for each second weapon met. It then downloads no Gunner pictures: 359.7 kB for one combination on the board without a second weapon, 661.3 kB with one, 379.4 kB a combination averaged over all 28 (503.2 kB with the portraits). So it downloads less from the first Gunner a player meets.",
+  "table": {
+   "columns": [
+    "Different Gunners met",
+    "Baked: board",
+    "Baked: board and portraits",
+    "Device: code as sent (gzip)",
+    "Device: code (brotli)"
+   ],
+   "unit": "kB",
+   "kinds": [
+    "",
+    "counted from the manifest",
+    "counted from the manifest",
+    "measured",
+    "measured"
+   ],
+   "rows": [
+    [
+     "5",
+     "2599.9",
+     "3630.7",
+     "248.4",
+     "204.9"
+    ],
+    [
+     "15",
+     "6224.7",
+     "8407.6",
+     "256.7",
+     "212.4"
+    ],
+    [
+     "40 (all 28)",
+     "10640.6",
+     "14169.0",
+     "257.4",
+     "213.0"
+    ]
+   ],
+   "files": [
+    [
+     "5",
+     "13.5",
+     "21.9",
+     "9"
+    ],
+    [
+     "15",
+     "32.9",
+     "50.7",
+     "11.8"
+    ],
+    [
+     "28",
+     "57",
+     "86",
+     "12"
+    ]
+   ],
+   "note": "Gunner only, as in the prototype. Expected bytes when the combinations met are any n of the 28, each choice equally likely. Pictures counted from the manifest, code measured by building."
+  },
+  "outlook": {
+   "rows": [
+    [
+     "5",
+     "3348.5",
+     "4735.5",
+     "257.5",
+     "212.7"
+    ],
+    [
+     "15",
+     "9326.5",
+     "13057.0",
+     "272.9",
+     "226.4"
+    ],
+    [
+     "40",
+     "21484.0",
+     "29803.7",
+     "277.1",
+     "230.2"
+    ]
+   ],
+   "note": "All seven guns, an outlook (not built): 196 combinations, 48 of them with pieces not baked yet counted at the measured mean of their kind."
+  },
+  "basis": "RENDER's chunk (src/rpg/live/render)",
+  "codeRows": {
+   "columns": [
+    "Code",
+    "As sent (gzip)",
+    "Brotli"
+   ],
+   "unit": "kB",
+   "kind": "measured",
+   "rows": [
+    [
+     "Fetched once, with the first Gunner (the renderer's chunk, the parts, the Gunner)",
+     "236.6",
+     "194.2"
+    ],
+    [
+     "three.js, as the art code uses it",
+     "186.4",
+     "151.5"
+    ],
+    [
+     "three.js, the least any renderer needs",
+     "129.0",
+     "106.1"
+    ],
+    [
+     "The shared kit, parts, base and picture code",
+     "34.7",
+     "30.1"
+    ],
+    [
+     "The Gunner's model",
+     "2.2",
+     "1.9"
+    ],
+    [
+     "Second weapon: cannon",
+     "3.4",
+     "3.1"
+    ],
+    [
+     "Second weapon: missile",
+     "3.0",
+     "2.7"
+    ],
+    [
+     "Second weapon: railgun",
+     "3.3",
+     "3.0"
+    ],
+    [
+     "Second weapon: arc",
+     "1.3",
+     "1.2"
+    ],
+    [
+     "Second weapon: beam",
+     "4.6",
+     "4.1"
+    ],
+    [
+     "Second weapon: plasma (with the model it borrows from)",
+     "5.3",
+     "4.7"
+    ],
+    [
+     "In the game's main bundle (the renderer's small entry)",
+     "2.4",
+     "2.1"
+    ]
+   ]
+  },
+  "addedOnce": {
+   "gzip": 236634,
+   "brotli": 194215
+  },
+  "savedPerCombination": {
+   "oneWithout": 359734,
+   "oneWith": 661339,
+   "average": 379370,
+   "averageWithPortrait": 503244
+  },
+  "breakEven": {
+   "gzip": 1,
+   "brotli": 1
+  }
+ }
+}

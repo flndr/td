@@ -252,7 +252,27 @@ async function renderBuild(entry: string) {
     return w ? 'gun ' + w[1] : s ? 'hardware ' + s[1] : m || c.modules.map(rel).slice(0, 3).join(', ');
   };
   const onDemand = chunks.filter((c) => !inEntry.has(c.file) && !once.includes(c.file));
+  // the same as a DeviceBuild, so that a visit can be counted with RENDER's real files
+  const baseFiles = [...inEntry, ...once];
+  const asPart = (c: Chunk, label: string) => {
+    const needsFiles = [...closure(chunks, c.file)].filter((f) => f !== c.file && !baseFiles.includes(f));
+    return { label, size: c.size, files: [c.file], modules: c.modules.map(rel), needs: sumFiles(chunks, needsFiles), needsFiles };
+  };
+  const device: DeviceBuild = {
+    three: { label: 'three.js', size: add(...chunks.filter((c) => c.modules.some((m) => RX.three.test(m))).map((c) => c.size)), files: [], modules: [] },
+    shared: { label: 'entry and engine', size: sumFiles(chunks, baseFiles), files: baseFiles, modules: [] },
+    guns: {}, hardware: {}, whole: add(...chunks.map((c) => c.size)), chunks: chunks.length, plain: { size: add(...chunks.map((c) => c.size)), chunks: chunks.length },
+    fileSizes: Object.fromEntries(chunks.map((c) => [c.file, c.size])), baseFiles,
+  };
+  for (const c of onDemand) {
+    const m = c.facade ? rel(c.facade) : '';
+    const w = /art\/rpg\/weapons\/(\w+)\.js$/.exec(m), sc = /art\/rpg\/secondary\/(\w+)\.js$/.exec(m);
+    if (w) device.guns[w[1]] = asPart(c, w[1]); else if (sc) device.hardware[sc[1]] = asPart(c, sc[1]);
+  }
+  const g = device.guns.gunner;
+  const addedOnce = g ? add(sumFiles(chunks, baseFiles), g.size, g.needs) : null;
   return {
+    device, addedOnce, mainBundle: sumFiles(chunks, inEntry),
     entry: rel(entry), files: chunks.length, whole: add(...chunks.map((c) => c.size)),
     entryChunk: { size: sumFiles(chunks, inEntry), files: [...inEntry], three: [...inEntry].some((f) => chunks.find((c) => c.file === f)!.modules.some((m) => RX.three.test(m))) },
     engineOnce: { size: sumFiles(chunks, once), files: once.map((f) => { const c = chunks.find((x) => x.file === f)!; return { file: f, size: c.size, three: c.modules.some((m) => RX.three.test(m)), modules: c.modules.length }; }) },
@@ -431,6 +451,17 @@ async function main() {
     gunner: { gzipBoard: breakEven(gunnerCombos, gunner, 'gzip', false), gzipWithPortraits: breakEven(gunnerCombos, gunner, 'gzip', true), brotliBoard: breakEven(gunnerCombos, gunner, 'brotli', false), brotliWithPortraits: breakEven(gunnerCombos, gunner, 'brotli', true) },
     allGunsOutlook: { gzipBoard: breakEven(allCombos, all, 'gzip', false), gzipWithPortraits: breakEven(allCombos, all, 'gzip', true), brotliBoard: breakEven(allCombos, all, 'brotli', false), brotliWithPortraits: breakEven(allCombos, all, 'brotli', true) },
   };
+  // the same with RENDER's real files, when its entry stands: the page shows these (what would ship)
+  const real = renderB?.device ?? null;
+  const realVisits = real ? { gunner: VISITS.map((n) => visit(gunnerCombos, real, n, false)), allGunsOutlook: VISITS.map((n) => visit(allCombos, real, n, true)) } : null;
+  const realBe = real ? { gzipBoard: breakEven(gunnerCombos, real, 'gzip', false), gzipWithPortraits: breakEven(gunnerCombos, real, 'gzip', true), brotliBoard: breakEven(gunnerCombos, real, 'brotli', false), brotliWithPortraits: breakEven(gunnerCombos, real, 'brotli', true) } : null;
+  const basis = real ? 'RENDER\'s chunk (src/rpg/live/render)' : 'the scratch entry of scripts/live-sizes.ts (RENDER\'s entry did not stand)';
+  const pageOnce = renderB?.addedOnce ?? addedOnce;
+  const pageVisits = realVisits?.gunner ?? visitsGunner, pageOutlook = realVisits?.allGunsOutlook ?? visitsAll, pageBe = realBe ?? be.gunner;
+  // a second weapon's module beyond what the Gunner already brought (its own chunk, and anything it loads that the
+  // Gunner did not: with RENDER's split the shared parts chunk comes with the Gunner)
+  const withGunner = new Set(real?.guns.gunner ? [...real.guns.gunner.files, ...real.guns.gunner.needsFiles] : []);
+  const pageHw: Record<string, Size> = Object.fromEntries(Object.entries(gunner.hardware).map(([k, x]) => [k, real?.hardware[k] ? add(real.hardware[k].size, ...real.hardware[k].needsFiles.filter((f) => !withGunner.has(f)).map((f) => real.fileSizes[f])) : x.size]));
   // the smallest single combination against the code: how far the code is from what one tower's pictures weigh
   const smallestBoard = Math.min(...gunnerCombos.map((c) => sumOf(c.board))) + baseBoard;
 
@@ -471,7 +502,7 @@ async function main() {
         hardware: Object.fromEntries(Object.entries(all.hardware).map(([k, v]) => [k, { own: v.size, alsoLoads: v.needsFiles, alsoLoadsSize: v.needs }])),
         everything: all.whole, files: all.chunks,
       },
-      renderChunk: renderB ? { kind: M, ...renderB } : { kind: 'not measured', why: renderErr ?? 'RENDER\'s entry (src/rpg/live/render/index.ts) did not stand when this was made' },
+      renderChunk: renderB ? { kind: M, entry: renderB.entry, files: renderB.files, whole: renderB.whole, inTheMainBundle: renderB.mainBundle, entryChunk: renderB.entryChunk, engineOnce: renderB.engineOnce, onDemand: renderB.onDemand, addedOnceForAGunner: renderB.addedOnce, note: 'as Vite splits it by itself; the entry is the small typed part the game imports (in the main bundle), the engine chunk with three.js is fetched once, the model chunks on demand' } : { kind: 'not measured', why: renderErr ?? 'RENDER\'s entry (src/rpg/live/render/index.ts) did not stand when this was made' },
       buildMs,
     },
     pictures: {
@@ -495,14 +526,16 @@ async function main() {
     },
     visits: {
       how: 'A visit in which the player meets n different tower combinations, every choice of n among the combinations equally likely: the exact expected bytes and files. Baked: the board base (and portrait base) and each picture once (a head and its shadow are shared between combinations). Device: three.js and the shared code once, a gun\'s and a second weapon\'s module once if any tower met uses it, no pictures. The Gunner has 28 combinations: 40 different Gunners cannot be met (counted as all 28).',
+      basis: 'scratch entry; withRendersChunk: the same with RENDER\'s real files',
       gunner: visitsGunner,
+      withRendersChunk: realVisits, breakEvenWithRendersChunk: realBe,
       allGunsOutlook: { kind: `outlook; ${allCombos.filter((c) => c.extrapolated).length} of the ${allCombos.length} combinations have pieces not baked yet, counted at the measured mean of their kind (${X})`, visits: visitsAll },
     },
     breakEven: { ...be, smallestGunnerOnTheBoard: smallestBoard, meaning: 'the smallest number of different combinations met in a visit from which device rendering downloads fewer bytes than the baked pictures; null: not within the combinations there are' },
     requests: {
       kind: C,
       baked: { perCombination: { board: 'the head atlas and its shadow atlas (2 files), with a second weapon the head atlas, the hardware atlas and its shadow atlas (3; the head atlas shared between the combinations of one head)', portrait: '1 layer, with a second weapon 2' }, once: 'the board base (1), the portrait base (1)', gunnerWhole: 1 + G.heads * 2 + G.hardwareSets * 2 + 1 + G.portraitLayers },
-      device: { files: gunner.chunks, asViteSplitsIt: gunner.plain.chunks, note: 'once: three.js, its addons, the shared code, the entry (and the bundler\'s helpers); then one file for the Gunner and one per second weapon met; no picture files for Gunners' },
+      device: { files: gunner.chunks, asViteSplitsIt: gunner.plain.chunks, note: 'once: three.js (with its two addons), the shared code, the entry and the bundler\'s helpers; then one file for the Gunner and one per second weapon met; no picture files for Gunners' },
       visits: [...visitsGunner, ...visitsAll].map((v) => ({ combinations: v.combinations, outlook: v.outlook, baked: v.baked.files, bakedWithPortraits: v.baked.filesWithPortraits, device: v.device.files })),
     },
     cache: {
@@ -518,27 +551,42 @@ async function main() {
     },
     page: null as unknown,
   };
-  const v = visitsGunner;
-  const perHw = hwAll.gzip / Object.keys(gunner.hardware).length;
-  const sentence = `Rendering the Gunner on the device adds ${kB(addedOnce.gzip)} kB of code once as GitHub Pages sends it (${kB(addedOnce.brotli)} kB with brotli), and about ${kB(perHw)} kB for each second weapon met. ` +
+  const v = pageVisits;
+  const perHw = add(...Object.values(pageHw)).gzip / Object.keys(pageHw).length;
+  const sentence = `Rendering the Gunner on the device adds ${kB(pageOnce.gzip)} kB of code once as GitHub Pages sends it (${kB(pageOnce.brotli)} kB with brotli), and about ${kB(perHw)} kB for each second weapon met. ` +
     `It then downloads no Gunner pictures: ${kB(G.comboBoardNoHardware!.mean)} kB for one combination on the board without a second weapon, ${kB(G.comboBoardWithHardware!.mean)} kB with one, ${kB(avgBoard)} kB a combination averaged over all 28 (${kB(avgBoth)} kB with the portraits). ` +
-    (be.gunner.gzipBoard === 1 ? 'So it downloads less from the first Gunner a player meets.' : be.gunner.gzipBoard ? `It downloads less from ${be.gunner.gzipBoard} different Gunner combinations in a visit.` : 'It does not download less within the Gunner\'s 28 combinations.');
+    (pageBe.gzipBoard === 1 ? 'So it downloads less from the first Gunner a player meets.' : pageBe.gzipBoard ? `It downloads less from ${pageBe.gzipBoard} different Gunner combinations in a visit.` : 'It does not download less within the Gunner\'s 28 combinations.');
   json.page = {
     sentence,
     table: {
       columns: ['Different Gunners met', 'Baked: board', 'Baked: board and portraits', 'Device: code as sent (gzip)', 'Device: code (brotli)'],
       unit: 'kB',
+      kinds: ['', C, C, M, M],
       rows: v.map((x) => [x.combinations === x.combinationsCounted ? String(x.combinations) : `${x.combinations} (all 28)`, kB(x.baked.board), kB(x.baked.boardAndPortraits), kB(x.device.code.gzip), kB(x.device.code.brotli)]),
       files: v.map((x) => [String(x.combinationsCounted), String(x.baked.files), String(x.baked.filesWithPortraits), String(x.device.files)]),
       note: 'Gunner only, as in the prototype. Expected bytes when the combinations met are any n of the 28, each choice equally likely. Pictures counted from the manifest, code measured by building.',
     },
     outlook: {
-      rows: visitsAll.map((x) => [String(x.combinations), kB(x.baked.board), kB(x.baked.boardAndPortraits), kB(x.device.code.gzip), kB(x.device.code.brotli)]),
+      rows: pageOutlook.map((x) => [String(x.combinations), kB(x.baked.board), kB(x.baked.boardAndPortraits), kB(x.device.code.gzip), kB(x.device.code.brotli)]),
       note: `All seven guns, an outlook (not built): 196 combinations, ${allCombos.filter((c) => c.extrapolated).length} of them with pieces not baked yet counted at the measured mean of their kind.`,
     },
-    addedOnce: { gzip: addedOnce.gzip, brotli: addedOnce.brotli },
+    basis,
+    // the code as a small table, ready to show: [what, gzip kB, brotli kB, measured]
+    codeRows: {
+      columns: ['Code', 'As sent (gzip)', 'Brotli'], unit: 'kB', kind: M,
+      rows: [
+        ...(renderB?.addedOnce ? [['Fetched once, with the first Gunner (the renderer\'s chunk, the parts, the Gunner)', kB(renderB.addedOnce.gzip), kB(renderB.addedOnce.brotli)]] : []),
+        ['three.js, as the art code uses it', kB(gunner.three.size.gzip), kB(gunner.three.size.brotli)],
+        ['three.js, the least any renderer needs', kB(floor.gzip), kB(floor.brotli)],
+        ['The shared kit, parts, base and picture code', kB(gunner.shared.size.gzip), kB(gunner.shared.size.brotli)],
+        ['The Gunner\'s model', kB(gunner.guns.gunner.size.gzip), kB(gunner.guns.gunner.size.brotli)],
+        ...Object.entries(pageHw).map(([k, x]) => [`Second weapon: ${k}${real && real.hardware[k]?.needsFiles.some((f) => !withGunner.has(f)) ? ' (with the model it borrows from)' : ''}`, kB(x.gzip), kB(x.brotli)]),
+        ...(renderB ? [['In the game\'s main bundle (the renderer\'s small entry)', kB(renderB.mainBundle.gzip), kB(renderB.mainBundle.brotli)]] : []),
+      ],
+    },
+    addedOnce: { gzip: pageOnce.gzip, brotli: pageOnce.brotli },
     savedPerCombination: { oneWithout: G.comboBoardNoHardware!.mean, oneWith: G.comboBoardWithHardware!.mean, average: avgBoard, averageWithPortrait: avgBoth },
-    breakEven: { gzip: be.gunner.gzipBoard, brotli: be.gunner.brotliBoard },
+    breakEven: { gzip: pageBe.gzipBoard, brotli: pageBe.brotliBoard },
   };
 
   // --- print
@@ -564,6 +612,7 @@ async function main() {
     console.log(`  the entry (main bundle): ${sz(renderB.entryChunk.size).join(' / ')}${renderB.entryChunk.three ? '  CONTAINS three.js' : ''}`);
     console.log(`  the engine chunk with what it imports, once: ${sz(renderB.engineOnce.size).join(' / ')}`);
     for (const f of renderB.engineOnce.files) console.log(`    ${f.file}: ${sz(f.size).join(' / ')}${f.three ? ' (three.js)' : ''}`);
+    if (renderB.addedOnce) console.log(`  added once for a Gunner (entry, engine, the Gunner and what it loads): ${sz(renderB.addedOnce).join(' / ')}`);
     for (const f of renderB.onDemand) console.log(`  on demand, ${f.what}: ${sz(f.size).join(' / ')}${f.alsoLoads.length ? ' (also loads ' + f.alsoLoads.join(', ') + ')' : ''}`);
   } else console.log(`\nRENDER's entry: not measured (${renderErr ?? 'src/rpg/live/render/index.ts does not stand yet'})`);
 
@@ -585,6 +634,7 @@ async function main() {
     `${x.outlook ? 'all guns (outlook)' : 'Gunner'}: ${x.combinations}${x.combinations !== x.combinationsCounted ? ' (all ' + x.combinationsCounted + ')' : ''}`,
     kB(x.baked.board), kB(x.baked.boardAndPortraits), `${x.baked.files} / ${x.baked.filesWithPortraits}`, kB(x.device.code.gzip), kB(x.device.code.brotli), String(x.device.files),
   ]), ['combinations met', 'baked board', 'baked +portraits', 'files', 'device gzip', 'device brotli', 'files']));
+  if (realVisits) console.log('\nThe same with RENDER\'s files:\n' + table([...realVisits.gunner, ...realVisits.allGunsOutlook].map((x) => [`${x.outlook ? 'all guns (outlook)' : 'Gunner'}: ${x.combinationsCounted}`, kB(x.device.code.gzip), kB(x.device.code.brotli), String(x.device.files)]), ['combinations met', 'device gzip', 'device brotli', 'files']));
   console.log(`\nDevice rendering downloads less from: Gunner ${be.gunner.gzipBoard} combination(s) (gzip; brotli ${be.gunner.brotliBoard}); all guns ${be.allGunsOutlook.gzipBoard} (brotli ${be.allGunsOutlook.brotliBoard}). The smallest single Gunner on the board, base included: ${kB(smallestBoard)} kB.`);
   console.log(`Kept decoded, all 28 Gunner board sets: ${MB(heads312 + hw312)} MB at 312 px a tile, about ${MB((heads312 + hw312) * k2)} MB at ${PHONE_PPT}; portraits at ${PORTRAIT_PX} px: ${MB(json.cache.keptDecoded.portraits.all28)} MB.`);
   console.log('\n' + sentence);

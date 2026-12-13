@@ -37,7 +37,8 @@ export interface LabBench {
   title: string;
   /** One or two plain sentences: what it measures. */
   about: string;
-  /** About how many runs the quick setting has, and a hint of the time it takes in a browser. */
+  /** How many runs the quick setting has, and about how long it took in headless Chromium on the shared machine
+   *  (13 December 2026). */
   size: string;
   /** The equivalent command line (quick setting). */
   command(configId: string): string;
@@ -68,7 +69,7 @@ export const LAB_BENCHES: readonly LabBench[] = [
   {
     id: 'support-counterfactual', kind: 'support.counterfactual', title: 'Support: what a support tower adds',
     about: 'Each stored support case with and without its element (or mechanics) muted, same seeds: what the support adds beyond its own damage (section 11).',
-    size: '32 runs, under a minute',
+    size: '32 runs, about 10 s in a browser',
     command: (c) => `bun scripts/balance.ts support-counterfactual --quick${cfgFlag(c)}`,
     async run(ctx) {
       const cases = SUPPORT_CASES.map((c) => ({ ...c, compositions: c.compositions.slice(0, 1) }));
@@ -79,7 +80,7 @@ export const LAB_BENCHES: readonly LabBench[] = [
   {
     id: 'support-opportunity', kind: 'support.opportunity', title: 'Support: the same pad given to another tower',
     about: 'Each support case against the same pad and level given to a direct damage tower instead (section 11, A against C).',
-    size: '64 runs, about a minute',
+    size: '64 runs, about 25 s',
     command: (c) => `bun scripts/balance.ts support-opportunity --quick${cfgFlag(c)}`,
     async run(ctx) {
       const cases = SUPPORT_CASES.map((c) => ({ ...c, compositions: c.compositions.slice(0, 1) }));
@@ -90,7 +91,7 @@ export const LAB_BENCHES: readonly LabBench[] = [
   {
     id: 'synergy', kind: 'support.synergy', title: 'Synergy: interaction value of watched pairs',
     about: 'For each watched pair over a baseline defence: B, B+A, B+C and B+A+C on the same seeds, and the interaction value of section 11.5 with its interval.',
-    size: '144 runs, one to two minutes',
+    size: '144 runs, about 20 s',
     command: (c) => `bun scripts/balance.ts synergy --quick${cfgFlag(c)}`,
     async run(ctx) {
       const pairs = WATCHED_PAIRS.map((p) => ({ ...p, compositions: p.compositions.slice(0, 1) }));
@@ -101,35 +102,35 @@ export const LAB_BENCHES: readonly LabBench[] = [
   {
     id: 'invest-keystones', kind: 'invest.keystones', title: 'Element keystones at equal element points',
     about: 'The 24 element keystones on the Gatling in their intended situation and in unrelated ones, compared at equal element points (section 8.3).',
-    size: 'a few hundred runs, a few minutes',
+    size: '369 runs, about 20 s',
     command: (c) => `bun scripts/balance.ts invest keystones --quick${cfgFlag(c)}`,
     run: (ctx) => investKeystones({ quick: true, config: ctx.config, command: `bun scripts/balance.ts invest keystones --quick${cfgFlag(ctx.configRef.id)}` }, ctx.run),
   },
   {
     id: 'invest-forms', kind: 'invest.forms', title: 'The 18 forms at equal level',
     about: 'Every gun plain and in each of its three forms at the same level in five situations, beside a sample of synergies (sections 3.2, 16).',
-    size: 'a few hundred runs, a few minutes',
+    size: '420 runs, about 35 s',
     command: (c) => `bun scripts/balance.ts invest forms --quick${cfgFlag(c)}`,
     run: (ctx) => investForms({ quick: true, config: ctx.config, command: `bun scripts/balance.ts invest forms --quick${cfgFlag(ctx.configRef.id)}` }, ctx.run),
   },
   {
     id: 'invest-equal', kind: 'invest.equal', title: 'Equal investment: many cheap towers or few trained ones',
     about: 'Alternative defences bought with the same gold, experience or lanes, compared amount by amount (sections 3.2, 6.2).',
-    size: 'a few hundred runs, a few minutes',
+    size: '117 runs, about 20 s',
     command: (c) => `bun scripts/balance.ts invest equal --quick${cfgFlag(c)}`,
     run: (ctx) => investEqual({ quick: true, config: ctx.config, command: `bun scripts/balance.ts invest equal --quick${cfgFlag(ctx.configRef.id)}` }, ctx.run),
   },
   {
     id: 'invest-marginal', kind: 'invest.marginal', title: 'Marginal value of each upgrade step',
     about: 'What each lane step, upgrade and element step adds for what it costs (sections 10.5, 16.2).',
-    size: 'a few hundred runs, a few minutes',
+    size: '252 runs, about 30 s',
     command: (c) => `bun scripts/balance.ts invest marginal --quick${cfgFlag(c)}`,
     run: (ctx) => investMarginal({ quick: true, config: ctx.config, command: `bun scripts/balance.ts invest marginal --quick${cfgFlag(ctx.configRef.id)}` }, ctx.run),
   },
   {
     id: 'matrix-formation', kind: 'matrix.formation', title: 'Forms against formations',
     about: 'The 18 forms at level 20 against the 17 formations on the straight lane at two densities: targeting, density, overkill (sections 6.2, 8.1).',
-    size: '612 runs, a few minutes',
+    size: '612 runs, about 20 s',
     command: (c) => `bun scripts/balance.ts matrix formation --quick${cfgFlag(c)}`,
     run(ctx) {
       const plan = planFormation({ quick: true, config: ctx.configRef.id, command: this.command(ctx.configRef.id) });
@@ -139,7 +140,7 @@ export const LAB_BENCHES: readonly LabBench[] = [
   {
     id: 'matrix-element-enemy', kind: 'matrix.element-enemy', title: 'Elements against enemies',
     about: 'The eight elements, root and each branch to its keystone, on two carrier guns against nine archetypes: what the element adds (section 8.2).',
-    size: '594 runs, a few minutes',
+    size: '594 runs, about 30 s',
     command: (c) => `bun scripts/balance.ts matrix element-enemy --quick${cfgFlag(c)}`,
     run(ctx) {
       const plan = planElementEnemy({ quick: true, config: ctx.configRef.id, command: this.command(ctx.configRef.id) });
@@ -149,7 +150,7 @@ export const LAB_BENCHES: readonly LabBench[] = [
   {
     id: 'matrix-tower-enemy', kind: 'matrix.tower-enemy', title: 'Guns against enemies',
     about: 'Every gun, plain and each form, at levels 1 and 20 against the 13 archetypes, graded beside the owner\'s table of guns against enemies (section 8.1, 13).',
-    size: '2340 runs, several minutes',
+    size: '2340 runs, about a minute',
     command: (c) => `bun scripts/balance.ts matrix tower-enemy --quick${cfgFlag(c)}`,
     run(ctx) {
       const plan = planTowerEnemy({ quick: true, config: ctx.configRef.id, command: this.command(ctx.configRef.id) });
@@ -159,7 +160,7 @@ export const LAB_BENCHES: readonly LabBench[] = [
   {
     id: 'progress-threat', kind: 'progress.threat', title: 'Threat calibration',
     about: 'How much of each enemy kind two defences hold at wave 100, beside the game\'s own threat cost (section 12).',
-    size: 'several hundred runs, several minutes',
+    size: '290 runs, about 15 s',
     command: (c) => `bun scripts/balance.ts progress-threat --quick${cfgFlag(c)}`,
     run(ctx) {
       const groups: Record<string, string> = { archetypes: 'archetype', modifiers: 'modifier', tiers: 'tier' };
@@ -172,14 +173,14 @@ export const LAB_BENCHES: readonly LabBench[] = [
   {
     id: 'progress-game', kind: 'progress.game', title: 'Full games by policy',
     about: 'The generalist and heavy policies each play waves 1 to 100 from the starting gold under the game\'s rules: how far they get, what they built (section 17).',
-    size: '2 full games, a few minutes',
+    size: '2 full games to wave 100, about 15 s',
     command: (c) => `bun scripts/balance.ts progress-game --quick${cfgFlag(c)}`,
     run: (ctx) => progressGame({ ...progressCommon(ctx, 'progress-game'), policies: QUICK_POLICIES, toWave: 100 }, ctx.games),
   },
   {
     id: 'progress-waves', kind: 'progress.waves', title: 'Wave difficulty',
     about: 'Eight campaign waves against the boards the two quick policies built, and how sensitive each wave is to placement, targeting and element (section 15.3). Plays the two games first unless they are already played.',
-    size: '2 full games and a few hundred wave runs, several minutes',
+    size: 'the 2 games (once a visit) and 84 wave runs, about 20 s',
     command: (c) => `bun scripts/balance.ts progress-waves --quick${cfgFlag(c)}`,
     run(ctx) {
       const waves = [5, 9, 12, 19, 25, 31, 35, 40];
@@ -189,7 +190,7 @@ export const LAB_BENCHES: readonly LabBench[] = [
   {
     id: 'progress-economy', kind: 'progress.economy', title: 'Economy: gold, experience and unlocks',
     about: 'Gold and experience over the waves of the two quick games, when each unlock is reachable, and buying a tower against training at waves 20 and 40 (section 16).',
-    size: '2 full games and a few dozen runs, a few minutes',
+    size: 'the 2 games (once a visit) and 12 runs, about 15 s',
     command: (c) => `bun scripts/balance.ts progress-economy --quick${cfgFlag(c)}`,
     run: (ctx) => progressEconomy({ ...progressCommon(ctx, 'progress-economy'), policies: QUICK_POLICIES, toWave: 100, buyWaves: [20, 40] }, ctx.games, (jobs) => ctx.run(jobs, 'totals')),
   },

@@ -123,7 +123,7 @@ export function planElementEnemy(o: ElementEnemyOptions = {}): MatrixPlan<Elemen
       `Level ${level}: 13 element points, one whole branch with its keystone; a root row spends no element point. The carrier without an element is the reference of every row.`,
       'Direct effect: what the element adds to effective damage and to the share of threat eliminated, paired over seeds against the carrier without it (STATS comparePaired); with fewer than 3 seeds the verdict is "too few samples".',
       'Tactical contribution: the telemetry\'s element section and the tiles of walking the enemies lost, beside the carrier without the element. Slows are not attributed to an element by the engine; with one tower on the board, the difference to the carrier alone is the element\'s.',
-      `Relative effectiveness: the share against the median of the comparable rows in the column (root rows together, branch rows together, on the same carrier); at or below ${MIN_REFERENCE} no ratio.`,
+      `Relative effectiveness: the removal rate (threat eliminated per second the tower had a target) against the median of the comparable rows in the column (root rows together, branch rows together, on the same carrier); at or below ${MIN_REFERENCE} no ratio.`,
       'Expected: the archetypes the element\'s own picker text names (data counters, read as archetypes here), and the brief\'s words (section 13): both claims (hypothesis), not targets with a grade.',
     ],
   };
@@ -176,6 +176,7 @@ export function assembleElementEnemy(plan: MatrixPlan<ElementEnemyCell>, samples
     { key: 'element', label: 'element', provenance: 'measured' },
     { key: 'variant', label: 'variant', provenance: 'measured', description: 'none (the carrier alone), root, or the branch bought whole with its keystone.' },
     { key: 'enemy', label: 'enemy', provenance: 'measured' },
+    { key: 'rate', label: 'removal rate', unit: 'threat/s', provenance: 'derived', higherIsBetter: true, description: 'Threat the tower eliminated per second it had a target, per seed over its runs: the graded figure.' },
     { key: 'share', label: 'threat eliminated', unit: '%', provenance: 'derived', higherIsBetter: true, description: 'As in tower-enemy: per seed over the variations, then over the seeds.' },
     { key: 'shareAdded', label: 'share added', unit: '%', provenance: 'derived', higherIsBetter: true, description: 'Share minus the carrier alone\'s, paired over seeds (STATS comparePaired); verdict in the cell.' },
     { key: 'effective', label: 'effective damage', unit: 'damage', provenance: 'measured', higherIsBetter: true, description: 'Health and shield removed by the tower, mean per run.' },
@@ -191,7 +192,7 @@ export function assembleElementEnemy(plan: MatrixPlan<ElementEnemyCell>, samples
     { key: 'triggers', label: 'triggers', provenance: 'measured', description: 'The element\'s spreads, explosions and chains together per run (mean; each apart in the note).' },
     { key: 'walkLost', label: 'walking lost', unit: 'tiles', provenance: 'measured', description: 'Tiles of walking all enemies lost to slows and stuns, mean per run.' },
     { key: 'walkLostAdded', label: 'walking lost added', unit: 'tiles', provenance: 'derived', description: 'Minus the carrier alone\'s, paired over seeds (STATS comparePaired).' },
-    { key: 'relative', label: 'relative', unit: 'x', provenance: 'derived', description: 'Share over the median of the comparable rows (root or branch rows of the same carrier) in the column.' },
+    { key: 'relative', label: 'relative', unit: 'x', provenance: 'derived', description: 'Removal rate over the median of the comparable rows (root or branch rows of the same carrier) in the column.' },
     { key: 'grade', label: 'grade', provenance: 'derived', description: 'Band of the relative effectiveness (BRIEF_BANDS, hypothesis).' },
     { key: 'expected', label: 'expected', provenance: 'hypothesis', description: 'Whether the element\'s picker text names this archetype (data counters as read here).' },
     { key: 'brief', label: 'brief', provenance: 'hypothesis', description: 'The brief\'s words for the element (section 13).' },
@@ -211,7 +212,7 @@ export function assembleElementEnemy(plan: MatrixPlan<ElementEnemyCell>, samples
       key: `${c.row}|${c.enemy}`, label: `${c.label} against ${c.enemy}`, group: c.carrier,
       cells: {
         carrier: c.carrier, element: c.element ?? 'none', variant: c.variant, enemy: c.enemy,
-        share: { ...f.stat.share, ...repro },
+        rate: { ...f.stat.rate, ...repro }, share: { ...f.stat.share, ...repro },
         shareAdded: cmpCell(sc), effective: f.stat.effective, effectiveAdded: cmpCell(ec), lastingShare: f.stat.lastingShare,
         elementDamage: elCell(i, (e) => e.effective), statusSeconds: elCell(i, (e) => e.statusSeconds), freezeSeconds: elCell(i, (e) => e.freezeSeconds),
         pullTiles: elCell(i, (e) => e.pullTiles), armourRemoved: elCell(i, (e) => e.armourRemoved), vulnerability: elCell(i, (e) => e.vulnerability),
@@ -243,7 +244,7 @@ export function assembleElementEnemy(plan: MatrixPlan<ElementEnemyCell>, samples
 
   const summary = [
     `Measured: ${plan.runs.length} runs, ${rows.length} rows (carriers alone and with each element's root and branches) against ${enemies.length} archetypes, ${plan.seeds.length} seed(s).`,
-    'Each cell has the share of threat eliminated and its relative effectiveness, what the element adds against the carrier alone (paired over seeds), and its tactical figures from the telemetry.',
+    'Each cell has the share of threat eliminated (ungraded) and the relative effectiveness of its removal rate, what the element adds against the carrier alone (paired over seeds), and its tactical figures from the telemetry.',
     'Which archetypes an element is expected to counter is the game\'s picker text and the brief\'s words, both claims; nothing here is a target grade.',
   ].join(' ');
   return seal({
@@ -251,8 +252,8 @@ export function assembleElementEnemy(plan: MatrixPlan<ElementEnemyCell>, samples
     engine: o.engine ?? '', config: { id: plan.configId, hash: o.configHash ?? '', ...(o.configVersion !== undefined ? { version: o.configVersion } : {}) }, seeds: plan.seeds, runs: plan.runs.length,
     tables: [
       { id: 'grades', title: 'Elements against enemies: relative effectiveness', rowLabel: 'carrier and element', view: 'heatmap', rows: gradeRows,
-        columns: enemies.map((e) => ({ key: e, label: e, unit: 'x', provenance: 'derived' as const, higherIsBetter: true, description: `Share of ${e}'s threat eliminated over the median of the comparable rows; band; 'expected' when the element's picker text names it (hypothesis).` })),
-        description: 'Each cell: the share of threat eliminated relative to the median of the comparable rows (root rows, branch rows, on the same carrier) and its band. The carrier alone is its own group.' },
+        columns: enemies.map((e) => ({ key: e, label: e, unit: 'x', provenance: 'derived' as const, higherIsBetter: true, description: `Removal rate against ${e} (threat eliminated per second with a target) over the median of the comparable rows; band; 'expected' when the element's picker text names it (hypothesis).` })),
+        description: 'Each cell: the removal rate relative to the median of the comparable rows (root rows, branch rows, on the same carrier) and its band. The carrier alone is its own group.' },
       { id: 'effects', title: 'Direct effect and tactical contribution', rowLabel: 'element against enemy', view: 'table', columns: cols, rows: longRows,
         description: 'What the element adds (paired against the carrier alone) and what it did (telemetry element section, walking lost).' },
       { id: 'added', title: 'Where the element clearly adds to the share eliminated', rowLabel: 'carrier and element', view: 'table', rows: addRows,

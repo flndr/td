@@ -268,7 +268,7 @@ export async function investEqual(o: EqualOptions, runner: Runner): Promise<Benc
       cells.threatPerPoint = val(per.perDimension.weaponPoints);
       cells.threatPerPad = val(per.perDimension.pads);
       cells.damagePerGold = val(perInvestment(dmg, { gold: v.gold }).perDimension.gold);
-      return { key: row, label: alt.label, group: set.family, cells };
+      return { key: row, label: `${set.family} w${set.wave}: ${alt.label}`, group: set.family, cells };
     });
     return {
       id: slug(`${set.family}-w${set.wave}`), title: `${set.family}: ${set.title}`, rowLabel: 'alternative', columns: cols, rows,

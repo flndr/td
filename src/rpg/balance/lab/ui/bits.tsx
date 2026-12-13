@@ -25,7 +25,8 @@ export function PvKey() {
   );
 }
 
-export const fmt = (v: number | null | undefined, unit = ''): string => (v === null || v === undefined || Number.isNaN(v) ? '–' : fmtNumber(v, unit));
+/** A number as REPORTS writes it; float dust below 1e-9 is shown as 0 (display only). */
+export const fmt = (v: number | null | undefined, unit = ''): string => (v === null || v === undefined || Number.isNaN(v) ? '–' : fmtNumber(Math.abs(v) < 1e-9 ? 0 : v, unit));
 
 /** One figure in a tile, with its provenance. */
 export function Tile({ label, value, p, sub }: { label: string; value: ComponentChildren; p: Provenance; sub?: ComponentChildren }) {

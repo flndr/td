@@ -176,7 +176,7 @@ function TowerCard({ t, i }: { t: TowerSpec; i: number }) {
             ) : null}
             <Select label="Targeting" id={id('t')} value={p.targeting} options={[{ id: '', label: 'the weapon\'s default' }, ...TARGETING_LIST.map((m) => ({ id: m, label: m }))]} onChange={(v) => put({ targeting: v as KeyParts['targeting'] })} />
           </div>
-          {p.kind === 'ranks' ? <TextField label="Ranks, bought in this order" id={id('r')} value={p.ranks} mono onChange={(v) => put({ ranks: v })} hint="for example power@9+velocity+2nd:arc (names of the weapon's, pairing's or element's tree)" /> : null}
+          {p.kind === 'ranks' ? <TextField label="Ranks, bought in this order" id={id('r')} value={p.ranks} mono onChange={(v) => put({ ranks: v })} hint="for example power@9+hypervelocity+2nd:arc (names of the weapon's, pairing's or element's tree)" /> : null}
           {p.kind === 'spec' || p.kind === 'hyb' ? (
             <fieldset class="chips">
               <legend>Lanes to push first</legend>
@@ -192,11 +192,14 @@ function TowerCard({ t, i }: { t: TowerSpec; i: number }) {
         <NumField label="Tile row" id={id('rw')} value={t.at?.[1]} onChange={(v) => set((x) => { if (v === undefined) delete x.at; else x.at = [x.at?.[0] ?? 0, v]; })} placeholder="best" />
       </div>
       {t.targeting ? <p class="notes">This tower also sets <code>targeting: {t.targeting}</code>, which overrides the key's. <button type="button" class="btn small" onClick={() => set((x) => { delete x.targeting; })}>Use the key's</button></p> : null}
+      <details class="fold" open={mute.length > 0}>
+      <summary>Mute on this tower ({mute.length ? mute.join(', ') : 'nothing muted'})</summary>
       <fieldset class="chips">
-        <legend>Muted on this tower (ENGINE's muting: build, sheet, cost and plain attack unchanged)</legend>
+        <legend>ENGINE's muting: build, sheet, cost and plain attack unchanged</legend>
         <Check id={id('m-el')} label="its element" checked={mute.includes('element')} onChange={(on) => toggleMute('element', on)} />
         {mechs.map((m) => <Check key={m.id} id={id(`m-${m.id}`)} label={m.label} checked={mute.includes(m.id)} onChange={(on) => toggleMute(m.id, on)} />)}
       </fieldset>
+      </details>
       <Issues list={issuesAt(`towers[${i}].mute`)} />
       <div class="chips">
         <Check id={id('pay')} label="pay its price from the scenario's gold" checked={!!t.pay} onChange={(on) => set((x) => { if (on) x.pay = true; else delete x.pay; })} />

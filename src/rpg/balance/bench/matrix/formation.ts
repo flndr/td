@@ -102,7 +102,7 @@ export function planFormation(o: FormationOptions = {}): MatrixPlan<FormationCel
       `Hand-made formations (their parts merged as an escort): ${HAND_FORMATIONS.map((h) => `${h.id} (${h.parts.map((p) => `${p.bodies} ${p.archetype}`).join(' : ')})`).join('; ')}.`,
       'The bodies are laid out by the wave generator\'s own rule: packs of the group size, fitted into the formation\'s length x the wave\'s duration (a higher density sends more bodies in the same time). Spacing "packs": half that time.',
       `Element rows: each element\'s three branches with their keystones on ${FORMATION_CARRIER} at level ${ELEMENT_LEVEL} (a carrier that applies its element to a group), beside it without an element.`,
-      `Relative effectiveness: the share against the median of the comparable rows in the column (forms of the same level; element rows of the same carrier); at or below ${MIN_REFERENCE} no ratio. No target table exists for formations.`,
+      `Relative effectiveness: the removal rate (threat eliminated per second the tower had a target) against the median of the comparable rows in the column (forms of the same level; element rows of the same carrier); at or below ${MIN_REFERENCE} no ratio. No target table exists for formations.`,
       'Grouping (enemies within one tile of an enemy) is sampled by the telemetry at full detail.',
     ],
   };
@@ -143,6 +143,7 @@ export function assembleFormation(plan: MatrixPlan<FormationCell>, samples: read
     { key: 'formation', label: 'formation', provenance: 'measured' },
     { key: 'spacing', label: 'spacing', provenance: 'game', description: 'dense: packed tighter than the game spaces it (hand-made); realistic: the game\'s own formation laid out by its wave generator\'s rule; hand-made: neither.' },
     { key: 'bodies', label: 'bodies', provenance: 'measured', description: 'Bodies introduced per run (offspring included), mean.' },
+    { key: 'rate', label: 'removal rate', unit: 'threat/s', provenance: 'derived', higherIsBetter: true, description: 'Threat the tower eliminated per second it had a target, per seed over its runs: the graded figure.' },
     { key: 'share', label: 'threat eliminated', unit: '%', provenance: 'derived', higherIsBetter: true },
     { key: 'escaped', label: 'escaped', unit: 'bodies', provenance: 'measured', higherIsBetter: false },
     { key: 'clear', label: 'time to clear', unit: 's', provenance: 'measured', higherIsBetter: false },
@@ -167,7 +168,7 @@ export function assembleFormation(plan: MatrixPlan<FormationCell>, samples: read
       key: `${c.row}|${c.formation}`, label: `${c.label} against ${formationName(c.formation)}`, group: c.group,
       cells: {
         formation: c.formation, spacing: spacingOf(c.formation), bodies: f.stat.bodies,
-        share: { ...f.stat.share, ...repro },
+        rate: { ...f.stat.rate, ...repro }, share: { ...f.stat.share, ...repro },
         escaped: f.stat.escaped, clear: f.stat.clear, effective: f.stat.effective, overkill: f.stat.overkill,
         overkillShare: f.stat.overkillShare, efficiency: f.stat.efficiency,
         switches: f.stat.switched, grouping: f.stat.grouping,
@@ -189,7 +190,7 @@ export function assembleFormation(plan: MatrixPlan<FormationCell>, samples: read
   const spacingRows: BenchRow[] = gradeRows.map((r) => ({ key: r.key, label: r.label, group: r.group, cells: { dense: best(r.key, denseSet), realistic: best(r.key, realisticSet) } }));
   const summary = [
     `Measured: ${plan.runs.length} runs, ${rows.length} rows against ${formations.length} formations (${formations.map(formationName).join(', ')}), ${plan.seeds.length} seed(s).`,
-    'Each cell has the share of threat eliminated and its relative effectiveness against the comparable rows, and what the formation tests: target switches, grouping, area and chain shares, overkill and the element\'s triggered effects.',
+    'Each cell has the share of threat eliminated (ungraded) and the relative effectiveness of its removal rate against the comparable rows, and what the formation tests: target switches, grouping, area and chain shares, overkill and the element\'s triggered effects.',
     'No target table exists for formations; the bands are the brief\'s hypothesis.',
   ].join(' ');
   return seal({
@@ -197,8 +198,8 @@ export function assembleFormation(plan: MatrixPlan<FormationCell>, samples: read
     engine: o.engine ?? '', config: { id: plan.configId, hash: o.configHash ?? '', ...(o.configVersion !== undefined ? { version: o.configVersion } : {}) }, seeds: plan.seeds, runs: plan.runs.length,
     tables: [
       { id: 'grades', title: 'Formations: relative effectiveness', rowLabel: 'build', view: 'heatmap', rows: gradeRows,
-        columns: formations.map((f) => ({ key: f, label: formationName(f), unit: 'x', provenance: 'derived' as const, higherIsBetter: true, description: `Share of the ${formationName(f)} formation's threat eliminated over the median of the comparable rows. Spacing: ${spacingOf(f)}.` })),
-        description: 'Each cell: the share of threat eliminated relative to the median of the comparable rows (forms of one level, or element rows of one carrier), and its band.' },
+        columns: formations.map((f) => ({ key: f, label: formationName(f), unit: 'x', provenance: 'derived' as const, higherIsBetter: true, description: `Removal rate against the ${formationName(f)} formation (threat eliminated per second with a target) over the median of the comparable rows. Spacing: ${spacingOf(f)}.` })),
+        description: 'Each cell: the removal rate relative to the median of the comparable rows (forms of one level, or element rows of one carrier), and its band.' },
       { id: 'cells', title: 'Targeting, density, overkill and triggered effects', rowLabel: 'build against formation', view: 'table', columns: cols, rows: longRows,
         description: 'Measured and derived figures of every cell.' },
       { id: 'spacing', title: 'Dense against realistic formations', rowLabel: 'build', view: 'table', rows: spacingRows,

@@ -38,7 +38,7 @@ main { padding: 16px max(16px, 3vw) 32px; max-width: 1280px; margin: 0 auto; }
 
 /* panels */
 .tabpage { display: grid; gap: 16px; }
-.card { background: var(--surface); border: 1px solid var(--edge); border-radius: 12px; padding: 16px; }
+.card { overflow-wrap: break-word; background: var(--surface); border: 1px solid var(--edge); border-radius: 12px; padding: 16px; }
 .sub { border: 1px solid var(--edge); border-radius: 10px; padding: 12px; margin: 0 0 12px; background: var(--surface2); }
 .subhead, .bhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .notes { color: var(--muted); font-size: 14px; max-width: 90ch; }
@@ -115,6 +115,8 @@ table.t td.n { text-align: right; font-variant-numeric: tabular-nums; white-spac
 table.t code { white-space: nowrap; overflow-wrap: normal; }
 table.t td:first-child, table.t th:first-child { min-width: 9em; }
 table.pick tr { cursor: pointer; }
+table.pick td:first-child, table.pick th:first-child { min-width: 0; }
+table.pick .ok, table.pick .badtext { display: block; white-space: nowrap; }
 table.pick tr.on td { background: #10223a; }
 .radio { display: inline-flex; gap: 6px; align-items: center; min-height: 36px; }
 
@@ -176,6 +178,7 @@ table.pick tr.on td { background: #10223a; }
 iframe.report { width: 100%; height: max(520px, calc(100vh - 200px)); border: 1px solid var(--edge); border-radius: 10px; background: #fff; }
 
 /* findings */
+.finding { overflow-wrap: anywhere; }
 .finding .fhead { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
 .finding h3 { margin: 0; }
 .sev { font-size: 13px; font-weight: 700; border: 1px solid var(--edge2); border-radius: 10px; padding: 1px 8px; white-space: nowrap; }
@@ -190,7 +193,11 @@ iframe.report { width: 100%; height: max(520px, calc(100vh - 200px)); border: 1p
   .brand p { font-size: 13px; margin-bottom: 6px; }
   h1 { font-size: 22px; margin-bottom: 4px; }
   .top { padding-top: 10px; }
-  .tabs a { padding: 0 9px; font-size: 15px; gap: 4px; }
+  .tabs a { padding: 0 6px; font-size: 14px; gap: 2px; }
+  .tabs { gap: 0; }
+  .badge { padding: 0 4px; font-size: 10px; line-height: 16px; }
+  .brow { grid-template-columns: 1fr; gap: 2px; }
+  .bl { white-space: normal; overflow-wrap: anywhere; }
   .tabs .long { display: none; }
   .tv { font-size: 19px; }
   .facts { grid-template-columns: 1fr; }

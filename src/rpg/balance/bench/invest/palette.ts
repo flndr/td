@@ -34,7 +34,7 @@ export interface Situation {
 }
 
 /** Toughness of the spaced single-target situations (x the enemy's own health at the wave). */
-export const ARMOUR_T = 4, SHIELD_T = 4, HEAL_T = 4, BOSS_T = 4;
+export const ARMOUR_T = 6, SHIELD_T = 6, HEAL_T = 8, BOSS_T = 3.5;
 
 /** The hand-made mixes, at the wave the game's pace gives the tower's level. The counts, spacing and toughness were
  *  chosen (2026-12-13, measured, INVEST.md) so that the median of the 18 forms at level 20 eliminates roughly half to

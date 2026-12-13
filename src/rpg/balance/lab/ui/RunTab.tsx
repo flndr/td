@@ -6,6 +6,7 @@ import { productionConfig } from '../../config/apply';
 import { configHash } from '../../config/apply';
 import { scenarioHash } from '../../scenario/validate';
 import { pairedFigures } from '../core/compare';
+import { STORED } from '../examples';
 import { cancel, finished, start } from './client';
 import { Cmd, Issues, Progress, Pv, fmt } from './bits';
 import { Check, Select, TextField } from './fields';
@@ -88,8 +89,8 @@ export function RunTab() {
           <button type="button" class="btn primary" disabled={!can} onClick={go1}>{seeds && seeds.length > 1 ? `Run ${seeds.length} seeds` : 'Run once'}{which === 'both' ? ' on both' : ''}</button>
           {needCand && !cand ? <button type="button" class="btn" onClick={() => go('config')}>Edit the candidate</button> : null}
         </div>
-        <p class="notes">Runs happen in a worker, one after the other, on the game's own fight. The same scenario, configuration and seed give the same result hash, here and at the command line:</p>
-        <Cmd text={`bun scripts/balance.ts simulate ${s.id}.json ${cmdSeeds}${cmdCfg}${detail !== 'totals' ? ` --detail=${detail}` : ''}`} />
+        <p class="notes">Runs happen in a worker, one after the other, on the game's own fight. The same scenario, configuration and seed give the same result hash, here and at the command line (a scenario you changed: save its JSON from the Scenario tab first; a candidate: save it as <code>balance/configs/&lt;id&gt;.json</code>):</p>
+        <Cmd text={`bun scripts/balance.ts simulate ${STORED.some((x) => x.scenario.id === s.id && scenarioHash(x.scenario) === scenarioHash(s)) ? s.id : `${s.id}.json`} ${cmdSeeds}${cmdCfg}${detail !== 'totals' ? ` --detail=${detail}` : ''}`} />
         {st.status === 'running' ? <Progress done={st.done} total={st.total} label={st.label} onCancel={stop} /> : null}
         {st.status === 'error' ? <pre class="err">{st.error}</pre> : null}
         {st.status === 'cancelled' ? <p class="notes">Cancelled. {st.runs.length} run{st.runs.length === 1 ? '' : 's'} finished before.</p> : null}
@@ -110,7 +111,7 @@ function RunList() {
       <p class="notes">Pick a run to see it below. <b>Result hash</b>: a hash of the whole result (not its wall clock); the same inputs give the same hash on every machine. ✓ marks a hash this page has already seen for the same scenario, configuration, seed and telemetry.</p>
       <div class="scroll">
         <table class="t pick">
-          <thead><tr><th>seed</th><th>configuration</th><th>stopped by</th><th>threat eliminated <Pv p="measured" short /></th><th>escaped <Pv p="measured" short /></th><th>gate lost <Pv p="measured" short /></th><th>result hash</th><th>end state</th></tr></thead>
+          <thead><tr><th>seed</th><th>configuration</th><th>result hash</th><th>stopped by</th><th>threat eliminated <Pv p="measured" short /></th><th>escaped <Pv p="measured" short /></th><th>gate lost <Pv p="measured" short /></th><th>end state</th></tr></thead>
           <tbody>
             {st.runs.map((r, i) => {
               const o = r.result.outcome;
@@ -120,11 +121,11 @@ function RunList() {
                 <tr key={i} class={shown.value === i ? 'on' : ''} onClick={() => { shown.value = i; }}>
                   <td><label class="radio"><input type="radio" name="shown" checked={shown.value === i} onChange={() => { shown.value = i; }} /> {r.result.seed}</label></td>
                   <td>{r.side}</td>
+                  <td><code>{r.result.hash}</code> {mark ? <span class={m === 'same' ? 'ok' : 'badtext'}>{mark}</span> : null}</td>
                   <td>{o.stoppedBy}{o.defeated ? ' (gate fell)' : ''}</td>
                   <td class="n">{fmt(o.threat.introduced ? (100 * o.threat.eliminated) / o.threat.introduced : null, '%')}</td>
                   <td class="n">{o.enemies.escaped}</td>
                   <td class="n">{fmt(o.gate.lost)}</td>
-                  <td><code>{r.result.hash}</code> {mark ? <span class={m === 'same' ? 'ok' : 'badtext'}>{mark}</span> : null}</td>
                   <td><code>{r.result.stateHash}</code></td>
                 </tr>
               );

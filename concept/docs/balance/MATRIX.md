@@ -43,17 +43,17 @@ bun scripts/balance.ts matrix tower-enemy --plan          # how many runs, then 
 bun scripts/balance.ts matrix --help
 ```
 
-A line of `matrix tower-enemy --quick` (level 20 plain rows; measured grade / owner's target, then the verdict):
+A line of the owner-table of `matrix tower-enemy --quick` (measured grade / owner's grade, then the verdict):
 
 ```
-| Railgun plain L20          | +/+ ok  | ~/- no   | +/~ no  | ++/++ ok | >++/++ ok | <-/~ no  | ...
+| Railgun plain L20          | +/+ ok   | -/- ok    | ++/~ no | ++/++ ok | >++/++ ok | <-/~ no   | ...
 ```
 
-and its last lines:
+and its counts and last lines:
 
 ```
-all: 390 cells, 133 meet, 257 miss, 0 no verdict
-2340 runs (0 from the cache) in 30.9 s with 2 job(s); benchmark 43c67a9fb83fa5da
+all: 156 cells, 65 meet, 50 miss by one grade, 41 miss by two or more, 0 no verdict
+2340 runs (0 from the cache) in 23 s with 2 job(s); benchmark eca4a7b1d93ce964
 written: balance/out/bench/matrix.tower-enemy/quick.json (scenarios: balance/out/bench/matrix.tower-enemy/quick.scenarios.json)
 ```
 
@@ -76,7 +76,7 @@ with the result hash to compare. The benchmark also holds those scenarios (`scen
 
 | type | setting | rows | columns | variations a cell | seeds | runs | time (2 jobs, shared machine) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| tower-enemy | quick | levels 1 and 20: 6 plain, 18 forms | 13 archetypes | lanes straight, bends; densities 1, 4, 16 | 1 | 2340 | 31 s on a quiet machine, 83 s with other agents' batches running |
+| tower-enemy | quick | levels 1 and 20: 6 plain, 18 forms | 13 archetypes | lanes straight, bends; densities 1, 4, 16 | 1 | 2340 | 23 to 31 s on a quiet machine, 83 s with other agents' batches running |
 | tower-enemy | full | levels 1, 12, 20, 40: 6 plain at each, 18 forms at 12, 20, 40 | 13 archetypes | lanes game, straight, short, bends, long; densities 1, 4, 16 | 3 | 45630 | see the report below |
 | element-enemy | quick | 2 carriers x (none, 8 elements x root and 3 branches) | 9 archetypes | lane straight; density 16 | 1 | 594 | under a minute |
 | element-enemy | full | the same | 13 archetypes | lanes game, straight, bends; densities 16, 32 | 3 | 15444 | see below |
@@ -109,17 +109,32 @@ with the result hash to compare. The benchmark also holds those scenarios (`scen
   from a throwaway fight, not computed).
 - **The gate is held** (RUNNER's `stop.defeat: false`), so every body either dies or reaches the gate, and the run
   stops when none is left (or 240 seconds after the last spawn).
+- **Single-target columns** (Juggernaut, Guardian): bodies at least 1.5 tiles apart (the stream stretched to at most
+  three times the wave's duration, its count cut to what fits), so a single-target gun meets them one or two at a
+  time and the column is not a dense crowd in disguise.
+- **Offspring**: a parent's threat includes its young (ENGINE's accounting: introduced = eliminated + escaped +
+  remaining, checked at 0 in every run of the Splitter, Carrier and Broodmother streams); the run goes on until every
+  body, young included, has died or reached the gate, so young that escape count against the tower that killed their
+  parent, and young never laid count as eliminated by the tower that killed the mother.
 - **The builds**: plain is the gun with its points spread evenly over its four lanes after the root
-  (`plainKey`, for example `railgun/ranks/root+speed@5+power@5+reach@5+spread@4` at level 20); a form is RUNNER's
-  `<gun>/spec/<form>` (the game's bots' lanes). No second weapon in the tower matrix and no element (that is what
-  element-enemy is for).
+  (`plainKey`, for example `railgun/ranks/root+speed@5+power@5+reach@5+spread@4` at level 20). A form spends every
+  point with its lanes written into the key by the form's purpose (`formKey`; its keystone's `best`): crowd forms
+  `speed+spread+power+reach`, armour and boss forms `power+speed+reach+spread` (the bots' default takes Spread early
+  for the boss forms, and first for the Focused Laser). No second weapon in the tower matrix and no element (that is
+  what element-enemy is for). The element carriers are written the same way.
 
 ## How to read a cell
 
-**The share of threat eliminated** (derived): threat eliminated over threat introduced (ENGINE's accounting, so
-offspring count inside their parent and nothing twice). For each seed, the mean over the cell's variations; then the
-mean over the seeds, with a t interval when there are two seeds or more (STATS `tInterval`). The seed is the unit of
-noise; the variations are a fixed panel inside it, so a gun is never judged on one lane.
+**The removal rate** (`rate`, derived; the graded figure): threat the tower eliminated (its kills, and the young
+never laid because it killed the mother) per second it had a target (firing or charging), over the seed's runs. It
+keeps separating builds where the share below reaches 1 for most of them. For each seed the figure over the cell's
+variations; then the mean over the seeds, with a t interval when there are two seeds or more (STATS `tInterval`). The
+seed is the unit of noise; the variations are a fixed panel inside it, so a gun is never judged on one lane.
+
+**The share of threat eliminated** (`share`, derived, ungraded): threat eliminated over threat introduced. It reaches
+1 when a build clears the stream; the table `saturation` counts the cells where the build and its column's median both
+sit at 1 (the ceiling) or at 0 (the floor). In the quick setting, 42 of the 234 level-20 form cells sit at the
+ceiling.
 
 **The other figures of section 10** (in the `cells` table of the benchmark): effective damage and overkill
 (measured, mean per run; telemetry `damage.effective`, `damage.overkill`), damage efficiency (derived, STATS
@@ -127,7 +142,7 @@ noise; the variations are a fixed panel inside it, so a gun is never judged on o
 escaped (measured), time to clear (measured, over the runs in which every body was eliminated, with how many),
 the sheet's DPS (the game's theoretical figure read from the fight) beside the effective DPS (measured).
 
-**Relative effectiveness** (derived): the cell's share over the median share of the **comparable builds** in the same
+**Relative effectiveness** (derived): the cell's removal rate over the median rate of the **comparable builds** in the same
 column (STATS `relativeEffectiveness`). Comparable means:
 
 - tower-enemy: the same level and the same kind (the six plain guns together, the eighteen forms together), all
@@ -144,16 +159,21 @@ group the investment is the same in gold and level, and the same in points for f
 them `>++` (180% and more) and `<-` (under 30%). In the neutral column (the Grunt, and the Assault formation) the
 brief's "potential concern above 200%" is noted.
 
-**The target** (TARGET): the owner's table of guns against enemies (`gunTable()`). **meets** (derived): the middle
-grades exactly, the end grades with what lies beyond them (`++` is met at 130% and above, `-` under 65%). Arc and
-Beam share the owner's "Arc / Beam" column: a plain Arc or Beam row meets it when the better of the two plain guns
-of its level does (printed `ok*` when met through the other gun); a form row is judged alone. Forms show their gun's
-target for comparison only: the brief says specialisations may change these relationships. The brief's own table
-(section 13, HYPOTHESIS) stands beside it for the five archetypes its columns name (Swarm, Runner, Juggernaut as
-tank, Bulwark as armour, Sentinel as shield), with its own `meets`.
+**The owner-table** (table `owner-table`): the owner's table grades the six guns by their natural mechanics, so it is
+judged on the six guns only, 13 archetypes by 6 guns, at the representative levels 20 and 40 (the quick setting: 20),
+in two blocks per level: the plain guns (each against the median of the six plain guns), and each gun at its best
+form for that enemy (the form with the highest removal rate; against the median of the six guns' best forms).
+**The target** (TARGET): the owner's grade (`gunTable()`). **meets** (derived): the middle grades exactly, the end
+grades with what lies beyond them (`++` is met at 130% and above, `-` under 65%). Arc and Beam share the owner's
+"Arc / Beam" column: a cell of either meets it when the better of the two does (printed `ok*` when met through the
+other gun). The table `verdicts` counts, per block, the cells that meet, miss by one grade, miss by two or more
+(`>++` counts as `++`, `<-` as `-`), and have no verdict. Every other table (`grades`: how each build shifts its gun's
+profile, `cells`: every figure) shows the target and the brief's grade (section 13, HYPOTHESIS, for Swarm, Runner,
+Juggernaut as tank, Bulwark as armour, Sentinel as shield) for reference only, with `meets` left empty: the brief
+says forms may change these relationships.
 
-**No ratio, no verdict.** When the median of the comparables is at or below 0.05 (5% of the threat), STATS refuses
-the ratio ("no ratio: the reference 0.02 is at or below 0.05"): the cell shows `n/r`, no grade and no verdict, and
+**No ratio, no verdict.** When the median rate of the comparables is at or below 0.01 threat a second, STATS refuses
+the ratio ("no ratio: the reference 0 is at or below 0.01"): the cell shows `n/r`, no grade and no verdict, and
 the reason in its note. A cell whose interval reaches bands that meet and bands that miss has no verdict either.
 Nothing is ever Infinity or NaN.
 
@@ -200,8 +220,11 @@ results). Generators on their own: `streamScenario`, `formationScenario`, `forma
   and games are PROGRESS's.
 - A relative effectiveness is relative to the other guns of the same level and kind in that column: a column in
   which every gun is strong (or weak) gives `+` to its median gun. A grade is not an absolute strength.
-- A cell's share saturates when every build eliminates everything at every density: the column then reads `+` for
-  all. Heavier densities (`--density=2,8,32`) separate strong builds further and cost about twice the time.
+- The removal rate counts the seconds a tower had a target: a tower of long range has its target longer before it
+  dies, so for the same kills its rate is lower. It measures how fast a tower removes threat while engaged, not how
+  far out it engages.
+- The share of threat eliminated saturates where most builds clear the stream (the `saturation` table); heavier
+  densities (`--density=2,8,32`) make it saturate less and cost about twice the time.
 - The pressure follows the game's own wave budget, threat costs and pace; with other numbers the matrices would be
   other matrices. Hand-made enemies pay 1 gold and no wave's experience, so nothing here measures the economy.
 - Bosses, modifiers and tiers are left out; offspring are columns only on request (`--offspring`).

@@ -175,6 +175,7 @@ function ReportView() {
     return renderReport(bundle(list, 'Balance Lab report', withFindings));
   }, [list, view, withFindings, comparable, findings.value, loadedFindings.value, diff]);
   const bundleJson = useMemo(() => (list.length ? JSON.stringify(makeBundle({ title: 'Balance Lab report', results: list.map((h) => ({ source: h.source, value: h.value })), findings: { source: 'Balance Lab', value: findings.value }, date: today, command: 'Balance Lab (in the browser)', hashScenario: scenarioHash })) : ''), [list, findings.value]);
+  const dark = html.replace('<html', '<html data-theme="dark"');
   if (!list.length) return <section class="card"><h2>Report</h2><p class="notes">Run a benchmark or load a result: REPORTS' page of it appears here (heat maps with the target beside the measurement, bars, curves, findings).</p></section>;
   return (
     <section class="card wide">
@@ -184,7 +185,7 @@ function ReportView() {
         <Check id="rp-f" label="with the findings" checked={withFindings} onChange={setWithFindings} />
       </div>
       <p class="notes">This is the command line's own report page (<code>bun scripts/balance.ts report</code>), made in the browser from the results above.{comparable ? '' : ' A comparison appears when a benchmark has results under production and under another configuration.'}</p>
-      <iframe class="report" title="Balance report" srcdoc={html} />
+      <iframe class="report" title="Balance report" srcdoc={dark} />
       <details class="fold">
         <summary>Copy the report bundle (report.json)</summary>
         <CopyBox id="rp-json" label="report.json" rows={4} text={bundleJson} />

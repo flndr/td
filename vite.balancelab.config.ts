@@ -43,5 +43,5 @@ export default defineConfig({
     rollupOptions: { input: 'balance-lab.html' },
   },
   worker: { format: 'es' },
-  server: { host: true, port: 8975, strictPort: true, open: '/balance-lab.html' },
+  server: { host: true, port: 8975, strictPort: true },
 });

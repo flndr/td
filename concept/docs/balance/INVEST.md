@@ -48,24 +48,30 @@ full settings are given in the lead's report of the second wave (they take minut
 A run is one defence against one situation (`palette.ts`): hand-made mixes of one kind of pressure each, or the
 campaign's own waves.
 
-| id | enemies | what it presses on |
-| --- | --- | --- |
-| crowd | four dense packs of Swarm | crowds, swarms |
-| column | a long Grunt column | crowds, tough |
-| armour | Bulwarks and Juggernauts | armour |
-| shield | Sentinels and Guardians | shields |
-| fast | Runners and Phantoms | speed |
-| heal | Revenants and Medics | healing |
-| spawn | Carriers and Splitters | offspring |
-| boss | a stream of Harvesters on the straight lane | one big enemy |
-| mixed | a mixed column | everything a little |
-| waves | three campaign waves in a row, called early | the game's own waves |
+| id | enemies | what it presses on | inside a typical range (about 7 tiles of lane) at once |
+| --- | --- | --- | --- |
+| crowd | four packs of 240 Swarm | crowds, swarms | a whole pack: hundreds |
+| column | 480 Grunts, 0.024 tiles apart | crowds, tough | well over a hundred |
+| armour | 10 Bulwarks 7 s apart, 5 Juggernauts between them, each 6 times its own health | armour | two or three |
+| shield | 12 Sentinels 5 s apart, 4 Guardians between them, each 6 times its own health | shields | two or three |
+| fast | 360 Runners and 120 Phantoms | speed | about a hundred, crossing in about 3 s |
+| heal | 12 Revenants 5 s apart, 6 Medics catching up, each 8 times its own health | healing | two or three |
+| spawn | 48 Carriers and 72 Splitters | offspring | tens |
+| boss | 8 Harvesters 9 s apart (3.5 tiles) on the straight lane, each 3.5 times a Harvester's health | one big enemy | one or two |
+| mixed | a dense column of five kinds | everything a little | tens |
+| waves | three campaign waves in a row, called early | the game's own waves | as the game sends them |
 
-Health, armour, speed and threat are the game's own for the wave. The counts are INVEST's design: chosen once
-(measured on 2026-12-13) so that the median of the 18 forms at level 20 against wave 25 eliminates about half to
-three quarters of each mix (a tower is pressed, not idle and not swamped). At another wave the counts follow the
-game's expected number of towers (`densityAt`: counts x expectedTowers(25) / expectedTowers(wave)), so one tower
-meets about its share. A tower of level L meets enemies of the wave at which the game's pace (`rules.ts PACE`) reaches
+Health, armour, speed and threat are the game's own for the wave. The counts, spacing and toughness are INVEST's
+design: chosen (measured on 2026-12-13) so that the median of the 18 forms at level 20 against wave 25 eliminates
+about half to three quarters of each mix (a tower is pressed, not idle and not swamped). Crowd situations press with
+numbers. Single-target situations (armour, shield, heal, boss) press with spaced, tougher enemies, so that a
+single-target gun meets one to three at a time: "toughness" is a multiple of the enemy's own test-spawn health at the
+wave (its share of the wave's Grunt from the campaign's wave spec, bosses x10), given to the runner as an absolute
+health; threat stays the enemy's own. For the boss situation, 8 Harvesters of normal health 8 s apart were killed by
+nearly every form, and one Harvester with the whole stream's health by none; 3.5 times a Harvester at 9 s spacing
+separates the forms (median share at level 20 about 0.9 at 3 times, 0.2 at 4 times). At another wave the counts
+follow the game's expected number of towers (`densityAt`: counts x expectedTowers(25) / expectedTowers(wave)), so one
+tower meets about its share; a spaced group keeps its count and spacing and takes that factor as health instead. A tower of level L meets enemies of the wave at which the game's pace (`rules.ts PACE`) reaches
 L (`paceWave`: level 12 wave 11, level 20 wave 25, level 26 wave 37, level 40 wave 70). The gate is held (the run
 measures its whole time, escapes still count); hand-made situations stop after 60 s (the boss stream 75 s), the
 campaign range when its waves are done.
@@ -103,7 +109,12 @@ difference, `?` too few seeds).
 - **rel:<situation>** (unit x, JSON only): a row's share over the median share of its comparables in that situation
   (STATS `relativeEffectiveness`, seed by seed; 1 is the median). `relIntended` is the same over the row's intended
   situations, `relUnrelated` over the others, `relNeutral` over all (equal and search have no intended situation).
-- **forms**: `intended` is INVEST's reading of the game's chip (`best`: Crowds → crowd and column, Armour → armour,
+- **forms**: every form is measured twice: with the game's default lane order (`defaultLanes` in
+  `src/rpg/balance/scenario/wish.ts`, by the form's chip: what the game's bots and keys use) and with the lanes that
+  fit its purpose (Speed and Spread first for crowd forms, Power and Speed first for single-target forms; one row
+  when both give the same points). Table `lane-orders` shows both with `vsGameOrder` (purpose minus game order,
+  paired); the `forms` table's headline row of a form is the order with the higher share in its intended situations,
+  named in `laneOrder` and `lanes`. `intended` is INVEST's reading of the game's chip (`best`: Crowds → crowd and column, Armour → armour,
   Bosses → boss ...), a hypothesis. `vsPlainIntended` / `vsPlainUnrelated` compare the form with the same gun and the
   same points in its lanes and no form, paired by seed (owner's brief 3.4: ahead in its intended situations, behind
   outside them). The synergy sample is STATS `pairwiseCoverage` over gun, second weapon, synergy and form (full) or
@@ -116,7 +127,7 @@ difference, `?` too few seeds).
   The full setting adds the interplay table (six carriers, one form of each gun) and level 40 (whole branch against
   two keystones). The intended situation of a keystone (`KEYSTONE_INTENDED`) is INVEST's reading of the branch's
   focus and the element's counters: the game states none.
-- **equal**: one table per family and wave; `vsFirst` compares each alternative with the family's first (paired);
+- **equal**: one table per family and wave; row labels start with the family and wave (`gold w25: ...`); `vsFirst` compares each alternative with the family's first (paired);
   `coverage` is the share of the enemies' time alive inside some tower's range (telemetry detail full, sampled).
 - **marginal**: `efficiency` is threat eliminated added per point (seed by seed, with the verdict of with against
   without), `cost` the node's own point cost, `gainShare` the added threat over the threat without the step;

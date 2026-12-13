@@ -587,3 +587,17 @@ are the biggest part) and about 2.75 hours of baking.
   `balance/baselines/`.
 - After any change to the game: `bun scripts/balance.ts regress`; when the change was intended,
   `regress --update --reason="..."`.
+
+## 2026-12-13, 02:40 UTC: published
+
+On the owner's word ("publish the current version of the game") the site was published from commit `4779cfa`
+(`deploy/LIVE`, deploy commit `39ea477`, run 49073244017 green). New on the live site against the last publish: a
+Beam on Strongest keeps its target while it builds focus; element build-up follows the rate a gun really fires at.
+Checked before on that commit in a clean clone (typecheck, 2379 tests, the site build, the reference outputs, the
+regression suite; in the game's test build the play, drag, zoom, element and enemy screen checks at 390x590 and
+360x520; the assembled site) and after on the live host (the same site check; the game placing towers by touch).
+
+The owner's orders of the same hour, in work: the Balance Lab, the balance report and the Plasma preview into the
+source and onto the landing page; Plasma added to the game (`concept/docs/next/PLASMA_BUILD.md`); and a rework of the
+in-fight tower interface (no points button in the corner, an indicator on each tower, points spent in the tower's
+own sheet, targeting and training rethought), first as proposals for the owner to try.

@@ -7,6 +7,8 @@ import type { Still, TowerKind } from './index';
 import { kindKey } from './index';
 import { addLightRig, makeTower, type LightRig } from './kit';
 import { sunDir, TO_CAM, yawFor } from './math';
+import { glowMaterial } from './palette';
+import { setTowerDetail, towerDetail } from './models';
 
 /** art/rpg/portrait.js PORTRAIT: window (screen tiles around the tile centre) and the head's aim. */
 export const PORTRAIT_WIN = { x0: -0.62, z0: -1.18, w: 1.76, h: 1.76 } as const;
@@ -56,6 +58,9 @@ export function portrait(kind: TowerKind, px: number): Still {
   rig ??= makeRig();
   const { renderer, scene, camera } = rig;
   const t = makeTower(kind);
+  // a still is always at full detail, whatever the fight's view draws
+  const was = towerDetail();
+  if (was !== 'full') setTowerDetail('full');
   // the portrait's aim, in the square world's angle (the still stands in the kit's world: yaw straight from yawFor)
   const yaw = yawFor(PORTRAIT_AIM[0], PORTRAIT_AIM[1]);
   t.setAim(Math.atan2(Math.cos(yaw), Math.sin(yaw)));
@@ -91,30 +96,24 @@ export function portrait(kind: TowerKind, px: number): Still {
     return s;
   } finally {
     t.dispose();
+    if (was !== 'full') setTowerDetail(was);
   }
 }
 
 /** art/rpg/render.js TOWER_LOOK.glow: the halo of the light strips, radius in tiles and strength. */
 const GLOW = { r: 0.026, k: 1.1 };
-const unlit = new Map<string, THREE.MeshBasicMaterial>();
-const hidden = new THREE.MeshBasicMaterial({ colorWrite: false });
 /** The light strips' halo, as the baked pictures have it: the glowing parts alone, unlit, made small and drawn
  *  back large (a soft blur), added over the colour. */
 function glow(obj: THREE.Object3D, px: number, g: CanvasRenderingContext2D): void {
   if (!rig) return;
   const { renderer, scene, camera } = rig;
   const swapped: [THREE.Mesh, THREE.Material | THREE.Material[]][] = [];
-  let any = false;
+  const any = true;
   obj.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh || m.layers.mask !== 1) return;
-    const mat = m.material as THREE.MeshStandardMaterial;
     swapped.push([m, m.material]);
-    if (mat.emissive && mat.emissiveIntensity > 0 && mat.emissive.r + mat.emissive.g + mat.emissive.b > 0.01) {
-      let u = unlit.get(mat.uuid);
-      if (!u) { u = new THREE.MeshBasicMaterial({ color: mat.emissive.clone().multiplyScalar(Math.min(1, mat.emissiveIntensity / 3)), toneMapped: false }); unlit.set(mat.uuid, u); }
-      m.material = u; any = true;
-    } else m.material = hidden;
+    m.material = glowMaterial;
   });
   try {
     if (!any) return;

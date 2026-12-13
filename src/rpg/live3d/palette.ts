@@ -63,7 +63,7 @@ function patch(sh: THREE.WebGLProgramParametersWithUniforms, glow: boolean): voi
   sh.vertexShader = 'attribute float mati;\nvarying float vMat;\n' + sh.vertexShader
     .replace('#include <begin_vertex>', '#include <begin_vertex>\n vMat = mati;')
     // the kit's height above the ground, with the instance's own matrix
-    .replace('vWY = (modelMatrix * vec4(position, 1.0)).y;', '#ifdef USE_INSTANCING\n vWY = (modelMatrix * instanceMatrix * vec4(position, 1.0)).y;\n#else\n vWY = (modelMatrix * vec4(position, 1.0)).y;\n#endif');
+    .replace('vWY = (modelMatrix * vec4(position, 1.0)).y;', '\n#ifdef USE_INSTANCING\n vWY = (modelMatrix * instanceMatrix * vec4(position, 1.0)).y;\n#else\n vWY = (modelMatrix * vec4(position, 1.0)).y;\n#endif\n');
   let fs = sh.fragmentShader;
   fs = fs.replace('uniform vec3 uC2; uniform vec3 uDirt; uniform float uGrime; uniform float uScale; uniform float uSize; uniform float uBump; uniform float uSeed;',
     'varying float vMat; uniform highp sampler2D uPal;\nvec3 uC2; vec3 uDirt; float uGrime; float uScale; float uSize; float uBump; float uSeed; vec3 palCol; float palRough; vec3 palEmis; float palMetal;');

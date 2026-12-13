@@ -27,7 +27,8 @@
     "build:balancelab": "tsc --noEmit && vite build --config vite.balancelab.config.ts",
     "build:livetowers": "vite build --config vite.livetowers.config.ts",
     "build:livescene": "vite build --config vite.livescene.config.ts",
-    "build:livefield": "vite build --config vite.livefield.config.ts"
+    "build:livefield": "vite build --config vite.livefield.config.ts",
+    "build:livecrowd": "vite build --config vite.livecrowd.config.ts"
   },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.6",

@@ -5,8 +5,8 @@ import * as THREE from 'three';
 // @ts-ignore: plain ES module of the art kit, no declarations
 import { CAM as KIT_CAM, SUN as KIT_SUN } from '../../../art/kit/core.js';
 import { RPG_ART } from '../art/manifest';
-import { kindKey } from './index';
-import { allKinds, buildStats, makeTower, makeTowerBases, prepareTowers, sunDirection } from './kit';
+import { kindKey, type TowerKind } from './index';
+import { allKinds, buildStats, makeTower, makeTowerBases, makeTowerHeads, prepareTowers, sunDirection } from './kit';
 import { boardToWorld, CAM, nextSharp, packShelves, projX, projY, SUN, stageScale, yawFor } from './math';
 import { modelOf, PIVOT, SHADOW_LAYER } from './models';
 
@@ -67,8 +67,10 @@ describe('models', () => {
     for (const k of kinds) {
       const s = st[kindKey(k)];
       expect(s).toBeDefined();
-      expect(s.meshes).toBeGreaterThan(5);
+      expect(s.meshes).toBe(2); // one for the base, one for the turning part: one material for every tower
       expect(s.casters).toBe(2);
+      expect(s.farTriangles).toBeLessThan(s.triangles);
+      expect(s.shadowTriangles).toBeLessThan(s.shadowFull);
       expect(s.triangles).toBeGreaterThan(1000);
       expect(modelOf(k).muzzles.length).toBeGreaterThan(0);
     }
@@ -94,6 +96,94 @@ describe('models', () => {
       }
     }
     expect(worst).toBeLessThan(1);
+  });
+});
+
+describe('aiming with turn and tip', () => {
+  const KINDS: TowerKind[] = [
+    { weapon: 'gunner', spec: 'plain', secondary: null }, { weapon: 'gunner', spec: 'rapid', secondary: 'arc' },
+    { weapon: 'cannon', spec: 'heavy', secondary: null }, { weapon: 'missile', spec: 'swarm', secondary: null },
+    { weapon: 'railgun', spec: 'multi', secondary: 'plasma' }, { weapon: 'arc', spec: 'chain', secondary: null },
+    { weapon: 'beam', spec: 'focus', secondary: 'missile' }, { weapon: 'plasma', spec: 'flurry', secondary: null },
+  ];
+  test('the line from each muzzle along the barrel passes the target within that muzzle\'s own offset', () => {
+    let checked = 0, worstExcess = 0;
+    const dir = new THREE.Vector3(), c = new THREE.Vector3(), r = new THREE.Vector3(), w = new THREE.Vector3();
+    for (const k of KINDS) for (const grow of [1, 1.3]) {
+      const t = makeTower(k);
+      t.object.position.set(4.5, 0, 6.5);
+      t.setGrow(grow);
+      for (const dist of [1.2, 2, 3.5, 6]) for (const height of [0, 0.25, 0.6]) for (let a = 0; a < 8; a++) {
+        const ang = (a / 8) * Math.PI * 2 + 0.3;
+        const target = new THREE.Vector3(4.5 + Math.cos(ang) * dist, height, 6.5 + Math.sin(ang) * dist);
+        const left = t.aimAt(target);
+        if (left > 1e-9) continue; // out of the tip's limits: not a solution to check
+        const ms = t.muzzles();
+        t.barrelDirection(dir);
+        c.set(0, 0, 0); for (const m of ms) c.add(m); c.multiplyScalar(1 / ms.length);
+        for (const m of ms) {
+          // the target's distance from this muzzle's line, against the muzzle's own offset from the centre line
+          r.copy(target).sub(m); const miss = r.sub(dir.clone().multiplyScalar(r.dot(dir))).length();
+          w.copy(m).sub(c); const own = w.sub(dir.clone().multiplyScalar(w.dot(dir))).length();
+          worstExcess = Math.max(worstExcess, miss - own);
+          expect(miss).toBeLessThanOrEqual(own + 1e-4);
+          // the target lies ahead of the muzzle, not behind it
+          expect(target.clone().sub(m).dot(dir)).toBeGreaterThan(0);
+        }
+        expect(t.onTarget(target, 1e-3)).toBe(true);
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(300);
+    expect(worstExcess).toBeLessThan(1e-4);
+  });
+  test('turning and tipping at a rate: on target after enough time, and the tip stays in its limits', () => {
+    const t = makeTower({ weapon: 'cannon', spec: 'plain', secondary: null });
+    t.object.position.set(2.5, 0, 2.5);
+    const target = new THREE.Vector3(2.5 - 2, 0, 2.5 + 1);
+    let left = t.aimAt(target, { dt: 1 / 60 });
+    expect(left).toBeGreaterThan(0.05);
+    for (let i = 0; i < 120 && left > 1e-6; i++) left = t.aimAt(target, { dt: 1 / 60 });
+    expect(left).toBeLessThan(1e-6);
+    expect(t.onTarget(target, 1e-3)).toBe(true);
+    // straight under its own barrel: aimed as at the nearest it can reach, tip within the limit
+    t.aimAt(new THREE.Vector3(2.5, 0, 2.5));
+    expect(t.tip).toBeLessThanOrEqual(0.6 + 1e-9);
+    expect(t.near()).toBeGreaterThan(0.2);
+  });
+  test('setAim keeps the tip; setTurn sets both; the angle reads back', () => {
+    const t = makeTower({ weapon: 'gunner', spec: 'plain', secondary: null });
+    t.setTurn(1, 0.2);
+    expect(t.angle).toBeCloseTo(1, 9);
+    expect(t.tip).toBeCloseTo(0.2, 9);
+    t.setAim(-2);
+    expect(t.angle).toBeCloseTo(-2, 9);
+    expect(t.tip).toBeCloseTo(0.2, 9);
+    const d = t.barrelDirection();
+    expect(d.y).toBeCloseTo(-Math.sin(0.2), 6);
+    expect(Math.atan2(d.z, d.x)).toBeCloseTo(-2, 6);
+  });
+});
+
+describe('instanced heads', () => {
+  test('towers of a combination share one batch; each instance has its own pose; the handle still answers', () => {
+    const kinds: TowerKind[] = [{ weapon: 'gunner', spec: 'plain', secondary: null }, { weapon: 'gunner', spec: 'plain', secondary: null }, { weapon: 'arc', spec: 'plain', secondary: null }];
+    const ts = kinds.map((k, i) => { const t = makeTower(k); t.object.position.set(i + 0.5, 0, 0.5); t.setTurn(i, 0.1 * i); return t; });
+    const heads = makeTowerHeads(1);
+    heads.update(ts);
+    expect(heads.calls()).toEqual({ drawn: 2, shadow: 2 });
+    for (const t of ts) expect(t.head.visible).toBe(false);
+    const batch = heads.object.children.find((o) => o.name.endsWith('gunner/plain') && (o as THREE.InstancedMesh).layers.mask === 1) as THREE.InstancedMesh;
+    expect(batch.count).toBe(2);
+    const mx = new THREE.Matrix4();
+    batch.getMatrixAt(1, mx);
+    mx.elements.forEach((e, i) => expect(e).toBeCloseTo(ts[1].head.matrixWorld.elements[i], 5));
+    ts[1].setGhost(0.5);
+    heads.update(ts);
+    expect(ts[1].head.visible).toBe(true);
+    expect(heads.calls().drawn).toBe(2);
+    heads.dispose();
+    for (const t of ts) expect(t.head.visible).toBe(true);
   });
 });
 
@@ -139,7 +229,7 @@ describe('a tower in the square world', () => {
       if (me.layers.mask === 1 << SHADOW_LAYER) expect(me.visible).toBe(false);
       else { const mat = me.material as THREE.Material; expect(mat.transparent).toBe(true); expect(mat.opacity).toBeCloseTo(0.4, 6); n++; }
     });
-    expect(n).toBeGreaterThan(5);
+    expect(n).toBe(2);
     t.setGhost(null);
     expect(t.ghost).toBe(false);
     t.object.traverse((o) => { const me = o as THREE.Mesh; if (me.isMesh && me.layers.mask !== 1 << SHADOW_LAYER) expect((me.material as THREE.Material).transparent).toBe(false); });

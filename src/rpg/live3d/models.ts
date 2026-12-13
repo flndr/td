@@ -56,20 +56,25 @@ export const FAR_SMALL = 0.04;
 const BOX_OVER = 12;
 const casterMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
 
-/** A drawn geometry's counts: all of it, and the far detail (the parts drawn first, glowing or larger). */
-export interface Detail { full: number; far: number }
+/** Parts smaller than this are left out at the least detail too, unless they glow. */
+export const LEAST_SMALL = 0.08;
+export type TowerDetail = 'full' | 'far' | 'least';
+/** A drawn geometry's vertex counts per detail: the parts are ordered glowing first, then by size, so each
+ *  detail is the start of the geometry. */
+export interface Detail { full: number; far: number; least: number }
 /** The shadow geometry's two forms: every casting part as it is, or the larger ones by their boxes. */
 export interface CasterForms { full: THREE.BufferAttribute; boxes: THREE.BufferAttribute }
 
-let detail: 'full' | 'far' = 'full', shadowForm: 'full' | 'boxes' = 'boxes';
+let detail: TowerDetail = 'full', shadowForm: 'full' | 'boxes' = 'boxes';
 const drawn = new Set<THREE.BufferGeometry>(), casters = new Set<THREE.BufferGeometry>();
-/** How much of every tower is drawn: 'full' (near, the seat) or 'far' (the overview: small parts that do not glow
- *  left out). For every tower at once (the geometry is shared); costs nothing to switch. */
-export function setTowerDetail(d: 'full' | 'far'): void {
+/** How much of every tower is drawn: 'full' (near, the seat), 'far' (the overview: parts under FAR_SMALL that do
+ *  not glow left out) or 'least' (under LEAST_SMALL left out). For every tower at once (the geometry is shared);
+ *  costs nothing to switch. */
+export function setTowerDetail(d: TowerDetail): void {
   detail = d;
   for (const g of drawn) { const c = (g.userData.detail as Detail)[d]; g.setDrawRange(0, c); }
 }
-export function towerDetail(): 'full' | 'far' { return detail; }
+export function towerDetail(): TowerDetail { return detail; }
 /** The towers' shadow: 'boxes' (default: larger parts by their boxes, a tenth of the triangles) or 'full'. */
 export function setShadowDetail(d: 'full' | 'boxes'): void {
   shadowForm = d;
@@ -81,12 +86,12 @@ const BOX_TRIS = [0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6, 0, 1, 4, 1, 5, 4, 2, 6, 3,
 
 /** The parts of a group as one drawn mesh with the towers' one material (palette.ts), each vertex carrying its
  *  material's row, written straight into one array (no copies of each small geometry). Parts that glow or are
- *  larger than FAR_SMALL come first, so the far detail is a shorter draw range. A mirrored part (negative scale)
+ *  larger come first, so each lower detail is a shorter draw range. A mirrored part (negative scale)
  *  has its triangles turned round. Also the shadow's own geometry and the corners of every part's box. */
 function merged(group: THREE.Object3D): { meshes: THREE.Mesh[]; corners: Float32Array; caster: THREE.Mesh | null } {
   group.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(group.matrixWorld).invert();
-  interface Part { geo: THREE.BufferGeometry; mx: THREE.Matrix4; nm: THREE.Matrix3; flip: boolean; count: number; size: number; row: number; cast: boolean; first: boolean; box: THREE.Box3 }
+  interface Part { geo: THREE.BufferGeometry; mx: THREE.Matrix4; nm: THREE.Matrix3; flip: boolean; count: number; size: number; row: number; cast: boolean; box: THREE.Box3 }
   const parts: Part[] = [];
   const corners: number[] = [], corner = new THREE.Vector3(), span = new THREE.Box3(), sz = new THREE.Vector3();
   group.traverse((o) => {
@@ -108,11 +113,12 @@ function merged(group: THREE.Object3D): { meshes: THREE.Mesh[]; corners: Float32
     span.getSize(sz);
     const size = Math.max(sz.x, sz.y, sz.z);
     const row = rowOf(m.material as THREE.Material);
-    parts.push({ geo, mx, nm: new THREE.Matrix3().getNormalMatrix(mx), flip: mx.determinant() < 0, count: count - (count % 3), size, row, cast: !m.userData.noShadow, first: size >= FAR_SMALL || rowGlows(row), box: bb });
+    parts.push({ geo, mx, nm: new THREE.Matrix3().getNormalMatrix(mx), flip: mx.determinant() < 0, count: count - (count % 3), size, row, cast: !m.userData.noShadow, box: bb });
   });
-  parts.sort((a, b) => Number(b.first) - Number(a.first));
-  let verts = 0, far = 0;
-  for (const p of parts) { verts += p.count; if (p.first) far += p.count; }
+  const rank = (p: Part): number => (rowGlows(p.row) ? Infinity : p.size);
+  parts.sort((a, b) => rank(b) - rank(a));
+  let verts = 0, far = 0, least = 0;
+  for (const p of parts) { verts += p.count; if (rank(p) >= FAR_SMALL) far += p.count; if (rank(p) >= LEAST_SMALL) least += p.count; }
   const P = new Float32Array(verts * 3), N = new Float32Array(verts * 3), M = new Float32Array(verts);
   let w = 0;
   for (const part of parts) {
@@ -139,8 +145,9 @@ function merged(group: THREE.Object3D): { meshes: THREE.Mesh[]; corners: Float32
   geo.setAttribute('normal', new THREE.BufferAttribute(N, 3));
   geo.setAttribute('mati', new THREE.BufferAttribute(M, 1));
   geo.computeBoundingSphere(); geo.computeBoundingBox();
-  geo.userData.detail = { full: verts, far } satisfies Detail;
-  geo.setDrawRange(0, detail === 'far' ? far : verts);
+  const counts: Detail = { full: verts, far, least };
+  geo.userData.detail = counts;
+  geo.setDrawRange(0, counts[detail]);
   drawn.add(geo);
   const mesh = new THREE.Mesh(geo, towerMaterial);
   mesh.castShadow = false; mesh.receiveShadow = true;
@@ -234,6 +241,7 @@ export interface Model {
   triangles: number;
   /** Triangles at the far detail, and of the shadow in its 'boxes' (shadowTriangles) and 'full' forms. */
   farTriangles: number;
+  leastTriangles: number;
   shadowTriangles: number;
   shadowFull: number;
 }
@@ -285,14 +293,14 @@ export function modelOf(k: TowerKind): Model {
   for (let i = 0; i < b.hull.length; i += 3) radius = Math.max(radius, Math.hypot(b.hull[i], b.hull[i + 1] - PIVOT[1], b.hull[i + 2]));
   let triangles = 0;
   let shadowTriangles = 0;
-  let farTriangles = 0, shadowFull = 0;
+  let farTriangles = 0, leastTriangles = 0, shadowFull = 0;
   for (const me of [...b.meshes, ...turn]) {
     if (me.layers.mask === 1 << SHADOW_LAYER) {
       const f = me.geometry.userData.forms as CasterForms;
       shadowTriangles += f.boxes.count / 3; shadowFull += f.full.count / 3;
-    } else { const d = me.geometry.userData.detail as Detail; triangles += d.full / 3; farTriangles += d.far / 3; }
+    } else { const d = me.geometry.userData.detail as Detail; triangles += d.full / 3; farTriangles += d.far / 3; leastTriangles += d.least / 3; }
   }
-  m = { key, base: b.meshes, turn, muzzles, baseHull: b.hull, turnHull, radius, ms: now() - t0, triangles, farTriangles, shadowTriangles, shadowFull };
+  m = { key, base: b.meshes, turn, muzzles, baseHull: b.hull, turnHull, radius, ms: now() - t0, triangles, farTriangles, leastTriangles, shadowTriangles, shadowFull };
   models.set(key, m);
   return m;
 }

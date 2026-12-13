@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { loadStage3, loadTowerKit, type TowerKind } from '../index';
 import { RPG_ART } from '../../art/manifest';
+import { LATE_TOWERS } from '../../live/page/late-towers';
 
 const q = new URLSearchParams(location.search);
 const out = document.getElementById('out')!;
@@ -32,7 +33,11 @@ async function main(): Promise<void> {
   const kinds = K.allKinds();
   const n = Number(q.get('n') ?? 8);
   const list: TowerKind[] = [];
-  for (let i = 0; i < n; i++) list.push(i < 8 ? FIRST[i] : kinds[(i * 7) % kinds.length]);
+  if (n === 24) for (const t of LATE_TOWERS) list.push({ ...t });
+  else for (let i = 0; i < n; i++) list.push(i < 8 ? FIRST[i] : kinds[(i * 7) % kinds.length]);
+  if (q.get('far') === '1') K.setTowerDetail('far');
+  if (q.get('far') === '2') K.setTowerDetail('least');
+  if (q.get('shadowfull') === '1') K.setShadowDetail('full');
 
   // ---- the scene: square tiles, 10 x 14 board
   const W = 900, Hh = 700;
@@ -42,9 +47,10 @@ async function main(): Promise<void> {
   document.getElementById('scene')!.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0a111e);
-  const rig = K.addLightRig(scene, renderer, {});
-  const every = q.get('every') !== '0';
-  rig.shadowEveryFrame(every);
+  const hz = Number(q.get('hz') ?? 0);
+  const rig = K.addLightRig(scene, renderer, hz ? { shadowHz: hz } : {});
+  const every = q.get('every') !== '0' && !hz;
+  if (!hz) rig.shadowEveryFrame(every);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(10, 14).rotateX(-Math.PI / 2).translate(5, 0, 7), new THREE.MeshStandardMaterial({ color: 0x1a2230, roughness: 1 }));
   ground.receiveShadow = true;
   scene.add(ground);
@@ -65,8 +71,11 @@ async function main(): Promise<void> {
     scene.add(t.object);
     return t;
   });
-  const bases = q.get('inst') === '1' ? K.makeTowerBases() : null;
+  const inst = Number(q.get('inst') ?? 0);
+  const bases = inst >= 1 ? K.makeTowerBases() : null;
   if (bases) scene.add(bases.object);
+  const heads = inst >= 2 ? K.makeTowerHeads() : null;
+  if (heads) scene.add(heads.object);
   say(`${n} towers: models built in ${Math.round(tPrep)} ms`);
 
   // ---- frames: heads turn toward a wandering point; counts per frame; our own JavaScript time
@@ -80,13 +89,15 @@ async function main(): Promise<void> {
     const step = (): void => {
       const a = performance.now();
       const tt = frames * 0.05;
-      target.set(5 + Math.cos(tt) * 4, 0, 7 + Math.sin(tt * 1.3) * 6);
+      target.set(5 + Math.cos(tt) * 4, 0.3, 7 + Math.sin(tt * 1.3) * 6);
       if (turning) {
-        for (const t of towers) t.setAim(Math.atan2(target.z - t.object.position.z, target.x - t.object.position.x));
+        for (const t of towers) t.aimAt(target, { dt: 1 / 30 });
         if (!every) rig.moved();
       }
+      rig.update((frames * 1000) / 60); // as if at 60 frames a second
       for (const t of towers) t.muzzles(mv);
       bases?.update(towers);
+      heads?.update(towers);
       const b = performance.now();
       renderer.render(scene, camera);
       const c = performance.now();
@@ -98,7 +109,7 @@ async function main(): Promise<void> {
     requestAnimationFrame(step);
   });
   const last = counts[counts.length - 1];
-  H.scene = { instancedBases: !!bases, towers: n, calls: last.calls, triangles: last.triangles, jsMsPerFrame: jsMs / frames, turning, every };
+  H.scene = { instancedBases: !!bases, instancedHeads: !!heads, detail: K.towerDetail(), shadow: K.shadowDetail(), shadowHz: hz, shadowDraws: rig.shadowDraws(), towers: n, calls: last.calls, triangles: last.triangles, jsMsPerFrame: jsMs / frames, turning, every };
   // without the shadow pass: one render with the sun's shadow switched off
   rig.sun.castShadow = false; renderer.render(scene, camera);
   H.noShadow = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };

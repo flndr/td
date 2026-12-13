@@ -141,6 +141,61 @@ Framed exactly as the baked portraits: the baked pictures' camera, `PORTRAIT.win
 agrees with the baked base box within 1 px; the drawn box's top and right edges within 1 px. Throws when it cannot.
 `stage.failed` / `stage.onFail(cb)`: the stills' WebGL context was lost. `stage.prepare(kinds)` builds models.
 
+**Changes for the 3D world's phase 0 (HEADS, 13 December 2026; LATE reads this).** Everything above still holds
+unless changed here. All of it is in `kit.ts`, loaded by `loadTowerKit()`.
+
+- One material for every tower (`src/rpg/live3d/palette.ts`): each vertex carries its kit material's row of a
+  small float table (one texture unit), and the kit's own shader reads its numbers from there. A tower is now ONE
+  drawn mesh for the base and ONE for the turning part (plus one shadow mesh each), whatever its materials. The
+  look is unchanged (stills side by side with the baked portraits look the same as before).
+- Instanced drawing, both with the same interface `TowerBatches { object, update(towers), calls(), dispose() }`:
+  `makeTowerBases()` (all bases: one draw call, one for their shadow) and `makeTowerHeads()` (turning parts, one
+  batch per combination: towers of a combination in one draw call, one for their shadow, each instance with its
+  own turn, tip, recoil, growth and lift). Add both `object`s to the scene root (at rest) and call
+  `bases.update(towers)` and `heads.update(towers)` each frame before rendering, after the towers were aimed. They
+  hide the towers' own meshes (`t.base`, `t.head`) and draw them; a ghost keeps its own; a tower left out shows its
+  own again. Every handle works the same whether drawn alone or instanced.
+- Aiming with turn AND tip, on `Tower3`:
+  - `aimAt(point: THREE.Vector3, { dt?, turnRate?, tipRate?, tipUp?, tipDown? }): number`: turns and tips so
+    that the line through the muzzles passes through the world point (tip solved from the muzzles' height above
+    the pivot, turn corrected for their offset to the side; order YXZ). With `dt` at most `turnRate` (3.4) and
+    `tipRate` (2.4) radians a second, else at once. Tip limits: 0.3 up, 0.6 down (positive tip is the nose
+    down). A point nearer than `near()` is aimed at as if at that distance. Returns how far the head still is from
+    the solution in radians; it stays above zero when the point is beyond the tip's limits or too near.
+  - `setTurn(angle, tip)`; `setAim(angle)` (turn only, the tip stays); `angle`, `tip` read back. The angle is the
+    fight's (0 east, +x; positive toward south, +z).
+  - `barrelDirection(out?)`: unit vector of the barrel in the world. `muzzles(out?)`: world places at the current
+    turn, tip, growth, lift and recoil. `onTarget(point, within = 0.02)`: the line from the muzzles' centre along
+    the barrel within that many radians of the point. `near()`: ground distance from the tower's centre to its
+    muzzles (nothing nearer can be shot at). `setRecoil(d)` now pushes back along the barrel (tip included).
+  - `head`: the group of the turning part's meshes (a child of `turn`).
+- Detail, for every tower at once (shared geometry, free to switch): `setTowerDetail('full' | 'far' | 'least')`:
+  'far' leaves out parts under 0.04 tiles that do not glow, 'least' under 0.08. Stills are always full. Shadow:
+  `setShadowDetail('boxes' | 'full')`, default 'boxes' (larger parts cast the shadow of their box: a sixth of the
+  triangles; the shadow looks the same at the board's scale).
+- Light rig: option `shadowHz` (for example 15): the shadow map is drawn only after `rig.moved()` and at most that
+  many times a second; call `rig.update(performance.now())` once a frame before rendering. `rig.shadowDraws()`
+  counts the draws. Without `shadowHz` it works as before.
+- `buildStats()` per combination: `ms, triangles, farTriangles, leastTriangles, shadowTriangles, shadowFull,
+  meshes, casters`.
+- The ghost's opacity is shared by all ghosts (one ghost material).
+
+Measured in the harness (`src/rpg/live3d/harness/`, the late board's 24 towers of `late-towers.ts`, sun shadow
+on, ground and grid counted, desktop Chromium with software WebGL):
+
+| | draw calls | triangles | without the shadow pass |
+|---|---|---|---|
+| 8 towers, each drawn alone | 34 | 221k | 18 calls, 200k |
+| 8 towers, instanced | 20 | 221k | 11 calls, 200k |
+| 24 towers, each drawn alone | 98 | 717k | 50 calls, 645k |
+| 24 towers, instanced | 52 | 717k | 27 calls, 645k |
+| 24 instanced, 'far' | 52 | 582k | 27 calls, 511k |
+| 24 instanced, 'least' | 52 | 501k | 27 calls, 430k |
+| 24 instanced, 'far', shadow at 15 a second | 52 when the shadow is drawn (5 of 20 frames at 60 a second), else 27 | 582k / 511k | |
+
+Before these changes: 8 towers 339 calls, 24 towers about 1,030 (the scene page). Our JavaScript for 24 towers
+(aim, muzzles, both batches): about 1 ms a frame here.
+
 DROPPED (in the code still, doing no harm, not to be built on): `stage.frame()`, `Stage3Frame`, `Stage3Tower`,
 `Stage3Slot`, `Stage3Result`, `Cell`, `drawCell`, `stage.canvas`, and `math.ts` `stageScale`, `packShelves`,
 `projX`, `projY`, `boardToWorld`: the flat board's copies. `frame()` answers every tower with `ok: false`, so a

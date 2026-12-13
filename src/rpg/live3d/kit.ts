@@ -10,7 +10,7 @@ import type { TowerKind } from './index';
 import { SUN } from './math';
 import { builtModels, modelOf, PIVOT, SHADOW_LAYER, type Model } from './models';
 import { ghostMaterial } from './palette';
-export { SHADOW_LAYER, MIN_CASTER, FAR_SMALL, setTowerDetail, towerDetail, setShadowDetail, shadowDetail } from './models';
+export { SHADOW_LAYER, MIN_CASTER, FAR_SMALL, LEAST_SMALL, type TowerDetail, setTowerDetail, towerDetail, setShadowDetail, shadowDetail } from './models';
 
 export { allKinds, disposeModels } from './models';
 
@@ -57,7 +57,7 @@ export interface Tower3 {
   /** Turns and tips the head so that the line through its muzzles passes through this world point (the tip solved
    *  from the muzzles' height above the pivot, the turn from their offset to the side). A point nearer than near()
    *  is aimed at as if it stood at that distance. Returns how far the head still is from the solution (radians,
-   *  the larger of turn and tip). */
+   *  the larger of turn and tip); above zero for good when the point is beyond the tip's limits or too near. */
   aimAt(point: THREE.Vector3, o?: AimOptions): number;
   /** The barrel's direction in the world (unit length) at the current turn and tip. */
   barrelDirection(out?: THREE.Vector3): THREE.Vector3;
@@ -88,13 +88,13 @@ export function prepareTowers(kinds: readonly TowerKind[]): void {
   for (const k of kinds) { try { modelOf(k); } catch { /* reported by makeTower */ } }
 }
 
-export interface BuildStat { ms: number; triangles: number; farTriangles: number; shadowTriangles: number; shadowFull: number; meshes: number; casters: number }
+export interface BuildStat { ms: number; triangles: number; farTriangles: number; leastTriangles: number; shadowTriangles: number; shadowFull: number; meshes: number; casters: number }
 /** Per combination (kindKey): milliseconds to build, triangles drawn (full and far detail), shadow triangles
  *  ('boxes' and 'full'), drawn meshes and shadow meshes (each one draw call when drawn alone). */
 export function buildStats(): Record<string, BuildStat> {
   return Object.fromEntries([...builtModels()].map((m) => {
     const drawn = [...m.base, ...m.turn].filter((x) => x.layers.mask !== 1 << SHADOW_LAYER).length;
-    return [m.key, { ms: Math.round(m.ms * 100) / 100, triangles: m.triangles, farTriangles: m.farTriangles, shadowTriangles: m.shadowTriangles, shadowFull: m.shadowFull, meshes: drawn, casters: m.base.length + m.turn.length - drawn }];
+    return [m.key, { ms: Math.round(m.ms * 100) / 100, triangles: m.triangles, farTriangles: m.farTriangles, leastTriangles: m.leastTriangles, shadowTriangles: m.shadowTriangles, shadowFull: m.shadowFull, meshes: drawn, casters: m.base.length + m.turn.length - drawn }];
   }));
 }
 
@@ -160,14 +160,17 @@ export function makeTower(kind: TowerKind): Tower3 {
       const wantYaw = yaw0 - Math.asin(side);
       const d = Math.sqrt(Math.max(1e-8, dh * dh - cx * cx));
       const R = Math.max(1e-4, Math.hypot(d, h));
-      const wantTip = Math.max(-(o.tipUp ?? TIP_UP), Math.min(o.tipDown ?? TIP_DOWN, Math.asin(Math.max(-1, Math.min(1, cy / R))) - Math.atan2(h, d)));
+      const solved = Math.asin(Math.max(-1, Math.min(1, cy / R))) - Math.atan2(h, d);
+      const wantTip = Math.max(-(o.tipUp ?? TIP_UP), Math.min(o.tipDown ?? TIP_DOWN, solved));
       if (o.dt === undefined) { yaw = wantYaw; tip = wantTip; }
       else {
         yaw = yaw + wrap(step(0, wrap(wantYaw - yaw), (o.turnRate ?? TURN_RATE) * o.dt));
         tip = step(tip, wantTip, (o.tipRate ?? TIP_RATE) * o.dt);
       }
       place();
-      return Math.max(Math.abs(wrap(wantYaw - yaw)), Math.abs(wantTip - tip));
+      // against the solution itself: beyond the tip's limits (or too near) the head cannot get there
+      const tooNear = Math.hypot(dx, dz) < nearL ? Math.atan2(nearL - Math.hypot(dx, dz), R) : 0;
+      return Math.max(Math.abs(wrap(wantYaw - yaw)), Math.abs(solved - tip), tooNear);
     },
     barrelDirection(out = new THREE.Vector3()) {
       object.updateWorldMatrix(true, true);

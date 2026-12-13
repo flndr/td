@@ -92,8 +92,70 @@ deploy.
 
 ## What the others read: CROWD
 
-(CROWD writes this.)
+Two files, both import three.js and the enemy models (`art/rpg/world/...` imported by name, never `spec()`), so
+they belong to the 3D chunk. World: the kit's convention, a fight point (x, y) in tiles is world (x, 0, y); y up.
+
+`src/rpg/fight3d/crowd.ts`
+- `new Crowd(o?: CrowdOptions)`; `crowd.object` (a `THREE.Group`) goes into the scene once, at the origin.
+  `CrowdOptions`: `library?: FoeLibrary` (shared; made when absent), `lod?: boolean` (levels of detail, default
+  on), `shadows?: boolean` (blob shadows, default on), `scale?: number | Record<id, number>` (model size factor;
+  default the 2D view's: 1.6 most kinds, 1.55 bulwark, 1.5 splitter, 1.7 bosses), `buildMs?: number` (time a
+  frame may spend building poses, default 4).
+- `crowd.update(foes, camera, f: CrowdFrame)` once a frame after `fight.frame(dt)`. `foes`: the fight's
+  `enemies` as they are (`ArrayLike` or `Iterable` of `CrowdFoe`; the fight's `EnemyView` fits without copying;
+  entries with `alive === false` are skipped). Read: `id`, `alive`, `x`, `y`, `hx`, `hy`, `walk`, `kind`,
+  `arch`, `tier`, `rank`, `flash`, `status` (ST_FROZEN, ST_HIDDEN, ST_WARN, ST_PULLED, ST_STAGGERED), `hidden`,
+  `pullX`, `pullY`. THE DYING ARE KEPT BY THE CROWD: an id that was given last frame and is missing now sinks and
+  fades for 0.4 s where it was; LATE need not keep a list. `CrowdFrame`: `now` (seconds, any clock), `copies?`
+  (1, 2 or 3: each living enemy drawn that many times, the extra ones 0.3 tiles to its sides; default 1),
+  `viewH?` (the drawing buffer's height in pixels, for the levels of detail; default 1000). Kinds not built yet
+  are built inside `update` within `buildMs` and drawn meanwhile as a plain red stand-in.
+- `crowd.prepare(ids)`: ask for kinds ahead (ids or old kind names, e.g. the kinds of the wave); built in slices
+  by later `update` calls. `crowd.library.build(id)` builds one at once.
+- `crowd.thin(on: boolean)`: the levels of detail on or off (off: every enemy at full detail).
+- `crowd.topOf(e: CrowdFoe): number`: the world height of the enemy's top as drawn (aim at about half of it).
+- `crowd.info(): CrowdInfo`: `alive`, `drawn` (instances, copies and dying included), `dying`, `copies`,
+  `calls` and `triangles` (the crowd's own, blob shadows included), `byLod: [full, thinned, far]`, `standIns`,
+  `kinds` (built), `pending` (waiting), `ms` (milliseconds of the last `update`), `buildMs` (of building within
+  it), `lod`.
+- `crowd.dispose()`.
+
+`src/rpg/fight3d/foe-art.ts` (the page need not touch it)
+- `FOE_IDS`, `foeSpec(id): FoeSpec | null` (`id`, `name`, `frames`, `stride`, `size`, `boss`, `build(phase)`),
+  `artIdOf(e)`, `poseOf(walk, stride, frames)`, `collapse(root)`, `foeMaterial()`, `FoeLibrary` (`need`, `step(ms)`,
+  `ready`, `get`, `build`, `pending`, `dispose`), `FoeArt`, `FoeLod`.
+
+How it draws: every pose of a kind is ONE geometry with ONE material (colour, emissive, roughness and metalness
+per vertex, read by a patched `MeshStandardMaterial`), the poses of a kind share one vertex layout and are read
+from a small texture by vertex index, so ONE instanced draw per (kind, level of detail) whatever the pose; one
+more for all the blob shadows. Enemies cast no shadow-map shadow (`castShadow` false); they receive the towers'.
 
 ## What the others read: LATE
 
-(LATE writes this.)
+The page is `src/rpg/live/crowd/` (`main.ts` the page; `fight.ts` the real late fight; `foes.ts` the bridge to the
+crowd; `heads.ts` the bridge to the kit's towers; `shots.ts`). World: the kit's convention, tile (c, r) centre at
+(c + 0.5, 0, r + 0.5), so a fight point (x, y) is world (x, 0, y). The page imports `src/rpg/live3d/kit.ts`
+statically (one file, no `loadTowerKit()`).
+
+What LATE needs from CROWD (`src/rpg/fight3d/crowd.ts`), called once a frame after `fight.frame(dt)`:
+- the fight's living enemies as they are (`fight.enemies`, `EnemyView`, filtered on `alive`): CROWD reads `arch`,
+  `x`, `y`, `hx`, `hy`, `walk`, `tier`, `r`, `flash`, `status` (hidden, frozen) itself; LATE passes nothing copied.
+- the dying: LATE keeps each enemy killed (a `kill` event) for 0.4 s as a plain record `{ id, arch, x, y, hx, hy,
+  walk, tier, r, t }` (t: seconds since death, 0 to 0.4) and passes that list beside the living. If CROWD keeps the
+  dying itself from the ids, say so and LATE drops its list.
+- the camera (for thinning), and `copies` 1, 2 or 3 (extra copies drawn beside each living enemy, offset sideways).
+- `thin(on)` to switch the levels of detail; `info()` with draw calls, triangles, enemies drawn, poses built.
+- a way to build the kinds of a wave ahead (LATE calls it with the kinds alive at the start).
+Until the crowd draws, LATE draws the enemies itself behind the same call (`foes.ts`: one instanced batch per kind,
+pose and material, models from `art/rpg/world/units.js` and `next/heavy-energy.js`).
+
+What LATE needs from HEADS (`src/rpg/live3d/kit.ts`):
+- on a tower handle: aim at a world point with turn AND tip (the tip solved so that the line through the muzzles
+  passes through the point), or `setAim(angle)` plus `setTip(pitch)`; the barrel's world direction; `muzzles()` at
+  the current turn and tip (exists). Until then LATE sets `turn.rotation.order = 'YXZ'` and `turn.rotation.x` on
+  the handle's own `turn` group after `setAim` (the handle's `muzzles()` then includes the tip), and solves the tip
+  itself from the muzzles' height above the pivot, as `aimAt` of the field preview.
+- instanced heads: something like `makeTowerHeads(max)` with `update(towers)` as `makeTowerBases`, keeping each
+  handle's turn and tip; LATE switches to it as soon as it exists and reports the draw calls before and after.
+- the shadow pass at most about 15 times a second: LATE uses `rig.shadowEveryFrame(false)` and calls `rig.moved()`
+  at most every 66 ms while heads turn.

@@ -175,10 +175,10 @@ type Shot = 'bolt' | 'ray' | 'beam';
 const shotOf = (k: Kind): { shot: Shot; speed: number; len: number } =>
   k.weapon === 'beam' ? { shot: 'beam', speed: 0, len: 0 }
     : k.weapon === 'railgun' || k.weapon === 'arc' ? { shot: 'ray', speed: 0, len: 0 }
-      : k.weapon === 'cannon' ? { shot: 'bolt', speed: 14, len: 0.2 }
+      : k.weapon === 'cannon' ? { shot: 'bolt', speed: 14, len: 0.3 }
         : k.weapon === 'missile' ? { shot: 'bolt', speed: 8, len: 0.28 }
           : k.weapon === 'plasma' ? { shot: 'bolt', speed: 10, len: 0.15 }
-            : { shot: 'bolt', speed: 26, len: 0.4 };
+            : { shot: 'bolt', speed: 24, len: 0.6 };
 const KINDS: Kind[] = [
   { weapon: 'gunner', spec: 'rapid', secondary: 'arc', rate: 9, dmg: 5, reach: 2.9, colour: 0xffb347, thick: 0.012 },
   { weapon: 'cannon', spec: 'heavy', secondary: null, rate: 0.8, dmg: 80, reach: 3.3, colour: 0xff8a1c, thick: 0.035 },
@@ -287,11 +287,15 @@ const shotMat = (colour: number): THREE.MeshBasicMaterial => {
 const flashes: { mesh: THREE.Mesh; life: number }[] = [];
 const flashGeo = new THREE.SphereGeometry(1, 10, 8);
 const tmpTo = new THREE.Vector3();
+/** The thinnest a shot may be drawn, in tiles: about two pixels of the screen at the distance the camera looks
+ *  from, so that from high above a bolt is still a clear streak leaving its barrel. Set every frame. */
+let minThick = 0;
 /** A line of light from a point along a direction, for a moment (a ray) or for one frame (a beam). */
 function lineAlong(mesh: THREE.Mesh, from: THREE.Vector3, dir: THREE.Vector3, len: number, thick: number): void {
   mesh.position.copy(from);
   mesh.lookAt(tmpTo.copy(from).add(dir));
-  mesh.scale.set(thick, thick, Math.max(0.001, len));
+  const th = Math.max(thick, minThick);
+  mesh.scale.set(th, th, Math.max(0.001, len));
   mesh.visible = true;
 }
 function ray(from: THREE.Vector3, dir: THREE.Vector3, len: number, colour: number, thick: number, life: number): void {
@@ -603,9 +607,11 @@ function frame(now: number): void {
     camera.position.copy(eyeAt);
     eul.set(camPitch, camYaw + Math.PI, 0); // a camera looks down its -Z; a gun's yaw 0 is +Z
     camera.quaternion.copy(q1.setFromEuler(eul));
+    minThick = 0;
     if (maxSharp !== ratio) { ratio = maxSharp; resize(); }
   } else {
     controls.update();
+    minThick = (2 * Math.tan((camera.fov * Math.PI) / 360) * camera.position.distanceTo(controls.target) / Math.max(320, window.innerHeight)) * 2.2;
     // full sharpness only when the view is close (the owner's rule)
     const dist = camera.position.distanceTo(controls.target);
     const want = dist < home * 0.6 ? maxSharp : dist > home * 0.72 ? Math.min(2, maxSharp) : ratio;
@@ -623,12 +629,16 @@ function frame(now: number): void {
 requestAnimationFrame(frame);
 
 // for the checks of this page
-(window as unknown as { __fieldBolts: unknown }).__fieldBolts = (): number => bolts.filter((x) => x.live && x.gone > 0.15 && x.by === seat).length;
+(window as unknown as { __fieldBolts: unknown }).__fieldBolts = (): number => bolts.filter((x) => x.live && x.gone > 0.15 && (seat === null || x.by === seat)).length;
 (window as unknown as { __field: unknown }).__field = {
   info: () => ({ towers: towers.length, foes: foes.length, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, seat: seat ? seat.name : null, own }),
   sit: (i: number | null) => sit(i === null ? null : towers[i % towers.length]),
   aim: (on: boolean) => { own = on; lookYaw = 0; lookPitch = 0; refresh(); },
   slow: (k: number) => { slow = k; },
+  // the overview camera over a place on the board, from a distance (for the checks)
+  view: (x: number, z: number, d: number) => { sit(null); const e = (CAM.elev * Math.PI) / 180; controls.target.set(x, 0, z); camera.position.set(x, Math.sin(e) * d, z + Math.cos(e) * d); controls.update(); },
+  // every bolt in the air: how far its line is from its tower's barrel line (degrees), and from the muzzle it left (tiles)
+  bolts: () => bolts.filter((b) => b.live && b.by).map((b) => { const t = b.by!; barrel(t, axis); return { tower: t.name, offBarrelDegrees: +(Math.acos(Math.max(-1, Math.min(1, b.dir.dot(axis)))) * 180 / Math.PI).toFixed(2), gone: +b.gone.toFixed(2) }; }),
   // how well the guns aim and the shots fly: the worst angle between a barrel's line and its target at the moment
   // of firing (degrees), and the worst distance by which a bolt's end missed the middle of its target (tiles)
   check: () => {

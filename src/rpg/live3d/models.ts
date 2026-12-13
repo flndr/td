@@ -35,6 +35,7 @@ import * as SecBeam from '../../../art/rpg/secondary/beam.js';
 import * as SecPlasma from '../../../art/rpg/secondary/plasma.js';
 import type { TowerKind } from './index';
 import { kindKey } from './index';
+import { rowGlows, rowOf, towerMaterial } from './palette';
 
 interface HeadBuild { head: THREE.Group; muzzles: THREE.Object3D[]; hp: unknown }
 interface WeaponModule { SCALE?: number; HEADS: Record<string, { name: string; build(): HeadBuild }> }
@@ -44,65 +45,58 @@ export const SECONDS = { gunner: SecGunner, cannon: SecCannon, missile: SecMissi
 /** The head's pivot on the base (tiles). */
 export const PIVOT = PIVOT_JS as [number, number, number];
 
-/** art/rpg/render.js TOWER_LOOK: the strips a little hotter for the dark board (orange 3.2 to 3.8, cyan 3.0 to
- *  3.6), applied to the stage's own copies of the light materials. */
-const LIGHTS: [number, number][] = [[0xff8a1c, 3.8 / 3.2], [0x2fe4ff, 3.6 / 3.0]];
-const sameHex = (a: number, b: number): boolean => [16, 8, 0].every((s) => Math.abs(((a >> s) & 255) - ((b >> s) & 255)) <= 6);
-
-/** The stage's own copy of a kit material (the kit's are shared with the bake and the old trial; never changed
- *  here). The kit's shader additions (onBeforeCompile) go with it. */
-const own = new Map<string, THREE.Material>();
-function ownMaterial(m: THREE.Material): THREE.Material {
-  let c = own.get(m.uuid);
-  if (c) return c;
-  const std = m as THREE.MeshStandardMaterial;
-  if (std.emissive && std.emissiveIntensity > 0) {
-    const hex = std.emissive.getHex();
-    const f = LIGHTS.find(([h]) => sameHex(hex, h))?.[1];
-    if (f) {
-      const k = std.clone();
-      k.onBeforeCompile = std.onBeforeCompile;
-      k.customProgramCacheKey = std.customProgramCacheKey;
-      k.emissiveIntensity = std.emissiveIntensity * f;
-      c = k;
-    }
-  }
-  c ??= m;
-  own.set(m.uuid, c);
-  return c;
-}
-
 /** The layer of the shadow's own meshes: drawn by the sun's shadow camera only (the light rig sets its
  *  layers to 0 and this one), never by a scene's camera. */
 export const SHADOW_LAYER = 2;
 /** Parts smaller than this (tiles, their largest side) cast no shadow. */
 export const MIN_CASTER = 0.03;
+/** Parts smaller than this (tiles, their largest side) are left out at the far detail, unless they glow. */
+export const FAR_SMALL = 0.04;
+/** Parts with more triangles than this cast the shadow of their box at the shadow detail 'boxes'. */
+const BOX_OVER = 12;
 const casterMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
 
-/** Many small meshes of one material become one mesh, in the group's own space. Written straight into one
- *  array per material (no copies of each small geometry): positions, normals, and uv where every part has them.
- *  A mirrored part (negative scale) has its triangles turned round, so its faces still face out. */
+/** A drawn geometry's counts: all of it, and the far detail (the parts drawn first, glowing or larger). */
+export interface Detail { full: number; far: number }
+/** The shadow geometry's two forms: every casting part as it is, or the larger ones by their boxes. */
+export interface CasterForms { full: THREE.BufferAttribute; boxes: THREE.BufferAttribute }
+
+let detail: 'full' | 'far' = 'full', shadowForm: 'full' | 'boxes' = 'boxes';
+const drawn = new Set<THREE.BufferGeometry>(), casters = new Set<THREE.BufferGeometry>();
+/** How much of every tower is drawn: 'full' (near, the seat) or 'far' (the overview: small parts that do not glow
+ *  left out). For every tower at once (the geometry is shared); costs nothing to switch. */
+export function setTowerDetail(d: 'full' | 'far'): void {
+  detail = d;
+  for (const g of drawn) { const c = (g.userData.detail as Detail)[d]; g.setDrawRange(0, c); }
+}
+export function towerDetail(): 'full' | 'far' { return detail; }
+/** The towers' shadow: 'boxes' (default: larger parts by their boxes, a tenth of the triangles) or 'full'. */
+export function setShadowDetail(d: 'full' | 'boxes'): void {
+  shadowForm = d;
+  for (const g of casters) { const f = g.userData.forms as CasterForms; g.setAttribute('position', f[d]); g.setDrawRange(0, f[d].count); g.computeBoundingSphere(); }
+}
+export function shadowDetail(): 'full' | 'boxes' { return shadowForm; }
+
+const BOX_TRIS = [0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6, 0, 1, 4, 1, 5, 4, 2, 6, 3, 3, 6, 7, 0, 4, 2, 2, 4, 6, 1, 3, 5, 3, 7, 5];
+
+/** The parts of a group as one drawn mesh with the towers' one material (palette.ts), each vertex carrying its
+ *  material's row, written straight into one array (no copies of each small geometry). Parts that glow or are
+ *  larger than FAR_SMALL come first, so the far detail is a shorter draw range. A mirrored part (negative scale)
+ *  has its triangles turned round. Also the shadow's own geometry and the corners of every part's box. */
 function merged(group: THREE.Object3D): { meshes: THREE.Mesh[]; corners: Float32Array; caster: THREE.Mesh | null } {
   group.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(group.matrixWorld).invert();
-  interface Part { m: THREE.Mesh; mx: THREE.Matrix4; nm: THREE.Matrix3; flip: boolean; count: number; small: boolean }
-  const buckets = new Map<string, { mat: THREE.Material; cast: boolean; uv: boolean; parts: Part[]; verts: number }>();
-  const corners: number[] = [], corner = new THREE.Vector3(), span = new THREE.Box3();
+  interface Part { geo: THREE.BufferGeometry; mx: THREE.Matrix4; nm: THREE.Matrix3; flip: boolean; count: number; size: number; row: number; cast: boolean; first: boolean; box: THREE.Box3 }
+  const parts: Part[] = [];
+  const corners: number[] = [], corner = new THREE.Vector3(), span = new THREE.Box3(), sz = new THREE.Vector3();
   group.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh || !m.geometry || Array.isArray(m.material) || m.visible === false) return;
     let geo = m.geometry;
     if (!geo.attributes.position) return;
-    if (!geo.attributes.normal) { geo = geo.clone(); geo.computeVertexNormals(); m.geometry = geo; }
+    if (!geo.attributes.normal) { geo = geo.clone(); geo.computeVertexNormals(); }
     const mx = new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld);
-    const nm = new THREE.Matrix3().getNormalMatrix(mx);
     const count = geo.index ? geo.index.count : geo.attributes.position.count;
-    const cast = !m.userData.noShadow;
-    const mat = ownMaterial(m.material as THREE.Material);
-    const uv = !!geo.attributes.uv;
-    const key = `${mat.uuid}|${cast}|${uv}`;
-    let b = buckets.get(key);
-    if (!b) { b = { mat, cast, uv, parts: [], verts: 0 }; buckets.set(key, b); }
     if (!geo.boundingBox) geo.computeBoundingBox();
     const bb = geo.boundingBox!;
     span.makeEmpty();
@@ -111,73 +105,80 @@ function merged(group: THREE.Object3D): { meshes: THREE.Mesh[]; corners: Float32
       corners.push(corner.x, corner.y, corner.z);
       span.expandByPoint(corner);
     }
-    span.getSize(corner);
-    const small = Math.max(corner.x, corner.y, corner.z) < MIN_CASTER;
-    b.parts.push({ m, mx, nm, flip: mx.determinant() < 0, count: count - (count % 3), small });
-    b.verts += count - (count % 3);
+    span.getSize(sz);
+    const size = Math.max(sz.x, sz.y, sz.z);
+    const row = rowOf(m.material as THREE.Material);
+    parts.push({ geo, mx, nm: new THREE.Matrix3().getNormalMatrix(mx), flip: mx.determinant() < 0, count: count - (count % 3), size, row, cast: !m.userData.noShadow, first: size >= FAR_SMALL || rowGlows(row), box: bb });
   });
-  const out: THREE.Mesh[] = [];
-  for (const b of buckets.values()) {
-    const P = new Float32Array(b.verts * 3), N = new Float32Array(b.verts * 3), U = b.uv ? new Float32Array(b.verts * 2) : null;
-    let w = 0;
-    for (const part of b.parts) {
-      const g = part.m.geometry, pos = g.attributes.position as THREE.BufferAttribute, nor = g.attributes.normal as THREE.BufferAttribute;
-      const uvA = g.attributes.uv as THREE.BufferAttribute | undefined;
-      const idx = g.index ? g.index.array : null;
-      const e = part.mx.elements, n = part.nm.elements;
-      for (let k = 0; k < part.count; k++) {
-        // a mirrored part: the 2nd and 3rd corner of each triangle swapped
-        const kk = part.flip ? k - (k % 3) + [0, 2, 1][k % 3] : k;
-        const i = idx ? idx[kk] : kk;
-        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-        P[w * 3] = e[0] * x + e[4] * y + e[8] * z + e[12];
-        P[w * 3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
-        P[w * 3 + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
-        const a = nor.getX(i), bb = nor.getY(i), c = nor.getZ(i);
-        let nx = n[0] * a + n[3] * bb + n[6] * c, ny = n[1] * a + n[4] * bb + n[7] * c, nz = n[2] * a + n[5] * bb + n[8] * c;
-        const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
-        N[w * 3] = nx; N[w * 3 + 1] = ny; N[w * 3 + 2] = nz;
-        if (U && uvA) { U[w * 2] = uvA.getX(i); U[w * 2 + 1] = uvA.getY(i); }
-        w++;
-      }
+  parts.sort((a, b) => Number(b.first) - Number(a.first));
+  let verts = 0, far = 0;
+  for (const p of parts) { verts += p.count; if (p.first) far += p.count; }
+  const P = new Float32Array(verts * 3), N = new Float32Array(verts * 3), M = new Float32Array(verts);
+  let w = 0;
+  for (const part of parts) {
+    const pos = part.geo.attributes.position as THREE.BufferAttribute, nor = part.geo.attributes.normal as THREE.BufferAttribute;
+    const idx = part.geo.index ? part.geo.index.array : null;
+    const e = part.mx.elements, n = part.nm.elements;
+    for (let k = 0; k < part.count; k++) {
+      const kk = part.flip ? k - (k % 3) + [0, 2, 1][k % 3] : k;
+      const i = idx ? idx[kk] : kk;
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      P[w * 3] = e[0] * x + e[4] * y + e[8] * z + e[12];
+      P[w * 3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+      P[w * 3 + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+      const a = nor.getX(i), bb = nor.getY(i), c = nor.getZ(i);
+      let nx = n[0] * a + n[3] * bb + n[6] * c, ny = n[1] * a + n[4] * bb + n[7] * c, nz = n[2] * a + n[5] * bb + n[8] * c;
+      const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+      N[w * 3] = nx; N[w * 3 + 1] = ny; N[w * 3 + 2] = nz;
+      M[w] = part.row;
+      w++;
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(P, 3));
-    geo.setAttribute('normal', new THREE.BufferAttribute(N, 3));
-    if (U) geo.setAttribute('uv', new THREE.BufferAttribute(U, 2));
-    geo.computeBoundingSphere();
-    geo.computeBoundingBox();
-    const mesh = new THREE.Mesh(geo, b.mat);
-    mesh.castShadow = false; mesh.receiveShadow = true;
-    out.push(mesh);
   }
-  // the shadow's own mesh: every part that casts, as one geometry (positions only), without the small parts
-  // (bolts, vents, lamps under MIN_CASTER tiles) whose shadows nobody sees: one draw call in the shadow pass
-  let n = 0;
-  for (const b of buckets.values()) if (b.cast) for (const part of b.parts) if (!part.small) n += part.count;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+  geo.setAttribute('mati', new THREE.BufferAttribute(M, 1));
+  geo.computeBoundingSphere(); geo.computeBoundingBox();
+  geo.userData.detail = { full: verts, far } satisfies Detail;
+  geo.setDrawRange(0, detail === 'far' ? far : verts);
+  drawn.add(geo);
+  const mesh = new THREE.Mesh(geo, towerMaterial);
+  mesh.castShadow = false; mesh.receiveShadow = true;
+
+  // the shadow's own geometry (positions only), both forms; parts under MIN_CASTER cast nothing
+  let nf = 0, nb = 0;
+  for (const p of parts) if (p.cast && p.size >= MIN_CASTER) { nf += p.count; nb += p.count / 3 > BOX_OVER ? 36 : p.count; }
   let caster: THREE.Mesh | null = null;
-  if (n) {
-    const P = new Float32Array(n * 3);
-    let w = 0;
-    for (const b of buckets.values()) if (b.cast) for (const part of b.parts) {
-      if (part.small) continue;
-      const g = part.m.geometry, pos = g.attributes.position as THREE.BufferAttribute, idx = g.index ? g.index.array : null, e = part.mx.elements;
-      for (let k = 0; k < part.count; k++) {
-        const i = idx ? idx[k] : k;
-        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-        P[w++] = e[0] * x + e[4] * y + e[8] * z + e[12];
-        P[w++] = e[1] * x + e[5] * y + e[9] * z + e[13];
-        P[w++] = e[2] * x + e[6] * y + e[10] * z + e[14];
+  if (nf) {
+    const F = new Float32Array(nf * 3), B = new Float32Array(nb * 3);
+    let wf = 0, wb = 0;
+    const c8 = new Float32Array(24);
+    for (const part of parts) {
+      if (!part.cast || part.size < MIN_CASTER) continue;
+      const pos = part.geo.attributes.position as THREE.BufferAttribute, idx = part.geo.index ? part.geo.index.array : null, e = part.mx.elements;
+      const put = (out: Float32Array, at: number, x: number, y: number, z: number): void => {
+        out[at] = e[0] * x + e[4] * y + e[8] * z + e[12]; out[at + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; out[at + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+      };
+      for (let k = 0; k < part.count; k++) { const i = idx ? idx[k] : k; put(F, wf, pos.getX(i), pos.getY(i), pos.getZ(i)); wf += 3; }
+      if (part.count / 3 > BOX_OVER) {
+        const bb = part.box;
+        for (let c = 0; c < 8; c++) put(c8, c * 3, c & 1 ? bb.max.x : bb.min.x, c & 2 ? bb.max.y : bb.min.y, c & 4 ? bb.max.z : bb.min.z);
+        for (const t of BOX_TRIS) { B[wb++] = c8[t * 3]; B[wb++] = c8[t * 3 + 1]; B[wb++] = c8[t * 3 + 2]; }
+      } else {
+        for (let k = 0; k < part.count; k++) { const i = idx ? idx[k] : k; put(B, wb, pos.getX(i), pos.getY(i), pos.getZ(i)); wb += 3; }
       }
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(P, 3));
-    geo.computeBoundingSphere();
-    caster = new THREE.Mesh(geo, casterMaterial);
+    const forms: CasterForms = { full: new THREE.BufferAttribute(F, 3), boxes: new THREE.BufferAttribute(B, 3) };
+    const cg = new THREE.BufferGeometry();
+    cg.userData.forms = forms;
+    cg.setAttribute('position', forms[shadowForm]);
+    cg.computeBoundingSphere();
+    casters.add(cg);
+    caster = new THREE.Mesh(cg, casterMaterial);
     caster.castShadow = true; caster.receiveShadow = false;
     caster.layers.set(SHADOW_LAYER);
   }
-  return { meshes: out, corners: new Float32Array(corners), caster };
+  return { meshes: [mesh], corners: new Float32Array(corners), caster };
 }
 
 /** Points that hold the extremes of a set of points (the corners of every part's box) in every direction (the support points along 114 directions):
@@ -231,7 +232,10 @@ export interface Model {
   ms: number;
   /** Triangles drawn by a camera, and by the sun's shadow pass (the caster meshes, on SHADOW_LAYER). */
   triangles: number;
+  /** Triangles at the far detail, and of the shadow in its 'boxes' (shadowTriangles) and 'full' forms. */
+  farTriangles: number;
   shadowTriangles: number;
+  shadowFull: number;
 }
 
 let baseShared: { meshes: THREE.Mesh[]; hull: Float32Array } | null = null;
@@ -281,11 +285,14 @@ export function modelOf(k: TowerKind): Model {
   for (let i = 0; i < b.hull.length; i += 3) radius = Math.max(radius, Math.hypot(b.hull[i], b.hull[i + 1] - PIVOT[1], b.hull[i + 2]));
   let triangles = 0;
   let shadowTriangles = 0;
+  let farTriangles = 0, shadowFull = 0;
   for (const me of [...b.meshes, ...turn]) {
-    if (me.layers.mask === 1 << SHADOW_LAYER) shadowTriangles += me.geometry.attributes.position.count / 3;
-    else triangles += me.geometry.attributes.position.count / 3;
+    if (me.layers.mask === 1 << SHADOW_LAYER) {
+      const f = me.geometry.userData.forms as CasterForms;
+      shadowTriangles += f.boxes.count / 3; shadowFull += f.full.count / 3;
+    } else { const d = me.geometry.userData.detail as Detail; triangles += d.full / 3; farTriangles += d.far / 3; }
   }
-  m = { key, base: b.meshes, turn, muzzles, baseHull: b.hull, turnHull, radius, ms: now() - t0, triangles, shadowTriangles };
+  m = { key, base: b.meshes, turn, muzzles, baseHull: b.hull, turnHull, radius, ms: now() - t0, triangles, farTriangles, shadowTriangles, shadowFull };
   models.set(key, m);
   return m;
 }
@@ -303,11 +310,9 @@ export function allKinds(): TowerKind[] {
   return out;
 }
 
-/** Frees every model's geometry (materials are the kit's or our copies; freed too). */
+/** Frees every model's geometry (the one material stays: palette.ts). */
 export function disposeModels(): void {
-  for (const m of models.values()) for (const me of m.turn) me.geometry.dispose();
+  for (const m of models.values()) for (const me of m.turn) { drawn.delete(me.geometry); casters.delete(me.geometry); me.geometry.dispose(); }
   models.clear();
-  if (baseShared) { for (const me of baseShared.meshes) me.geometry.dispose(); baseShared = null; }
-  for (const [uuid, c] of own) if (c.uuid !== uuid) c.dispose();
-  own.clear();
+  if (baseShared) { for (const me of baseShared.meshes) { drawn.delete(me.geometry); casters.delete(me.geometry); me.geometry.dispose(); } baseShared = null; }
 }

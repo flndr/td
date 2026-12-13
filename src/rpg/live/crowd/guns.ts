@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { makeTower, makeTowerBases, makeTowerHeads, type Tower3, type TowerBatches } from '../../live3d/kit';
 import { headSpec } from '../../art';
 import type { EnemyView, FightEvent, FightTest, ProjectileView, TowerView } from '../../sim/contract';
-import type { WeaponId } from '../../contract';
+import { PATHS, type WeaponId } from '../../contract';
 import { approach, tipFor, turnToward, wrap } from './aim';
 import type { Shots } from './shots';
 
@@ -44,6 +44,12 @@ const LOOK: Record<string, { body: number; thick: number }> = {
   slug: { body: 0.5, thick: 0.05 }, rocket: { body: 0.4, thick: 0.06 }, fragment: { body: 0.3, thick: 0.025 },
   bomblet: { body: 0.25, thick: 0.05 }, spark: { body: 0.3, thick: 0.025 },
 };
+const cap = (w: string): string => w.charAt(0).toUpperCase() + w.slice(1);
+/** The tower as the player knows it: its form's name, its gun, its second weapon. */
+function nameOf(w: WeaponId, spec: string, sec: WeaponId | null): string {
+  const form = PATHS[w]?.find((p) => p.id === spec);
+  return `${form ? form.keystoneName + ' (' + cap(w) + ')' : cap(w)}${sec ? ' with ' + cap(sec) : ''}`;
+}
 const FOLLOW_TURN = 18, FOLLOW_TIP = 8; // radians a second between shots
 
 export interface AimStats { fired: number; worstAim: number; worstMiss: number; other: number; under: number; worstCase?: string }
@@ -86,19 +92,20 @@ export class Guns {
       const ms = h.barrels ? h.muzzles() : [];
       const local = ms.length ? ms.map((m) => [m.x - pivot.x, m.y - pivot.y, m.z - pivot.z]) : [[0.25, 0.05, 0]];
       const muzzleH = local.reduce((a, m) => a + m[1], 0) / local.length;
-      const g: Gun = { id: t.id, view: t, h, name: `${t.weapon} ${spec}${t.build.secondary ? ' + ' + t.build.secondary : ''}`, weapon: t.weapon, angle: t.angle, tip: 0, muzzleH, pivot, top: h.box().max.y, barrels: h.barrels, local, near: h.near() + 0.08, next: 0, holding: false, aim: null };
+      const g: Gun = { id: t.id, view: t, h, name: nameOf(t.weapon, spec, t.build.secondary), weapon: t.weapon, angle: t.angle, tip: 0, muzzleH, pivot, top: h.box().max.y, barrels: h.barrels, local, near: h.near() + 0.08, next: 0, holding: false, aim: null };
       this.guns.push(g);
       this.byId.set(t.id, g);
     }
     this.bases = makeTowerBases(64);
     this.object.add(this.bases.object);
     this.bases.update(this.guns.map((g) => g.h));
+    this.handles = this.guns.map((g) => g.h);
     this.heads = makeTowerHeads(4);
     this.object.add(this.heads.object);
   }
   /** After update(): the heads' instances follow the handles (or the handles draw themselves). */
   draw(): void { this.heads.update(this.instanced ? this.handles : []); }
-  private get handles(): Tower3[] { return this.guns.map((g) => g.h); }
+  private handles: Tower3[] = [];
 
   private apply(g: Gun): void { g.h.setTurn(g.angle, g.tip); }
   private muzzle(g: Gun, i: number, out: THREE.Vector3): THREE.Vector3 {
@@ -229,7 +236,7 @@ export class Guns {
       const look = LOOK[p.kind] ?? LOOK.bullet;
       const g = p.tower >= 0 ? this.byId.get(p.tower) : undefined;
       const own = !!g && Math.abs(p.x0 - g.view.x) < 0.05 && Math.abs(p.y0 - g.view.y) < 0.05;
-      f = { gun: own ? g! : null, from: new THREE.Vector3(), dir: new THREE.Vector3(), len: 0, body: look.body, thick: look.thick * Math.max(0.6, Math.min(2, p.size || 1)), colour: COLOURS[p.weapon] ?? 0xffffff, seen: 0, kind: p.kind, tail: 0 };
+      f = { gun: own ? g! : null, from: new THREE.Vector3(), dir: new THREE.Vector3(), len: 0, body: look.body, thick: look.thick * Math.max(0.7, Math.min(1.4, p.size || 1)), colour: COLOURS[p.weapon] ?? 0xffffff, seen: 0, kind: p.kind, tail: 0 };
       const P = new THREE.Vector3();
       if (own) {
         // where the shot goes: the point the fight sent it to, at the height of the tower's target
@@ -253,7 +260,7 @@ export class Guns {
     const gone = Math.hypot(p.x - p.x0, p.y - p.y0), left = Math.hypot(p.tx - p.x, p.ty - p.y);
     const k = p.kind === 'shell' || p.kind === 'bomblet' ? p.t : gone / Math.max(1e-3, gone + left);
     const head = f.len * Math.max(0, Math.min(1, k));
-    const a = Math.max(0, head - f.body), b = Math.max(head, Math.min(f.len, 0.08));
+    const a = Math.max(0, head - f.body), b = Math.max(head, Math.min(f.len, f.body * 0.6));
     f.tail = a;
     this.shots.streak(f.from, f.dir, a, b, f.thick, f.colour);
     if (f.gun && a <= 0.001) f.gun.holding = true; // still leaving its barrel: the head stays on this shot

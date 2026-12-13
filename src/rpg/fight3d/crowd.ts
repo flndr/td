@@ -52,6 +52,8 @@ export interface CrowdOptions {
   scale?: number | Record<string, number>;
   /** Milliseconds a frame update() may spend building poses (default 4). */
   buildMs?: number;
+  /** At most this many enemies at full detail, the largest on screen first (default MAX_FULL). */
+  maxFull?: number;
   /** Blend between walk poses instead of stepping (default false: the 2D view steps). */
   smooth?: boolean;
 }
@@ -70,6 +72,8 @@ export interface CrowdInfo {
   alive: number;
   drawn: number;
   dying: number;
+  /** Instances outside the camera's view, not drawn. */
+  culled: number;
   copies: number;
   /** Draw calls and triangles of the crowd (blob shadows included). */
   calls: number;
@@ -98,9 +102,21 @@ export const BOSS_IDS = new Set(['harvester', 'leviathan', 'aegis', 'hive', 'ove
 /** Seconds the dying sink and fade; seconds a newcomer fades in. */
 export const DEATH_S = 0.4, BORN_S = 0.3;
 /** Height of the model on screen (px) from which a level is used: full above LOD_PX[0], thinned above LOD_PX[1]. */
-export const LOD_PX = [160, 30] as const;
+export const LOD_PX = [220, 40] as const;
 /** Sideways distance of the extra copies, tiles. */
 export const COPY_GAP = 0.3;
+/** At most this many enemies at full detail (the seat looks into the crowd: the nearest keep their detail). */
+export const MAX_FULL = 24;
+
+/** The smallest size on screen still drawn at full detail when at most `max` of the sizes `px` (the first n) may
+ *  be: LOD_PX[0], or higher when more than `max` reach it. `scratch` is reused (n entries at least). */
+export function fullCutoff(px: Float32Array, n: number, max: number, scratch: Float32Array): number {
+  let k = 0;
+  for (let i = 0; i < n; i++) if (px[i] >= LOD_PX[0]) scratch[k++] = px[i];
+  if (k <= max) return LOD_PX[0];
+  const s = scratch.subarray(0, k).sort();
+  return max <= 0 ? Infinity : s[k - max];
+}
 
 export function tierIndex(e: { readonly tier?: string; readonly rank?: string; readonly kind?: string }): number {
   const t = e.tier;
@@ -205,6 +221,7 @@ interface Batch {
 }
 
 const _mat = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
+const _frustum = new THREE.Frustum(), _pv = new THREE.Matrix4(), _sph = new THREE.Sphere();
 const _ax = new THREE.Vector3(), _cam = new THREE.Vector3(), _fwd = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
 const _qId = new THREE.Quaternion();
 const _look: FoeLook ={ flash: 0, fade: 0, tint: 0, r: 0, g: 0, b: 0 };
@@ -254,7 +271,10 @@ export class Crowd {
   private readonly scale: number | Record<string, number>;
   private readonly buildMs: number;
   private readonly smooth: boolean;
-  private last: CrowdInfo = { alive: 0, drawn: 0, dying: 0, copies: 1, calls: 0, triangles: 0, byLod: [0, 0, 0], standIns: 0, kinds: 0, pending: 0, ms: 0, buildMs: 0, lod: true };
+  private readonly maxFull: number;
+  private px = new Float32Array(256);
+  private pxTmp = new Float32Array(256);
+  private last: CrowdInfo = { alive: 0, drawn: 0, dying: 0, culled: 0, copies: 1, calls: 0, triangles: 0, byLod: [0, 0, 0], standIns: 0, kinds: 0, pending: 0, ms: 0, buildMs: 0, lod: true };
   private readonly asked = new Set<string>();
 
   constructor(o: CrowdOptions = {}) {
@@ -264,6 +284,7 @@ export class Crowd {
     this.scale = o.scale ?? UNIT_SCALE;
     this.buildMs = o.buildMs ?? 4;
     this.smooth = o.smooth ?? false;
+    this.maxFull = o.maxFull ?? MAX_FULL;
     this.object.name = 'crowd';
     const sg = standInGeometry();
     this.standIn = this.makeBatch('stand-in', sg, null, 0, 1, 1, 64);
@@ -381,9 +402,25 @@ export class Crowd {
     camera.updateMatrixWorld();
     _cam.setFromMatrixPosition(camera.matrixWorld);
     camera.getWorldDirection(_fwd);
+    _frustum.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    let culled = 0;
     this.object.updateMatrixWorld();
     const ox = this.object.matrixWorld.elements[12], oy = this.object.matrixWorld.elements[13], oz = this.object.matrixWorld.elements[14];
+    // sizes on screen first, so that only the largest few get full detail
+    if (this.px.length < R.recs.size * copies) { this.px = new Float32Array(R.recs.size * copies * 2); this.pxTmp = new Float32Array(this.px.length); }
+    let np = 0;
     for (const r of R.recs.values()) {
+      const a = this.library.get(r.art);
+      const sid = foeSpec(r.art)?.id ?? r.art;
+      const sc = this.unitScale(sid) * TIER_SCALE[r.tier], h = (a ? a.height : 0.3) * sc;
+      const dist = (r.x + ox - _cam.x) * _fwd.x + (oy - _cam.y) * _fwd.y + (r.y + oz - _cam.z) * _fwd.z;
+      _sph.center.set(r.x + ox, oy + h * 0.5, r.y + oz); _sph.radius = Math.max(h * 0.6, (a ? a.radius : 0.15) * sc * 1.1);
+      this.px[np++] = dist > 0.01 && _frustum.intersectsSphere(_sph) ? h * pxPerUnit(camera, dist, viewH) : 0;
+    }
+    const cut = this.lod ? fullCutoff(this.px, np, Math.ceil(this.maxFull / copies), this.pxTmp) : 0;
+    np = 0;
+    for (const r of R.recs.values()) {
+      const pxr = this.px[np++];
       const dead = r.died >= 0 ? now - r.died : -1;
       if (dead >= 0) dying++;
       const a = this.library.get(r.art);
@@ -409,9 +446,13 @@ export class Crowd {
         const side = c === 0 ? 0 : (c % 2 ? 1 : -1) * Math.ceil(c / 2) * COPY_GAP;
         const x = r.x - r.hy * side, z = r.y + r.hx * side;
         _p.set(x, sink, z);
+        // not in view: neither drawn nor shadowed (the seat looks at a part of the lane)
+        _sph.center.set(x + ox, oy + h * 0.5, z + oz); _sph.radius = Math.max(h * 0.6, ((a ? a.radius : 0.15) * sc) * 1.1);
+        if (!_frustum.intersectsSphere(_sph)) { culled++; continue; }
         // level of detail from the size on screen
         const dist = Math.max(0.01, (x + ox - _cam.x) * _fwd.x + (oy - _cam.y) * _fwd.y + (z + oz - _cam.z) * _fwd.z);
-        const lv = a ? lodFor(h * pxPerUnit(camera, dist, viewH), this.lod) : 0;
+        let lv = a ? lodFor(h * pxPerUnit(camera, dist, viewH), this.lod) : 0;
+        if (lv === 0 && this.lod && pxr < cut) lv = 1;
         let b: Batch;
         if (a) { b = this.batchOf(a, lv); byLod[lv]++; } else { b = this.standIn; standIns++; }
         if (b.n >= b.cap) this.grow(b);
@@ -456,7 +497,7 @@ export class Crowd {
     this.blobs.visible = blobN > 0;
     if (blobN) { calls++; tris += blobN * 2; upd(this.blobs.instanceMatrix, blobN * 16); upd(this.blobShade, blobN); }
     this.last = {
-      alive, drawn, dying, copies, calls, triangles: tris, byLod, standIns,
+      alive, drawn, dying, culled, copies, calls, triangles: tris, byLod, standIns,
       kinds: this.library.built().length, pending: this.library.pending().length,
       ms: performance.now() - t0, buildMs, lod: this.lod,
     };

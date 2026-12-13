@@ -432,35 +432,49 @@ export const THIN_MIN_PART = [0.008, 0.016] as const;
 export const THIN_ERROR = [0.03, 0.08] as const;
 
 /** A kind being built pose by pose. */
-interface Job { spec: FoeSpec; poses: Part[][]; t: number }
+interface Job { spec: FoeSpec; poses: Part[][]; lods: FoeLod[]; t: number }
 
-function finish(job: Job): FoeArt {
+/** One slice of a kind's build: the next pose, else the next level of detail, else the kind itself. Returns the
+ *  kind when it is done. Each slice is a builder call or one level (the whole model's, or one simplification). */
+function advance(job: Job): FoeArt | null {
   const t0 = performance.now();
-  const { spec, poses } = job;
-  const key0 = layoutKey(poses[0]);
-  const shared = poses.every((p) => layoutKey(p) === key0);
-  const use = shared ? poses : [poses[0]];
-  const lods: FoeLod[] = [];
-  // the whole model
-  const L0 = fullList(poses[0]);
-  const placed0 = use.map((p) => placeList(p, L0));
-  const lk0 = fillLook(poses[0], (i) => [placed0[0].pos[i * 3], placed0[0].pos[i * 3 + 1], placed0[0].pos[i * 3 + 2]], L0.count, L0.partOf, L0.vertOf);
-  lods.push({ geometry: geometryOf(placed0[0].pos, placed0[0].nrm, lk0), poseTex: use.length > 1 ? poseTexture(placed0) : null, poses: use.length, vertices: L0.count, triangles: L0.count / 3 });
-  // thinned and far
-  for (let k = 0; k < 2; k++) {
-    const T = thin(poses[0], thinTarget(spec, k as 0 | 1), THIN_ERROR[k], THIN_MIN_PART[k] * Math.max(1, spec.size / 0.3));
-    const placed = use.map((p) => placeThin(p, T));
-    const lk = fillLook(poses[0], (i) => [placed[0].pos[i * 3], placed[0].pos[i * 3 + 1], placed[0].pos[i * 3 + 2]], T.count, T.partOf, T.vertOf);
-    lods.push({ geometry: geometryOf(placed[0].pos, placed[0].nrm, lk), poseTex: use.length > 1 ? poseTexture(placed) : null, poses: use.length, vertices: T.count, triangles: T.count / 3 });
+  const { spec, poses, lods } = job;
+  let done: FoeArt | null = null;
+  if (poses.length < spec.frames) {
+    const root = spec.build(poses.length / spec.frames);
+    poses.push(partsOf(root));
+    disposeTree(root);
+  } else {
+    const key0 = layoutKey(poses[0]);
+    const shared = poses.every((p) => layoutKey(p) === key0);
+    const use = shared ? poses : [poses[0]];
+    if (lods.length === 0) {
+      // the whole model
+      const L0 = fullList(poses[0]);
+      const placed = use.map((p) => placeList(p, L0));
+      const lk = fillLook(poses[0], (i) => [placed[0].pos[i * 3], placed[0].pos[i * 3 + 1], placed[0].pos[i * 3 + 2]], L0.count, L0.partOf, L0.vertOf);
+      lods.push({ geometry: geometryOf(placed[0].pos, placed[0].nrm, lk), poseTex: use.length > 1 ? poseTexture(placed) : null, poses: use.length, vertices: L0.count, triangles: L0.count / 3 });
+    } else if (lods.length < 3) {
+      // thinned and far
+      const k = lods.length - 1;
+      const T = thin(poses[0], thinTarget(spec, k as 0 | 1), THIN_ERROR[k], THIN_MIN_PART[k] * Math.max(1, spec.size / 0.3));
+      const placed = use.map((p) => placeThin(p, T));
+      const lk = fillLook(poses[0], (i) => [placed[0].pos[i * 3], placed[0].pos[i * 3 + 1], placed[0].pos[i * 3 + 2]], T.count, T.partOf, T.vertOf);
+      lods.push({ geometry: geometryOf(placed[0].pos, placed[0].nrm, lk), poseTex: use.length > 1 ? poseTexture(placed) : null, poses: use.length, vertices: T.count, triangles: T.count / 3 });
+    } else {
+      const box = lods[0].geometry.boundingBox!;
+      const radius = Math.max(Math.abs(box.min.x), Math.abs(box.max.x), Math.abs(box.min.z), Math.abs(box.max.z));
+      const src = poses[0];
+      done = {
+        id: spec.id, spec, lods, height: box.max.y, radius,
+        source: { triangles: src.reduce((a, p) => a + p.pos.length / 9, 0), meshes: src.length, materials: new Set(src.map((p) => p.look)).size },
+        posesShared: shared, buildMs: 0,
+      };
+    }
   }
-  const box = lods[0].geometry.boundingBox!;
-  const radius = Math.max(Math.abs(box.min.x), Math.abs(box.max.x), Math.abs(box.min.z), Math.abs(box.max.z));
-  const src = poses[0];
-  return {
-    id: spec.id, spec, lods, height: box.max.y, radius,
-    source: { triangles: src.reduce((a, p) => a + p.pos.length / 9, 0), meshes: src.length, materials: new Set(src.map((p) => p.look)).size },
-    posesShared: shared, buildMs: job.t + performance.now() - t0,
-  };
+  job.t += performance.now() - t0;
+  if (done) done.buildMs = job.t;
+  return done;
 }
 
 function disposeTree(o: THREE.Object3D): void {
@@ -491,18 +505,10 @@ export class FoeLibrary {
       if (!this.job) {
         const id = this.queue.shift();
         if (id === undefined) break;
-        this.job = { spec: foeSpec(id)!, poses: [], t: 0 };
+        this.job = { spec: foeSpec(id)!, poses: [], lods: [], t: 0 };
       }
-      const job = this.job, t1 = performance.now();
-      if (job.poses.length < job.spec.frames) {
-        const root = job.spec.build(job.poses.length / job.spec.frames);
-        job.poses.push(partsOf(root));
-        disposeTree(root);
-        job.t += performance.now() - t1;
-      } else {
-        this.arts.set(job.spec.id, finish(job));
-        this.job = null;
-      }
+      const art = advance(this.job);
+      if (art) { this.arts.set(art.id, art); this.job = null; }
       if (performance.now() - t0 >= ms) break;
     }
     return performance.now() - t0;
@@ -517,16 +523,10 @@ export class FoeLibrary {
     if (have) return have;
     const qi = this.queue.indexOf(s.id);
     if (qi >= 0) this.queue.splice(qi, 1);
-    const job: Job = this.job?.spec.id === s.id ? this.job : { spec: s, poses: [], t: 0 };
+    const job: Job = this.job?.spec.id === s.id ? this.job : { spec: s, poses: [], lods: [], t: 0 };
     if (this.job === job) this.job = null;
-    while (job.poses.length < s.frames) {
-      const t1 = performance.now();
-      const root = s.build(job.poses.length / s.frames);
-      job.poses.push(partsOf(root));
-      disposeTree(root);
-      job.t += performance.now() - t1;
-    }
-    const a = finish(job);
+    let a: FoeArt | null = null;
+    while (!a) a = advance(job);
     this.arts.set(s.id, a);
     return a;
   }

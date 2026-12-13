@@ -184,6 +184,6 @@ export class SimpleFoes implements FoeDrawer {
       triangles += (n / 3) * b.n;
     }
     const s = this.stats;
-    return { alive: s.alive, drawn: s.drawn, dying: s.dying, copies: s.copies, calls, triangles, byLod: [s.drawn, 0, 0], standIns: 0, kinds: this.kinds.size, pending: 0, ms: s.ms, buildMs: 0, lod: false };
+    return { alive: s.alive, drawn: s.drawn, dying: s.dying, copies: s.copies, calls, triangles, byLod: [s.drawn, 0, 0], standIns: 0, kinds: this.kinds.size, pending: 0, ms: s.ms, buildMs: 0, lod: false, culled: 0 };
   }
 }

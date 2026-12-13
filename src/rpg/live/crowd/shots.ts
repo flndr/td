@@ -54,6 +54,8 @@ export class Shots {
     if (this.n >= MAX_STREAKS || b <= a) return;
     this.p.copy(from).addScaledVector(dir, a);
     const th = Math.max(thick, this.minThick(this.p));
+    // a streak is always clearly longer than it is thick, so that its direction can be read
+    if (b - a < th * 4) b = a + th * 4;
     this.q.setFromUnitVectors(Z, dir);
     this.s.set(th, th, Math.max(0.01, b - a));
     this.streakMesh.setMatrixAt(this.n, this.m.compose(this.p, this.q, this.s));

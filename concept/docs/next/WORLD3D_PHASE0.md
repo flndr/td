@@ -100,7 +100,10 @@ they belong to the 3D chunk. World: the kit's convention, a fight point (x, y) i
   `CrowdOptions`: `library?: FoeLibrary` (shared; made when absent), `lod?: boolean` (levels of detail, default
   on), `shadows?: boolean` (blob shadows, default on), `scale?: number | Record<id, number>` (model size factor;
   default the 2D view's: 1.6 most kinds, 1.55 bulwark, 1.5 splitter, 1.7 bosses), `buildMs?: number` (time a
-  frame may spend building poses, default 4).
+  frame may spend building poses, default 4; at least one slice runs when something waits, a slice is one model
+  build or one level of detail: 1 to 10 ms an ordinary kind, up to about 20 ms a boss), `maxFull?: number` (at
+  most this many enemies at full detail, the largest on screen first, default 24), `smooth?: boolean` (blend
+  between walk poses instead of stepping, default false as the 2D view).
 - `crowd.update(foes, camera, f: CrowdFrame)` once a frame after `fight.frame(dt)`. `foes`: the fight's
   `enemies` as they are (`ArrayLike` or `Iterable` of `CrowdFoe`; the fight's `EnemyView` fits without copying;
   entries with `alive === false` are skipped). Read: `id`, `alive`, `x`, `y`, `hx`, `hy`, `walk`, `kind`,
@@ -114,7 +117,10 @@ they belong to the 3D chunk. World: the kit's convention, a fight point (x, y) i
   by later `update` calls. `crowd.library.build(id)` builds one at once.
 - `crowd.thin(on: boolean)`: the levels of detail on or off (off: every enemy at full detail).
 - `crowd.topOf(e: CrowdFoe): number`: the world height of the enemy's top as drawn (aim at about half of it).
-- `crowd.info(): CrowdInfo`: `alive`, `drawn` (instances, copies and dying included), `dying`, `copies`,
+- Levels of detail by the model's height on screen in drawing-buffer pixels: full from 220 px (at most `maxFull`),
+  thinned (about 700 triangles an ordinary enemy) from 40 px, far (about 250) below. Enemies out of the camera's
+  view are not drawn (counted in `culled`).
+- `crowd.info(): CrowdInfo`: `alive`, `drawn` (instances drawn, copies and dying included), `dying`, `culled`, `copies`,
   `calls` and `triangles` (the crowd's own, blob shadows included), `byLod: [full, thinned, far]`, `standIns`,
   `kinds` (built), `pending` (waiting), `ms` (milliseconds of the last `update`), `buildMs` (of building within
   it), `lod`.
@@ -122,8 +128,10 @@ they belong to the 3D chunk. World: the kit's convention, a fight point (x, y) i
 
 `src/rpg/fight3d/foe-art.ts` (the page need not touch it)
 - `FOE_IDS`, `foeSpec(id): FoeSpec | null` (`id`, `name`, `frames`, `stride`, `size`, `boss`, `build(phase)`),
-  `artIdOf(e)`, `poseOf(walk, stride, frames)`, `collapse(root)`, `foeMaterial()`, `FoeLibrary` (`need`, `step(ms)`,
-  `ready`, `get`, `build`, `pending`, `dispose`), `FoeArt`, `FoeLod`.
+  `artIdOf(e)`, `poseOf(walk, stride, frames)`, `collapse(root)`, `foeMaterial(lod)`, `foeArtReady` (a promise:
+  the simplifier's WebAssembly; nothing is thinned before it resolves), `FoeLibrary` (`need`, `step(ms)`, `ready`,
+  `get`, `build`, `pending`, `built`, `dispose`), `FoeArt`, `FoeLod`. `bun scripts/foe-tris.ts` prints every
+  kind's triangles, materials, levels and build time.
 
 How it draws: every pose of a kind is ONE geometry with ONE material (colour, emissive, roughness and metalness
 per vertex, read by a patched `MeshStandardMaterial`), the poses of a kind share one vertex layout and are read
@@ -132,30 +140,32 @@ more for all the blob shadows. Enemies cast no shadow-map shadow (`castShadow` f
 
 ## What the others read: LATE
 
-The page is `src/rpg/live/crowd/` (`main.ts` the page; `fight.ts` the real late fight; `foes.ts` the bridge to the
-crowd; `heads.ts` the bridge to the kit's towers; `shots.ts`). World: the kit's convention, tile (c, r) centre at
-(c + 0.5, 0, r + 0.5), so a fight point (x, y) is world (x, 0, y). The page imports `src/rpg/live3d/kit.ts`
-statically (one file, no `loadTowerKit()`).
+Done and in use (13 December 2026). The page is `src/rpg/live/crowd/`: `main.ts` (renderer, ground, cameras,
+read-out, buttons, `window.__crowd`), `fight.ts` (the real late fight: `buildLateBoard()` of `../page/late.ts`,
+stepped with `fight.frame(dt)`, events drained each frame; when fewer than 150 enemies live and the fight takes a
+call, the next wave is sent with the fight's own `callWave()`, counted in the read-out), `guns.ts` (the kit's towers,
+turn and tip, the shots from the fight's events, projectiles and beams), `shots.ts` (all shots in two instanced
+draws, never thinner than about two screen pixels), `aim.ts` (the plain maths, tested), `foes.ts` (the enemies the
+simple way behind the crowd's calls, for comparison). World: the kit's convention, a fight point (x, y) is world
+(x, 0, y).
 
-What LATE needs from CROWD (`src/rpg/fight3d/crowd.ts`), called once a frame after `fight.frame(dt)`:
-- the fight's living enemies as they are (`fight.enemies`, `EnemyView`, filtered on `alive`): CROWD reads `arch`,
-  `x`, `y`, `hx`, `hy`, `walk`, `tier`, `r`, `flash`, `status` (hidden, frozen) itself; LATE passes nothing copied.
-- the dying: LATE keeps each enemy killed (a `kill` event) for 0.4 s as a plain record `{ id, arch, x, y, hx, hy,
-  walk, tier, r, t }` (t: seconds since death, 0 to 0.4) and passes that list beside the living. If CROWD keeps the
-  dying itself from the ids, say so and LATE drops its list.
-- the camera (for thinning), and `copies` 1, 2 or 3 (extra copies drawn beside each living enemy, offset sideways).
-- `thin(on)` to switch the levels of detail; `info()` with draw calls, triangles, enemies drawn, poses built.
-- a way to build the kinds of a wave ahead (LATE calls it with the kinds alive at the start).
-Until the crowd draws, LATE draws the enemies itself behind the same call (`foes.ts`: one instanced batch per kind,
-pose and material, models from `art/rpg/world/units.js` and `next/heavy-energy.js`).
+What LATE uses, and how:
+- CROWD: `new Crowd()`, `crowd.update(fight.enemies, camera, { now, copies, viewH })` each frame after the fight's
+  step, `prepare()` with the kinds alive at the start, `thin()`, `topOf()` (a gun aims at half the drawn height),
+  `info()`. LATE keeps no list of the dying. If the crowd still draws nothing after 20 frames with enemies alive,
+  the page falls back to `foes.ts` (`?foes=simple` forces it; the button "Enemy models" switches).
+- HEADS: `makeTower` per tower of the fight (form from `headSpec`, second weapon from `build.secondary`, growth
+  from the level), `setTurn(angle, tip)`, `muzzles()`, `near()`, `makeTowerBases()`, `makeTowerHeads()` (button
+  "Tower heads": together or one by one), `setTowerDetail()` ('far' at the overview, 'full' when zoomed in or
+  seated, the same rule as the sharpness), `addLightRig(..., { shadowHz: 15 })` with `rig.moved()` when a head moved
+  and `rig.update(now)` each frame. LATE does not use `aimAt`: it lays a head for each shot by the muzzle that fires
+  it (that barrel's own side offset and height), so the line of the very barrel that fires runs through where the
+  shot goes (measured: 0.000 degrees), see `lay()` in `guns.ts`.
 
-What LATE needs from HEADS (`src/rpg/live3d/kit.ts`):
-- on a tower handle: aim at a world point with turn AND tip (the tip solved so that the line through the muzzles
-  passes through the point), or `setAim(angle)` plus `setTip(pitch)`; the barrel's world direction; `muzzles()` at
-  the current turn and tip (exists). Until then LATE sets `turn.rotation.order = 'YXZ'` and `turn.rotation.x` on
-  the handle's own `turn` group after `setAim` (the handle's `muzzles()` then includes the tip), and solves the tip
-  itself from the muzzles' height above the pivot, as `aimAt` of the field preview.
-- instanced heads: something like `makeTowerHeads(max)` with `update(towers)` as `makeTowerBases`, keeping each
-  handle's turn and tip; LATE switches to it as soon as it exists and reports the draw calls before and after.
-- the shadow pass at most about 15 times a second: LATE uses `rig.shadowEveryFrame(false)` and calls `rig.moved()`
-  at most every 66 ms while heads turn.
+How the shots follow the owner's rule ("straight bullets from the barrel also in birds eye view"): between shots a
+head follows the fight's target quickly (18 radians a second turn, 8 tip); at a shot the head is set exactly for it
+and held while the shot is still leaving the barrel; instant shots (Railgun, Arc) are rays from the muzzle along the
+barrel to the target; the fight's projectiles (bullets, shells, missiles) are drawn on the line from the muzzle to
+the point the fight sent them to, by their own progress; Beam links are held lines from the muzzle. A target nearer
+than the muzzles (under the barrel) cannot be on the barrel's line: its shot goes to the ground just beyond the
+muzzles and is counted apart (`underBarrel`).

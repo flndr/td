@@ -56,4 +56,4 @@
 @media (prefers-reduced-motion: reduce) { .rg-goldsheet, .rg-line-in { animation: none; } .rg-gold-arrow { transition: none; } }
 
 /* the settings card: the line under "While you spend points" says what the choice does */
-.rg-sheet-body .rg-set-note { margin: 6px 2px 12px; font-size: 12px; line-height: 1.3; }
+.rg-sheet-body .rg-set-note { margin: -6px 2px 12px; font-size: 12px; line-height: 1.3; }

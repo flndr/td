@@ -44,6 +44,24 @@ separate files load there (`live-engine.js`, its model chunks, the worker) and t
 check machine has no WebGL, so the rendering itself was only seen in plain headless Chromium (software
 rendering: about 33 s for the first Gunner, a number that says nothing about a phone).
 
+## iPhones: 16-bit float pictures
+
+The kit's renderer (`art/kit/engine.js`) adds up its light passes in float pictures and reads them back. It was
+written for 32-bit ones, which iPhones and iPads cannot draw into (no `EXT_color_buffer_float`); the first trial
+therefore fell back to the baked pictures on the owner's iPhone without drawing anything. Since then the renderer
+asks the context once (`canDrawFloat32`) and, where the answer is no, works in 16-bit float pictures throughout:
+it reads them back as 16-bit and writes the depth for the detail pass from the camera's distance on, because a
+16-bit float cannot hold a depth near 80 finely enough. `liveRenderSupport()` accepts either kind and says which
+(`floatTargets` true means 32-bit).
+
+- Where 32-bit works, nothing changed: the pictures of a build before and after the change are identical pixel
+  for pixel (checked on one board set and one portrait), so the baked art is not affected.
+- The 16-bit path against the 32-bit one, same machine, with the three extensions switched off in Chromium
+  (`EXT_color_buffer_float`, `EXT_float_blend`, `OES_texture_float_linear`): mean difference 0.01 of 255 a channel,
+  under 0.2% of the drawn pixels differ by more than 8 of 255 (pixels on the threshold of an edge or crease line).
+- Not seen on a real iPhone by the lead; the comparison page states the kind in "Cannot render" ("Float pictures
+  to draw into") and in the copied results.
+
 ## Where the look differs
 
 <!-- LEAD: from LOOK's findings (src/rpg/live/page/look.json): where and why device-made pictures differ from the

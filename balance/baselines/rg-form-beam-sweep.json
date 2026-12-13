@@ -9,7 +9,7 @@
     "id": "production",
     "hash": "697081ed79ae5454"
   },
-  "engine": "ac21b1518eceb557",
+  "engine": "8998390834369afd",
   "detail": "totals",
   "figureDefs": [
     {
@@ -118,10 +118,34 @@
   "seeds": [
     {
       "seed": 1,
-      "stateHash": "e9443f6dcb7404c3",
-      "resultHash": "139e9732451f426f",
+      "stateHash": "4b764df5dd7fbe15",
+      "resultHash": "79aaba7ffeb4b1a1",
       "figures": {
-        "time": 31.75,
+        "time": 31.45,
+        "cleared": 1,
+        "eliminated": 36,
+        "escaped": 0,
+        "remaining": 0,
+        "offspring": 0,
+        "threatEliminated": 31,
+        "threatEscaped": 0,
+        "gateLost": 0,
+        "dealt": 84360,
+        "kills": 36,
+        "goldEarned": 36,
+        "wavesCleared": 0,
+        "dropped": 0,
+        "t0.attacks.performed": 97,
+        "t0.effectiveDps": 2682.35294,
+        "t0.kills": 36
+      }
+    },
+    {
+      "seed": 2,
+      "stateHash": "ad8a1a1fbbbb82e7",
+      "resultHash": "59db2e886cd35930",
+      "figures": {
+        "time": 31.65,
         "cleared": 1,
         "eliminated": 36,
         "escaped": 0,
@@ -136,14 +160,14 @@
         "wavesCleared": 0,
         "dropped": 0,
         "t0.attacks.performed": 100,
-        "t0.effectiveDps": 2657.00787,
+        "t0.effectiveDps": 2665.40284,
         "t0.kills": 36
       }
     },
     {
-      "seed": 2,
-      "stateHash": "222d6708200d9b91",
-      "resultHash": "b8083d51d79b0fea",
+      "seed": 3,
+      "stateHash": "bb5114b693d128bf",
+      "resultHash": "7336dc30c84d4070",
       "figures": {
         "time": 31.75,
         "cleared": 1,
@@ -163,34 +187,10 @@
         "t0.effectiveDps": 2657.00787,
         "t0.kills": 36
       }
-    },
-    {
-      "seed": 3,
-      "stateHash": "a7d47f9ddb3aaddb",
-      "resultHash": "2a56781711fc8983",
-      "figures": {
-        "time": 31.95,
-        "cleared": 1,
-        "eliminated": 36,
-        "escaped": 0,
-        "remaining": 0,
-        "offspring": 0,
-        "threatEliminated": 31,
-        "threatEscaped": 0,
-        "gateLost": 0,
-        "dealt": 84360,
-        "kills": 36,
-        "goldEarned": 36,
-        "wavesCleared": 0,
-        "dropped": 0,
-        "t0.attacks.performed": 103,
-        "t0.effectiveDps": 2640.37559,
-        "t0.kills": 36
-      }
     }
   ],
   "figures": {
-    "time": 31.8166667,
+    "time": 31.6166667,
     "cleared": 1,
     "eliminated": 36,
     "escaped": 0,
@@ -204,13 +204,13 @@
     "goldEarned": 36,
     "wavesCleared": 0,
     "dropped": 0,
-    "t0.attacks.performed": 101.333333,
-    "t0.effectiveDps": 2651.46378,
+    "t0.attacks.performed": 99.3333333,
+    "t0.effectiveDps": 2668.25455,
     "t0.kills": 36
   },
   "made": {
-    "at": "2026-12-13T00:27:10.869Z",
-    "reason": "first baselines of the regression suite, made from the tree of 2026-12-13"
+    "at": "2026-12-13T02:03:26.205Z",
+    "reason": "remade after the two defect fixes (a focusing tower keeps its target; element build-up follows the real firing rate) and the corrected point counts"
   },
   "history": [
     {
@@ -321,6 +321,51 @@
           "figure": "t0.kills",
           "from": null,
           "to": 36
+        }
+      ]
+    },
+    {
+      "at": "2026-12-13T02:03:26.205Z",
+      "reason": "remade after the two defect fixes (a focusing tower keeps its target; element build-up follows the real firing rate) and the corrected point counts",
+      "engine": {
+        "from": "ac21b1518eceb557",
+        "to": "8998390834369afd"
+      },
+      "config": {
+        "from": "697081ed79ae5454",
+        "to": "697081ed79ae5454"
+      },
+      "scenarioHash": {
+        "from": "33c3cc5c79d98407",
+        "to": "33c3cc5c79d98407"
+      },
+      "stateHashes": {
+        "from": [
+          "e9443f6dcb7404c3",
+          "222d6708200d9b91",
+          "a7d47f9ddb3aaddb"
+        ],
+        "to": [
+          "4b764df5dd7fbe15",
+          "ad8a1a1fbbbb82e7",
+          "bb5114b693d128bf"
+        ]
+      },
+      "changes": [
+        {
+          "figure": "time",
+          "from": 31.8166667,
+          "to": 31.6166667
+        },
+        {
+          "figure": "t0.attacks.performed",
+          "from": 101.333333,
+          "to": 99.3333333
+        },
+        {
+          "figure": "t0.effectiveDps",
+          "from": 2651.46378,
+          "to": 2668.25455
         }
       ]
     }

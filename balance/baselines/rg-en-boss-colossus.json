@@ -9,7 +9,7 @@
     "id": "production",
     "hash": "697081ed79ae5454"
   },
-  "engine": "ac21b1518eceb557",
+  "engine": "8998390834369afd",
   "detail": "totals",
   "figureDefs": [
     {
@@ -155,7 +155,7 @@
     {
       "seed": 1,
       "stateHash": "9504c65e89509ce2",
-      "resultHash": "e579ee9a08aecceb",
+      "resultHash": "761504e0f2e31b82",
       "figures": {
         "time": 11.5333333,
         "cleared": 1,
@@ -185,7 +185,7 @@
     {
       "seed": 2,
       "stateHash": "f2c4b386f8c7a3a8",
-      "resultHash": "5c64af12295ba8a9",
+      "resultHash": "215c9dfccfea1278",
       "figures": {
         "time": 10.15,
         "cleared": 1,
@@ -215,7 +215,7 @@
     {
       "seed": 3,
       "stateHash": "48ff4e5f6716e158",
-      "resultHash": "664e27e2109403ef",
+      "resultHash": "b91254930d0b5be4",
       "figures": {
         "time": 11.4333333,
         "cleared": 1,
@@ -269,8 +269,8 @@
     "colossus.repair.regen": 7032.11121
   },
   "made": {
-    "at": "2026-12-13T00:27:10.869Z",
-    "reason": "first baselines of the regression suite, made from the tree of 2026-12-13"
+    "at": "2026-12-13T02:03:26.205Z",
+    "reason": "remade after the two defect fixes (a focusing tower keeps its target; element build-up follows the real firing rate) and the corrected point counts"
   },
   "history": [
     {
@@ -413,6 +413,35 @@
           "to": 7032.11121
         }
       ]
+    },
+    {
+      "at": "2026-12-13T02:03:26.205Z",
+      "reason": "remade after the two defect fixes (a focusing tower keeps its target; element build-up follows the real firing rate) and the corrected point counts",
+      "engine": {
+        "from": "ac21b1518eceb557",
+        "to": "8998390834369afd"
+      },
+      "config": {
+        "from": "697081ed79ae5454",
+        "to": "697081ed79ae5454"
+      },
+      "scenarioHash": {
+        "from": "8c7953e6baa2426a",
+        "to": "8c7953e6baa2426a"
+      },
+      "stateHashes": {
+        "from": [
+          "9504c65e89509ce2",
+          "f2c4b386f8c7a3a8",
+          "48ff4e5f6716e158"
+        ],
+        "to": [
+          "9504c65e89509ce2",
+          "f2c4b386f8c7a3a8",
+          "48ff4e5f6716e158"
+        ]
+      },
+      "changes": []
     }
   ]
 }

@@ -9,7 +9,7 @@
     "id": "production",
     "hash": "697081ed79ae5454"
   },
-  "engine": "ac21b1518eceb557",
+  "engine": "8998390834369afd",
   "detail": "totals",
   "figureDefs": [
     {
@@ -124,10 +124,10 @@
   "seeds": [
     {
       "seed": 1,
-      "stateHash": "39d98a99204a4032",
-      "resultHash": "3c8b968ea4619e83",
+      "stateHash": "774f6ea0d39bf92a",
+      "resultHash": "b8908f0f2d100e5a",
       "figures": {
-        "time": 26.45,
+        "time": 26.3833333,
         "cleared": 1,
         "eliminated": 9,
         "escaped": 0,
@@ -141,18 +141,18 @@
         "goldEarned": 9,
         "wavesCleared": 0,
         "dropped": 0,
-        "poison.buildup.added": 816.463639,
-        "poison.status.enemySeconds": 56.25,
-        "poison.damageBy.dot.effective": 77020.6562,
+        "poison.buildup.added": 952.681798,
+        "poison.status.enemySeconds": 55.5,
+        "poison.damageBy.dot.effective": 91905.7669,
         "poison.spreads.count": 8
       }
     },
     {
       "seed": 2,
-      "stateHash": "34064e78f8b694c4",
-      "resultHash": "f9095af3a62e2bd3",
+      "stateHash": "10242646807afd89",
+      "resultHash": "ab0f5b613d5e912c",
       "figures": {
-        "time": 26.55,
+        "time": 26.35,
         "cleared": 1,
         "eliminated": 9,
         "escaped": 0,
@@ -166,18 +166,18 @@
         "goldEarned": 9,
         "wavesCleared": 0,
         "dropped": 0,
-        "poison.buildup.added": 811.862848,
-        "poison.status.enemySeconds": 55.75,
-        "poison.damageBy.dot.effective": 75597.3188,
+        "poison.buildup.added": 958.408543,
+        "poison.status.enemySeconds": 55,
+        "poison.damageBy.dot.effective": 90530.4603,
         "poison.spreads.count": 8
       }
     },
     {
       "seed": 3,
-      "stateHash": "67721716a1da2e06",
-      "resultHash": "bf75e70cfe855347",
+      "stateHash": "893bc5235647a7bb",
+      "resultHash": "b9b14ac6b57c3be4",
       "figures": {
-        "time": 26.5833333,
+        "time": 26.5166667,
         "cleared": 1,
         "eliminated": 9,
         "escaped": 0,
@@ -191,15 +191,15 @@
         "goldEarned": 9,
         "wavesCleared": 0,
         "dropped": 0,
-        "poison.buildup.added": 822.599655,
+        "poison.buildup.added": 963.004506,
         "poison.status.enemySeconds": 55.5,
-        "poison.damageBy.dot.effective": 75485.975,
+        "poison.damageBy.dot.effective": 93115.3647,
         "poison.spreads.count": 8
       }
     }
   ],
   "figures": {
-    "time": 26.5277778,
+    "time": 26.4166667,
     "cleared": 1,
     "eliminated": 9,
     "escaped": 0,
@@ -213,14 +213,14 @@
     "goldEarned": 9,
     "wavesCleared": 0,
     "dropped": 0,
-    "poison.buildup.added": 816.975381,
-    "poison.status.enemySeconds": 55.8333333,
-    "poison.damageBy.dot.effective": 76034.65,
+    "poison.buildup.added": 958.031616,
+    "poison.status.enemySeconds": 55.3333333,
+    "poison.damageBy.dot.effective": 91850.5306,
     "poison.spreads.count": 8
   },
   "made": {
-    "at": "2026-12-13T00:27:10.869Z",
-    "reason": "first baselines of the regression suite, made from the tree of 2026-12-13"
+    "at": "2026-12-13T02:03:26.205Z",
+    "reason": "remade after the two defect fixes (a focusing tower keeps its target; element build-up follows the real firing rate) and the corrected point counts"
   },
   "history": [
     {
@@ -336,6 +336,56 @@
           "figure": "poison.spreads.count",
           "from": null,
           "to": 8
+        }
+      ]
+    },
+    {
+      "at": "2026-12-13T02:03:26.205Z",
+      "reason": "remade after the two defect fixes (a focusing tower keeps its target; element build-up follows the real firing rate) and the corrected point counts",
+      "engine": {
+        "from": "ac21b1518eceb557",
+        "to": "8998390834369afd"
+      },
+      "config": {
+        "from": "697081ed79ae5454",
+        "to": "697081ed79ae5454"
+      },
+      "scenarioHash": {
+        "from": "a356b1efd323755b",
+        "to": "a356b1efd323755b"
+      },
+      "stateHashes": {
+        "from": [
+          "39d98a99204a4032",
+          "34064e78f8b694c4",
+          "67721716a1da2e06"
+        ],
+        "to": [
+          "774f6ea0d39bf92a",
+          "10242646807afd89",
+          "893bc5235647a7bb"
+        ]
+      },
+      "changes": [
+        {
+          "figure": "time",
+          "from": 26.5277778,
+          "to": 26.4166667
+        },
+        {
+          "figure": "poison.buildup.added",
+          "from": 816.975381,
+          "to": 958.031616
+        },
+        {
+          "figure": "poison.status.enemySeconds",
+          "from": 55.8333333,
+          "to": 55.3333333
+        },
+        {
+          "figure": "poison.damageBy.dot.effective",
+          "from": 76034.65,
+          "to": 91850.5306
         }
       ]
     }

@@ -9,7 +9,7 @@
     "id": "production",
     "hash": "697081ed79ae5454"
   },
-  "engine": "ac21b1518eceb557",
+  "engine": "8998390834369afd",
   "detail": "totals",
   "figureDefs": [
     {
@@ -112,8 +112,8 @@
   "seeds": [
     {
       "seed": 1,
-      "stateHash": "43113742d1c43059",
-      "resultHash": "bd4b721f52760d7a",
+      "stateHash": "e30962073a585947",
+      "resultHash": "64aeb19fcb5099dc",
       "figures": {
         "time": 16.4666667,
         "cleared": 1,
@@ -124,19 +124,19 @@
         "threatEliminated": 30,
         "threatEscaped": 0,
         "gateLost": 0,
-        "dealt": 746734.924,
+        "dealt": 746720.603,
         "kills": 18,
         "goldEarned": 18,
         "wavesCleared": 0,
         "dropped": 0,
-        "radiation.healingPrevented": 39545.5137,
-        "grunt.repair.healed": 65541.5228
+        "radiation.healingPrevented": 39562.0188,
+        "grunt.repair.healed": 65527.1354
       }
     },
     {
       "seed": 2,
-      "stateHash": "757f1bfb5ace92e9",
-      "resultHash": "acd884c9aa037fb5",
+      "stateHash": "2ffd65e01b1f7849",
+      "resultHash": "947dcc909f7401ef",
       "figures": {
         "time": 16.5666667,
         "cleared": 1,
@@ -147,19 +147,19 @@
         "threatEliminated": 30,
         "threatEscaped": 0,
         "gateLost": 0,
-        "dealt": 751600.048,
+        "dealt": 751601.157,
         "kills": 18,
         "goldEarned": 18,
         "wavesCleared": 0,
         "dropped": 0,
-        "radiation.healingPrevented": 43412.1926,
-        "grunt.repair.healed": 69781.4527
+        "radiation.healingPrevented": 43448.8448,
+        "grunt.repair.healed": 69782.4011
       }
     },
     {
       "seed": 3,
-      "stateHash": "b47dfe6be3f392c8",
-      "resultHash": "3df80d89c4bc50db",
+      "stateHash": "2ff51c6b268e96fb",
+      "resultHash": "82b5e2d4601d0019",
       "figures": {
         "time": 16.7,
         "cleared": 1,
@@ -170,13 +170,13 @@
         "threatEliminated": 30,
         "threatEscaped": 0,
         "gateLost": 0,
-        "dealt": 752394.318,
+        "dealt": 752379.46,
         "kills": 18,
         "goldEarned": 18,
         "wavesCleared": 0,
         "dropped": 0,
-        "radiation.healingPrevented": 44079.6026,
-        "grunt.repair.healed": 71089.7398
+        "radiation.healingPrevented": 44101.9563,
+        "grunt.repair.healed": 71074.8161
       }
     }
   ],
@@ -190,17 +190,17 @@
     "threatEliminated": 30,
     "threatEscaped": 0,
     "gateLost": 0,
-    "dealt": 750243.097,
+    "dealt": 750233.74,
     "kills": 18,
     "goldEarned": 18,
     "wavesCleared": 0,
     "dropped": 0,
-    "radiation.healingPrevented": 42345.7696,
-    "grunt.repair.healed": 68804.2384
+    "radiation.healingPrevented": 42370.9399,
+    "grunt.repair.healed": 68794.7842
   },
   "made": {
-    "at": "2026-12-13T00:27:10.869Z",
-    "reason": "first baselines of the regression suite, made from the tree of 2026-12-13"
+    "at": "2026-12-13T02:03:26.205Z",
+    "reason": "remade after the two defect fixes (a focusing tower keeps its target; element build-up follows the real firing rate) and the corrected point counts"
   },
   "history": [
     {
@@ -306,6 +306,51 @@
           "figure": "grunt.repair.healed",
           "from": null,
           "to": 68804.2384
+        }
+      ]
+    },
+    {
+      "at": "2026-12-13T02:03:26.205Z",
+      "reason": "remade after the two defect fixes (a focusing tower keeps its target; element build-up follows the real firing rate) and the corrected point counts",
+      "engine": {
+        "from": "ac21b1518eceb557",
+        "to": "8998390834369afd"
+      },
+      "config": {
+        "from": "697081ed79ae5454",
+        "to": "697081ed79ae5454"
+      },
+      "scenarioHash": {
+        "from": "e32f3db43077584f",
+        "to": "e32f3db43077584f"
+      },
+      "stateHashes": {
+        "from": [
+          "43113742d1c43059",
+          "757f1bfb5ace92e9",
+          "b47dfe6be3f392c8"
+        ],
+        "to": [
+          "e30962073a585947",
+          "2ffd65e01b1f7849",
+          "2ff51c6b268e96fb"
+        ]
+      },
+      "changes": [
+        {
+          "figure": "dealt",
+          "from": 750243.097,
+          "to": 750233.74
+        },
+        {
+          "figure": "radiation.healingPrevented",
+          "from": 42345.7696,
+          "to": 42370.9399
+        },
+        {
+          "figure": "grunt.repair.healed",
+          "from": 68804.2384,
+          "to": 68794.7842
         }
       ]
     }

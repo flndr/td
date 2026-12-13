@@ -9,7 +9,7 @@
     "id": "production",
     "hash": "697081ed79ae5454"
   },
-  "engine": "ac21b1518eceb557",
+  "engine": "8998390834369afd",
   "detail": "totals",
   "figureDefs": [
     {
@@ -118,99 +118,99 @@
   "seeds": [
     {
       "seed": 1,
-      "stateHash": "cbd9dea19dd44986",
-      "resultHash": "6a8ec7315b4fdd06",
+      "stateHash": "db55844fd903b5f1",
+      "resultHash": "32cbaf191d852eaf",
       "figures": {
-        "time": 35.7166667,
+        "time": 31.2166667,
         "cleared": 1,
-        "eliminated": 1,
-        "escaped": 19,
+        "eliminated": 18,
+        "escaped": 2,
         "remaining": 0,
         "offspring": 0,
-        "threatEliminated": 1,
-        "threatEscaped": 19,
-        "gateLost": 11.3,
-        "dealt": 364930.535,
-        "kills": 1,
-        "goldEarned": 1,
+        "threatEliminated": 18,
+        "threatEscaped": 2,
+        "gateLost": 0.8,
+        "dealt": 592684.139,
+        "kills": 18,
+        "goldEarned": 18,
         "wavesCleared": 0,
         "dropped": 0,
-        "radiation.spreads.count": 15,
-        "radiation.spreads.maxDepth": 1,
-        "radiation.status.on": 67
+        "radiation.spreads.count": 26,
+        "radiation.spreads.maxDepth": 2,
+        "radiation.status.on": 36
       }
     },
     {
       "seed": 2,
-      "stateHash": "123fd041ce079378",
-      "resultHash": "489afb7636f9de82",
+      "stateHash": "b01905717f59e8d3",
+      "resultHash": "e3546e1e172313f2",
       "figures": {
-        "time": 36.0166667,
+        "time": 31.8166667,
         "cleared": 1,
-        "eliminated": 0,
-        "escaped": 20,
+        "eliminated": 16,
+        "escaped": 4,
         "remaining": 0,
         "offspring": 0,
-        "threatEliminated": 0,
-        "threatEscaped": 20,
-        "gateLost": 11.4,
-        "dealt": 370453.03,
-        "kills": 0,
-        "goldEarned": 0,
+        "threatEliminated": 16,
+        "threatEscaped": 4,
+        "gateLost": 1.5,
+        "dealt": 587909.192,
+        "kills": 16,
+        "goldEarned": 16,
         "wavesCleared": 0,
         "dropped": 0,
-        "radiation.spreads.count": 14,
-        "radiation.spreads.maxDepth": 1,
-        "radiation.status.on": 64
+        "radiation.spreads.count": 27,
+        "radiation.spreads.maxDepth": 3,
+        "radiation.status.on": 35
       }
     },
     {
       "seed": 3,
-      "stateHash": "7dd25e5b4c259df7",
-      "resultHash": "6fd4abd25837113e",
+      "stateHash": "7705de7f20411771",
+      "resultHash": "03343e53a18d5445",
       "figures": {
-        "time": 36.0166667,
+        "time": 32.7166667,
         "cleared": 1,
-        "eliminated": 0,
-        "escaped": 20,
+        "eliminated": 15,
+        "escaped": 5,
         "remaining": 0,
         "offspring": 0,
-        "threatEliminated": 0,
-        "threatEscaped": 20,
-        "gateLost": 11.4,
-        "dealt": 369510.366,
-        "kills": 0,
-        "goldEarned": 0,
+        "threatEliminated": 15,
+        "threatEscaped": 5,
+        "gateLost": 1.9,
+        "dealt": 582102.17,
+        "kills": 15,
+        "goldEarned": 15,
         "wavesCleared": 0,
         "dropped": 0,
-        "radiation.spreads.count": 17,
-        "radiation.spreads.maxDepth": 1,
-        "radiation.status.on": 67
+        "radiation.spreads.count": 25,
+        "radiation.spreads.maxDepth": 2,
+        "radiation.status.on": 35
       }
     }
   ],
   "figures": {
-    "time": 35.9166667,
+    "time": 31.9166667,
     "cleared": 1,
-    "eliminated": 0.333333333,
-    "escaped": 19.6666667,
+    "eliminated": 16.3333333,
+    "escaped": 3.66666667,
     "remaining": 0,
     "offspring": 0,
-    "threatEliminated": 0.333333333,
-    "threatEscaped": 19.6666667,
-    "gateLost": 11.3666667,
-    "dealt": 368297.977,
-    "kills": 0.333333333,
-    "goldEarned": 0.333333333,
+    "threatEliminated": 16.3333333,
+    "threatEscaped": 3.66666667,
+    "gateLost": 1.4,
+    "dealt": 587565.167,
+    "kills": 16.3333333,
+    "goldEarned": 16.3333333,
     "wavesCleared": 0,
     "dropped": 0,
-    "radiation.spreads.count": 15.3333333,
-    "radiation.spreads.maxDepth": 1,
-    "radiation.status.on": 66
+    "radiation.spreads.count": 26,
+    "radiation.spreads.maxDepth": 2.33333333,
+    "radiation.status.on": 35.3333333
   },
   "made": {
-    "at": "2026-12-13T00:27:10.869Z",
-    "reason": "first baselines of the regression suite, made from the tree of 2026-12-13"
+    "at": "2026-12-13T02:03:26.205Z",
+    "reason": "remade after the two defect fixes (a focusing tower keeps its target; element build-up follows the real firing rate) and the corrected point counts"
   },
   "history": [
     {
@@ -321,6 +321,96 @@
           "figure": "radiation.status.on",
           "from": null,
           "to": 66
+        }
+      ]
+    },
+    {
+      "at": "2026-12-13T02:03:26.205Z",
+      "reason": "remade after the two defect fixes (a focusing tower keeps its target; element build-up follows the real firing rate) and the corrected point counts",
+      "engine": {
+        "from": "ac21b1518eceb557",
+        "to": "8998390834369afd"
+      },
+      "config": {
+        "from": "697081ed79ae5454",
+        "to": "697081ed79ae5454"
+      },
+      "scenarioHash": {
+        "from": "0bd594a4bcc90554",
+        "to": "0bd594a4bcc90554"
+      },
+      "stateHashes": {
+        "from": [
+          "cbd9dea19dd44986",
+          "123fd041ce079378",
+          "7dd25e5b4c259df7"
+        ],
+        "to": [
+          "db55844fd903b5f1",
+          "b01905717f59e8d3",
+          "7705de7f20411771"
+        ]
+      },
+      "changes": [
+        {
+          "figure": "time",
+          "from": 35.9166667,
+          "to": 31.9166667
+        },
+        {
+          "figure": "eliminated",
+          "from": 0.333333333,
+          "to": 16.3333333
+        },
+        {
+          "figure": "escaped",
+          "from": 19.6666667,
+          "to": 3.66666667
+        },
+        {
+          "figure": "threatEliminated",
+          "from": 0.333333333,
+          "to": 16.3333333
+        },
+        {
+          "figure": "threatEscaped",
+          "from": 19.6666667,
+          "to": 3.66666667
+        },
+        {
+          "figure": "gateLost",
+          "from": 11.3666667,
+          "to": 1.4
+        },
+        {
+          "figure": "dealt",
+          "from": 368297.977,
+          "to": 587565.167
+        },
+        {
+          "figure": "kills",
+          "from": 0.333333333,
+          "to": 16.3333333
+        },
+        {
+          "figure": "goldEarned",
+          "from": 0.333333333,
+          "to": 16.3333333
+        },
+        {
+          "figure": "radiation.spreads.count",
+          "from": 15.3333333,
+          "to": 26
+        },
+        {
+          "figure": "radiation.spreads.maxDepth",
+          "from": 1,
+          "to": 2.33333333
+        },
+        {
+          "figure": "radiation.status.on",
+          "from": 66,
+          "to": 35.3333333
         }
       ]
     }

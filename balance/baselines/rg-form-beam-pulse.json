@@ -9,7 +9,7 @@
     "id": "production",
     "hash": "697081ed79ae5454"
   },
-  "engine": "ac21b1518eceb557",
+  "engine": "8998390834369afd",
   "detail": "totals",
   "figureDefs": [
     {
@@ -119,7 +119,7 @@
     {
       "seed": 1,
       "stateHash": "6ced3770b9ef13e4",
-      "resultHash": "e0d5c7498d5928ec",
+      "resultHash": "042060cfd6ca4a98",
       "figures": {
         "time": 27.85,
         "cleared": 1,
@@ -142,10 +142,10 @@
     },
     {
       "seed": 2,
-      "stateHash": "fc41f6642e7b6eac",
-      "resultHash": "b733a0c7a35f646a",
+      "stateHash": "21e8207d83d28a3b",
+      "resultHash": "4f1cbb26a2dda434",
       "figures": {
-        "time": 26.85,
+        "time": 27.35,
         "cleared": 1,
         "eliminated": 36,
         "escaped": 0,
@@ -159,15 +159,15 @@
         "goldEarned": 36,
         "wavesCleared": 0,
         "dropped": 0,
-        "t0.attacks.performed": 18,
-        "t0.effectiveDps": 3141.89944,
+        "t0.attacks.performed": 17,
+        "t0.effectiveDps": 3084.4607,
         "t0.kills": 36
       }
     },
     {
       "seed": 3,
       "stateHash": "7b0d54ae7715e91c",
-      "resultHash": "91e309a77026d055",
+      "resultHash": "7ef555df672cf732",
       "figures": {
         "time": 27.85,
         "cleared": 1,
@@ -190,7 +190,7 @@
     }
   ],
   "figures": {
-    "time": 27.5166667,
+    "time": 27.6833333,
     "cleared": 1,
     "eliminated": 36,
     "escaped": 0,
@@ -204,13 +204,13 @@
     "goldEarned": 36,
     "wavesCleared": 0,
     "dropped": 0,
-    "t0.attacks.performed": 18.6666667,
-    "t0.effectiveDps": 3066.6894,
+    "t0.attacks.performed": 18.3333333,
+    "t0.effectiveDps": 3047.54315,
     "t0.kills": 36
   },
   "made": {
-    "at": "2026-12-13T00:27:10.869Z",
-    "reason": "first baselines of the regression suite, made from the tree of 2026-12-13"
+    "at": "2026-12-13T02:03:26.205Z",
+    "reason": "remade after the two defect fixes (a focusing tower keeps its target; element build-up follows the real firing rate) and the corrected point counts"
   },
   "history": [
     {
@@ -321,6 +321,51 @@
           "figure": "t0.kills",
           "from": null,
           "to": 36
+        }
+      ]
+    },
+    {
+      "at": "2026-12-13T02:03:26.205Z",
+      "reason": "remade after the two defect fixes (a focusing tower keeps its target; element build-up follows the real firing rate) and the corrected point counts",
+      "engine": {
+        "from": "ac21b1518eceb557",
+        "to": "8998390834369afd"
+      },
+      "config": {
+        "from": "697081ed79ae5454",
+        "to": "697081ed79ae5454"
+      },
+      "scenarioHash": {
+        "from": "ad8f84e13283d7cf",
+        "to": "ad8f84e13283d7cf"
+      },
+      "stateHashes": {
+        "from": [
+          "6ced3770b9ef13e4",
+          "fc41f6642e7b6eac",
+          "7b0d54ae7715e91c"
+        ],
+        "to": [
+          "6ced3770b9ef13e4",
+          "21e8207d83d28a3b",
+          "7b0d54ae7715e91c"
+        ]
+      },
+      "changes": [
+        {
+          "figure": "time",
+          "from": 27.5166667,
+          "to": 27.6833333
+        },
+        {
+          "figure": "t0.attacks.performed",
+          "from": 18.6666667,
+          "to": 18.3333333
+        },
+        {
+          "figure": "t0.effectiveDps",
+          "from": 3066.6894,
+          "to": 3047.54315
         }
       ]
     }

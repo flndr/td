@@ -9,7 +9,7 @@
     "id": "production",
     "hash": "697081ed79ae5454"
   },
-  "engine": "ac21b1518eceb557",
+  "engine": "8998390834369afd",
   "detail": "totals",
   "figureDefs": [
     {
@@ -130,10 +130,10 @@
   "seeds": [
     {
       "seed": 1,
-      "stateHash": "901f447a9e3ed459",
-      "resultHash": "bfe4d162500a2c2e",
+      "stateHash": "91b47dcf8a9e20ba",
+      "resultHash": "0b5c3c2f56bb8713",
       "figures": {
-        "time": 20.25,
+        "time": 26.1166667,
         "cleared": 1,
         "eliminated": 3,
         "escaped": 1,
@@ -141,25 +141,25 @@
         "offspring": 0,
         "threatEliminated": 6,
         "threatEscaped": 2,
-        "gateLost": 0.5,
-        "dealt": 521508.752,
+        "gateLost": 0.3,
+        "dealt": 581509.218,
         "kills": 3,
         "goldEarned": 3,
         "wavesCleared": 0,
         "dropped": 0,
-        "frost.buildup.added": 440.560962,
-        "frost.thresholds": 20,
-        "frost.freeze.count": 3,
-        "frost.freeze.seconds": 4.8,
-        "runner.movementLost.slow": 11.485736
+        "frost.buildup.added": 490.694417,
+        "frost.thresholds": 35,
+        "frost.freeze.count": 4,
+        "frost.freeze.seconds": 6.4,
+        "runner.movementLost.slow": 14.469511
       }
     },
     {
       "seed": 2,
-      "stateHash": "c72c25a352d355f7",
-      "resultHash": "d7804df0281adb9e",
+      "stateHash": "e6de66264193b478",
+      "resultHash": "f4a360cd0139065a",
       "figures": {
-        "time": 20.0833333,
+        "time": 26.1,
         "cleared": 1,
         "eliminated": 3,
         "escaped": 1,
@@ -167,25 +167,25 @@
         "offspring": 0,
         "threatEliminated": 6,
         "threatEscaped": 2,
-        "gateLost": 0.5,
-        "dealt": 516689.042,
+        "gateLost": 0.3,
+        "dealt": 579541.99,
         "kills": 3,
         "goldEarned": 3,
         "wavesCleared": 0,
         "dropped": 0,
-        "frost.buildup.added": 435.491037,
-        "frost.thresholds": 21,
-        "frost.freeze.count": 3,
-        "frost.freeze.seconds": 4.8,
-        "runner.movementLost.slow": 11.314066
+        "frost.buildup.added": 490.807517,
+        "frost.thresholds": 35,
+        "frost.freeze.count": 4,
+        "frost.freeze.seconds": 6.4,
+        "runner.movementLost.slow": 14.505787
       }
     },
     {
       "seed": 3,
-      "stateHash": "3230517fed6b85f3",
-      "resultHash": "ed259ac1935c4b95",
+      "stateHash": "3f066282a52d0471",
+      "resultHash": "58d28fc359a040ff",
       "figures": {
-        "time": 20.1666667,
+        "time": 26.1166667,
         "cleared": 1,
         "eliminated": 3,
         "escaped": 1,
@@ -193,22 +193,22 @@
         "offspring": 0,
         "threatEliminated": 6,
         "threatEscaped": 2,
-        "gateLost": 0.5,
-        "dealt": 516000.512,
+        "gateLost": 0.3,
+        "dealt": 580525.604,
         "kills": 3,
         "goldEarned": 3,
         "wavesCleared": 0,
         "dropped": 0,
-        "frost.buildup.added": 438.022737,
-        "frost.thresholds": 21,
-        "frost.freeze.count": 3,
-        "frost.freeze.seconds": 4.8,
-        "runner.movementLost.slow": 11.605767
+        "frost.buildup.added": 490.424717,
+        "frost.thresholds": 35,
+        "frost.freeze.count": 4,
+        "frost.freeze.seconds": 6.4,
+        "runner.movementLost.slow": 14.644191
       }
     }
   ],
   "figures": {
-    "time": 20.1666667,
+    "time": 26.1111111,
     "cleared": 1,
     "eliminated": 3,
     "escaped": 1,
@@ -216,21 +216,21 @@
     "offspring": 0,
     "threatEliminated": 6,
     "threatEscaped": 2,
-    "gateLost": 0.5,
-    "dealt": 518066.102,
+    "gateLost": 0.3,
+    "dealt": 580525.604,
     "kills": 3,
     "goldEarned": 3,
     "wavesCleared": 0,
     "dropped": 0,
-    "frost.buildup.added": 438.024912,
-    "frost.thresholds": 20.6666667,
-    "frost.freeze.count": 3,
-    "frost.freeze.seconds": 4.8,
-    "runner.movementLost.slow": 11.468523
+    "frost.buildup.added": 490.642217,
+    "frost.thresholds": 35,
+    "frost.freeze.count": 4,
+    "frost.freeze.seconds": 6.4,
+    "runner.movementLost.slow": 14.5398297
   },
   "made": {
-    "at": "2026-12-13T00:27:10.869Z",
-    "reason": "first baselines of the regression suite, made from the tree of 2026-12-13"
+    "at": "2026-12-13T02:03:26.205Z",
+    "reason": "remade after the two defect fixes (a focusing tower keeps its target; element build-up follows the real firing rate) and the corrected point counts"
   },
   "history": [
     {
@@ -351,6 +351,76 @@
           "figure": "runner.movementLost.slow",
           "from": null,
           "to": 11.468523
+        }
+      ]
+    },
+    {
+      "at": "2026-12-13T02:03:26.205Z",
+      "reason": "remade after the two defect fixes (a focusing tower keeps its target; element build-up follows the real firing rate) and the corrected point counts",
+      "engine": {
+        "from": "ac21b1518eceb557",
+        "to": "8998390834369afd"
+      },
+      "config": {
+        "from": "697081ed79ae5454",
+        "to": "697081ed79ae5454"
+      },
+      "scenarioHash": {
+        "from": "37197ab0f3b4917c",
+        "to": "37197ab0f3b4917c"
+      },
+      "stateHashes": {
+        "from": [
+          "901f447a9e3ed459",
+          "c72c25a352d355f7",
+          "3230517fed6b85f3"
+        ],
+        "to": [
+          "91b47dcf8a9e20ba",
+          "e6de66264193b478",
+          "3f066282a52d0471"
+        ]
+      },
+      "changes": [
+        {
+          "figure": "time",
+          "from": 20.1666667,
+          "to": 26.1111111
+        },
+        {
+          "figure": "gateLost",
+          "from": 0.5,
+          "to": 0.3
+        },
+        {
+          "figure": "dealt",
+          "from": 518066.102,
+          "to": 580525.604
+        },
+        {
+          "figure": "frost.buildup.added",
+          "from": 438.024912,
+          "to": 490.642217
+        },
+        {
+          "figure": "frost.thresholds",
+          "from": 20.6666667,
+          "to": 35
+        },
+        {
+          "figure": "frost.freeze.count",
+          "from": 3,
+          "to": 4
+        },
+        {
+          "figure": "frost.freeze.seconds",
+          "from": 4.8,
+          "to": 6.4
+        },
+        {
+          "figure": "runner.movementLost.slow",
+          "from": 11.468523,
+          "to": 14.5398297
         }
       ]
     }

@@ -9,7 +9,7 @@
     "id": "production",
     "hash": "697081ed79ae5454"
   },
-  "engine": "ac21b1518eceb557",
+  "engine": "8998390834369afd",
   "detail": "totals",
   "figureDefs": [
     {
@@ -119,7 +119,7 @@
     {
       "seed": 1,
       "stateHash": "3156ba8e53fe21e6",
-      "resultHash": "ea8ef89b2fadeab5",
+      "resultHash": "7ae46ef3fbafaa94",
       "figures": {
         "time": 30.3166667,
         "cleared": 1,
@@ -143,7 +143,7 @@
     {
       "seed": 2,
       "stateHash": "2030ce2d93f23384",
-      "resultHash": "0dece9e29cea0a72",
+      "resultHash": "a1985d93e1fff35f",
       "figures": {
         "time": 30.3166667,
         "cleared": 1,
@@ -167,7 +167,7 @@
     {
       "seed": 3,
       "stateHash": "9d3fff89ea1d2f24",
-      "resultHash": "36d4a998d1b89d2f",
+      "resultHash": "9d29a53dabd4d51f",
       "figures": {
         "time": 30.3166667,
         "cleared": 1,
@@ -209,8 +209,8 @@
     "electricity.damage.effective": 78317.0954
   },
   "made": {
-    "at": "2026-12-13T00:27:10.869Z",
-    "reason": "first baselines of the regression suite, made from the tree of 2026-12-13"
+    "at": "2026-12-13T02:03:26.205Z",
+    "reason": "remade after the two defect fixes (a focusing tower keeps its target; element build-up follows the real firing rate) and the corrected point counts"
   },
   "history": [
     {
@@ -323,6 +323,35 @@
           "to": 78317.0954
         }
       ]
+    },
+    {
+      "at": "2026-12-13T02:03:26.205Z",
+      "reason": "remade after the two defect fixes (a focusing tower keeps its target; element build-up follows the real firing rate) and the corrected point counts",
+      "engine": {
+        "from": "ac21b1518eceb557",
+        "to": "8998390834369afd"
+      },
+      "config": {
+        "from": "697081ed79ae5454",
+        "to": "697081ed79ae5454"
+      },
+      "scenarioHash": {
+        "from": "2282abd2a41dd210",
+        "to": "2282abd2a41dd210"
+      },
+      "stateHashes": {
+        "from": [
+          "3156ba8e53fe21e6",
+          "2030ce2d93f23384",
+          "9d3fff89ea1d2f24"
+        ],
+        "to": [
+          "3156ba8e53fe21e6",
+          "2030ce2d93f23384",
+          "9d3fff89ea1d2f24"
+        ]
+      },
+      "changes": []
     }
   ]
 }

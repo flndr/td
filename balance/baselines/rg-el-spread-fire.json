@@ -9,7 +9,7 @@
     "id": "production",
     "hash": "697081ed79ae5454"
   },
-  "engine": "ac21b1518eceb557",
+  "engine": "8998390834369afd",
   "detail": "totals",
   "figureDefs": [
     {
@@ -118,8 +118,56 @@
   "seeds": [
     {
       "seed": 1,
-      "stateHash": "79186940384c5509",
-      "resultHash": "95502516b32a4450",
+      "stateHash": "7996a69fd311454c",
+      "resultHash": "aa9d74cb0864aa9e",
+      "figures": {
+        "time": 17.6833333,
+        "cleared": 1,
+        "eliminated": 20,
+        "escaped": 0,
+        "remaining": 0,
+        "offspring": 0,
+        "threatEliminated": 20,
+        "threatEscaped": 0,
+        "gateLost": 0,
+        "dealt": 800000,
+        "kills": 20,
+        "goldEarned": 20,
+        "wavesCleared": 0,
+        "dropped": 0,
+        "fire.spreads.count": 15,
+        "fire.spreads.targets": 28,
+        "fire.applications": 1521
+      }
+    },
+    {
+      "seed": 2,
+      "stateHash": "59bf5251a2e4dde7",
+      "resultHash": "8bbf533de75be91c",
+      "figures": {
+        "time": 17.75,
+        "cleared": 1,
+        "eliminated": 20,
+        "escaped": 0,
+        "remaining": 0,
+        "offspring": 0,
+        "threatEliminated": 20,
+        "threatEscaped": 0,
+        "gateLost": 0,
+        "dealt": 800000,
+        "kills": 20,
+        "goldEarned": 20,
+        "wavesCleared": 0,
+        "dropped": 0,
+        "fire.spreads.count": 15,
+        "fire.spreads.targets": 29,
+        "fire.applications": 1524
+      }
+    },
+    {
+      "seed": 3,
+      "stateHash": "d1049db589aaf03b",
+      "resultHash": "c9a06cf6dd429ac6",
       "figures": {
         "time": 17.9,
         "cleared": 1,
@@ -135,62 +183,14 @@
         "goldEarned": 20,
         "wavesCleared": 0,
         "dropped": 0,
-        "fire.spreads.count": 16,
-        "fire.spreads.targets": 30,
-        "fire.applications": 1552
-      }
-    },
-    {
-      "seed": 2,
-      "stateHash": "a5acdffbed229d20",
-      "resultHash": "4ca8f66bf6bb508c",
-      "figures": {
-        "time": 18,
-        "cleared": 1,
-        "eliminated": 20,
-        "escaped": 0,
-        "remaining": 0,
-        "offspring": 0,
-        "threatEliminated": 20,
-        "threatEscaped": 0,
-        "gateLost": 0,
-        "dealt": 800000,
-        "kills": 20,
-        "goldEarned": 20,
-        "wavesCleared": 0,
-        "dropped": 0,
-        "fire.spreads.count": 15,
-        "fire.spreads.targets": 30,
-        "fire.applications": 1556
-      }
-    },
-    {
-      "seed": 3,
-      "stateHash": "2da90a1ec118c4be",
-      "resultHash": "dfc653b45d0e5f60",
-      "figures": {
-        "time": 18,
-        "cleared": 1,
-        "eliminated": 20,
-        "escaped": 0,
-        "remaining": 0,
-        "offspring": 0,
-        "threatEliminated": 20,
-        "threatEscaped": 0,
-        "gateLost": 0,
-        "dealt": 800000,
-        "kills": 20,
-        "goldEarned": 20,
-        "wavesCleared": 0,
-        "dropped": 0,
-        "fire.spreads.count": 16,
-        "fire.spreads.targets": 31,
-        "fire.applications": 1568
+        "fire.spreads.count": 14,
+        "fire.spreads.targets": 27,
+        "fire.applications": 1536
       }
     }
   ],
   "figures": {
-    "time": 17.9666667,
+    "time": 17.7777778,
     "cleared": 1,
     "eliminated": 20,
     "escaped": 0,
@@ -204,13 +204,13 @@
     "goldEarned": 20,
     "wavesCleared": 0,
     "dropped": 0,
-    "fire.spreads.count": 15.6666667,
-    "fire.spreads.targets": 30.3333333,
-    "fire.applications": 1558.66667
+    "fire.spreads.count": 14.6666667,
+    "fire.spreads.targets": 28,
+    "fire.applications": 1527
   },
   "made": {
-    "at": "2026-12-13T00:27:10.869Z",
-    "reason": "first baselines of the regression suite, made from the tree of 2026-12-13"
+    "at": "2026-12-13T02:03:26.205Z",
+    "reason": "remade after the two defect fixes (a focusing tower keeps its target; element build-up follows the real firing rate) and the corrected point counts"
   },
   "history": [
     {
@@ -321,6 +321,56 @@
           "figure": "fire.applications",
           "from": null,
           "to": 1558.66667
+        }
+      ]
+    },
+    {
+      "at": "2026-12-13T02:03:26.205Z",
+      "reason": "remade after the two defect fixes (a focusing tower keeps its target; element build-up follows the real firing rate) and the corrected point counts",
+      "engine": {
+        "from": "ac21b1518eceb557",
+        "to": "8998390834369afd"
+      },
+      "config": {
+        "from": "697081ed79ae5454",
+        "to": "697081ed79ae5454"
+      },
+      "scenarioHash": {
+        "from": "fb37f196bbf5db39",
+        "to": "fb37f196bbf5db39"
+      },
+      "stateHashes": {
+        "from": [
+          "79186940384c5509",
+          "a5acdffbed229d20",
+          "2da90a1ec118c4be"
+        ],
+        "to": [
+          "7996a69fd311454c",
+          "59bf5251a2e4dde7",
+          "d1049db589aaf03b"
+        ]
+      },
+      "changes": [
+        {
+          "figure": "time",
+          "from": 17.9666667,
+          "to": 17.7777778
+        },
+        {
+          "figure": "fire.spreads.count",
+          "from": 15.6666667,
+          "to": 14.6666667
+        },
+        {
+          "figure": "fire.spreads.targets",
+          "from": 30.3333333,
+          "to": 28
+        },
+        {
+          "figure": "fire.applications",
+          "from": 1558.66667,
+          "to": 1527
         }
       ]
     }

@@ -9,7 +9,7 @@
     "id": "production",
     "hash": "697081ed79ae5454"
   },
-  "engine": "ac21b1518eceb557",
+  "engine": "8998390834369afd",
   "detail": "totals",
   "figureDefs": [
     {
@@ -125,7 +125,7 @@
     {
       "seed": 1,
       "stateHash": "866523f3a9e6eaf7",
-      "resultHash": "edfb58510c8366e6",
+      "resultHash": "c47686b379f1f4c0",
       "figures": {
         "time": 105.133333,
         "cleared": 1,
@@ -150,7 +150,7 @@
     {
       "seed": 2,
       "stateHash": "568548405b7dc3c7",
-      "resultHash": "55aed2584c42003c",
+      "resultHash": "21826f22a03156c3",
       "figures": {
         "time": 111.45,
         "cleared": 1,
@@ -194,8 +194,8 @@
     "towers": 4
   },
   "made": {
-    "at": "2026-12-13T00:27:10.869Z",
-    "reason": "first baselines of the regression suite, made from the tree of 2026-12-13"
+    "at": "2026-12-13T02:03:26.205Z",
+    "reason": "remade after the two defect fixes (a focusing tower keeps its target; element build-up follows the real firing rate) and the corrected point counts"
   },
   "history": [
     {
@@ -312,6 +312,33 @@
           "to": 4
         }
       ]
+    },
+    {
+      "at": "2026-12-13T02:03:26.205Z",
+      "reason": "remade after the two defect fixes (a focusing tower keeps its target; element build-up follows the real firing rate) and the corrected point counts",
+      "engine": {
+        "from": "ac21b1518eceb557",
+        "to": "8998390834369afd"
+      },
+      "config": {
+        "from": "697081ed79ae5454",
+        "to": "697081ed79ae5454"
+      },
+      "scenarioHash": {
+        "from": "04eeb1f5983ab614",
+        "to": "04eeb1f5983ab614"
+      },
+      "stateHashes": {
+        "from": [
+          "866523f3a9e6eaf7",
+          "568548405b7dc3c7"
+        ],
+        "to": [
+          "866523f3a9e6eaf7",
+          "568548405b7dc3c7"
+        ]
+      },
+      "changes": []
     }
   ]
 }

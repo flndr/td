@@ -9,7 +9,7 @@
     "id": "production",
     "hash": "697081ed79ae5454"
   },
-  "engine": "ac21b1518eceb557",
+  "engine": "8998390834369afd",
   "detail": "totals",
   "figureDefs": [
     {
@@ -118,10 +118,10 @@
   "seeds": [
     {
       "seed": 1,
-      "stateHash": "896cd403c813e5a8",
-      "resultHash": "08b9794d4923c48a",
+      "stateHash": "b19635913e6238e7",
+      "resultHash": "40039ce753969631",
       "figures": {
-        "time": 39.35,
+        "time": 32.25,
         "cleared": 1,
         "eliminated": 33,
         "escaped": 3,
@@ -129,23 +129,23 @@
         "offspring": 0,
         "threatEliminated": 25,
         "threatEscaped": 6,
-        "gateLost": 1,
-        "dealt": 83511.5471,
+        "gateLost": 1.3,
+        "dealt": 82467.4971,
         "kills": 33,
         "goldEarned": 33,
         "wavesCleared": 0,
         "dropped": 0,
-        "t0.attacks.performed": 257,
-        "t0.effectiveDps": 2122.27566,
+        "t0.attacks.performed": 183,
+        "t0.effectiveDps": 2557.13169,
         "t0.kills": 33
       }
     },
     {
       "seed": 2,
-      "stateHash": "54c3c93c3cc0e1bc",
-      "resultHash": "ffe578c8d5a27349",
+      "stateHash": "f2bbd9c8c169862f",
+      "resultHash": "1a3e8464f2d073a4",
       "figures": {
-        "time": 39.85,
+        "time": 32.45,
         "cleared": 1,
         "eliminated": 34,
         "escaped": 2,
@@ -153,23 +153,23 @@
         "offspring": 0,
         "threatEliminated": 27,
         "threatEscaped": 4,
-        "gateLost": 0.7,
-        "dealt": 83473.2779,
+        "gateLost": 1,
+        "dealt": 82851.8196,
         "kills": 34,
         "goldEarned": 34,
         "wavesCleared": 0,
         "dropped": 0,
-        "t0.attacks.performed": 261,
-        "t0.effectiveDps": 2094.68702,
+        "t0.attacks.performed": 187,
+        "t0.effectiveDps": 2553.21478,
         "t0.kills": 34
       }
     },
     {
       "seed": 3,
-      "stateHash": "f62e22de365a4086",
-      "resultHash": "297985f3a5f13323",
+      "stateHash": "c2a93028eb184dc9",
+      "resultHash": "dd3763563383d277",
       "figures": {
-        "time": 41.15,
+        "time": 32.25,
         "cleared": 1,
         "eliminated": 33,
         "escaped": 3,
@@ -177,20 +177,20 @@
         "offspring": 0,
         "threatEliminated": 25,
         "threatEscaped": 6,
-        "gateLost": 1,
-        "dealt": 83359.9113,
+        "gateLost": 1.3,
+        "dealt": 82488.6267,
         "kills": 33,
         "goldEarned": 33,
         "wavesCleared": 0,
         "dropped": 0,
-        "t0.attacks.performed": 274,
-        "t0.effectiveDps": 2025.75726,
+        "t0.attacks.performed": 184,
+        "t0.effectiveDps": 2557.78687,
         "t0.kills": 33
       }
     }
   ],
   "figures": {
-    "time": 40.1166667,
+    "time": 32.3166667,
     "cleared": 1,
     "eliminated": 33.3333333,
     "escaped": 2.66666667,
@@ -198,19 +198,19 @@
     "offspring": 0,
     "threatEliminated": 25.6666667,
     "threatEscaped": 5.33333333,
-    "gateLost": 0.9,
-    "dealt": 83448.2454,
+    "gateLost": 1.2,
+    "dealt": 82602.6478,
     "kills": 33.3333333,
     "goldEarned": 33.3333333,
     "wavesCleared": 0,
     "dropped": 0,
-    "t0.attacks.performed": 264,
-    "t0.effectiveDps": 2080.90665,
+    "t0.attacks.performed": 184.666667,
+    "t0.effectiveDps": 2556.04445,
     "t0.kills": 33.3333333
   },
   "made": {
-    "at": "2026-12-13T00:27:10.869Z",
-    "reason": "first baselines of the regression suite, made from the tree of 2026-12-13"
+    "at": "2026-12-13T02:03:26.205Z",
+    "reason": "remade after the two defect fixes (a focusing tower keeps its target; element build-up follows the real firing rate) and the corrected point counts"
   },
   "history": [
     {
@@ -321,6 +321,61 @@
           "figure": "t0.kills",
           "from": null,
           "to": 33.3333333
+        }
+      ]
+    },
+    {
+      "at": "2026-12-13T02:03:26.205Z",
+      "reason": "remade after the two defect fixes (a focusing tower keeps its target; element build-up follows the real firing rate) and the corrected point counts",
+      "engine": {
+        "from": "ac21b1518eceb557",
+        "to": "8998390834369afd"
+      },
+      "config": {
+        "from": "697081ed79ae5454",
+        "to": "697081ed79ae5454"
+      },
+      "scenarioHash": {
+        "from": "c1a4af24f9b6b224",
+        "to": "c1a4af24f9b6b224"
+      },
+      "stateHashes": {
+        "from": [
+          "896cd403c813e5a8",
+          "54c3c93c3cc0e1bc",
+          "f62e22de365a4086"
+        ],
+        "to": [
+          "b19635913e6238e7",
+          "f2bbd9c8c169862f",
+          "c2a93028eb184dc9"
+        ]
+      },
+      "changes": [
+        {
+          "figure": "time",
+          "from": 40.1166667,
+          "to": 32.3166667
+        },
+        {
+          "figure": "gateLost",
+          "from": 0.9,
+          "to": 1.2
+        },
+        {
+          "figure": "dealt",
+          "from": 83448.2454,
+          "to": 82602.6478
+        },
+        {
+          "figure": "t0.attacks.performed",
+          "from": 264,
+          "to": 184.666667
+        },
+        {
+          "figure": "t0.effectiveDps",
+          "from": 2080.90665,
+          "to": 2556.04445
         }
       ]
     }

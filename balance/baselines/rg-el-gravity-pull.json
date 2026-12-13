@@ -9,7 +9,7 @@
     "id": "production",
     "hash": "697081ed79ae5454"
   },
-  "engine": "ac21b1518eceb557",
+  "engine": "8998390834369afd",
   "detail": "totals",
   "figureDefs": [
     {
@@ -118,8 +118,8 @@
   "seeds": [
     {
       "seed": 1,
-      "stateHash": "7797037ad8faaddf",
-      "resultHash": "ffe312318d934ce9",
+      "stateHash": "f70a72535f285f6b",
+      "resultHash": "6232956c7466c1e0",
       "figures": {
         "time": 19,
         "cleared": 1,
@@ -135,17 +135,17 @@
         "goldEarned": 20,
         "wavesCleared": 0,
         "dropped": 0,
-        "gravity.pull.orders": 196,
-        "gravity.pull.tiles": 48.921421,
+        "gravity.pull.orders": 179,
+        "gravity.pull.tiles": 32.363079,
         "gravity.zones.made": 3
       }
     },
     {
       "seed": 2,
-      "stateHash": "6e47c48ccf926c6c",
-      "resultHash": "38a288806f17f518",
+      "stateHash": "de4f908dd57f412c",
+      "resultHash": "9a81344d1fad9353",
       "figures": {
-        "time": 17.75,
+        "time": 19.1333333,
         "cleared": 1,
         "eliminated": 20,
         "escaped": 0,
@@ -159,17 +159,17 @@
         "goldEarned": 20,
         "wavesCleared": 0,
         "dropped": 0,
-        "gravity.pull.orders": 188,
-        "gravity.pull.tiles": 50.689944,
-        "gravity.zones.made": 2
+        "gravity.pull.orders": 180,
+        "gravity.pull.tiles": 32.394569,
+        "gravity.zones.made": 3
       }
     },
     {
       "seed": 3,
-      "stateHash": "a020eb3bf76302f6",
-      "resultHash": "2d79b1fd2cd61d4e",
+      "stateHash": "61547f0ab0113edf",
+      "resultHash": "13067a88761954ef",
       "figures": {
-        "time": 18.1333333,
+        "time": 19.0333333,
         "cleared": 1,
         "eliminated": 20,
         "escaped": 0,
@@ -183,14 +183,14 @@
         "goldEarned": 20,
         "wavesCleared": 0,
         "dropped": 0,
-        "gravity.pull.orders": 139,
-        "gravity.pull.tiles": 47.494589,
-        "gravity.zones.made": 2
+        "gravity.pull.orders": 187,
+        "gravity.pull.tiles": 32.640492,
+        "gravity.zones.made": 3
       }
     }
   ],
   "figures": {
-    "time": 18.2944444,
+    "time": 19.0555556,
     "cleared": 1,
     "eliminated": 20,
     "escaped": 0,
@@ -204,13 +204,13 @@
     "goldEarned": 20,
     "wavesCleared": 0,
     "dropped": 0,
-    "gravity.pull.orders": 174.333333,
-    "gravity.pull.tiles": 49.035318,
-    "gravity.zones.made": 2.33333333
+    "gravity.pull.orders": 182,
+    "gravity.pull.tiles": 32.4660467,
+    "gravity.zones.made": 3
   },
   "made": {
-    "at": "2026-12-13T00:27:10.869Z",
-    "reason": "first baselines of the regression suite, made from the tree of 2026-12-13"
+    "at": "2026-12-13T02:03:26.205Z",
+    "reason": "remade after the two defect fixes (a focusing tower keeps its target; element build-up follows the real firing rate) and the corrected point counts"
   },
   "history": [
     {
@@ -321,6 +321,56 @@
           "figure": "gravity.zones.made",
           "from": null,
           "to": 2.33333333
+        }
+      ]
+    },
+    {
+      "at": "2026-12-13T02:03:26.205Z",
+      "reason": "remade after the two defect fixes (a focusing tower keeps its target; element build-up follows the real firing rate) and the corrected point counts",
+      "engine": {
+        "from": "ac21b1518eceb557",
+        "to": "8998390834369afd"
+      },
+      "config": {
+        "from": "697081ed79ae5454",
+        "to": "697081ed79ae5454"
+      },
+      "scenarioHash": {
+        "from": "3e3a2716482910ba",
+        "to": "3e3a2716482910ba"
+      },
+      "stateHashes": {
+        "from": [
+          "7797037ad8faaddf",
+          "6e47c48ccf926c6c",
+          "a020eb3bf76302f6"
+        ],
+        "to": [
+          "f70a72535f285f6b",
+          "de4f908dd57f412c",
+          "61547f0ab0113edf"
+        ]
+      },
+      "changes": [
+        {
+          "figure": "time",
+          "from": 18.2944444,
+          "to": 19.0555556
+        },
+        {
+          "figure": "gravity.pull.orders",
+          "from": 174.333333,
+          "to": 182
+        },
+        {
+          "figure": "gravity.pull.tiles",
+          "from": 49.035318,
+          "to": 32.4660467
+        },
+        {
+          "figure": "gravity.zones.made",
+          "from": 2.33333333,
+          "to": 3
         }
       ]
     }

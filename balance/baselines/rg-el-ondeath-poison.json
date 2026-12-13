@@ -9,7 +9,7 @@
     "id": "production",
     "hash": "697081ed79ae5454"
   },
-  "engine": "ac21b1518eceb557",
+  "engine": "8998390834369afd",
   "detail": "totals",
   "figureDefs": [
     {
@@ -119,7 +119,7 @@
     {
       "seed": 1,
       "stateHash": "f25c5c3b12090479",
-      "resultHash": "ac1a57c011a6aa65",
+      "resultHash": "9728996b38097680",
       "figures": {
         "time": 32.0333333,
         "cleared": 1,
@@ -143,7 +143,7 @@
     {
       "seed": 2,
       "stateHash": "e5bcbe0e479f4221",
-      "resultHash": "e2624a864ffa8b06",
+      "resultHash": "2a83f19015654c4c",
       "figures": {
         "time": 31.7166667,
         "cleared": 1,
@@ -167,7 +167,7 @@
     {
       "seed": 3,
       "stateHash": "2a0829d91ad0f025",
-      "resultHash": "56758490feb4788d",
+      "resultHash": "353ea6803f70265e",
       "figures": {
         "time": 32.0333333,
         "cleared": 1,
@@ -209,8 +209,8 @@
     "poison.spreads.targets": 38
   },
   "made": {
-    "at": "2026-12-13T00:27:10.869Z",
-    "reason": "first baselines of the regression suite, made from the tree of 2026-12-13"
+    "at": "2026-12-13T02:03:26.205Z",
+    "reason": "remade after the two defect fixes (a focusing tower keeps its target; element build-up follows the real firing rate) and the corrected point counts"
   },
   "history": [
     {
@@ -323,6 +323,35 @@
           "to": 38
         }
       ]
+    },
+    {
+      "at": "2026-12-13T02:03:26.205Z",
+      "reason": "remade after the two defect fixes (a focusing tower keeps its target; element build-up follows the real firing rate) and the corrected point counts",
+      "engine": {
+        "from": "ac21b1518eceb557",
+        "to": "8998390834369afd"
+      },
+      "config": {
+        "from": "697081ed79ae5454",
+        "to": "697081ed79ae5454"
+      },
+      "scenarioHash": {
+        "from": "d7ef633f0db42be8",
+        "to": "d7ef633f0db42be8"
+      },
+      "stateHashes": {
+        "from": [
+          "f25c5c3b12090479",
+          "e5bcbe0e479f4221",
+          "2a0829d91ad0f025"
+        ],
+        "to": [
+          "f25c5c3b12090479",
+          "e5bcbe0e479f4221",
+          "2a0829d91ad0f025"
+        ]
+      },
+      "changes": []
     }
   ]
 }

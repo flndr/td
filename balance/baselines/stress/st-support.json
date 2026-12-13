@@ -9,7 +9,7 @@
     "id": "production",
     "hash": "697081ed79ae5454"
   },
-  "engine": "ac21b1518eceb557",
+  "engine": "8998390834369afd",
   "detail": "full",
   "figureDefs": [
     {
@@ -214,8 +214,8 @@
   "seeds": [
     {
       "seed": 1,
-      "stateHash": "90a5c5ea98f83a8e",
-      "resultHash": "01e234d397fc69ae",
+      "stateHash": "66b6300836ce00cf",
+      "resultHash": "0d2815f83bb9a508",
       "figures": {
         "time": 26.95,
         "cleared": 1,
@@ -231,11 +231,11 @@
         "goldEarned": 155,
         "wavesCleared": 0,
         "dropped": 223,
-        "tower0.dealt": 2370223.94,
-        "tower1.dealt": 307027.419,
-        "tower2.dealt": 32368.7896,
+        "tower0.dealt": 2373537.16,
+        "tower1.dealt": 301388.575,
+        "tower2.dealt": 33358.4746,
         "tower3.dealt": 0,
-        "tower4.dealt": 1063469.72,
+        "tower4.dealt": 1064805.66,
         "tower5.dealt": 0,
         "ticks": 1617,
         "peakEnemies": 66,
@@ -248,8 +248,8 @@
         "peakElementQueue": 0,
         "peakOffspringWaiting": 0,
         "dropped:area targets": 223,
-        "perf.ratio": 9.55818597,
-        "perf.worstRatio": 908.995436
+        "perf.ratio": 9.40412135,
+        "perf.worstRatio": 92.0306239
       }
     }
   ],
@@ -268,11 +268,11 @@
     "goldEarned": 155,
     "wavesCleared": 0,
     "dropped": 223,
-    "tower0.dealt": 2370223.94,
-    "tower1.dealt": 307027.419,
-    "tower2.dealt": 32368.7896,
+    "tower0.dealt": 2373537.16,
+    "tower1.dealt": 301388.575,
+    "tower2.dealt": 33358.4746,
     "tower3.dealt": 0,
-    "tower4.dealt": 1063469.72,
+    "tower4.dealt": 1064805.66,
     "tower5.dealt": 0,
     "ticks": 1617,
     "peakEnemies": 66,
@@ -285,34 +285,34 @@
     "peakElementQueue": 0,
     "peakOffspringWaiting": 0,
     "dropped:area targets": 223,
-    "perf.ratio": 9.55818597,
-    "perf.worstRatio": 908.995436
+    "perf.ratio": 9.40412135,
+    "perf.worstRatio": 92.0306239
   },
   "perf": {
     "calibration": {
       "scenario": "st-calibration",
-      "msPerTick": 0.007012,
+      "msPerTick": 0.003494,
       "repeats": 15
     },
     "repeats": 3,
-    "msPerTick": 0.067022,
-    "maxTickMs": 6.373876,
-    "ratio": 9.55818597,
-    "worstRatio": 908.995436,
-    "heapPeakMb": 19.2,
+    "msPerTick": 0.032858,
+    "maxTickMs": 0.321555,
+    "ratio": 9.40412135,
+    "worstRatio": 92.0306239,
+    "heapPeakMb": 19.3,
     "heapGrowthMb": 0.3,
     "machine": {
       "cpus": 4,
       "model": "Intel(R) Xeon(R) Processor @ 2.30GHz",
       "platform": "linux",
       "runtime": "Bun 1.4.4",
-      "loadPerCore": 3.02,
-      "note": "load 3.13 per core at the end; 16.8 s in all"
+      "loadPerCore": 0.09,
+      "note": "load 0.13 per core at the end; 9.7 s in all"
     }
   },
   "made": {
-    "at": "2026-12-13T00:27:27.860Z",
-    "reason": "first stress baselines, made from the tree of 2026-12-13 on a shared machine (load about 3 per core)"
+    "at": "2026-12-13T02:09:13.477Z",
+    "reason": "remade after the two defect fixes, on a quiet machine"
   },
   "history": [
     {
@@ -501,6 +501,62 @@
           "figure": "perf.worstRatio",
           "from": null,
           "to": 908.995436
+        }
+      ]
+    },
+    {
+      "at": "2026-12-13T02:09:13.477Z",
+      "reason": "remade after the two defect fixes, on a quiet machine",
+      "engine": {
+        "from": "ac21b1518eceb557",
+        "to": "8998390834369afd"
+      },
+      "config": {
+        "from": "697081ed79ae5454",
+        "to": "697081ed79ae5454"
+      },
+      "scenarioHash": {
+        "from": "2393e31e1e6fa3e0",
+        "to": "2393e31e1e6fa3e0"
+      },
+      "stateHashes": {
+        "from": [
+          "90a5c5ea98f83a8e"
+        ],
+        "to": [
+          "66b6300836ce00cf"
+        ]
+      },
+      "changes": [
+        {
+          "figure": "tower0.dealt",
+          "from": 2370223.94,
+          "to": 2373537.16
+        },
+        {
+          "figure": "tower1.dealt",
+          "from": 307027.419,
+          "to": 301388.575
+        },
+        {
+          "figure": "tower2.dealt",
+          "from": 32368.7896,
+          "to": 33358.4746
+        },
+        {
+          "figure": "tower4.dealt",
+          "from": 1063469.72,
+          "to": 1064805.66
+        },
+        {
+          "figure": "perf.ratio",
+          "from": 9.55818597,
+          "to": 9.40412135
+        },
+        {
+          "figure": "perf.worstRatio",
+          "from": 908.995436,
+          "to": 92.0306239
         }
       ]
     }

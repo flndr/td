@@ -9,7 +9,7 @@
     "id": "production",
     "hash": "697081ed79ae5454"
   },
-  "engine": "ac21b1518eceb557",
+  "engine": "8998390834369afd",
   "detail": "full",
   "figureDefs": [
     {
@@ -197,7 +197,7 @@
     {
       "seed": 1,
       "stateHash": "446658d05abde736",
-      "resultHash": "89b75419ad319f68",
+      "resultHash": "c7ecf4b66f8f8924",
       "figures": {
         "time": 37.25,
         "cleared": 1,
@@ -228,7 +228,7 @@
         "peakElementQueue": 0,
         "peakOffspringWaiting": 0,
         "perf.ratio": 1,
-        "perf.worstRatio": 806.410154
+        "perf.worstRatio": 23.2475673
       }
     }
   ],
@@ -262,33 +262,33 @@
     "peakElementQueue": 0,
     "peakOffspringWaiting": 0,
     "perf.ratio": 1,
-    "perf.worstRatio": 806.410154
+    "perf.worstRatio": 23.2475673
   },
   "perf": {
     "calibration": {
       "scenario": "st-calibration",
-      "msPerTick": 0.007012,
+      "msPerTick": 0.003494,
       "repeats": 15
     },
     "repeats": 15,
-    "msPerTick": 0.007012,
-    "maxTickMs": 5.654548,
+    "msPerTick": 0.003494,
+    "maxTickMs": 0.081227,
     "ratio": 1,
-    "worstRatio": 806.410154,
-    "heapPeakMb": 19.2,
+    "worstRatio": 23.2475673,
+    "heapPeakMb": 19.3,
     "heapGrowthMb": 0,
     "machine": {
       "cpus": 4,
       "model": "Intel(R) Xeon(R) Processor @ 2.30GHz",
       "platform": "linux",
       "runtime": "Bun 1.4.4",
-      "loadPerCore": 3.02,
-      "note": "load 3.13 per core at the end; 16.8 s in all"
+      "loadPerCore": 0.09,
+      "note": "load 0.13 per core at the end; 9.7 s in all"
     }
   },
   "made": {
-    "at": "2026-12-13T00:27:27.860Z",
-    "reason": "first stress baselines, made from the tree of 2026-12-13 on a shared machine (load about 3 per core)"
+    "at": "2026-12-13T02:09:13.477Z",
+    "reason": "remade after the two defect fixes, on a quiet machine"
   },
   "history": [
     {
@@ -462,6 +462,37 @@
           "figure": "perf.worstRatio",
           "from": null,
           "to": 806.410154
+        }
+      ]
+    },
+    {
+      "at": "2026-12-13T02:09:13.477Z",
+      "reason": "remade after the two defect fixes, on a quiet machine",
+      "engine": {
+        "from": "ac21b1518eceb557",
+        "to": "8998390834369afd"
+      },
+      "config": {
+        "from": "697081ed79ae5454",
+        "to": "697081ed79ae5454"
+      },
+      "scenarioHash": {
+        "from": "02ee25505b6f8dbe",
+        "to": "02ee25505b6f8dbe"
+      },
+      "stateHashes": {
+        "from": [
+          "446658d05abde736"
+        ],
+        "to": [
+          "446658d05abde736"
+        ]
+      },
+      "changes": [
+        {
+          "figure": "perf.worstRatio",
+          "from": 806.410154,
+          "to": 23.2475673
         }
       ]
     }

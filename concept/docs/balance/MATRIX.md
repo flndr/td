@@ -74,14 +74,14 @@ with the result hash to compare. The benchmark also holds those scenarios (`scen
 
 ## The settings
 
-| type | setting | rows | columns | variations a cell | seeds | runs | time (2 jobs, shared machine) |
+| type | setting | rows | columns | variations a cell | seeds | runs | time (2 jobs, nice -n 15, engine of 2026-12-13) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | tower-enemy | quick | levels 1 and 20: 6 plain, 18 forms | 13 archetypes | lanes straight, bends; densities 1, 4, 16 | 1 | 2340 | 23 to 31 s on a quiet machine, 83 s with other agents' batches running |
-| tower-enemy | full | levels 1, 12, 20, 40: 6 plain at each, 18 forms at 12, 20, 40 | 13 archetypes | lanes game, straight, short, bends, long; densities 1, 4, 16 | 3 | 45630 | see the report below |
-| element-enemy | quick | 2 carriers x (none, 8 elements x root and 3 branches) | 9 archetypes | lane straight; density 16 | 1 | 594 | under a minute |
-| element-enemy | full | the same | 13 archetypes | lanes game, straight, bends; densities 16, 32 | 3 | 15444 | see below |
-| formation | quick | 18 forms at level 20 | 17 formations | lane straight; densities 4, 16 | 1 | 612 | about 22 s |
-| formation | full | 18 forms at 20 and 40; the Heavy Artillery with each element branch at 38 | 17 formations | lanes game, straight, bends; densities 4, 16 | 3 | 18666 | see below |
+| tower-enemy | full | levels 1, 12, 20, 40: 6 plain at each, 18 forms at 12, 20, 40 | 13 archetypes | lanes game, straight, short, bends, long; densities 1, 4, 16 | 3 | 45630 | 699 s (about 12 minutes) |
+| element-enemy | quick | 2 carriers x (none, 8 elements x root and 3 branches) | 9 archetypes | lane straight; density 16 | 1 | 594 | 14 s |
+| element-enemy | full | the same | 13 archetypes | lanes game, straight, bends; densities 16, 32 | 3 | 15444 | 1698 s (about 28 minutes) |
+| formation | quick | 18 forms at level 20 | 17 formations | lane straight; densities 4, 16 | 1 | 612 | 10 s |
+| formation | full | 18 forms at 20 and 40; the Heavy Artillery with each element branch at 38 | 17 formations | lanes game, straight, bends; densities 4, 16 | 3 | 18666 | 445 s (about 7 minutes) |
 
 ## How the scenarios are made
 

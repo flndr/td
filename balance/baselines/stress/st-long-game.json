@@ -9,7 +9,7 @@
     "id": "production",
     "hash": "697081ed79ae5454"
   },
-  "engine": "ac21b1518eceb557",
+  "engine": "8998390834369afd",
   "detail": "full",
   "figureDefs": [
     {
@@ -178,93 +178,93 @@
   "seeds": [
     {
       "seed": 1,
-      "stateHash": "0c43b4b497613420",
-      "resultHash": "87892338b5a3b0c6",
+      "stateHash": "43a3608c8bd779e9",
+      "resultHash": "8b85049bdbc5f0bf",
       "figures": {
-        "time": 1150.05,
+        "time": 1150.95,
         "cleared": 1,
-        "eliminated": 4443,
-        "escaped": 0,
+        "eliminated": 4440,
+        "escaped": 1,
         "remaining": 0,
-        "offspring": 1034,
-        "threatEliminated": 7094.28,
-        "threatEscaped": 0,
-        "gateLost": 0,
-        "dealt": 27719307.6,
-        "kills": 4443,
-        "goldEarned": 9160.02502,
+        "offspring": 1032,
+        "threatEliminated": 6483.78,
+        "threatEscaped": 610.5,
+        "gateLost": 16.6,
+        "dealt": 27457916.3,
+        "kills": 4440,
+        "goldEarned": 9076.93043,
         "wavesCleared": 50,
         "dropped": 6,
-        "ticks": 69003,
+        "ticks": 69057,
         "peakEnemies": 137,
-        "peakProjectiles": 68,
+        "peakProjectiles": 70,
         "peakFields": 1,
         "peakElementZones": 0,
-        "peakStatuses": 23,
-        "peakQueue": 46,
+        "peakStatuses": 26,
+        "peakQueue": 47,
         "peakDelayed": 0,
         "peakElementQueue": 0,
         "peakOffspringWaiting": 0,
         "dropped:area targets": 6,
-        "perf.ratio": 2.5349401,
-        "perf.worstRatio": 1556.89475
+        "perf.ratio": 4.73039496,
+        "perf.worstRatio": 1039.30967
       }
     }
   ],
   "figures": {
-    "time": 1150.05,
+    "time": 1150.95,
     "cleared": 1,
-    "eliminated": 4443,
-    "escaped": 0,
+    "eliminated": 4440,
+    "escaped": 1,
     "remaining": 0,
-    "offspring": 1034,
-    "threatEliminated": 7094.28,
-    "threatEscaped": 0,
-    "gateLost": 0,
-    "dealt": 27719307.6,
-    "kills": 4443,
-    "goldEarned": 9160.02502,
+    "offspring": 1032,
+    "threatEliminated": 6483.78,
+    "threatEscaped": 610.5,
+    "gateLost": 16.6,
+    "dealt": 27457916.3,
+    "kills": 4440,
+    "goldEarned": 9076.93043,
     "wavesCleared": 50,
     "dropped": 6,
-    "ticks": 69003,
+    "ticks": 69057,
     "peakEnemies": 137,
-    "peakProjectiles": 68,
+    "peakProjectiles": 70,
     "peakFields": 1,
     "peakElementZones": 0,
-    "peakStatuses": 23,
-    "peakQueue": 46,
+    "peakStatuses": 26,
+    "peakQueue": 47,
     "peakDelayed": 0,
     "peakElementQueue": 0,
     "peakOffspringWaiting": 0,
     "dropped:area targets": 6,
-    "perf.ratio": 2.5349401,
-    "perf.worstRatio": 1556.89475
+    "perf.ratio": 4.73039496,
+    "perf.worstRatio": 1039.30967
   },
   "perf": {
     "calibration": {
       "scenario": "st-calibration",
-      "msPerTick": 0.007012,
+      "msPerTick": 0.003494,
       "repeats": 15
     },
     "repeats": 3,
-    "msPerTick": 0.017775,
-    "maxTickMs": 10.916946,
-    "ratio": 2.5349401,
-    "worstRatio": 1556.89475,
-    "heapPeakMb": 30.5,
-    "heapGrowthMb": 11.7,
+    "msPerTick": 0.016528,
+    "maxTickMs": 3.631348,
+    "ratio": 4.73039496,
+    "worstRatio": 1039.30967,
+    "heapPeakMb": 26.7,
+    "heapGrowthMb": 7.9,
     "machine": {
       "cpus": 4,
       "model": "Intel(R) Xeon(R) Processor @ 2.30GHz",
       "platform": "linux",
       "runtime": "Bun 1.4.4",
-      "loadPerCore": 3.02,
-      "note": "load 3.13 per core at the end; 16.8 s in all"
+      "loadPerCore": 0.09,
+      "note": "load 0.13 per core at the end; 9.7 s in all"
     }
   },
   "made": {
-    "at": "2026-12-13T00:27:27.860Z",
-    "reason": "first stress baselines, made from the tree of 2026-12-13 on a shared machine (load about 3 per core)"
+    "at": "2026-12-13T02:09:13.477Z",
+    "reason": "remade after the two defect fixes, on a quiet machine"
   },
   "history": [
     {
@@ -423,6 +423,112 @@
           "figure": "perf.worstRatio",
           "from": null,
           "to": 1556.89475
+        }
+      ]
+    },
+    {
+      "at": "2026-12-13T02:09:13.477Z",
+      "reason": "remade after the two defect fixes, on a quiet machine",
+      "engine": {
+        "from": "ac21b1518eceb557",
+        "to": "8998390834369afd"
+      },
+      "config": {
+        "from": "697081ed79ae5454",
+        "to": "697081ed79ae5454"
+      },
+      "scenarioHash": {
+        "from": "ecceedec73cc7c25",
+        "to": "ecceedec73cc7c25"
+      },
+      "stateHashes": {
+        "from": [
+          "0c43b4b497613420"
+        ],
+        "to": [
+          "43a3608c8bd779e9"
+        ]
+      },
+      "changes": [
+        {
+          "figure": "time",
+          "from": 1150.05,
+          "to": 1150.95
+        },
+        {
+          "figure": "eliminated",
+          "from": 4443,
+          "to": 4440
+        },
+        {
+          "figure": "escaped",
+          "from": 0,
+          "to": 1
+        },
+        {
+          "figure": "offspring",
+          "from": 1034,
+          "to": 1032
+        },
+        {
+          "figure": "threatEliminated",
+          "from": 7094.28,
+          "to": 6483.78
+        },
+        {
+          "figure": "threatEscaped",
+          "from": 0,
+          "to": 610.5
+        },
+        {
+          "figure": "gateLost",
+          "from": 0,
+          "to": 16.6
+        },
+        {
+          "figure": "dealt",
+          "from": 27719307.6,
+          "to": 27457916.3
+        },
+        {
+          "figure": "kills",
+          "from": 4443,
+          "to": 4440
+        },
+        {
+          "figure": "goldEarned",
+          "from": 9160.02502,
+          "to": 9076.93043
+        },
+        {
+          "figure": "ticks",
+          "from": 69003,
+          "to": 69057
+        },
+        {
+          "figure": "peakProjectiles",
+          "from": 68,
+          "to": 70
+        },
+        {
+          "figure": "peakStatuses",
+          "from": 23,
+          "to": 26
+        },
+        {
+          "figure": "peakQueue",
+          "from": 46,
+          "to": 47
+        },
+        {
+          "figure": "perf.ratio",
+          "from": 2.5349401,
+          "to": 4.73039496
+        },
+        {
+          "figure": "perf.worstRatio",
+          "from": 1556.89475,
+          "to": 1039.30967
         }
       ]
     }

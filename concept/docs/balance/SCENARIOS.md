@@ -149,7 +149,7 @@ the old `scripts/rpg-balance.ts` reads its keys from there):
 | `cannon/spec/heavy` | a form (a PATHS id or its keystone's slug), lanes by the form, no second weapon |
 | `gunner/spec/rapid/speed+spread` | the same with the lanes to push first |
 | `gunner/hyb/arc/thunderstorm` | a second weapon and one of its pairing's synergies (slug or index) |
-| `railgun/ranks/power@9+hypervelocity+velocity@3` | explicit ranks, bought in this order (`2nd:<weapon>` takes the second weapon; a name is looked up in the weapon's tree, then the pairing's, then the element's) |
+| `railgun/ranks/speed@9+hypervelocity+reach@3` | explicit ranks, bought in this order (`2nd:<weapon>` takes the second weapon; a name is looked up in the weapon's tree, then the pairing's, then the element's) |
 | `.../el:poison:toxic-wasteland` | an element at level 14 with the form, its branches in this order (`el:poison:root`: the root only) |
 | `.../t:strong` | the targeting mode |
 

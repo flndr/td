@@ -9,7 +9,7 @@
     "id": "production",
     "hash": "697081ed79ae5454"
   },
-  "engine": "ac21b1518eceb557",
+  "engine": "8998390834369afd",
   "detail": "full",
   "figureDefs": [
     {
@@ -220,10 +220,10 @@
   "seeds": [
     {
       "seed": 1,
-      "stateHash": "1c0fe477a92f9f82",
-      "resultHash": "26d3dac33e0322ba",
+      "stateHash": "be375baebd8cc7ca",
+      "resultHash": "fb61973a5f5c3a01",
       "figures": {
-        "time": 24.6166667,
+        "time": 24.55,
         "cleared": 1,
         "eliminated": 25,
         "escaped": 0,
@@ -238,14 +238,14 @@
         "wavesCleared": 0,
         "dropped": 0,
         "tower0.dealt": 1756832.32,
-        "tower1.dealt": 187550.794,
-        "tower2.dealt": 316753.345,
+        "tower1.dealt": 180628.544,
+        "tower2.dealt": 318087.091,
         "tower3.dealt": 0,
-        "tower4.dealt": 629429.894,
+        "tower4.dealt": 628926.869,
         "tower5.dealt": 0,
         "tower6.dealt": 0,
-        "tower7.dealt": 317851.746,
-        "ticks": 1477,
+        "tower7.dealt": 323943.274,
+        "ticks": 1473,
         "peakEnemies": 7,
         "peakProjectiles": 77,
         "peakFields": 0,
@@ -255,13 +255,13 @@
         "peakDelayed": 1,
         "peakElementQueue": 0,
         "peakOffspringWaiting": 0,
-        "perf.ratio": 4.01254991,
-        "perf.worstRatio": 596.621506
+        "perf.ratio": 4.88523183,
+        "perf.worstRatio": 72.6665713
       }
     }
   ],
   "figures": {
-    "time": 24.6166667,
+    "time": 24.55,
     "cleared": 1,
     "eliminated": 25,
     "escaped": 0,
@@ -276,14 +276,14 @@
     "wavesCleared": 0,
     "dropped": 0,
     "tower0.dealt": 1756832.32,
-    "tower1.dealt": 187550.794,
-    "tower2.dealt": 316753.345,
+    "tower1.dealt": 180628.544,
+    "tower2.dealt": 318087.091,
     "tower3.dealt": 0,
-    "tower4.dealt": 629429.894,
+    "tower4.dealt": 628926.869,
     "tower5.dealt": 0,
     "tower6.dealt": 0,
-    "tower7.dealt": 317851.746,
-    "ticks": 1477,
+    "tower7.dealt": 323943.274,
+    "ticks": 1473,
     "peakEnemies": 7,
     "peakProjectiles": 77,
     "peakFields": 0,
@@ -293,20 +293,20 @@
     "peakDelayed": 1,
     "peakElementQueue": 0,
     "peakOffspringWaiting": 0,
-    "perf.ratio": 4.01254991,
-    "perf.worstRatio": 596.621506
+    "perf.ratio": 4.88523183,
+    "perf.worstRatio": 72.6665713
   },
   "perf": {
     "calibration": {
       "scenario": "st-calibration",
-      "msPerTick": 0.007012,
+      "msPerTick": 0.003494,
       "repeats": 15
     },
     "repeats": 3,
-    "msPerTick": 0.028136,
-    "maxTickMs": 4.18351,
-    "ratio": 4.01254991,
-    "worstRatio": 596.621506,
+    "msPerTick": 0.017069,
+    "maxTickMs": 0.253897,
+    "ratio": 4.88523183,
+    "worstRatio": 72.6665713,
     "heapPeakMb": 18,
     "heapGrowthMb": 0.4,
     "machine": {
@@ -314,13 +314,13 @@
       "model": "Intel(R) Xeon(R) Processor @ 2.30GHz",
       "platform": "linux",
       "runtime": "Bun 1.4.4",
-      "loadPerCore": 3.02,
-      "note": "load 3.13 per core at the end; 16.8 s in all"
+      "loadPerCore": 0.09,
+      "note": "load 0.13 per core at the end; 9.7 s in all"
     }
   },
   "made": {
-    "at": "2026-12-13T00:27:27.860Z",
-    "reason": "first stress baselines, made from the tree of 2026-12-13 on a shared machine (load about 3 per core)"
+    "at": "2026-12-13T02:09:13.477Z",
+    "reason": "remade after the two defect fixes, on a quiet machine"
   },
   "history": [
     {
@@ -514,6 +514,72 @@
           "figure": "perf.worstRatio",
           "from": null,
           "to": 596.621506
+        }
+      ]
+    },
+    {
+      "at": "2026-12-13T02:09:13.477Z",
+      "reason": "remade after the two defect fixes, on a quiet machine",
+      "engine": {
+        "from": "ac21b1518eceb557",
+        "to": "8998390834369afd"
+      },
+      "config": {
+        "from": "697081ed79ae5454",
+        "to": "697081ed79ae5454"
+      },
+      "scenarioHash": {
+        "from": "2fe1e2c37080127e",
+        "to": "2fe1e2c37080127e"
+      },
+      "stateHashes": {
+        "from": [
+          "1c0fe477a92f9f82"
+        ],
+        "to": [
+          "be375baebd8cc7ca"
+        ]
+      },
+      "changes": [
+        {
+          "figure": "time",
+          "from": 24.6166667,
+          "to": 24.55
+        },
+        {
+          "figure": "tower1.dealt",
+          "from": 187550.794,
+          "to": 180628.544
+        },
+        {
+          "figure": "tower2.dealt",
+          "from": 316753.345,
+          "to": 318087.091
+        },
+        {
+          "figure": "tower4.dealt",
+          "from": 629429.894,
+          "to": 628926.869
+        },
+        {
+          "figure": "tower7.dealt",
+          "from": 317851.746,
+          "to": 323943.274
+        },
+        {
+          "figure": "ticks",
+          "from": 1477,
+          "to": 1473
+        },
+        {
+          "figure": "perf.ratio",
+          "from": 4.01254991,
+          "to": 4.88523183
+        },
+        {
+          "figure": "perf.worstRatio",
+          "from": 596.621506,
+          "to": 72.6665713
         }
       ]
     }

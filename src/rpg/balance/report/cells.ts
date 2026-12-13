@@ -77,3 +77,27 @@ export function tableHasTargets(t: BenchTable): boolean {
     return (c.target !== undefined && c.target !== null) || typeof c.meets === 'boolean';
   }));
 }
+
+/* ---------------- grades ---------------- */
+
+/** A grade's place on the owner's scale (- 0, ~ 1, + 2, ++ 3; <- and -- count as -, >++ as ++), or null. */
+export function gradeRank(g: unknown): number | null {
+  if (typeof g !== 'string') return null;
+  const x = g.trim().replace(/\u2212/g, '-');
+  if (x === '>++' || x === '++') return 3;
+  if (x === '+') return 2;
+  if (x === '~') return 1;
+  if (x === '-' || x === '<-' || x === '--') return 0;
+  return null;
+}
+
+/** How a graded cell stands against its target: 'meets', 'via' (met through the other gun of a shared column: it
+ *  meets while its own band is another grade), 'above' or 'below' (a miss, measured above or below the target), or
+ *  'none' (no verdict). null when the cell has no target or no verdict field at all. */
+export function gradeStanding(c: BenchCell): 'meets' | 'via' | 'above' | 'below' | 'none' | null {
+  if (c.target === undefined || c.target === null) return null;
+  const b = gradeRank(c.band ?? c.value), t = gradeRank(c.target);
+  if (c.meets === true) return b !== null && t !== null && b !== t ? 'via' : 'meets';
+  if (c.meets === false) return b !== null && t !== null ? (b > t ? 'above' : b < t ? 'below' : 'meets') : 'below';
+  return c.meets === null ? 'none' : null;
+}

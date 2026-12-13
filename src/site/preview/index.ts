@@ -22,7 +22,7 @@ export interface PreviewCard {
 
 export const PREVIEWS: PreviewCard[] = [
   {
-    id: 'plasma', name: plasmaName, kicker: 'A possible seventh gun', line: plasmaLine, status: plasmaStatus,
+    id: 'plasma', name: plasmaName, kicker: 'The preview behind the seventh gun', line: plasmaLine, status: plasmaStatus,
     picture: 'img/look-plain.webp', alt: 'The Plasma tower: a gunmetal base and head with two pink-lit barrels',
   },
 ];

@@ -162,12 +162,13 @@ export default function plasma(dir: string): Page {
   ${choices(D.choices, esc)}
   ${words(D.words, esc)}`, { alt: true, sub: 'About one gun built from scratch: roughly 2,500 to 3,000 new lines and 2.7 hours of baking art.' });
 
-  const decide = section('decide', 'The decision', `<p class="big1">Your call. Reply with one of two: <b>“add Plasma”</b> or <b>“leave it”</b>.</p>
+  // `decided` in the data: the owner's decision once it is made (the page then stands as the record of the proposal)
+  const decide = section('decide', 'The decision', `<p class="big1">${D.decided ? esc(D.decided) : 'Your call. Reply with one of two: <b>“add Plasma”</b> or <b>“leave it”</b>.'}</p>
   <p class="fine">${esc(D.decisionNote)}</p>`, { narrow: true, cls: 'decide' });
 
   const top = hero({
     kicker: `BFG · ${esc(CARD.kicker.toLowerCase())}`, name: esc(D.name), status: esc(D.status), identity: esc(D.identity),
-    notice: `<b>Every number on this page is proposed, not measured.</b> ${esc(D.decisionNote)}`,
+    notice: `<b>Every number on this page is ${D.decided ? 'the proposal’s, not the game’s measured value' : 'proposed, not measured'}.</b> ${esc(D.decisionNote)}`,
     jump: [['variations', 'Variations'], ...(boardSize ? [['size', 'Real size'] as [string, string]] : []), ['family', 'Family'], ['for', 'What it is for'], ['more', 'More variety'], ['cost', 'What it takes'], ['decide', 'Decision']],
     picture: pics.img(looks.plain, 'The Plasma tower: a gunmetal base and head with two pink-lit barrels', { cls: 'big', lazy: false }),
   });
@@ -177,7 +178,7 @@ export default function plasma(dir: string): Page {
 
   return {
     title: `${esc(D.name)} gun preview · BFG`,
-    description: esc(`A preview of ${D.name}, a possible seventh gun for BFG, and its three forms: ${D.forms.map((f) => f.name).join(', ')}. Each fires on a piece of lane, with its proposed numbers, the enemies it is good against and what adding it would take.`),
+    description: esc(`A preview of ${D.name}, ${D.decided ? 'the seventh gun of BFG as it was proposed' : 'a possible seventh gun for BFG'}, and its three forms: ${D.forms.map((f) => f.name).join(', ')}. Each fires on a piece of lane, with its proposed numbers, the enemies it is good against and what adding it would take.`),
     colour, preload: looks.plain, credits: 'BFG design preview. Pictures made in the game’s own art pipeline; enemies and board from the game.',
     body: `${top}\n<main>\n${vars}\n${size}\n${family}\n${forWhat}\n${more}\n${cost}\n${decide}\n</main>`,
     lane,

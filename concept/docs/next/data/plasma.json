@@ -1,7 +1,7 @@
 {
   "id": "plasma",
   "name": "Plasma",
-  "status": "A preview of a gun that is not in the game. Nothing is built.",
+  "status": "The preview that led to the seventh gun. Plasma is in the game since 13 December 2026.",
   "tagline": "Breaks shields and keeps them down; leaves glowing plasma on the lane.",
   "identity": "The Plasma gun cracks a shield open, keeps it from coming back, and leaves glowing plasma on the lane for whatever walks in next.",
   "identityLong": {
@@ -350,5 +350,5 @@
       "options": ["All fields add up", "The strongest field of each tower counts, and at most two towers' fields at once", "Only the strongest field counts, whoever made it"],
       "recommendation": "The strongest field of each tower counts, up to two towers at once, the same limit the elements' ground zones already use, so two Plasma towers help each other but a board of fields cannot pile up without limit." }
   ],
-  "decisionNote": "The owner decided on 12 December 2026 to keep six guns and drop the Plasma column. This page does not change that: it shows what a seventh gun would be if the owner says yes."
+  "decisionNote": "On 13 December 2026 you decided to add Plasma, with the three recommendations below. This page is kept as the record of what was proposed; the game as built is in the design book.", "decided": "Decided on 13 December 2026: Plasma was added to the game."
 }

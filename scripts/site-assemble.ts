@@ -40,9 +40,9 @@ function run(cmd: string[], env: Record<string, string> = {}, soft = false): voi
 /** The builds that become sub-folders: [from, to, its page, title, description]. */
 const PARTS: { from: string; to: string; page: string; title: string; description: string; required?: boolean }[] = [
   { from: 'dist-rpggame', to: 'rpg', page: 'index.html', required: true,
-    title: 'Play BFG', description: 'Six weapons with their own rhythm, a form, a second weapon and one of eight elements on every tower: hold the gate against 13 kinds of enemies and six bosses over a campaign of 100 waves. Plays in the browser, made for a phone.' },
+    title: 'Play BFG', description: 'Seven weapons with their own rhythm, a form, a second weapon and one of eight elements on every tower: hold the gate against 13 kinds of enemies and six bosses over a campaign of 100 waves. Plays in the browser, made for a phone.' },
   { from: 'dist-rpgbook', to: 'book', page: 'index.html', required: true,
-    title: 'The design book · BFG', description: 'Every weapon of BFG with its rhythm, lanes, forms and upgrades, the thirty pairings, the eight elements with their trees, the 13 enemies, the bosses, the campaign of 100 waves, and the rules.' },
+    title: 'The design book · BFG', description: 'Every weapon of BFG with its rhythm, lanes, forms and upgrades, the 42 pairings, the eight elements with their trees, the 13 enemies, the bosses, the campaign of 100 waves, and the rules.' },
   { from: 'dist-balancelab', to: 'lab', page: 'index.html',
     title: 'Balance Lab · BFG', description: 'Run the game’s own fight in the browser: build a test, change numbers in a copy of the game’s rules, run both side by side and compare. Nothing changes the game.' },
 ];

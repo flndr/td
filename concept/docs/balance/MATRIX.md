@@ -76,8 +76,8 @@ with the result hash to compare. The benchmark also holds those scenarios (`scen
 
 | type | setting | rows | columns | variations a cell | seeds | runs | time (2 jobs, nice -n 15, engine of 2026-12-13) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| tower-enemy | quick | levels 1 and 20: 7 plain, 21 forms | 13 archetypes | lanes straight, bends; densities 1, 4, 16 | 1 | 2730 | six guns (2340 runs): 23 to 31 s on a quiet machine, 83 s with other agents' batches running |
-| tower-enemy | full | levels 1, 12, 20, 40: 7 plain at each, 21 forms at 12, 20, 40 | 13 archetypes | lanes game, straight, short, bends, long; densities 1, 4, 16 | 3 | 53235 | six guns (45630 runs): 699 s (about 12 minutes) |
+| tower-enemy | quick | levels 1 and 20: 7 plain, 21 forms | 13 archetypes | lanes straight, bends; densities 1, 4, 16 | 1 | 2730 | 40 s (seven guns, 13 December 2026, with an art bake on the same machine); six guns (2340 runs): 23 to 31 s on a quiet machine, 83 s with other agents' batches running |
+| tower-enemy | full | levels 1, 12, 20, 40: 7 plain at each, 21 forms at 12, 20, 40 | 13 archetypes | lanes game, straight, short, bends, long; densities 1, 4, 16 | 3 | 53235 | 862 s (about 14 minutes; seven guns, 13 December 2026, with an art bake on the same machine); six guns (45630 runs): 699 s |
 | element-enemy | quick | 2 carriers x (none, 8 elements x root and 3 branches) | 9 archetypes | lane straight; density 16 | 1 | 594 | 14 s |
 | element-enemy | full | the same | 13 archetypes | lanes game, straight, bends; densities 16, 32 | 3 | 15444 | 1698 s (about 28 minutes) |
 | formation | quick | 21 forms at level 20 | 17 formations | lane straight; densities 4, 16 | 1 | 714 | six guns (612 runs): 10 s |

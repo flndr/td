@@ -9,9 +9,7 @@ import { Section, Tag } from './ui';
 type O = Record<string, unknown>;
 const obj = (x: unknown): O | null => (x && typeof x === 'object' && !Array.isArray(x) ? (x as O) : null);
 const str = (x: unknown): string | null => (typeof x === 'string' ? x : null);
-const num = (x: unknown): number | null => (typeof x === 'number' && Number.isFinite(x) ? x : null);
 const rows = (x: unknown): string[][] | null => (Array.isArray(x) && x.every((r) => Array.isArray(r)) ? (x as unknown[][]).map((r) => r.map(String)) : null);
-const kB = (n: number | null) => (n === null ? 'not counted' : `${(n / 1000).toFixed(1)} kB`);
 
 function Table({ columns, body, unit }: { columns: string[]; body: string[][]; unit?: string }): JSX.Element {
   return (
@@ -41,12 +39,13 @@ export function Download(): JSX.Element {
       </Section>
     );
   }
-  const d = L.data, page = obj(d.page), code = obj(d.code);
+  const d = L.data, page = obj(d.page);
   const table = obj(page?.table), outlook = obj(page?.outlook);
   const columns = (Array.isArray(table?.columns) ? (table!.columns as unknown[]).map(String) : null);
   const body = rows(table?.rows), files = rows(table?.files), oRows = rows(outlook?.rows);
-  const part = (k: string) => obj(obj(code?.[k])?.size ?? code?.[k]);
-  const hw = obj(code?.hardware);
+  const codeRows = obj(page?.codeRows);
+  const codeCols = Array.isArray(codeRows?.columns) ? (codeRows!.columns as unknown[]).map(String) : null;
+  const codeBody = rows(codeRows?.rows);
   return (
     <Section id="download" n={4} title="Download">
       <p>{str(page?.sentence) ?? 'Not counted yet: the sentence is missing from sizes.json.'} <Tag kind="counted" /></p>
@@ -58,21 +57,15 @@ export function Download(): JSX.Element {
           <Table columns={[columns[0], 'Baked: board', 'Baked: with portraits', 'Device: code files']} body={files} />
         </>
       )}
-      <h3>The code, once</h3>
-      <div class="lp-kv">
-        <span>three.js as bundled</span><span>{kB(num(part('threeUsed')?.gzip))} gzip, {kB(num(part('threeUsed')?.brotli))} brotli</span>
-        <span>Shared kit and parts</span><span>{kB(num(part('shared')?.gzip))} gzip, {kB(num(part('shared')?.brotli))} brotli</span>
-        <span>The Gunner's model</span><span>{kB(num(part('gunner')?.gzip))} gzip, {kB(num(part('gunner')?.brotli))} brotli</span>
-        {hw && Object.entries(hw).map(([k, v]) => <><span key={`${k}-n`}>Second weapon: {k}</span><span key={`${k}-v`}>{kB(num(obj(v)?.gzip))} gzip</span></>)}
-        <span>Added once (three.js, shared, Gunner)</span><span>{kB(num(obj(part('addedOnce'))?.gzip))} gzip</span>
-      </div>
+      <h3>The code{str(page?.basis) ? `, as built: ${str(page?.basis)}` : ''}</h3>
+      {codeCols && codeBody ? <Table columns={codeCols} body={codeBody} unit={str(codeRows?.unit) ?? undefined} /> : <p class="lp-note">Not counted yet: the code rows are missing from sizes.json.</p>}
       {str(d.wire) && <p class="lp-tiny">{str(d.wire)}</p>}
       {oRows && columns && (
-        <details>
-          <summary>All seven guns, an outlook</summary>
+        <>
+          <h3>All seven guns: an outlook, not built</h3>
           <Table columns={columns} body={oRows} unit="kB" />
-          {str(outlook?.note) && <p class="lp-tiny">{str(outlook?.note)}</p>}
-        </details>
+          <p class="lp-tiny">{str(outlook?.note) ?? 'An outlook: the other guns are not part of the trial.'}</p>
+        </>
       )}
       <p class="lp-tiny">Counted when the page was built ({str(d.made) ?? 'time not given'}, three.js {str(d.three) ?? '?'}): code measured by building it, pictures counted from the game's manifest. {str(d.units) ?? ''}</p>
       <p class="lp-tiny">Measured here: loading and starting the renderer's code took {chunkMs.value !== null ? ms(chunkMs.value) : 'not measured yet (it loads with the first picture made)'} on this device in this visit (from the page's own files, perhaps from the browser's cache).</p>

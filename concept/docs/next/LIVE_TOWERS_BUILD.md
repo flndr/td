@@ -377,3 +377,27 @@ next to its baked picture with `drawTower` / `drawTowerShadow` unchanged.
 
 First version stands: 19:08 UTC (13 December 2026; gunner/heavy+arc whole at 96 px a tile, 16 facings, 'phone',
 muzzles within 0.08 px of the baked ones at 312).
+
+Added since (RENDER, second version; the names above stand, these are additions):
+
+```ts
+type LiveThread = 'auto' | 'main' | 'worker';
+function loadLiveRenderer(o?: { thread?: LiveThread }): Promise<LiveRenderer>;
+   // 'auto' (default): in a Web Worker on an OffscreenCanvas when the browser can (Safari 17+, Chrome), else
+   // on the main thread. In a worker the page's main thread is never held by a render, only by receiving the
+   // pictures (transferred ImageBitmaps); budgetMs and pace then act in the worker.
+interface LiveRenderer { readonly thread: 'main' | 'worker'; ... }   // LiveProgress counts that thread's time
+function setLivePretend(why: string | null): void;   // the page's "pretend it cannot" (support and load answer no)
+function liveFacing(angle: number, facings: number): number;   // frame index for 16, 32 or 64 facings
+```
+
+- Pictures are `HTMLCanvasElement` from the main-thread renderer and `ImageBitmap` from the worker; both draw with
+  `drawImage` and both go through `pictureToBlob`.
+- Build (GAME, PAGE, SIZES): the worker is its own file (`assets/worker-*.js`) emitted by Vite from
+  `new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })` in `remote.ts`. With Vite's default
+  worker format it is one file of about 980 kB minified (three.js, the kit and every model module inlined).
+  `worker: { format: 'es' }` in a config would let it split; not needed for it to work. The main-thread fallback
+  is the `engine` chunk with a `kit` chunk (three.js and the kit, about 810 kB) and one chunk per model module.
+  Neither may be in the main bundle: only `index.ts`, `common.ts` and (lazily) `remote.ts`, `schedule.ts`.
+- Seen here (software WebGL, so no phone times): with the worker the scratch page kept drawing (longest frame
+  59 ms in a whole set) where the main-thread renderer held it for up to 1.5 s per step.

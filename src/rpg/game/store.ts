@@ -423,7 +423,13 @@ export function done(r: Result): boolean {
 // (the default) it does nothing and loads nothing.
 connectLive({
   setting: settings,
-  say: (text) => say(text, 'bad', undefined, 7),
+  // said as a hint (routine news does not push it away), after any hint on the line now, so it is seen
+  say: function sayLive(text: string): void {
+    const now = performance.now();
+    const cur = toasts.value.find((t) => t.until > now);
+    if (cur?.hint) { setTimeout(() => sayLive(text), cur.until - now + 50); return; }
+    say(text, 'bad', undefined, 7, true);
+  },
   tick: rev,
   towers: () => run?.fight.towers ?? [],
 });

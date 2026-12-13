@@ -11,8 +11,10 @@ export type Loaded<T> = { ok: true; data: T } | { ok: false; why: string };
 
 const sizesFiles = import.meta.glob('./sizes.json', { eager: true, import: 'default' }) as Record<string, unknown>;
 const lookFiles = import.meta.glob('./look.json', { eager: true, import: 'default' }) as Record<string, unknown>;
-/** LOOK's pictures beside look.json (any folder under page/ named look*), by their path relative to this folder. */
-const lookPics = import.meta.glob(['./look/**/*.{webp,png,jpg,jpeg}', './look-*/**/*.{webp,png,jpg,jpeg}'], { eager: true, import: 'default', query: '?url' }) as Record<string, string>;
+/** LOOK's pictures beside look.json, by their path relative to this folder (the build copies them beside the page
+ *  at the same path; they load as plain pictures, which a frame without its own origin allows). */
+declare const __LIVE_LOOK_PICS__: string[];
+const lookPics = new Set<string>(typeof __LIVE_LOOK_PICS__ !== 'undefined' ? __LIVE_LOOK_PICS__ : []);
 
 function isObj(x: unknown): x is Record<string, unknown> { return !!x && typeof x === 'object' && !Array.isArray(x); }
 
@@ -34,6 +36,7 @@ export function loadLook(): Loaded<Record<string, unknown>> {
 
 /** The URL of one of LOOK's pictures, given as look.json names it (relative to src/rpg/live/page/), or null. */
 export function lookPicture(rel: string): string | null {
-  const k = rel.startsWith('./') ? rel : `./${rel}`;
-  return lookPics[k] ?? null;
+  const k = rel.replace(/^\.\//, '');
+  if (!lookPics.has(k)) return null;
+  return import.meta.env.DEV ? `/src/rpg/live/page/${k}` : k;
 }

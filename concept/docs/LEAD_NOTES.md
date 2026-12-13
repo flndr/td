@@ -638,6 +638,13 @@ sounds, the art, the book, the balancing framework.
   Two things had to be fixed for that: the old bots took their second weapon from the list of all guns, so a seventh
   gun changed their games (they now keep an explicit list of six, `BOT_WEAPONS` in `scripts/rpg-bots.ts`); and the
   fight's state hash depended on the order in which tags were registered (it now hashes tag ids).
+- **Art: everything Plasma needs is baked** (about 3.1 hours of baking): 4 heads on the board, 48 hardware sets (the
+  six second weapons on each Plasma head, Plasma on the 24 older heads) and 52 portrait layers; 25.75 MB added, the
+  manifest now holds 28 heads, 78 hardware sets and 85 portrait layers. Heads are keyed by PATHS id (`heavy`,
+  `containment`, `flurry`), not by keystone id; the first bakes under `lance`, `field`, `storm` were redone under
+  the right keys (byte-identical). The fingerprints of all 145 older art entries are unchanged. The older guns'
+  backlog among themselves is as it was: 90 of their 120 hardware sets are still not baked (about 5.3 hours), so
+  such a tower draws its head without the second weapon's hardware. See `art/rpg/README.md`.
 
 ### What the measurements say about Plasma (facts, not advice; nothing tuned)
 

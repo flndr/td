@@ -55,7 +55,9 @@ L.run(C, async () => {
   const placing = () => P.has('.rg-bar.is-place');
   const holdStill = (p) => F((p) => window.__game.fight().setPaused(p), p);
   const price = () => F(() => window.__game.fight().placeQuote().cost);
-  const undoBtn = async () => (await P.has('.rg-line-act')) && /Undo/.test(await P.text('.rg-line-act'));
+  const undoBtn = async () => (await P.undoWhere()) !== null;
+  const lineUndo = async () => (await P.undoWhere()) === 'line';
+  const barUndo = async () => (await P.undoWhere()) === 'bar';
   const line = () => P.text('.rg-line');
 
   /** Drags weapon k of the tray to the client point (x, y) by touch, in steps; `mid` runs before the finger lifts. */
@@ -83,10 +85,11 @@ L.run(C, async () => {
   await P.layout('tray');
   const spots = (await P.spots()).filter(([, r]) => r >= 3);
 
-  // ---------------------------------------------------------------- placing by tap: at once, with Undo
+  // ---------------------------------------------------------------- placing by tap: at once, with Undo in the place bar
   await holdStill(true);
   await P.tapEl('.rg-wpn', 0);
   C.expect(await P.has('.rg-wpn.is-on') && (await placing()), 'a tap puts the Gunner in the hand');
+  C.expect(/^Gunner: /.test(await line()), `the first time a weapon is taken its description shows: "${await line()}"`);
   C.expect(await F(() => window.__game.view().raw().ghostSpec == null), 'no ghost anywhere while a weapon is only in the hand');
   const pbar = await P.text('.rg-bar');
   C.expect(/Gunner · [\d,]+ gold/.test(pbar) && /Done/.test(pbar), `the bar: "${pbar}"`);
@@ -98,12 +101,18 @@ L.run(C, async () => {
   const gold1 = await P.gold(), price1 = await price();
   C.expect(ts.includes(`gunner@${c1},${r1}`), `one tap on a lit pad places at once (${ts.join(' ')})`);
   C.expect(Math.abs(gold0 - gold1 - price0) < 1e-6 && price1 > price0, `paid ${gold0 - gold1} = the price ${price0}; the next costs ${price1}`);
-  C.expect(await undoBtn(), `the message line carries Undo: "${await line()}"`);
   C.expect(await P.has('.rg-wpn.is-on'), 'the weapon stays in the hand');
-  await P.shot('placed-undo');
-  const ub = await P.stillBox('.rg-line-act');
-  C.log(`Undo button ${ub && Math.round(ub.width)}x${ub && Math.round(ub.height)}`);
-  await P.tapEl('.rg-line-act');
+  const pb = await P.text('.rg-bar');
+  C.expect(await barUndo(), `with the weapon in the hand Undo is in the place bar: "${pb}"`);
+  C.expect(!(await P.has('.rg-line .rg-line-act')), 'and not on the message line over the board');
+  C.expect(/^Gunner placed for [\d,]+ gold\./.test(pb), 'the bar\'s first line is the action\'s own words');
+  const btns = await F(() => [...document.querySelectorAll('.rg-bar.is-place > button')].map((b) => b.innerText.trim()));
+  C.expect(btns.join(',') === 'Undo,Done', `Undo left of Done (${btns.join(', ')})`);
+  const ub = await P.stillBox('.rg-bar-undo');
+  C.expect(ub && ub.width >= 43.5 && ub.height >= 43.5 && ub.x >= -0.5 && ub.x + ub.width <= P.W + 0.5, `the Undo button is at least 44 x 44 and inside the screen (${ub && Math.round(ub.width)}x${ub && Math.round(ub.height)})`);
+  await P.shot('placed-undo-in-bar');
+  await P.layout('place bar with Undo');
+  await P.tapUndo();
   ts = await towers();
   C.expect(ts.length === 0 && Math.abs((await P.gold()) - gold0) < 1e-6 && (await price()) === price0, `Undo: the tower goes, gold ${await P.gold()} (was ${gold0}), price ${await price()} (was ${price0})`);
   C.expect(!(await undoBtn()), 'Undo goes once used');
@@ -111,9 +120,9 @@ L.run(C, async () => {
   if (!(await P.has('.rg-wpn.is-on'))) await P.tapEl('.rg-wpn', 0);
   await P.tapTile(c1, r1);
   const tPlaced = Date.now();
-  C.expect(await undoBtn(), 'Undo again on the next placing');
+  C.expect(await barUndo(), 'Undo again on the next placing');
   await P.wait(4200);
-  C.expect(await undoBtn(), `Undo still there after ${((Date.now() - tPlaced) / 1000).toFixed(1)} s`);
+  C.expect(await barUndo(), `Undo still there after ${((Date.now() - tPlaced) / 1000).toFixed(1)} s`);
   await P.wait(1300);
   C.expect(!(await undoBtn()), `Undo gone after ${((Date.now() - tPlaced) / 1000).toFixed(1)} s`);
   // a second placing replaces the first one's Undo; the first can no longer be taken back
@@ -122,7 +131,9 @@ L.run(C, async () => {
   await P.wait(100);
   const q = await F(() => window.__game.fight().takeBackQuote());
   C.expect(q.ok && q.kind === 'place' && (await towers()).includes(`gunner@${c2},${r2}`), `the Undo on offer is for the last tower (${q.kind}, tower ${q.tower})`);
-  await P.tapEl('.rg-line-act');
+  // the gold left pays no next tower: the weapon left the hand, and Undo is on the message line now
+  C.log('Undo now in the', await P.undoWhere(), '| in the hand:', await placing());
+  await P.tapUndo();
   C.expect((await towers()).length === 1, 'Undo takes back the last tower only');
   // the gold left (250 at the start) pays no third tower: the weapon left the hand by itself
   C.log('gold', await P.gold(), 'price', await price(), 'in the hand:', await placing());
@@ -131,9 +142,32 @@ L.run(C, async () => {
   C.expect(!(await placing()), 'Done ends placing');
   await holdStill(false);
 
+  // ---------------------------------------------------------------- a weapon in the hand: six quick taps on free pads in the two top rows
+  await F(() => window.__game.fight().addGold(50000));
+  const topPads = await F(() => { const f = window.__game.fight(); const out = []; for (let r = 0; r < 2; r++) for (let c = 0; c < f.cols; c++) if (f.buildable(c, r) && !f.towerAt(c, r)) out.push([c, r]); return out; });
+  // spread over the row, the right end (where a button on the line would lie) included
+  const six = topPads.length <= 6 ? topPads : [0, 1, 2, 3, 4, 5].map((i) => topPads[Math.round(i * (topPads.length - 1) / 5)]);
+  await P.tapEl('.rg-wpn', 0);
+  C.expect(!/^Gunner: /.test(await line()), `the second time the Gunner is taken its description does not show ("${await line()}")`);
+  const n6 = (await towers()).length;
+  let lineButton = false;
+  for (const [c, r] of six) {
+    await P.tapTile(c, r, 120);
+    if (await P.has('.rg-line .rg-line-act')) lineButton = true;
+  }
+  const t6 = await towers();
+  const got6 = six.filter(([c, r]) => t6.includes(`gunner@${c},${r}`)).length;
+  C.expect(six.length === 6 && got6 === 6 && t6.length === n6 + 6, `six quick taps on free pads in the two top rows all place (${got6} of ${six.length}: ${six.map((p) => p.join(',')).join(' ')})`);
+  C.expect(!lineButton, 'none of them met a button on the message line');
+  C.expect(await barUndo(), 'Undo stays in the place bar');
+  await P.shot('six-top-taps');
+  await P.tapEl('.rg-bar-x');
+  C.expect(await lineUndo(), 'Done: the weapon leaves the hand and Undo moves to the message line');
+  await holdStill(false);
+
   // ---------------------------------------------------------------- the message line does not take taps meant for the board's top rows
   await F(() => window.__game.fight().addGold(5000));
-  const top = await F(() => { const f = window.__game.fight(); for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) if (f.buildable(c, r) && !f.towerAt(c, r)) return [c, r]; return null; });
+  const top = await F(() => { const f = window.__game.fight(); for (let r = 0; r < 4; r++) for (let c = 0; c < f.cols; c++) if (f.buildable(c, r) && !f.towerAt(c, r)) return [c, r]; return null; });
   if (top) {
     const topId = await L.placeRaw(P, 'beam', top[0], top[1]);
     await P.wait(200);
@@ -169,7 +203,27 @@ L.run(C, async () => {
   C.expect(/Bring it back here to cancel/.test(zone), `the zone over the tray: "${zone}"`);
   C.expect((await towers()).includes(`gunner@${dc},${dr}`) && (await towers()).length === n0 + 1, `the drop places on ${dc},${dr}`);
   C.expect(!(await placing()), 'placing is over after a drop');
-  C.expect(await undoBtn(), 'a drop also offers Undo');
+  C.expect(await lineUndo(), 'a drop offers Undo on the message line (no weapon in the hand)');
+  const pills = () => F(() => [...document.querySelectorAll('.rg-line .rg-line-in')].map((e) => ({ act: e.classList.contains('has-act') && !!e.querySelector('.rg-line-act') && /Undo/.test(e.innerText), t: e.querySelector('.rg-line-t')?.innerText.trim() || '' })));
+  const ownWords = async (what) => {
+    const ps = await pills();
+    const a = ps.find((x) => x.act);
+    C.expect(a && /^Gunner placed for [\d,]+ gold\.$/.test(a.t), `${what}: Undo keeps its own words ("${a && a.t}")`);
+    return ps;
+  };
+  await ownWords('after the drop');
+  // a newer plain message (an aim chosen on the new tower) shows as its own pill under the action line
+  const dropped = (await P.towers()).find((t) => t.c === dc && t.r === dr);
+  await P.tapTower(dropped.id, 200);
+  await P.tapEl('.rg-c-aimb');
+  await P.tapEl('.rg-c-aim > button', 2, 250);
+  const ps = await ownWords('with a newer message');
+  const under = ps.find((x) => !x.act);
+  const order = await F(() => { const e = [...document.querySelectorAll('.rg-line .rg-line-in')].map((x) => x.getBoundingClientRect()); return e.length === 2 ? e[1].top >= e[0].bottom - 1 : null; });
+  C.expect(ps.length === 2 && under && /aims/.test(under.t) && order === true, `the newer message is a pill under it ("${under && under.t}")`);
+  await P.shot('undo-and-newer-message');
+  await P.layout('two pills');
+  await P.tapEl('.rg-c-x');
 
   // over the tray: "Let go to put it back", nothing placed
   const b3 = await P.box('.rg-wpn', 3);
@@ -179,7 +233,7 @@ L.run(C, async () => {
   C.expect(/Let go to put it back/.test(hot), `over the tray: "${hot}"`);
   C.expect((await towers()).length === n2 && !(await placing()), 'letting go over the tray places nothing and ends the drag');
   C.log('line after:', await line());
-  if (await undoBtn()) await P.shot('undo-beside-other-words');
+  if (await lineUndo()) { await ownWords('after a drag put back'); await P.shot('undo-and-put-back'); }
 
   // off a pad: "Not here: use a lit pad", nothing placed
   // a point on the board farther than the snap (1.3 tiles) from every free pad, in the stage's middle rows
@@ -250,9 +304,10 @@ L.run(C, async () => {
   const paid = gold0 - (await P.gold());
   C.expect(mv[0] === dest[0] && mv[1] === dest[1], `one tap moves the tower at once (${mover.c},${mover.r} -> ${mv})`);
   C.expect(fee === null ? paid > 0 : Math.abs(paid - fee) < 1e-6, `the move cost ${paid} (quote ${fee})`);
-  C.expect(await undoBtn(), `Undo for the move: "${await line()}"`);
+  C.expect(await lineUndo(), `Undo for the move on the message line: "${await line()}"`);
+  C.expect(/moved for [\d,]+ gold/.test(await P.text('.rg-line .rg-line-in.has-act')), `with its own words: "${await P.text('.rg-line .rg-line-in.has-act')}"`);
   await P.shot('moved-undo');
-  await P.tapEl('.rg-line-act');
+  await P.tapUndo();
   mv = await F((id) => { const t = window.__game.fight().tower(id); return t && [t.c, t.r]; }, mover.id);
   C.expect(mv[0] === mover.c && mv[1] === mover.r && Math.abs((await P.gold()) - gold0) < 1e-6, `Undo: back on ${mv} and the fee back (gold ${await P.gold()}, was ${gold0})`);
   await holdStill(false);

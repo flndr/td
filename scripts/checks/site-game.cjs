@@ -41,11 +41,12 @@ L.run(C, async () => {
   const g1 = await L.hudGold(P);
   C.expect(/^Gunner · [\d,]+ gold · reaches \d+ lane tiles?$/.test(label), `the label at the tower: "${label}"`);
   C.expect(/Bring it back here to cancel/.test(zone), `the zone over the tray: "${zone}"`);
-  C.expect(g1 < g0 && (await P.has('.rg-line-act')), `the drop places a tower (gold ${g0} -> ${g1}) and offers Undo ("${await P.text('.rg-line')}")`);
+  C.expect(g1 < g0 && (await P.undoWhere()) === 'line', `the drop places a tower (gold ${g0} -> ${g1}) and offers Undo on the message line ("${await P.text('.rg-line')}")`);
   await P.shot('placed');
   // a tap places at once
   const at = await L.placeByTap(P, 1);
   C.expect(!!at, 'a tap on a lit pad places at once, with Undo');
+  if (at) C.expect((await P.undoWhere()) === 'bar' || !(await P.has('.rg-bar.is-place')), `a tap placing's Undo is in the place bar while the weapon is in the hand (${await P.undoWhere()})`);
   if (await P.has('.rg-bar-x')) await P.tapEl('.rg-bar-x');
   if (at) {
     await L.tapTowerNear(P, at);

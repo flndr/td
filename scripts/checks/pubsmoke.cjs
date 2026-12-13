@@ -23,12 +23,13 @@ L.run(C, async () => {
   C.expect(g1 < g0, `gold paid (${g0} -> ${g1})`);
   await P.shot('placed');
   if (at) {
-    await P.tapEl('.rg-line-act');
+    C.expect((await P.undoWhere()) === 'bar', 'with the weapon in the hand Undo is in the place bar');
+    await P.tapUndo();
     const g2 = await L.hudGold(P);
     C.expect(g2 === g0, `Undo gives every gold piece back (${g2}, was ${g0})`);
     if (!(await P.has('.rg-bar.is-place'))) await P.tapEl('.rg-wpn', 0);
     await P.tapAt(at.x, at.y, 300);
-    C.expect(await P.has('.rg-line-act'), 'placed again');
+    C.expect(!!(await P.undoWhere()), 'placed again');
     if (await P.has('.rg-bar-x')) await P.tapEl('.rg-bar-x');
     await L.tapTowerNear(P, at);
     const row = await P.F(() => [...document.querySelectorAll('.rg-c2 > button')].map((b) => b.innerText.replace(/\s+/g, ' ').trim()));
@@ -55,7 +56,7 @@ L.run(C, async () => {
   await P.shot('dragging');
   await P.touchUp(); await P.wait(500);
   C.log('label while dragging:', label || '(none)');
-  C.expect((await L.hudGold(P)) < gd0 && (/placed for/.test(await P.text('.rg-line')) || (await P.has('.rg-line-act'))), `a drag by touch places a tower (gold ${gd0} -> ${await L.hudGold(P)}; "${await P.text('.rg-line')}")`);
+  C.expect((await L.hudGold(P)) < gd0 && (await P.undoWhere()) === 'line', `a drag by touch places a tower (gold ${gd0} -> ${await L.hudGold(P)}; "${await P.text('.rg-line')}")`);
   await P.wait(3000);
   await P.shot('wave');
   await P.layout('wave');

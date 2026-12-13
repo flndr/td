@@ -447,4 +447,31 @@ L.run(C, async () => {
   C.expect(await F(() => window.__game.fight().paused) && /paused/i.test(await P.text('.rg-hud-wave')), `with "The fight waits" the open drawer holds the fight (top bar: "${await P.text('.rg-hud-wave')}")`);
   await P.tapEl('.rg-c-skl', 0, 300);
   C.expect(!(await F(() => window.__game.fight().paused)), 'closing the drawer lets it go on');
+
+  // ---------------------------------------------------------------- a refusal keeps the line against a newer message
+  // Max with no gold is refused ('bad'); an aim chosen right after says something routine ('info'). The refusal must
+  // stay readable at least 1.5 s; the aim's words follow.
+  if (!(await P.has('.rg-tc'))) await P.tapTower(arc.id);
+  // the fight held still (no wave news in between: the store keeps only the newest plain message)
+  await F(() => { const f = window.__game.fight(); f.setPaused(true); f.addGold(-f.gold); });
+  await P.wait(2000);
+  await P.tapEl(c2(3), 0, 0);
+  const tRef = Date.now();
+  const refusal = await P.text('.rg-line');
+  await P.tapEl('.rg-c-aimb', 0, 0);
+  await P.tapEl('.rg-c-aim > button', 2, 0);
+  const tAim = Date.now();
+  const seen = [];
+  let shotRef = false;
+  while (Date.now() - tRef < 3500) {
+    seen.push([Date.now() - tRef, await P.text('.rg-line')]);
+    if (!shotRef && Date.now() - tRef > 900) { shotRef = true; await page.screenshot({ path: require('path').join(L.SHOTS, `play-${P.W}x${P.H}-refusal-held-at-1s.png`) }); }
+    await P.wait(100);
+  }
+  const firstOther = seen.find(([, t]) => t !== refusal);
+  C.log(`refusal "${refusal}"; aim chosen ${tAim - tRef} ms later; the line changed at ${firstOther ? firstOther[0] : 'never'} ms to "${firstOther ? firstOther[1] : ''}"`);
+  C.expect(/gold/i.test(refusal), `Max with no gold is refused on the line ("${refusal}")`);
+  C.expect(firstOther && firstOther[0] >= 1500, `the refusal stays at least 1.5 s against the newer message (${firstOther ? firstOther[0] : '>3500'} ms)`);
+  C.expect(firstOther && /aims/.test(firstOther[1]), `then the newer message shows ("${firstOther ? firstOther[1] : ''}")`);
+  await F(() => window.__game.fight().setPaused(false));
 });

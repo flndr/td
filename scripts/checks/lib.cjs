@@ -142,6 +142,20 @@ async function phone(C, opts = {}) {
     async visible(sel) { const l = page.locator(sel).first(); return (await l.count()) > 0 && (await l.isVisible()); },
     async text(sel, i = 0) { const l = page.locator(sel).nth(i); if (!(await l.count())) return ''; return ((await l.innerText().catch(() => '')) || '').replace(/\s+/g, ' ').trim(); },
     async texts(sel) { return (await page.locator(sel).allInnerTexts()).map((s) => s.replace(/\s+/g, ' ').trim()); },
+    // ---------------------------------------------------------------- Undo: in the place bar while a weapon is in the hand, else on the line
+    /** Where Undo is offered now: 'bar' (the place bar, a weapon in the hand), 'line' (the message line), or null. */
+    async undoWhere() {
+      if (await P.visible('.rg-bar-undo')) return 'bar';
+      if ((await page.locator('.rg-line .rg-line-act', { hasText: 'Undo' }).count()) > 0) return 'line';
+      return null;
+    },
+    /** Taps the Undo on offer; returns where it was. */
+    async tapUndo() {
+      const w = await P.undoWhere();
+      if (!w) throw new Error('no Undo on offer');
+      await P.tapEl(w === 'bar' ? '.rg-bar-undo' : '.rg-line .rg-line-act:has-text("Undo")');
+      return w;
+    },
     // ---------------------------------------------------------------- the board
     /** Client point of a pad's centre (zoom, pan and lift included), through the view's clientOf. */
     async tile(c, r) {
@@ -264,7 +278,7 @@ async function placeByTap(P, k) {
       const before = await hudGold(P);
       await P.tapAt(x, y, 250);
       // placed: the gold drops by the price (kills only ever add) and the line offers Undo
-      if ((await hudGold(P)) < before && (await P.has('.rg-line-act'))) return { x, y };
+      if ((await hudGold(P)) < before && (await P.undoWhere())) return { x, y };
       if (!(await P.has('.rg-bar.is-place'))) await P.tapEl('.rg-wpn', k);
     }
   }

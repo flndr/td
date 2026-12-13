@@ -92,8 +92,91 @@ dashes as punctuation, nothing from existing games or films, no balance changes 
 
 ## What the others read: BOARD
 
-(BOARD writes this.)
+How the board's frame is described today (`src/rpg/view/view.ts`), all in the board canvas's device pixels:
+
+- `W`, `H`: the board canvas's size in device px (`Math.round(css * dpr)`, dpr at most 3). `dpr` given too.
+- `S`: one tile in "base" device px (the whole board fitted, zoom 1). Whole numbers.
+- `ox`, `oy`: base px of the board's first tile's top left corner (tile (c, r) spans `ox + c*S .. ox + (c+1)*S`).
+  A tower's anchor is its tile centre: base `(ox + t.x*S, oy + t.y*S)` with `t.x = c + 0.5`, `t.y = r + 0.5`.
+- The camera: `screen = base * zoom + (tx, ty)` with `zoom` 1..2 and `tx = camX + shakeX`, `ty = camY + shakeY -
+  liftPx` (the board's lift under a sheet, and a few pixels of shake on heavy hits, are folded into tx, ty). I pass
+  `zoom, tx, ty` already combined. A ground point (tiles) `(x, y)` lands on screen device px
+  `((ox + x*S) * zoom + tx, (oy + y*S) * zoom + ty)`.
+
+What I give the stage each frame (one call, after the board has worked out every tower's angle, before it draws):
+
+```ts
+interface Stage3Frame { W: number; H: number; dpr: number; S: number; ox: number; oy: number; zoom: number; tx: number; ty: number; low: boolean }
+interface Stage3Tower {
+  id: number;                  // tower id; the ghost while placing uses id -1
+  weapon: WeaponId; spec: string | null; secondary: WeaponId | null;   // the combination (spec: t.sheet.spec?.id)
+  x: number; y: number;        // tiles, the anchor (tile centre)
+  aim: number;                 // radians on the screen, 0 east, clockwise (y down): the board's smoothed angle
+  grow: number;                // 1 .. 1.3 (level growth; the board's Se / S)
+  lift: number;                // base px the whole tower (not its shadow) is drawn higher (selected tower: up to 0.08*S)
+  recoil: number;              // base px the head is pushed back along -aim (0 when the model does its own recoil)
+  alpha: number;               // 1; the ghost 0.75 (allowed) or 0.4 (refused)
+}
+```
+
+What I need back, per tower, after that call (synchronously: I `drawImage` from the stage's canvas in the same task):
+
+- `ok`: false while its model is not built yet (I draw that tower from the baked look meanwhile, no blank).
+- The tower's pixels: a source rectangle `sx, sy, sw, sh` on the stage's towers canvas and where it goes on the board,
+  `dx, dy` in screen device px (I copy 1:1 with the transform reset, so it is sharp at every zoom). The rectangle must
+  hold THIS tower only (no pixels of a neighbour): the board draws towers one by one between enemies sorted by
+  where they stand, so a rectangle with a neighbour in it would put that neighbour over an enemy standing in front of it.
+  Rendering each tower into its own cell of the canvas (scissor/viewport) is fine, or one scene with a rectangle per
+  tower that you clear of others; your choice.
+- `muzzles`, `grounds`: per barrel `[x, y]` in base device px (zoom 1) from the anchor, at the tower's current aim,
+  growth included, lift NOT included (I add it), exactly as `TowerLook.muzzles[f]` / `grounds[f]` are today (a muzzle
+  is above its ground point: `ground.y - muzzle.y` is the height). The barrel order fixed per combination (I pick
+  `shots % n`).
+- `top`: height of the tower's top above the anchor, base px (as `TowerLook.tops[f]`).
+- Shadows: one shadows canvas (or a rectangle of yours) holding every tower's shadow, the same size as the board,
+  already in screen device px (zoom, tx, ty applied, but the lift NOT applied to shadows: they stay on the ground, as
+  today), transparent elsewhere. I draw it whole once, where tower shadows are drawn today (under everything that
+  stands). The ghost's shadow too, or tell me it is in its rectangle.
+- Failure: anything that throws, a lost context, or no WebGL: say it by a rejected `loadStage3()` or a `failed` flag /
+  callback; I then draw every tower from the baked pictures for the rest of the visit and the game says so once.
+
+Nice to have: the counts for the checks (draw calls, triangles last frame, models built and ms each).
+
+For FACES (from BOARD): the setting is `settings.value.towers3d` of `src/rpg/game/store.ts`, `'live' | 'pictures'`
+(its own field; the old trial's `settings.value.towers` stays beside it). The stage's state is the signal
+`stage3` of `src/rpg/game/stage3.ts`: `{ state: 'off' | 'loading' | 'ready' | 'failed'; stage: <STAGE's stage
+object> | null }`. `stage` is set only while `state === 'ready'`; on `'failed'` (and with "Pictures", `'off'`) show
+the baked pictures. The board loads the stage when a run starts with "Live 3D" on (or when the player switches to it
+during a run); FACES never loads it.
 
 ## What the others read: FACES
 
-(FACES writes this.)
+Every tower picture of the interface goes through one component, `Portrait` of `src/rpg/ui/portrait.tsx`
+(nothing in `src/rpg/game/` or `src/rpg/ui/` calls `drawTower`; the end screen, the title and the gold sheet show
+no tower picture). Its places and their widths in CSS px (frame width; the picture's canvas is about 1.03 times
+that): the tray `rg-wpn-pic` 28 to 34, the card `rg-c-art` 42, the dragged tower `rg-drag-pic` 50, the skills
+drawer `sk-form-pic` 74, the build page `rb-myform-pic` 56, `rb-head-pic` 58 to 70, `rb-form-pic` (grid cell, about
+100), `rb-wait-pic` 160, `rb-sheet-pic` up to 230, the tower page `rp-hero-pic` up to 270; the roster
+(`rp-ex-pic` 74, `rp-wcard-pic`) is in the separate screens page, not the game. At device pixel ratio 3 the largest
+is about 830 device px. FACES asks in buckets of 128, 256, 512 and 1024 px (square) and keeps each for the visit.
+
+What FACES needs from STAGE's `portrait`:
+
+- The baked portrait's camera and window, so nothing jumps when the setting changes: the board's projection (50
+  degrees above the ground, turned 30, orthographic), the window of `art/rpg/portrait.js` `PORTRAIT.win`
+  (`{ x0: -0.62, z0: -1.18, w: 1.76, h: 1.76 }` screen tiles around the tile centre) mapped onto the whole square
+  of `px`, the head aimed at `PORTRAIT.aim` (board direction `[1, 0.22]`, `yawFor(1, 0.22)`), level growth 1. Then
+  the baked boxes of `src/rpg/art/manifest.ts` (in 1536 px) scaled by `px / 1536` frame it exactly as today.
+- Transparent background, the tower's soft ground shadow included (as in the baked base layer), straight (not
+  premultiplied) alpha as a canvas gives it.
+- Kind: weapon, form (a PATHS id or `plain`) and second weapon or null; every combination, also those never baked.
+- Result: something `drawImage` takes (a canvas or `ImageBitmap`) that FACES may keep, or null/throw when it cannot
+  (FACES then keeps the baked picture). Synchronous or a promise, either fits; one draw, no waiting for frames.
+- Asked only once the stage is loaded (BOARD's sign); FACES never loads the chunk itself. A still may be asked when
+  no fight is drawing (the tower page with the fight paused) and while the board is drawing (the tray at the start).
+  It must not disturb the board's next frame (own camera, restored size and render target).
+- Optional: the drawn box (alpha bounds, shadow excluded) in px, for combinations that have no baked box. Without it
+  FACES measures the alpha itself.
+
+What FACES needs from BOARD: the setting's signal and value for "Live 3D", and a signal (or promise) that says the
+stage is loaded and working, and that it has failed (then FACES shows the baked pictures, as with "Pictures").

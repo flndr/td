@@ -249,6 +249,7 @@ function resetView(): void {
   camera.position.set(-Math.sin(t) * Math.cos(e) * d, Math.sin(e) * d, Math.cos(t) * Math.cos(e) * d);
   controls.target.set(0, 0.25, 0);
   controls.update();
+  home = d;
 }
 
 /* ---------------------------------------------------------------- the few buttons and the read-out */
@@ -271,17 +272,19 @@ function button(label: () => string, tap: () => void): HTMLButtonElement {
   return b;
 }
 const COUNTS = [8, 24, 96];
-let count = 8, turning = true, shadows = true, sharp = Math.min(2, Math.max(1, Math.round(window.devicePixelRatio || 1)));
 const maxSharp = Math.min(3, Math.max(1, Math.round(window.devicePixelRatio || 1)));
+// Sharpness: full device pixels are only worth their cost when the view is zoomed in (the owner's rule). "Auto"
+// draws at up to 2x from afar and at the device's own ratio once the camera is close.
+let count = 8, turning = true, shadows = true, sharp: number | 'auto' = 'auto', ratio = Math.min(2, maxSharp), home = 10;
 button(() => `${count} towers`, () => { count = COUNTS[(COUNTS.indexOf(count) + 1) % COUNTS.length]; place(count); resetView(); });
 button(() => (turning ? 'Heads turn' : 'Heads still'), () => { turning = !turning; });
 button(() => (shadows ? 'Shadows on' : 'Shadows off'), () => { shadows = !shadows; sun.castShadow = shadows; });
-button(() => `Sharpness ${sharp}x`, () => { sharp = sharp >= maxSharp ? 1 : sharp + 1; resize(); });
+button(() => (sharp === 'auto' ? 'Sharpness auto' : `Sharpness ${sharp}x`), () => { sharp = sharp === 'auto' ? 1 : sharp >= maxSharp ? 'auto' : sharp + 1; if (sharp !== 'auto') ratio = sharp; else ratio = Math.min(2, maxSharp); resize(); });
 button(() => 'Reset view', resetView);
 
 function resize(): void {
   const w = window.innerWidth, h = window.innerHeight;
-  renderer.setPixelRatio(sharp);
+  renderer.setPixelRatio(ratio);
   renderer.setSize(w, h, true);
   camera.aspect = w / Math.max(1, h);
   camera.updateProjectionMatrix();
@@ -315,13 +318,19 @@ function frame(now: number): void {
     t.turn.rotation.y = t.yaw;
   }
   controls.update();
+  if (sharp === 'auto') {
+    // close: the device's own pixels; far: at most 2x. Two thresholds, so the buffer is not remade back and forth.
+    const dist = camera.position.distanceTo(controls.target);
+    const want = dist < home * 0.6 ? maxSharp : dist > home * 0.72 ? Math.min(2, maxSharp) : ratio;
+    if (want !== ratio) { ratio = want; resize(); }
+  }
   renderer.render(scene, camera);
   acc += ms; frames++;
   if (ms > worst) worst = ms;
   if (acc >= 500) {
     fps = (frames * 1000) / acc;
     const i = renderer.info.render;
-    hud.textContent = `${Math.round(fps)} frames a second (slowest ${Math.round(worst)} ms) · ${towers.length} towers · ${i.calls} draw calls · ${Math.round(i.triangles / 1000)}k triangles`;
+    hud.textContent = `${Math.round(fps)} frames a second (slowest ${Math.round(worst)} ms) · ${towers.length} towers · ${i.calls} draw calls · ${Math.round(i.triangles / 1000)}k triangles · drawn at ${ratio}x`;
     acc = 0; frames = 0; worst = 0;
   }
   requestAnimationFrame(frame);

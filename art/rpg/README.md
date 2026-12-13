@@ -86,8 +86,16 @@ is built.
 
 ## 4. The whole roster: frames, bytes, bake time
 
-Six weapons, each with a plain head and three specialization heads (24 heads); each head can carry the hardware
-of any of the five other weapons as its secondary mastery (24 x 5 = 120 hardware sets).
+Seven weapons (Gunner, Cannon, Missile Launcher, Railgun, Arc, Beam, Plasma), each with a plain head and three
+specialization heads (28 heads); each head can carry the hardware of any of the six other weapons as its secondary
+mastery (28 x 6 = 168 hardware sets).
+
+**Baked today** (`bun art/rpg/bake.ts manifest` prints it): 28 heads, 78 hardware sets, 85 portrait layers, 50.7 MB.
+Plasma is complete: its 4 heads, the six other secondaries on each (24 sets), its hardware on the 24 other heads (24
+sets) and all their portrait layers (4 + 48), 25.8 MB, baked on 13 December 2026 in about 3.1 h (48 hardware sets at
+143 s on average). The six older weapons still lack 90 of their 120 hardware sets among themselves and most of those
+portrait layers: `bun art/rpg/queue.ts --dry-run` lists them (117 jobs, about 5.3 h); a missing set draws the tower
+without its hardware.
 
 Measured on the Gunner pilot (WebP as in section 1; colour and shadow atlases separate, shadows with lossy
 alpha 60 because they have no edges). Hardware numbers are the Arc's; other secondaries will be similar.
@@ -107,16 +115,17 @@ What a game screen loads:
 |---|---|---|
 | a tower without secondary | base + head + head shadows: about 370 KB | base + head: about 215 KB |
 | a tower with a secondary | base + head + hardware + hardware shadows (its shadows replace the head's): about 600 KB | about 320 KB |
-| a weapon type, everything (4 heads, 20 hardware sets) | 4 x 350 + 20 x 320 KB = about 7.8 MB | 4 x 155 + 20 x 100 KB = about 2.6 MB |
+| a weapon type, everything (4 heads, 24 hardware sets) | 4 x 350 + 24 x 340 KB = about 9.6 MB | 4 x 155 + 24 x 120 KB = about 3.5 MB |
+| Plasma (measured) | 387 to 502 KB without a secondary (Storm the largest), 575 KB to 1.0 MB with one | 204 to 235 KB; 303 to 465 KB with a secondary |
 
 The whole roster:
 
 | | Count | Frames | Bytes | Bake time |
 |---|---|---|---|---|
-| heads (6 weapons x 4) | 24 atlases + 24 shadow atlases | 768 (384 colour, 384 shadow) | about 8.4 MB | about 55 min |
-| hardware (24 heads x 5 secondaries) | 120 + 120 | 3840 | about 38 MB | about 4.6 h |
-| portraits | 1 base + 24 heads + 120 hardware | 145 images | about 16 MB | about 2.1 h |
-| total | | 4753 frames + 145 portraits | about 62 MB on disk | about 7.5 h of baking |
+| heads (7 weapons x 4) | 28 atlases + 28 shadow atlases | 896 (448 colour, 448 shadow) | 11.4 MB (measured) | about 65 min |
+| hardware (28 heads x 6 secondaries) | 168 + 168 | 5376 | about 60 MB (368 KB a set measured) | about 6.5 h |
+| portraits | 1 base + 28 heads + 168 hardware | 197 images | about 26 MB (127 KB a hardware layer measured) | about 2.8 h |
+| total | | 6273 frames + 197 portraits | about 98 MB on disk | about 10.5 h of baking |
 
 That is large on disk but the game never loads it all: images are loaded per tower when that tower (or its page)
 is shown, 0.4 to 0.6 MB per tower on the board. The bake is done piecewise (`weapon <w> --secondary <s>` is

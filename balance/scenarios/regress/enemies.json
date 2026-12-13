@@ -1,0 +1,436 @@
+[
+  {
+    "id": "rg-en-healing",
+    "description": "Enemy mechanics, healing: four Medics among sixteen Grunts of wave 15 against a Gatling Gunner at level 12.",
+    "mode": "formation",
+    "tags": [
+      "regress",
+      "enemies"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 15,
+    "towers": [
+      {
+        "build": "gunner/spec/rapid",
+        "level": 12
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "medic",
+        "count": 4,
+        "every": 2,
+        "at": 1
+      },
+      {
+        "enemy": "grunt",
+        "count": 16,
+        "every": 0.5
+      }
+    ],
+    "stop": {
+      "time": 60,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-en-regeneration",
+    "description": "Enemy mechanics, regeneration and shields: Revenants and Sentinels of wave 15 against a plain Gunner at level 12.",
+    "mode": "formation",
+    "tags": [
+      "regress",
+      "enemies"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 15,
+    "towers": [
+      {
+        "build": "gunner/base",
+        "level": 12
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "revenant",
+        "count": 5,
+        "every": 1.5
+      },
+      {
+        "enemy": "sentinel",
+        "count": 4,
+        "every": 1.5,
+        "at": 0.7
+      }
+    ],
+    "stop": {
+      "time": 60,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-en-protection",
+    "description": "Enemy mechanics, protection: three Guardians among Grunts of wave 15 against a Gatling Gunner at level 12.",
+    "mode": "formation",
+    "tags": [
+      "regress",
+      "enemies"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 15,
+    "towers": [
+      {
+        "build": "gunner/spec/rapid",
+        "level": 12
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "guardian",
+        "count": 3,
+        "every": 2.5,
+        "at": 1
+      },
+      {
+        "enemy": "grunt",
+        "count": 14,
+        "every": 0.5
+      }
+    ],
+    "stop": {
+      "time": 60,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-en-cloaking",
+    "description": "Enemy mechanics, cloaking: eight Phantoms of wave 15 against a plain Gunner at level 12.",
+    "mode": "formation",
+    "tags": [
+      "regress",
+      "enemies"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 15,
+    "towers": [
+      {
+        "build": "gunner/base",
+        "level": 12
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "phantom",
+        "count": 8,
+        "every": 0.8
+      }
+    ],
+    "stop": {
+      "time": 60,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-en-spawning",
+    "description": "Enemy mechanics, spawning: Splitters, Carriers and a Broodmother of wave 20 against a Heavy Cannon at level 20.",
+    "mode": "formation",
+    "tags": [
+      "regress",
+      "enemies"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 20,
+    "towers": [
+      {
+        "build": "cannon/spec/heavy",
+        "level": 20
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "splitter",
+        "count": 4,
+        "every": 1
+      },
+      {
+        "enemy": "carrier",
+        "count": 3,
+        "every": 1.5,
+        "at": 2
+      },
+      {
+        "enemy": "broodmother",
+        "count": 1,
+        "at": 4
+      }
+    ],
+    "stop": {
+      "time": 75,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-en-modifiers",
+    "description": "Enemy mechanics, modifiers and tiers: Grunts of wave 40 with each modifier, and enhanced, elite and champion Bulwarks, against three towers at level 30.",
+    "mode": "formation",
+    "tags": [
+      "regress",
+      "enemies"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 40,
+    "towers": [
+      {
+        "build": "gunner/spec/rapid",
+        "level": 30
+      },
+      {
+        "build": "railgun/spec/velocity",
+        "level": 30
+      },
+      {
+        "build": "cannon/spec/heavy",
+        "level": 30
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "grunt",
+        "count": 2,
+        "every": 0.6,
+        "at": 0,
+        "modifiers": [
+          "reinforced"
+        ]
+      },
+      {
+        "enemy": "grunt",
+        "count": 2,
+        "every": 0.6,
+        "at": 1.5,
+        "modifiers": [
+          "hardened"
+        ]
+      },
+      {
+        "enemy": "grunt",
+        "count": 2,
+        "every": 0.6,
+        "at": 3,
+        "modifiers": [
+          "energized"
+        ]
+      },
+      {
+        "enemy": "grunt",
+        "count": 2,
+        "every": 0.6,
+        "at": 4.5,
+        "modifiers": [
+          "regenerative"
+        ]
+      },
+      {
+        "enemy": "grunt",
+        "count": 2,
+        "every": 0.6,
+        "at": 6,
+        "modifiers": [
+          "accelerated"
+        ]
+      },
+      {
+        "enemy": "grunt",
+        "count": 2,
+        "every": 0.6,
+        "at": 7.5,
+        "modifiers": [
+          "resistant"
+        ]
+      },
+      {
+        "enemy": "grunt",
+        "count": 2,
+        "every": 0.6,
+        "at": 9,
+        "modifiers": [
+          "unstoppable"
+        ]
+      },
+      {
+        "enemy": "grunt",
+        "count": 2,
+        "every": 0.6,
+        "at": 10.5,
+        "modifiers": [
+          "volatile"
+        ]
+      },
+      {
+        "enemy": "bulwark",
+        "tier": "enhanced",
+        "at": 3
+      },
+      {
+        "enemy": "bulwark",
+        "tier": "elite",
+        "at": 6
+      },
+      {
+        "enemy": "bulwark",
+        "tier": "champion",
+        "at": 9
+      }
+    ],
+    "stop": {
+      "time": 90,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-en-boss-harvester",
+    "description": "Enemy mechanics, boss: the Harvester of wave 20 against four towers at level 20.",
+    "mode": "formation",
+    "tags": [
+      "regress",
+      "enemies"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 20,
+    "towers": [
+      {
+        "build": "railgun/spec/mass",
+        "level": 20
+      },
+      {
+        "build": "gunner/spec/heavy",
+        "level": 20
+      },
+      {
+        "build": "beam/spec/focus",
+        "level": 20
+      },
+      {
+        "build": "cannon/spec/heavy",
+        "level": 20
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "harvester",
+        "wave": 20
+      }
+    ],
+    "stop": {
+      "time": 120,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-en-boss-colossus",
+    "description": "Enemy mechanics, boss phases: the Colossus (three phases) of wave 40 against six towers at level 35.",
+    "mode": "formation",
+    "tags": [
+      "regress",
+      "enemies"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 40,
+    "towers": [
+      {
+        "build": "railgun/spec/mass/el:corrosion",
+        "level": 35
+      },
+      {
+        "build": "railgun/spec/velocity",
+        "level": 35
+      },
+      {
+        "build": "gunner/spec/heavy",
+        "level": 35
+      },
+      {
+        "build": "beam/spec/focus/el:void",
+        "level": 35
+      },
+      {
+        "build": "missile/spec/cruise",
+        "level": 35
+      },
+      {
+        "build": "cannon/spec/siege",
+        "level": 35
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "colossus",
+        "wave": 40
+      }
+    ],
+    "stop": {
+      "time": 150,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-en-boss-hive",
+    "description": "Enemy mechanics, boss with offspring: the Hive of wave 30 against five towers at level 30.",
+    "mode": "formation",
+    "tags": [
+      "regress",
+      "enemies"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 30,
+    "towers": [
+      {
+        "build": "cannon/spec/cluster",
+        "level": 30
+      },
+      {
+        "build": "arc/spec/chain",
+        "level": 30
+      },
+      {
+        "build": "railgun/spec/mass",
+        "level": 30
+      },
+      {
+        "build": "gunner/spec/rapid",
+        "level": 30
+      },
+      {
+        "build": "beam/spec/focus",
+        "level": 30
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "hive",
+        "wave": 30
+      }
+    ],
+    "stop": {
+      "time": 150,
+      "defeat": false
+    }
+  }
+]

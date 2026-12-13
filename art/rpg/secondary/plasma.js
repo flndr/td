@@ -1,7 +1,7 @@
 // Plasma as a secondary mastery (PREVIEW, not in the game: NOT listed in tower.js SECONDARY_MODULES, so no bake or
 // queue builds it; art/rpg/next/preview.js renders it). Hardware with purple light, mounted through the hard points:
 //   - a caged containment cell on the free side (sides[0]) on a bracket, glowing purple
-//   - a small upright cell canister on the first roof spot, hosed to the side cell
+//   - upright cell canisters on the two roof spots (the first larger), hosed together and to the side cell
 //   - purple-lit rails along every barrel: two thin rails over the top of the barrel's envelope between two clamp
 //     collars, each with a glowing purple line, and a purple coil ring near the muzzle end
 // build(hp) returns a Group in the head's space (pivot origin, nose +Z).
@@ -44,11 +44,13 @@ export function build(hp) {
     port = [s.p[0] + s.n[0] * 0.085, s.p[1] + 0.03, s.p[2] - 0.11];
   }
   // the roof canister, hosed to the side cell's rear cap
-  const tp = hp.top[0];
+  const tp = hp.top[0], tq = hp.top[1];
+  if (tq) { const c2 = canister(0.026, 0.07); c2.position.set(...tq); g.add(c2); }
   if (tp) {
     const c = canister();
     c.position.set(...tp);
     g.add(c);
+    if (tq) g.add(K.tube([[tp[0], tp[1] + 0.03, tp[2] - 0.045], [(tp[0] + tq[0]) / 2, Math.max(tp[1], tq[1]) + 0.025, (tp[2] + tq[2]) / 2 - 0.06], [tq[0], tq[1] + 0.03, tq[2] - 0.04]], 0.009, M.rubber, 16, 8));
     if (port) g.add(K.tube([[tp[0], tp[1] + 0.03, tp[2] - 0.045], [(tp[0] + port[0]) / 2 + s.n[0] * 0.03, (tp[1] + port[1]) / 2 + 0.03, (tp[2] + port[2]) / 2 - 0.04], port], 0.011, M.rubber, 16, 8));
   }
   // rails along every barrel

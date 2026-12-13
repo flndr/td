@@ -1,0 +1,543 @@
+[
+  {
+    "id": "st-calibration",
+    "description": "Stress: the calibration run every stress figure is divided by: three towers at level 10 against forty Grunts of wave 10 on the straight lane.",
+    "mode": "stress",
+    "tags": [
+      "stress-suite"
+    ],
+    "board": {
+      "lane": "straight"
+    },
+    "wave": 10,
+    "towers": [
+      {
+        "build": "gunner/base",
+        "level": 10
+      },
+      {
+        "build": "cannon/base",
+        "level": 10
+      },
+      {
+        "build": "railgun/base",
+        "level": 10
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "grunt",
+        "count": 40,
+        "every": 0.4
+      }
+    ],
+    "stop": {
+      "time": 20,
+      "defeat": false
+    }
+  },
+  {
+    "id": "st-swarm-cap",
+    "description": "Stress: a swarm at the enemy cap, 450 Swarm of wave 60 let out within nine seconds on the long lane, against six towers at level 30.",
+    "mode": "stress",
+    "tags": [
+      "stress-suite"
+    ],
+    "board": {
+      "lane": "long"
+    },
+    "wave": 60,
+    "towers": [
+      {
+        "build": "cannon/spec/heavy/el:fire",
+        "level": 30
+      },
+      {
+        "build": "cannon/spec/cluster",
+        "level": 30
+      },
+      {
+        "build": "gunner/spec/rapid/el:poison",
+        "level": 30
+      },
+      {
+        "build": "arc/spec/chain/el:electricity",
+        "level": 30
+      },
+      {
+        "build": "missile/spec/swarm",
+        "level": 30
+      },
+      {
+        "build": "beam/spec/sweep/el:gravity",
+        "level": 30
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "swarm",
+        "count": 450,
+        "every": 0.02,
+        "spread": 0.4
+      }
+    ],
+    "stop": {
+      "time": 60,
+      "defeat": false
+    }
+  },
+  {
+    "id": "st-late-waves",
+    "description": "Stress: campaign waves 80 to 81 called at once against two weak towers, so the board fills up to the cap of 450 alive.",
+    "mode": "stress",
+    "tags": [
+      "stress-suite"
+    ],
+    "towers": [
+      {
+        "build": "gunner/base",
+        "level": 10
+      },
+      {
+        "build": "cannon/base",
+        "level": 10
+      }
+    ],
+    "waves": {
+      "from": 80,
+      "to": 81
+    },
+    "stop": {
+      "time": 120,
+      "defeat": false
+    }
+  },
+  {
+    "id": "st-zones",
+    "description": "Stress: many overlapping element zones: six zone builds at level 40 against 240 Grunts of wave 40.",
+    "mode": "stress",
+    "tags": [
+      "stress-suite"
+    ],
+    "wave": 40,
+    "towers": [
+      {
+        "build": "cannon/spec/cluster/el:poison:toxic-wasteland",
+        "level": 40
+      },
+      {
+        "build": "cannon/spec/heavy/el:corrosion:acid-pools",
+        "level": 40
+      },
+      {
+        "build": "cannon/spec/siege/el:fire:scorched-earth",
+        "level": 40
+      },
+      {
+        "build": "missile/spec/swarm/el:frost:permafrost",
+        "level": 40
+      },
+      {
+        "build": "arc/spec/network/el:electricity:static-field",
+        "level": 40
+      },
+      {
+        "build": "railgun/spec/mass/el:void:rift",
+        "level": 40
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "grunt",
+        "count": 60,
+        "every": 0.1,
+        "spread": 0.4,
+        "repeat": 4,
+        "period": 12
+      }
+    ],
+    "stop": {
+      "time": 60,
+      "defeat": false
+    }
+  },
+  {
+    "id": "st-chains",
+    "description": "Stress: chain reactions: fire combustion, electricity chain reaction, radiation contagion and poison infection at level 40 against 300 dense Swarm of wave 40.",
+    "mode": "stress",
+    "tags": [
+      "stress-suite"
+    ],
+    "wave": 40,
+    "towers": [
+      {
+        "build": "cannon/spec/cluster/el:fire:combustion",
+        "level": 40
+      },
+      {
+        "build": "arc/spec/chain/el:electricity:chain-reaction",
+        "level": 40
+      },
+      {
+        "build": "beam/spec/sweep/el:radiation:contagion",
+        "level": 40
+      },
+      {
+        "build": "missile/spec/swarm/el:poison:infection",
+        "level": 40
+      },
+      {
+        "build": "gunner/spec/rapid/el:fire:wildfire",
+        "level": 40
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "swarm",
+        "count": 100,
+        "every": 0.03,
+        "spread": 0.4,
+        "repeat": 3,
+        "period": 10
+      },
+      {
+        "enemy": "grunt",
+        "count": 30,
+        "every": 0.3,
+        "at": 2
+      }
+    ],
+    "stop": {
+      "time": 60,
+      "defeat": false
+    }
+  },
+  {
+    "id": "st-mass-deaths",
+    "description": "Stress: many deaths at once: four Cluster Cannons at level 40 against 300 Swarm of wave 20 let out together, and Splitters and Carriers whose offspring come out on death.",
+    "mode": "stress",
+    "tags": [
+      "stress-suite"
+    ],
+    "wave": 20,
+    "towers": [
+      {
+        "build": "cannon/spec/cluster",
+        "level": 40
+      },
+      {
+        "build": "cannon/spec/cluster",
+        "level": 40
+      },
+      {
+        "build": "cannon/spec/cluster",
+        "level": 40
+      },
+      {
+        "build": "cannon/spec/cluster",
+        "level": 40
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "swarm",
+        "count": 150,
+        "every": 0.01,
+        "spread": 0.4,
+        "repeat": 2,
+        "period": 15
+      },
+      {
+        "enemy": "splitter",
+        "count": 20,
+        "every": 0.2,
+        "at": 5
+      },
+      {
+        "enemy": "carrier",
+        "count": 15,
+        "every": 0.3,
+        "at": 8
+      }
+    ],
+    "stop": {
+      "time": 60,
+      "defeat": false
+    }
+  },
+  {
+    "id": "st-support",
+    "description": "Stress: several support enemies: 20 Medics and 15 Guardians among 120 Grunts of wave 40, against six towers at level 35.",
+    "mode": "stress",
+    "tags": [
+      "stress-suite"
+    ],
+    "wave": 40,
+    "towers": [
+      {
+        "build": "cannon/spec/heavy/el:fire",
+        "level": 35
+      },
+      {
+        "build": "cannon/spec/cluster",
+        "level": 35
+      },
+      {
+        "build": "gunner/spec/rapid/el:poison",
+        "level": 35
+      },
+      {
+        "build": "arc/spec/chain/el:electricity",
+        "level": 35
+      },
+      {
+        "build": "missile/spec/swarm",
+        "level": 35
+      },
+      {
+        "build": "beam/spec/sweep/el:gravity",
+        "level": 35
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "medic",
+        "count": 20,
+        "every": 0.6
+      },
+      {
+        "enemy": "guardian",
+        "count": 15,
+        "every": 0.8,
+        "at": 0.3
+      },
+      {
+        "enemy": "grunt",
+        "count": 120,
+        "every": 0.15,
+        "spread": 0.4
+      }
+    ],
+    "stop": {
+      "time": 90,
+      "defeat": false
+    }
+  },
+  {
+    "id": "st-gravity",
+    "description": "Stress: overlapping Gravity fields: five Gravity towers at level 40 (every branch) with two area towers against 200 Grunts of wave 40.",
+    "mode": "stress",
+    "tags": [
+      "stress-suite"
+    ],
+    "wave": 40,
+    "towers": [
+      {
+        "build": "beam/spec/sweep/el:gravity:attraction",
+        "level": 40
+      },
+      {
+        "build": "arc/spec/network/el:gravity:compression",
+        "level": 40
+      },
+      {
+        "build": "missile/spec/swarm/el:gravity:displacement",
+        "level": 40
+      },
+      {
+        "build": "gunner/spec/rapid/el:gravity:attraction",
+        "level": 40
+      },
+      {
+        "build": "cannon/spec/cluster/el:gravity:compression",
+        "level": 40
+      },
+      {
+        "build": "cannon/spec/heavy",
+        "level": 40
+      },
+      {
+        "build": "arc/spec/chain",
+        "level": 40
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "grunt",
+        "count": 50,
+        "every": 0.1,
+        "spread": 0.4,
+        "repeat": 4,
+        "period": 10
+      }
+    ],
+    "stop": {
+      "time": 60,
+      "defeat": false
+    }
+  },
+  {
+    "id": "st-elites",
+    "description": "Stress: elite formations: elite and champion Bulwarks, Juggernauts and Grunts of wave 60 with modifiers, against eight towers at level 40.",
+    "mode": "stress",
+    "tags": [
+      "stress-suite"
+    ],
+    "wave": 60,
+    "towers": [
+      {
+        "build": "cannon/spec/heavy/el:fire",
+        "level": 40
+      },
+      {
+        "build": "cannon/spec/cluster",
+        "level": 40
+      },
+      {
+        "build": "gunner/spec/rapid/el:poison",
+        "level": 40
+      },
+      {
+        "build": "arc/spec/chain/el:electricity",
+        "level": 40
+      },
+      {
+        "build": "missile/spec/swarm",
+        "level": 40
+      },
+      {
+        "build": "beam/spec/sweep/el:gravity",
+        "level": 40
+      },
+      {
+        "build": "gunner/hyb/arc/0",
+        "level": 40
+      },
+      {
+        "build": "railgun/spec/multi",
+        "level": 40
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "bulwark",
+        "tier": "elite",
+        "count": 10,
+        "every": 0.8,
+        "modifiers": [
+          "hardened"
+        ]
+      },
+      {
+        "enemy": "juggernaut",
+        "tier": "champion",
+        "count": 4,
+        "every": 3,
+        "at": 2,
+        "modifiers": [
+          "reinforced"
+        ]
+      },
+      {
+        "enemy": "grunt",
+        "tier": "elite",
+        "count": 40,
+        "every": 0.3,
+        "at": 1,
+        "modifiers": [
+          "regenerative"
+        ]
+      },
+      {
+        "enemy": "sentinel",
+        "tier": "elite",
+        "count": 12,
+        "every": 0.5,
+        "at": 4,
+        "modifiers": [
+          "accelerated"
+        ]
+      }
+    ],
+    "stop": {
+      "time": 90,
+      "defeat": false
+    }
+  },
+  {
+    "id": "st-bosses",
+    "description": "Stress: late bosses: the Colossus, the Overlord and the Hive of wave 90 together, against eight towers at level 40.",
+    "mode": "stress",
+    "tags": [
+      "stress-suite"
+    ],
+    "wave": 90,
+    "towers": [
+      {
+        "build": "cannon/spec/heavy/el:fire",
+        "level": 40
+      },
+      {
+        "build": "cannon/spec/cluster",
+        "level": 40
+      },
+      {
+        "build": "gunner/spec/rapid/el:poison",
+        "level": 40
+      },
+      {
+        "build": "arc/spec/chain/el:electricity",
+        "level": 40
+      },
+      {
+        "build": "missile/spec/swarm",
+        "level": 40
+      },
+      {
+        "build": "beam/spec/sweep/el:gravity",
+        "level": 40
+      },
+      {
+        "build": "gunner/hyb/arc/0",
+        "level": 40
+      },
+      {
+        "build": "railgun/spec/multi",
+        "level": 40
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "colossus",
+        "wave": 90
+      },
+      {
+        "enemy": "overlord",
+        "wave": 90,
+        "at": 4
+      },
+      {
+        "enemy": "hive",
+        "wave": 90,
+        "at": 8
+      }
+    ],
+    "stop": {
+      "time": 120,
+      "defeat": false
+    }
+  },
+  {
+    "id": "st-long-game",
+    "description": "Stress: a long full game: waves 1 to 50 played from the starting gold by the generalist policy.",
+    "mode": "game",
+    "tags": [
+      "stress-suite"
+    ],
+    "policy": "generalist",
+    "waves": {
+      "from": 1,
+      "to": 50
+    }
+  }
+]

@@ -1,0 +1,1034 @@
+[
+  {
+    "id": "rg-form-gunner-rapid",
+    "description": "Forms: a Gunner with the gatling form at level 20 against a mixed group of wave 20 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
+    "mode": "formation",
+    "tags": [
+      "regress",
+      "forms"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 20,
+    "towers": [
+      {
+        "build": "gunner/spec/rapid",
+        "level": 20
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "grunt",
+        "count": 10,
+        "every": 0.8
+      },
+      {
+        "enemy": "swarm",
+        "count": 20,
+        "every": 0.15,
+        "at": 3,
+        "spread": 0.3
+      },
+      {
+        "enemy": "runner",
+        "count": 4,
+        "every": 0.7,
+        "at": 6
+      },
+      {
+        "enemy": "juggernaut",
+        "count": 2,
+        "every": 2,
+        "at": 8
+      }
+    ],
+    "stop": {
+      "time": 45,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-form-gunner-heavy",
+    "description": "Forms: a Gunner with the autocannon form at level 20 against a mixed group of wave 20 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
+    "mode": "formation",
+    "tags": [
+      "regress",
+      "forms"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 20,
+    "towers": [
+      {
+        "build": "gunner/spec/heavy",
+        "level": 20
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "grunt",
+        "count": 10,
+        "every": 0.8
+      },
+      {
+        "enemy": "swarm",
+        "count": 20,
+        "every": 0.15,
+        "at": 3,
+        "spread": 0.3
+      },
+      {
+        "enemy": "runner",
+        "count": 4,
+        "every": 0.7,
+        "at": 6
+      },
+      {
+        "enemy": "juggernaut",
+        "count": 2,
+        "every": 2,
+        "at": 8
+      }
+    ],
+    "stop": {
+      "time": 45,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-form-gunner-precision",
+    "description": "Forms: a Gunner with the sniper form at level 20 against a mixed group of wave 20 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
+    "mode": "formation",
+    "tags": [
+      "regress",
+      "forms"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 20,
+    "towers": [
+      {
+        "build": "gunner/spec/precision",
+        "level": 20
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "grunt",
+        "count": 10,
+        "every": 0.8
+      },
+      {
+        "enemy": "swarm",
+        "count": 20,
+        "every": 0.15,
+        "at": 3,
+        "spread": 0.3
+      },
+      {
+        "enemy": "runner",
+        "count": 4,
+        "every": 0.7,
+        "at": 6
+      },
+      {
+        "enemy": "juggernaut",
+        "count": 2,
+        "every": 2,
+        "at": 8
+      }
+    ],
+    "stop": {
+      "time": 45,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-form-cannon-heavy",
+    "description": "Forms: a Cannon with the heavy artillery form at level 20 against a mixed group of wave 20 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
+    "mode": "formation",
+    "tags": [
+      "regress",
+      "forms"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 20,
+    "towers": [
+      {
+        "build": "cannon/spec/heavy",
+        "level": 20
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "grunt",
+        "count": 10,
+        "every": 0.8
+      },
+      {
+        "enemy": "swarm",
+        "count": 20,
+        "every": 0.15,
+        "at": 3,
+        "spread": 0.3
+      },
+      {
+        "enemy": "runner",
+        "count": 4,
+        "every": 0.7,
+        "at": 6
+      },
+      {
+        "enemy": "juggernaut",
+        "count": 2,
+        "every": 2,
+        "at": 8
+      }
+    ],
+    "stop": {
+      "time": 45,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-form-cannon-cluster",
+    "description": "Forms: a Cannon with the cluster cannon form at level 20 against a mixed group of wave 20 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
+    "mode": "formation",
+    "tags": [
+      "regress",
+      "forms"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 20,
+    "towers": [
+      {
+        "build": "cannon/spec/cluster",
+        "level": 20
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "grunt",
+        "count": 10,
+        "every": 0.8
+      },
+      {
+        "enemy": "swarm",
+        "count": 20,
+        "every": 0.15,
+        "at": 3,
+        "spread": 0.3
+      },
+      {
+        "enemy": "runner",
+        "count": 4,
+        "every": 0.7,
+        "at": 6
+      },
+      {
+        "enemy": "juggernaut",
+        "count": 2,
+        "every": 2,
+        "at": 8
+      }
+    ],
+    "stop": {
+      "time": 45,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-form-cannon-siege",
+    "description": "Forms: a Cannon with the siege cannon form at level 20 against a mixed group of wave 20 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
+    "mode": "formation",
+    "tags": [
+      "regress",
+      "forms"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 20,
+    "towers": [
+      {
+        "build": "cannon/spec/siege",
+        "level": 20
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "grunt",
+        "count": 10,
+        "every": 0.8
+      },
+      {
+        "enemy": "swarm",
+        "count": 20,
+        "every": 0.15,
+        "at": 3,
+        "spread": 0.3
+      },
+      {
+        "enemy": "runner",
+        "count": 4,
+        "every": 0.7,
+        "at": 6
+      },
+      {
+        "enemy": "juggernaut",
+        "count": 2,
+        "every": 2,
+        "at": 8
+      }
+    ],
+    "stop": {
+      "time": 45,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-form-missile-swarm",
+    "description": "Forms: a Missile with the swarm launcher form at level 20 against a mixed group of wave 20 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
+    "mode": "formation",
+    "tags": [
+      "regress",
+      "forms"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 20,
+    "towers": [
+      {
+        "build": "missile/spec/swarm",
+        "level": 20
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "grunt",
+        "count": 10,
+        "every": 0.8
+      },
+      {
+        "enemy": "swarm",
+        "count": 20,
+        "every": 0.15,
+        "at": 3,
+        "spread": 0.3
+      },
+      {
+        "enemy": "runner",
+        "count": 4,
+        "every": 0.7,
+        "at": 6
+      },
+      {
+        "enemy": "juggernaut",
+        "count": 2,
+        "every": 2,
+        "at": 8
+      }
+    ],
+    "stop": {
+      "time": 45,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-form-missile-cruise",
+    "description": "Forms: a Missile with the cruise missile form at level 20 against a mixed group of wave 20 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
+    "mode": "formation",
+    "tags": [
+      "regress",
+      "forms"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 20,
+    "towers": [
+      {
+        "build": "missile/spec/cruise",
+        "level": 20
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "grunt",
+        "count": 10,
+        "every": 0.8
+      },
+      {
+        "enemy": "swarm",
+        "count": 20,
+        "every": 0.15,
+        "at": 3,
+        "spread": 0.3
+      },
+      {
+        "enemy": "runner",
+        "count": 4,
+        "every": 0.7,
+        "at": 6
+      },
+      {
+        "enemy": "juggernaut",
+        "count": 2,
+        "every": 2,
+        "at": 8
+      }
+    ],
+    "stop": {
+      "time": 45,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-form-missile-seeker",
+    "description": "Forms: a Missile with the seeker battery form at level 20 against a mixed group of wave 20 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
+    "mode": "formation",
+    "tags": [
+      "regress",
+      "forms"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 20,
+    "towers": [
+      {
+        "build": "missile/spec/seeker",
+        "level": 20
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "grunt",
+        "count": 10,
+        "every": 0.8
+      },
+      {
+        "enemy": "swarm",
+        "count": 20,
+        "every": 0.15,
+        "at": 3,
+        "spread": 0.3
+      },
+      {
+        "enemy": "runner",
+        "count": 4,
+        "every": 0.7,
+        "at": 6
+      },
+      {
+        "enemy": "juggernaut",
+        "count": 2,
+        "every": 2,
+        "at": 8
+      }
+    ],
+    "stop": {
+      "time": 45,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-form-railgun-velocity",
+    "description": "Forms: a Railgun with the hypervelocity form at level 20 against a mixed group of wave 20 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
+    "mode": "formation",
+    "tags": [
+      "regress",
+      "forms"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 20,
+    "towers": [
+      {
+        "build": "railgun/spec/velocity",
+        "level": 20
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "grunt",
+        "count": 10,
+        "every": 0.8
+      },
+      {
+        "enemy": "swarm",
+        "count": 20,
+        "every": 0.15,
+        "at": 3,
+        "spread": 0.3
+      },
+      {
+        "enemy": "runner",
+        "count": 4,
+        "every": 0.7,
+        "at": 6
+      },
+      {
+        "enemy": "juggernaut",
+        "count": 2,
+        "every": 2,
+        "at": 8
+      }
+    ],
+    "stop": {
+      "time": 45,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-form-railgun-mass",
+    "description": "Forms: a Railgun with the mass driver form at level 20 against a mixed group of wave 20 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
+    "mode": "formation",
+    "tags": [
+      "regress",
+      "forms"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 20,
+    "towers": [
+      {
+        "build": "railgun/spec/mass",
+        "level": 20
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "grunt",
+        "count": 10,
+        "every": 0.8
+      },
+      {
+        "enemy": "swarm",
+        "count": 20,
+        "every": 0.15,
+        "at": 3,
+        "spread": 0.3
+      },
+      {
+        "enemy": "runner",
+        "count": 4,
+        "every": 0.7,
+        "at": 6
+      },
+      {
+        "enemy": "juggernaut",
+        "count": 2,
+        "every": 2,
+        "at": 8
+      }
+    ],
+    "stop": {
+      "time": 45,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-form-railgun-multi",
+    "description": "Forms: a Railgun with the multi rail form at level 20 against a mixed group of wave 20 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
+    "mode": "formation",
+    "tags": [
+      "regress",
+      "forms"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 20,
+    "towers": [
+      {
+        "build": "railgun/spec/multi",
+        "level": 20
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "grunt",
+        "count": 10,
+        "every": 0.8
+      },
+      {
+        "enemy": "swarm",
+        "count": 20,
+        "every": 0.15,
+        "at": 3,
+        "spread": 0.3
+      },
+      {
+        "enemy": "runner",
+        "count": 4,
+        "every": 0.7,
+        "at": 6
+      },
+      {
+        "enemy": "juggernaut",
+        "count": 2,
+        "every": 2,
+        "at": 8
+      }
+    ],
+    "stop": {
+      "time": 45,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-form-arc-chain",
+    "description": "Forms: a Arc with the chain lightning form at level 20 against a mixed group of wave 20 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
+    "mode": "formation",
+    "tags": [
+      "regress",
+      "forms"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 20,
+    "towers": [
+      {
+        "build": "arc/spec/chain",
+        "level": 20
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "grunt",
+        "count": 10,
+        "every": 0.8
+      },
+      {
+        "enemy": "swarm",
+        "count": 20,
+        "every": 0.15,
+        "at": 3,
+        "spread": 0.3
+      },
+      {
+        "enemy": "runner",
+        "count": 4,
+        "every": 0.7,
+        "at": 6
+      },
+      {
+        "enemy": "juggernaut",
+        "count": 2,
+        "every": 2,
+        "at": 8
+      }
+    ],
+    "stop": {
+      "time": 45,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-form-arc-voltage",
+    "description": "Forms: a Arc with the high voltage form at level 20 against a mixed group of wave 20 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
+    "mode": "formation",
+    "tags": [
+      "regress",
+      "forms"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 20,
+    "towers": [
+      {
+        "build": "arc/spec/voltage",
+        "level": 20
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "grunt",
+        "count": 10,
+        "every": 0.8
+      },
+      {
+        "enemy": "swarm",
+        "count": 20,
+        "every": 0.15,
+        "at": 3,
+        "spread": 0.3
+      },
+      {
+        "enemy": "runner",
+        "count": 4,
+        "every": 0.7,
+        "at": 6
+      },
+      {
+        "enemy": "juggernaut",
+        "count": 2,
+        "every": 2,
+        "at": 8
+      }
+    ],
+    "stop": {
+      "time": 45,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-form-arc-network",
+    "description": "Forms: a Arc with the tesla network form at level 20 against a mixed group of wave 20 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
+    "mode": "formation",
+    "tags": [
+      "regress",
+      "forms"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 20,
+    "towers": [
+      {
+        "build": "arc/spec/network",
+        "level": 20
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "grunt",
+        "count": 10,
+        "every": 0.8
+      },
+      {
+        "enemy": "swarm",
+        "count": 20,
+        "every": 0.15,
+        "at": 3,
+        "spread": 0.3
+      },
+      {
+        "enemy": "runner",
+        "count": 4,
+        "every": 0.7,
+        "at": 6
+      },
+      {
+        "enemy": "juggernaut",
+        "count": 2,
+        "every": 2,
+        "at": 8
+      }
+    ],
+    "stop": {
+      "time": 45,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-form-beam-focus",
+    "description": "Forms: a Beam with the focused laser form at level 20 against a mixed group of wave 20 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
+    "mode": "formation",
+    "tags": [
+      "regress",
+      "forms"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 20,
+    "towers": [
+      {
+        "build": "beam/spec/focus",
+        "level": 20
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "grunt",
+        "count": 10,
+        "every": 0.8
+      },
+      {
+        "enemy": "swarm",
+        "count": 20,
+        "every": 0.15,
+        "at": 3,
+        "spread": 0.3
+      },
+      {
+        "enemy": "runner",
+        "count": 4,
+        "every": 0.7,
+        "at": 6
+      },
+      {
+        "enemy": "juggernaut",
+        "count": 2,
+        "every": 2,
+        "at": 8
+      }
+    ],
+    "stop": {
+      "time": 45,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-form-beam-sweep",
+    "description": "Forms: a Beam with the sweeping laser form at level 20 against a mixed group of wave 20 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
+    "mode": "formation",
+    "tags": [
+      "regress",
+      "forms"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 20,
+    "towers": [
+      {
+        "build": "beam/spec/sweep",
+        "level": 20
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "grunt",
+        "count": 10,
+        "every": 0.8
+      },
+      {
+        "enemy": "swarm",
+        "count": 20,
+        "every": 0.15,
+        "at": 3,
+        "spread": 0.3
+      },
+      {
+        "enemy": "runner",
+        "count": 4,
+        "every": 0.7,
+        "at": 6
+      },
+      {
+        "enemy": "juggernaut",
+        "count": 2,
+        "every": 2,
+        "at": 8
+      }
+    ],
+    "stop": {
+      "time": 45,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-form-beam-pulse",
+    "description": "Forms: a Beam with the pulsed laser form at level 20 against a mixed group of wave 20 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
+    "mode": "formation",
+    "tags": [
+      "regress",
+      "forms"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 20,
+    "towers": [
+      {
+        "build": "beam/spec/pulse",
+        "level": 20
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "grunt",
+        "count": 10,
+        "every": 0.8
+      },
+      {
+        "enemy": "swarm",
+        "count": 20,
+        "every": 0.15,
+        "at": 3,
+        "spread": 0.3
+      },
+      {
+        "enemy": "runner",
+        "count": 4,
+        "every": 0.7,
+        "at": 6
+      },
+      {
+        "enemy": "juggernaut",
+        "count": 2,
+        "every": 2,
+        "at": 8
+      }
+    ],
+    "stop": {
+      "time": 45,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-syn-gunner-arc",
+    "description": "Synergies: a Gunner with Arc and their pairing's first synergy at level 25 against the same mixed group of wave 20.",
+    "mode": "formation",
+    "tags": [
+      "regress",
+      "forms",
+      "synergy"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 20,
+    "towers": [
+      {
+        "build": "gunner/hyb/arc/0",
+        "level": 25
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "grunt",
+        "count": 10,
+        "every": 0.8
+      },
+      {
+        "enemy": "swarm",
+        "count": 20,
+        "every": 0.15,
+        "at": 3,
+        "spread": 0.3
+      },
+      {
+        "enemy": "runner",
+        "count": 4,
+        "every": 0.7,
+        "at": 6
+      },
+      {
+        "enemy": "juggernaut",
+        "count": 2,
+        "every": 2,
+        "at": 8
+      }
+    ],
+    "stop": {
+      "time": 45,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-syn-cannon-missile",
+    "description": "Synergies: a Cannon with Missile and their pairing's first synergy at level 25 against the same mixed group of wave 20.",
+    "mode": "formation",
+    "tags": [
+      "regress",
+      "forms",
+      "synergy"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 20,
+    "towers": [
+      {
+        "build": "cannon/hyb/missile/0",
+        "level": 25
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "grunt",
+        "count": 10,
+        "every": 0.8
+      },
+      {
+        "enemy": "swarm",
+        "count": 20,
+        "every": 0.15,
+        "at": 3,
+        "spread": 0.3
+      },
+      {
+        "enemy": "runner",
+        "count": 4,
+        "every": 0.7,
+        "at": 6
+      },
+      {
+        "enemy": "juggernaut",
+        "count": 2,
+        "every": 2,
+        "at": 8
+      }
+    ],
+    "stop": {
+      "time": 45,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-syn-railgun-arc",
+    "description": "Synergies: a Railgun with Arc and their pairing's first synergy at level 25 against the same mixed group of wave 20.",
+    "mode": "formation",
+    "tags": [
+      "regress",
+      "forms",
+      "synergy"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 20,
+    "towers": [
+      {
+        "build": "railgun/hyb/arc/0",
+        "level": 25
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "grunt",
+        "count": 10,
+        "every": 0.8
+      },
+      {
+        "enemy": "swarm",
+        "count": 20,
+        "every": 0.15,
+        "at": 3,
+        "spread": 0.3
+      },
+      {
+        "enemy": "runner",
+        "count": 4,
+        "every": 0.7,
+        "at": 6
+      },
+      {
+        "enemy": "juggernaut",
+        "count": 2,
+        "every": 2,
+        "at": 8
+      }
+    ],
+    "stop": {
+      "time": 45,
+      "defeat": false
+    }
+  }
+]

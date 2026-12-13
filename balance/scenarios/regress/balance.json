@@ -1,0 +1,540 @@
+[
+  {
+    "id": "rg-ctr-swarm-cluster",
+    "description": "Natural counters: a Cluster Cannon at level 20 against three dense Swarm packs of wave 20 (the counter).",
+    "mode": "formation",
+    "tags": [
+      "regress",
+      "balance",
+      "counters"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 20,
+    "towers": [
+      {
+        "build": "cannon/spec/cluster",
+        "level": 20
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "swarm",
+        "count": 20,
+        "every": 0.1,
+        "spread": 0.35,
+        "repeat": 3,
+        "period": 6
+      }
+    ],
+    "stop": {
+      "time": 60,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-ctr-swarm-railgun",
+    "description": "Natural counters: a Hypervelocity Railgun at level 20 against the same Swarm packs (not a counter).",
+    "mode": "formation",
+    "tags": [
+      "regress",
+      "balance",
+      "counters"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 20,
+    "towers": [
+      {
+        "build": "railgun/spec/velocity",
+        "level": 20
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "swarm",
+        "count": 20,
+        "every": 0.1,
+        "spread": 0.35,
+        "repeat": 3,
+        "period": 6
+      }
+    ],
+    "stop": {
+      "time": 60,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-ctr-jugg-mass",
+    "description": "Natural counters: a Mass Driver Railgun at level 20 against five Juggernauts of wave 20 (the counter).",
+    "mode": "formation",
+    "tags": [
+      "regress",
+      "balance",
+      "counters"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 20,
+    "towers": [
+      {
+        "build": "railgun/spec/mass",
+        "level": 20
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "juggernaut",
+        "count": 5,
+        "every": 2
+      }
+    ],
+    "stop": {
+      "time": 60,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-ctr-jugg-gatling",
+    "description": "Natural counters: a Gatling Gunner at level 20 against the same Juggernauts (not a counter).",
+    "mode": "formation",
+    "tags": [
+      "regress",
+      "balance",
+      "counters"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 20,
+    "towers": [
+      {
+        "build": "gunner/spec/rapid",
+        "level": 20
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "juggernaut",
+        "count": 5,
+        "every": 2
+      }
+    ],
+    "stop": {
+      "time": 60,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-ctr-bulwark-railgun",
+    "description": "Natural counters: a Hypervelocity Railgun at level 20 against six Bulwarks of wave 20 (armour: the counter).",
+    "mode": "formation",
+    "tags": [
+      "regress",
+      "balance",
+      "counters"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 20,
+    "towers": [
+      {
+        "build": "railgun/spec/velocity",
+        "level": 20
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "bulwark",
+        "count": 6,
+        "every": 1.5
+      }
+    ],
+    "stop": {
+      "time": 60,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-ctr-bulwark-gatling",
+    "description": "Natural counters: a Gatling Gunner at level 20 against the same Bulwarks (not a counter).",
+    "mode": "formation",
+    "tags": [
+      "regress",
+      "balance",
+      "counters"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 20,
+    "towers": [
+      {
+        "build": "gunner/spec/rapid",
+        "level": 20
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "bulwark",
+        "count": 6,
+        "every": 1.5
+      }
+    ],
+    "stop": {
+      "time": 60,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-inv-gunners-wide",
+    "description": "Equal investment: 1500 gold on four plain Gunners bought at the game's prices, at level 1.",
+    "mode": "invest",
+    "tags": [
+      "regress",
+      "balance",
+      "invest"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 12,
+    "gold": 1500,
+    "towers": [
+      {
+        "build": "gunner/base",
+        "pay": true
+      },
+      {
+        "build": "gunner/base",
+        "pay": true
+      },
+      {
+        "build": "gunner/base",
+        "pay": true
+      },
+      {
+        "build": "gunner/base",
+        "pay": true
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "grunt",
+        "count": 30,
+        "every": 0.6
+      },
+      {
+        "enemy": "runner",
+        "count": 6,
+        "every": 1,
+        "at": 10
+      }
+    ],
+    "stop": {
+      "time": 60,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-inv-gunner-tall",
+    "description": "Equal investment: the same 1500 gold on one Gatling Gunner trained with the rest.",
+    "mode": "invest",
+    "tags": [
+      "regress",
+      "balance",
+      "invest"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 12,
+    "gold": 1500,
+    "towers": [
+      {
+        "build": "gunner/spec/rapid",
+        "level": 12,
+        "pay": true,
+        "train": true
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "grunt",
+        "count": 30,
+        "every": 0.6
+      },
+      {
+        "enemy": "runner",
+        "count": 6,
+        "every": 1,
+        "at": 10
+      }
+    ],
+    "stop": {
+      "time": 60,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-inv-cannons-wide",
+    "description": "Equal investment: 2500 gold on three plain Cannons at level 1.",
+    "mode": "invest",
+    "tags": [
+      "regress",
+      "balance",
+      "invest"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 12,
+    "gold": 2500,
+    "towers": [
+      {
+        "build": "cannon/base",
+        "pay": true
+      },
+      {
+        "build": "cannon/base",
+        "pay": true
+      },
+      {
+        "build": "cannon/base",
+        "pay": true
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "grunt",
+        "count": 30,
+        "every": 0.6
+      },
+      {
+        "enemy": "runner",
+        "count": 6,
+        "every": 1,
+        "at": 10
+      }
+    ],
+    "stop": {
+      "time": 60,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-inv-cannon-tall",
+    "description": "Equal investment: the same 2500 gold on one Heavy Cannon trained with the rest.",
+    "mode": "invest",
+    "tags": [
+      "regress",
+      "balance",
+      "invest"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 12,
+    "gold": 2500,
+    "towers": [
+      {
+        "build": "cannon/spec/heavy",
+        "level": 12,
+        "pay": true,
+        "train": true
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "grunt",
+        "count": 30,
+        "every": 0.6
+      },
+      {
+        "enemy": "runner",
+        "count": 6,
+        "every": 1,
+        "at": 10
+      }
+    ],
+    "stop": {
+      "time": 60,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-wave-05",
+    "description": "Wave difficulty: campaign wave 5 against a set defence of four towers at level 5.",
+    "mode": "wave",
+    "tags": [
+      "regress",
+      "balance",
+      "waves"
+    ],
+    "towers": [
+      {
+        "build": "cannon/base",
+        "level": 5
+      },
+      {
+        "build": "gunner/base",
+        "level": 5
+      },
+      {
+        "build": "railgun/base",
+        "level": 5
+      },
+      {
+        "build": "arc/base",
+        "level": 5
+      }
+    ],
+    "waves": {
+      "from": 5,
+      "to": 5
+    },
+    "stop": {
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-wave-15",
+    "description": "Wave difficulty: campaign wave 15 against a set defence of four towers at level 15.",
+    "mode": "wave",
+    "tags": [
+      "regress",
+      "balance",
+      "waves"
+    ],
+    "towers": [
+      {
+        "build": "cannon/spec/heavy",
+        "level": 15
+      },
+      {
+        "build": "gunner/spec/rapid",
+        "level": 15
+      },
+      {
+        "build": "railgun/spec/velocity",
+        "level": 15
+      },
+      {
+        "build": "arc/spec/chain",
+        "level": 15
+      }
+    ],
+    "waves": {
+      "from": 15,
+      "to": 15
+    },
+    "stop": {
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-wave-25",
+    "description": "Wave difficulty: campaign wave 25 against a set defence of four towers at level 25.",
+    "mode": "wave",
+    "tags": [
+      "regress",
+      "balance",
+      "waves"
+    ],
+    "towers": [
+      {
+        "build": "cannon/spec/heavy",
+        "level": 25
+      },
+      {
+        "build": "gunner/spec/rapid",
+        "level": 25
+      },
+      {
+        "build": "railgun/spec/velocity",
+        "level": 25
+      },
+      {
+        "build": "arc/spec/chain",
+        "level": 25
+      }
+    ],
+    "waves": {
+      "from": 25,
+      "to": 25
+    },
+    "stop": {
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-wave-35",
+    "description": "Wave difficulty: campaign wave 35 against a set defence of four towers at level 35.",
+    "mode": "wave",
+    "tags": [
+      "regress",
+      "balance",
+      "waves"
+    ],
+    "towers": [
+      {
+        "build": "cannon/spec/heavy",
+        "level": 35
+      },
+      {
+        "build": "gunner/spec/rapid",
+        "level": 35
+      },
+      {
+        "build": "railgun/spec/velocity",
+        "level": 35
+      },
+      {
+        "build": "arc/spec/chain",
+        "level": 35
+      }
+    ],
+    "waves": {
+      "from": 35,
+      "to": 35
+    },
+    "stop": {
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-game-generalist",
+    "description": "Gold over a short game: waves 1 to 8 played from the starting gold by the generalist policy.",
+    "mode": "game",
+    "tags": [
+      "regress",
+      "balance",
+      "game"
+    ],
+    "policy": "generalist",
+    "waves": {
+      "from": 1,
+      "to": 8
+    }
+  },
+  {
+    "id": "rg-game-economy",
+    "description": "Gold over a short game: waves 1 to 8 played from the starting gold by the economy policy (calls waves early).",
+    "mode": "game",
+    "tags": [
+      "regress",
+      "balance",
+      "game"
+    ],
+    "policy": "economy",
+    "waves": {
+      "from": 1,
+      "to": 8
+    }
+  }
+]

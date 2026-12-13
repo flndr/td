@@ -1,0 +1,120 @@
+// The stored cases of the support benchmarks (owner: SUPPORT): enemy compositions, the four support cases of the
+// owner's brief 11.1 to 11.4, and the pairs worth watching for 11.5. These are scenario choices, not game numbers:
+// the builds are the game's own build keys and the enemies the game's archetypes at a wave's scale.
+//
+// How the waves were chosen: high enough that the stored defences (towers at level 16) let some enemies through in
+// production, so that a support's effect shows in threat eliminated and escapes rather than vanishing in a defence
+// that kills everything long before the gate. They say nothing about the campaign's difficulty.
+//
+// Browser-safe.
+import type { Composition, SupportCase, SynergyPair, DefenceTower } from './types';
+
+/** The level of every stored tower: 16 is two levels past the element unlock (14), so each support tower holds
+ *  its element with two element points spent. */
+export const LEVEL = 16;
+
+const T = (build: string, level = LEVEL): DefenceTower => ({ build, level });
+
+export const COMPOSITIONS: readonly Composition[] = [
+  {
+    id: 'crowd', label: 'Crowd: Swarm packs and Grunts', wave: 70,
+    groups: [
+      { enemy: 'swarm', count: 40, every: 0.08, spread: 0.3, repeat: 3, period: 6 },
+      { enemy: 'grunt', count: 30, every: 0.4, at: 1 },
+    ],
+  },
+  {
+    id: 'fast', label: 'Fast: Runners and Grunts', wave: 70,
+    groups: [
+      { enemy: 'runner', count: 60, every: 0.2 },
+      { enemy: 'grunt', count: 60, every: 0.25, at: 2 },
+    ],
+  },
+  {
+    id: 'armoured', label: 'Armoured: Bulwarks and Grunts', wave: 70,
+    groups: [
+      { enemy: 'bulwark', count: 30, every: 0.6 },
+      { enemy: 'grunt', count: 30, every: 0.5, at: 1 },
+    ],
+  },
+  {
+    id: 'support', label: 'Support: Medics, Revenants and Grunts', wave: 70,
+    groups: [
+      { enemy: 'grunt', count: 40, every: 0.35 },
+      { enemy: 'revenant', count: 20, every: 0.6, at: 1 },
+      { enemy: 'medic', count: 10, every: 1.2, at: 2 },
+    ],
+  },
+  {
+    id: 'shielded', label: 'Shielded: Sentinels and Grunts', wave: 70,
+    groups: [
+      { enemy: 'sentinel', count: 40, every: 0.4 },
+      { enemy: 'grunt', count: 20, every: 0.6, at: 1 },
+    ],
+  },
+  {
+    id: 'mixed', label: 'Mixed: a bit of everything', wave: 70,
+    groups: [
+      { enemy: 'grunt', count: 40, every: 0.4 },
+      { enemy: 'runner', count: 20, every: 0.6, at: 1 },
+      { enemy: 'bulwark', count: 10, every: 1.5, at: 2 },
+      { enemy: 'sentinel', count: 10, every: 1.5, at: 3 },
+      { enemy: 'medic', count: 5, every: 3, at: 4 },
+    ],
+  },
+];
+
+export function composition(id: string): Composition {
+  const c = COMPOSITIONS.find((x) => x.id === id);
+  if (!c) throw new Error(`no enemy composition '${id}' (${COMPOSITIONS.map((x) => x.id).join(', ')})`);
+  return c;
+}
+
+/** The surrounding damage towers of every stored support case: a piercing gun and an area gun. */
+export const PARTNERS: readonly DefenceTower[] = [T('railgun/spec/velocity'), T('cannon/spec/heavy')];
+
+/** The four support elements of 11.1 to 11.4, each on the same carrier (a Gatling Gunner, the form a Gunner takes
+ *  for fire rate) so that the cases differ by the element only. */
+export const SUPPORT_CASES: readonly SupportCase[] = [
+  { id: 'frost', label: 'Frost (Deep Freeze)', element: 'frost', support: T('gunner/spec/rapid/el:frost:deep-freeze'), mute: ['element'], partners: [...PARTNERS], compositions: ['fast', 'mixed'] },
+  { id: 'gravity', label: 'Gravity (Attraction)', element: 'gravity', support: T('gunner/spec/rapid/el:gravity:attraction'), mute: ['element'], partners: [T('cannon/spec/cluster'), T('missile/spec/swarm')], compositions: ['crowd', 'mixed'] },
+  { id: 'corrosion', label: 'Corrosion (Armour Dissolution)', element: 'corrosion', support: T('gunner/spec/rapid/el:corrosion:armour-dissolution'), mute: ['element'], partners: [...PARTNERS], compositions: ['armoured', 'mixed'] },
+  { id: 'radiation', label: 'Radiation (Contagion)', element: 'radiation', support: T('gunner/spec/rapid/el:radiation:contagion'), mute: ['element'], partners: [...PARTNERS], compositions: ['support', 'mixed'] },
+];
+
+export function supportCase(id: string): SupportCase {
+  const c = SUPPORT_CASES.find((x) => x.id === id);
+  if (!c) throw new Error(`no support case '${id}' (${SUPPORT_CASES.map((x) => x.id).join(', ')})`);
+  return c;
+}
+
+/** The fixed baseline defence of the watched pairs. */
+export const SYNERGY_BASE: readonly DefenceTower[] = [T('railgun/spec/velocity'), T('gunner/spec/precision')];
+
+const tower = (build: string) => ({ kind: 'tower' as const, tower: T(build) });
+
+/** Pairs worth watching (11.5). */
+export const WATCHED_PAIRS: readonly SynergyPair[] = [
+  { id: 'gravity-area', label: 'Gravity with an area gun', base: [...SYNERGY_BASE], a: tower('gunner/spec/rapid/el:gravity:attraction'), c: tower('cannon/spec/cluster'), compositions: ['crowd', 'mixed'] },
+  { id: 'gravity-missiles', label: 'Gravity with swarm missiles', base: [...SYNERGY_BASE], a: tower('gunner/spec/rapid/el:gravity:attraction'), c: tower('missile/spec/swarm'), compositions: ['crowd', 'mixed'] },
+  { id: 'frost-zones', label: 'Frost with burning ground', base: [...SYNERGY_BASE], a: tower('gunner/spec/rapid/el:frost:deep-freeze'), c: tower('cannon/spec/cluster/el:fire:scorched-earth'), compositions: ['fast', 'crowd'] },
+  { id: 'corrosion-manyhit', label: 'Corrosion with a many-hit gun', base: [...SYNERGY_BASE], a: tower('gunner/spec/rapid/el:corrosion:armour-dissolution'), c: tower('gunner/spec/rapid'), compositions: ['armoured', 'mixed'] },
+  { id: 'radiation-railgun', label: 'Radiation with a piercing gun', base: [...SYNERGY_BASE], a: tower('gunner/spec/rapid/el:radiation:contagion'), c: tower('railgun/spec/velocity'), compositions: ['support', 'mixed'] },
+  { id: 'radiation-cannon', label: 'Radiation with an area gun', base: [...SYNERGY_BASE], a: tower('gunner/spec/rapid/el:radiation:contagion'), c: tower('cannon/spec/heavy'), compositions: ['support', 'crowd'] },
+  { id: 'electricity-beam', label: 'Electricity with a beam, against shields and crowds', base: [...SYNERGY_BASE], a: tower('arc/spec/chain/el:electricity:chain-reaction'), c: tower('beam/spec/focus'), compositions: ['shielded', 'crowd'] },
+  { id: 'frost-frost', label: 'Two Frost towers (slows do not add up)', base: [...SYNERGY_BASE], a: tower('gunner/spec/rapid/el:frost:deep-freeze'), c: tower('gunner/spec/rapid/el:frost:deep-freeze'), compositions: ['fast', 'mixed'] },
+  {
+    id: 'gravity-fire-elements', label: 'The Gravity and Fire elements on towers that stand either way',
+    base: [...SYNERGY_BASE, T('gunner/spec/rapid/el:gravity:attraction'), T('cannon/spec/cluster/el:fire:combustion')],
+    a: { kind: 'unmute', index: 2 }, c: { kind: 'unmute', index: 3 }, compositions: ['crowd', 'mixed'],
+  },
+];
+
+export function watchedPair(id: string): SynergyPair {
+  const p = WATCHED_PAIRS.find((x) => x.id === id);
+  if (!p) throw new Error(`no watched pair '${id}' (${WATCHED_PAIRS.map((x) => x.id).join(', ')})`);
+  return p;
+}
+
+/** The supports whose copies curve and control check are measured by default (18.1). */
+export const LIMIT_CASES: readonly string[] = ['frost', 'gravity', 'corrosion', 'radiation'];

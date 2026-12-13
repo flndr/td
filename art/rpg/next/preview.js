@@ -69,14 +69,15 @@ export async function sheet({ facings = [1, 4, 12], size = 360, ss = 1, glow = '
  * picture). Cropped to the drawn box (alpha above 24, shadow excluded) plus `margin` px, transparent background.
  * ppt: pixels per tile (default the portrait's 1536 / 1.76).
  */
-export async function look({ weapon = 'plasma', spec = 'plain', secondary = null, glow = 'plasma', ppt = PORTRAIT.size / PORTRAIT.win.w, margin = 24, name } = {}) {
+export async function look({ weapon = 'plasma', spec = 'plain', secondary = null, glow = 'plasma', ppt = PORTRAIT.size / PORTRAIT.win.w, margin = 24, name, full = false } = {}) {
   const t = await assemble(weapon, spec, secondary, glow);
   t.turn.rotation.y = yawFor(...PORTRAIT.aim);
-  const win = { x0: -0.75, z0: -1.3, w: 2.05, h: 1.9 };
+  const win = PORTRAIT.win;   // the portrait's own window: `full` pictures register with the game's portrait layers
   const S = blurShadow(renderTower(t.root, win, ppt, { quality: 1, ss: 2 }), 18 * ppt / (PORTRAIT.size / PORTRAIT.win.w));
   const L = withGround(S, 0.62);
   // crop to the drawn tower (glow halo counts, shadow excluded) plus the margin; the soft shadow is cut at that edge
   const bm = alphaBox(S);
+  const fullUrl = full ? toCanvas(L).toDataURL('image/png') : null;
   const x0 = Math.max(0, bm.x - margin), y0 = Math.max(0, bm.y - margin);
   const x1 = Math.min(L.W, bm.x + bm.w + margin), y1 = Math.min(L.H, bm.y + bm.h + margin);
   // pure shadow pixels fade out toward the crop edge (no hard cut through the soft shadow)
@@ -86,11 +87,11 @@ export async function look({ weapon = 'plasma', spec = 'plain', secondary = null
     const d = Math.min(x - x0, x1 - 1 - x, y - y0, y1 - 1 - y);
     if (d < margin) L.rgba[i + 3] = Math.round(L.rgba[i + 3] * Math.max(0, d / margin));
   }
-  const full = toCanvas(L);
+  const cropSrc = toCanvas(L);
   const c = document.createElement('canvas'); c.width = x1 - x0; c.height = y1 - y0;
-  c.getContext('2d').drawImage(full, x0, y0, c.width, c.height, 0, 0, c.width, c.height);
+  c.getContext('2d').drawImage(cropSrc, x0, y0, c.width, c.height, 0, 0, c.width, c.height);
   const key = name ?? `look-${weapon === 'plasma' ? '' : weapon + '-'}${spec}${secondary ? '+' + secondary : ''}${glow === 'plasma' ? '' : '-' + glow}`;
-  return { [key + '.png']: c.toDataURL('image/png'), box: `${c.width}x${c.height} (model ${bm.w}x${bm.h}) at ${ppt.toFixed(1)} px/tile; edge ${bm.x <= 2 || bm.y <= 2 || bm.x + bm.w >= L.W - 2 || bm.y + bm.h >= L.H - 2 ? 'TOUCHED' : 'clear'}` };
+  return { [key + '.png']: c.toDataURL('image/png'), ...(fullUrl ? { [`full/${key}.png`]: fullUrl } : {}), box: `${c.width}x${c.height} (model ${bm.w}x${bm.h}) at ${ppt.toFixed(1)} px/tile; edge ${bm.x <= 2 || bm.y <= 2 || bm.x + bm.w >= L.W - 2 || bm.y + bm.h >= L.H - 2 ? 'TOUCHED' : 'clear'}` };
 }
 
 function pointsOf(objs) {

@@ -1,0 +1,249 @@
+[
+  {
+    "id": "rg-base-direct",
+    "description": "Base combat, direct damage: one plain Gunner at level 1 against six Grunts of wave 3 on the straight lane.",
+    "mode": "micro",
+    "tags": [
+      "regress",
+      "base"
+    ],
+    "board": {
+      "lane": "straight"
+    },
+    "wave": 3,
+    "towers": [
+      {
+        "build": "gunner/base"
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "grunt",
+        "count": 6,
+        "every": 1.5
+      }
+    ],
+    "stop": {
+      "time": 40,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-base-rate",
+    "description": "Base combat, attack frequency: a Gatling Gunner at level 12 against ten Grunts of wave 10, one a second, on the straight lane.",
+    "mode": "micro",
+    "tags": [
+      "regress",
+      "base"
+    ],
+    "board": {
+      "lane": "straight"
+    },
+    "wave": 10,
+    "towers": [
+      {
+        "build": "gunner/spec/rapid",
+        "level": 12
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "grunt",
+        "count": 10,
+        "every": 1
+      }
+    ],
+    "stop": {
+      "time": 40,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-base-targeting",
+    "description": "Base combat, target selection: a Railgun on Strongest and a Gunner on First against Grunts, Runners and two Juggernauts of wave 10 together.",
+    "mode": "micro",
+    "tags": [
+      "regress",
+      "base"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 10,
+    "towers": [
+      {
+        "build": "railgun/base/t:strong",
+        "level": 10
+      },
+      {
+        "build": "gunner/base/t:first",
+        "level": 10
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "grunt",
+        "count": 8,
+        "every": 0.7
+      },
+      {
+        "enemy": "runner",
+        "count": 4,
+        "every": 1,
+        "at": 2
+      },
+      {
+        "enemy": "juggernaut",
+        "count": 2,
+        "every": 2,
+        "at": 1
+      }
+    ],
+    "stop": {
+      "time": 60,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-base-projectiles",
+    "description": "Base combat, projectile flight: a plain Cannon (shells) and a plain Missile tower at level 8 against fast Runners of wave 8, where shots can miss.",
+    "mode": "micro",
+    "tags": [
+      "regress",
+      "base"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 8,
+    "towers": [
+      {
+        "build": "cannon/base",
+        "level": 8
+      },
+      {
+        "build": "missile/base",
+        "level": 8
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "runner",
+        "count": 12,
+        "every": 0.8
+      }
+    ],
+    "stop": {
+      "time": 40,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-base-armour",
+    "description": "Base combat, armour: a plain Gunner at level 10 against five Bulwarks of wave 10 (heavy armour).",
+    "mode": "micro",
+    "tags": [
+      "regress",
+      "base"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 10,
+    "towers": [
+      {
+        "build": "gunner/base",
+        "level": 10
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "bulwark",
+        "count": 5,
+        "every": 2
+      }
+    ],
+    "stop": {
+      "time": 60,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-base-shields",
+    "description": "Base combat, shields and their return: a plain Gunner at level 10 against six Sentinels of wave 10, whose shields come back when left alone.",
+    "mode": "micro",
+    "tags": [
+      "regress",
+      "base"
+    ],
+    "board": {
+      "lane": "bends"
+    },
+    "wave": 10,
+    "towers": [
+      {
+        "build": "gunner/base",
+        "level": 10
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "sentinel",
+        "count": 6,
+        "every": 1
+      }
+    ],
+    "stop": {
+      "time": 60,
+      "defeat": false
+    }
+  },
+  {
+    "id": "rg-base-movement",
+    "description": "Base combat, enemy movement: Grunts, Runners, Swarm and Juggernauts of wave 10 walk the straight lane past one plain Gunner standing out of reach; the gate is held so all of them arrive.",
+    "mode": "micro",
+    "tags": [
+      "regress",
+      "base"
+    ],
+    "board": {
+      "lane": "straight"
+    },
+    "wave": 10,
+    "towers": [
+      {
+        "build": "gunner/base",
+        "at": [
+          9,
+          13
+        ]
+      }
+    ],
+    "enemies": [
+      {
+        "enemy": "grunt",
+        "count": 3,
+        "every": 1
+      },
+      {
+        "enemy": "runner",
+        "count": 3,
+        "every": 1
+      },
+      {
+        "enemy": "swarm",
+        "count": 5,
+        "every": 0.3
+      },
+      {
+        "enemy": "juggernaut",
+        "count": 2,
+        "every": 2
+      }
+    ],
+    "stop": {
+      "time": 150,
+      "defeat": false
+    }
+  }
+]

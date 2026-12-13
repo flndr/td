@@ -117,7 +117,7 @@ export const FIGURES: Readonly<Record<string, FigureDef>> = {
   regenerationPrevented: { id: 'regenerationPrevented', label: 'regeneration prevented', unit: 'health', description: 'Own regeneration (and shield recharge) the element\'s cut held back.', read: (r, _s, e) => el(r, e)?.regenerationPrevented ?? 0 },
   repairReceived: { id: 'repairReceived', label: 'repair received', unit: 'health', description: 'Healing, regeneration and shield regained by all enemies.', read: (r) => sum(Object.values(tel(r).enemies).map((k) => k.repair.healed + k.repair.regen + k.repair.shield)) },
   vulnerability: { id: 'vulnerability', label: 'extra incoming damage', unit: 'damage', description: 'Damage added through the element\'s exposed (its share of all extra damage taken), every tower\'s hits.', read: (r, _s, e) => el(r, e)?.vulnerability ?? 0 },
-  othersVuln: { id: 'othersVuln', label: 'extra damage taken, others\' hits', unit: 'damage', description: 'Extra damage taken added to the surrounding towers\' hits (marks, exposed of every source).', read: (r, s) => sum(othersOf(r, s).map((x) => x.damage.vulnExtra)) },
+  othersVuln: { id: 'othersVuln', label: 'damage added to the others\' hits', unit: 'damage', description: 'Extra damage taken added to the surrounding towers\' hits (marks, exposed of every source).', read: (r, s) => sum(othersOf(r, s).map((x) => x.damage.vulnExtra)) },
   elementDamage: { id: 'elementDamage', label: 'element\'s own damage', unit: 'damage', description: 'Effective damage dealt by the element itself (its dots, blasts, zones).', read: (r, _s, e) => el(r, e)?.damage.effective ?? 0 },
 };
 

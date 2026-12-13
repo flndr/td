@@ -187,9 +187,17 @@ and `support` mixes beside `mixed`.
 
 ## How long
 
-On this machine (4 cores shared with other agents, `nice -n 15`, two jobs), with an empty cache: see the report of the
-last full run in the lead's notes; the quick settings each take under a minute. Results are cached by RUNNER, so a
-second run of the same setting takes a fraction of a second.
+Measured on this machine (4 cores shared with other agents, `nice -n 15`, two jobs, an empty cache):
+
+| Command | Quick (4 seeds, home enemies) | Full (10 seeds, every enemy mix) |
+| --- | --- | --- |
+| `support-counterfactual` | 32 runs, about 15 s | 160 runs, 50 s |
+| `support-opportunity` | 64 runs, about 16 s | 320 runs, 96 s |
+| `synergy` | 144 runs, about 13 s | 720 runs, 145 s |
+| `support-limits` | 112 runs (48 observed), about 25 s | 560 runs (240 of them observed, one after the other), 173 s |
+
+The four full settings together take about eight minutes. Results are cached by RUNNER, so running a setting again
+takes a second or less, and a quick setting after a full one comes from the cache.
 
 ## What it does not do
 

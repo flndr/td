@@ -20,7 +20,7 @@ export type WeaponId = (typeof WEAPON_IDS)[number];
 export const LATER_WEAPONS = [
   { id: 'mortar', name: 'Mortar' }, { id: 'scattergun', name: 'Scattergun' },
   { id: 'pulse', name: 'Pulse' }, { id: 'stream', name: 'Stream' }, { id: 'drone', name: 'Drone' },
-  { id: 'field', name: 'Field' }, { id: 'mine', name: 'Mine' },
+  { id: 'barrier', name: 'Barrier' }, { id: 'mine', name: 'Mine' },
 ] as const;
 
 export type PairId = `${WeaponId}+${WeaponId}`;

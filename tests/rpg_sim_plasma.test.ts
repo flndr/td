@@ -364,7 +364,7 @@ describe('Plasma Storm', () => {
     const f = fight();
     const t = tower(f);
     buy(f, t, STORM);
-    expect(S(t, 'plasma.fan')).toBe(WEAPON.base['plasma.fan'] + modOf(STORM, 'plasma.fan'));
+    expect(S(t, 'plasma.fan')).toBe(statBase('plasma.fan') + modOf(STORM, 'plasma.fan'));
     expect(S(t, 'plasma.fanAngle')).toBeCloseTo(modOf(STORM, 'plasma.fanAngle'), 6);
     const es = [8, 8.4, 7.6, 8.8].map((d, i) => foe(f, d, { off: (i % 2 ? 0.3 : -0.3) }));
     let most = 0;

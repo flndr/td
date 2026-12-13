@@ -36,18 +36,19 @@ const r2 = (v: number): number => Math.round(v * 100) / 100;
  * ===================================================================================================== */
 
 const STATS: StatDef[] = [
-  // Range units a second: 28 is 7 tiles a second (a missile flies 3.5, a bullet much faster).
-  { id: 'plasma.speed', label: 'Shot speed', unit: '/s', min: 1 },
+  // Range units a second, like Range (4 to a tile) and the Missile's own speed (no unit printed, as missile.speed):
+  // 28 is 7 tiles a second (a missile flies 4, a bullet 30 tiles a second).
+  { id: 'plasma.speed', label: 'Shot speed', min: 1 },
   { id: 'plasma.disrupt', label: 'Shield kept down', unit: 's', digits: 1, min: 0, conditional: true },
   // Spread: a field under the target, its damage a second as a share of the shot that made it.
-  { id: 'plasma.fieldDamage', label: 'Field damage a second', unit: '%', min: 0, conditional: true },
-  { id: 'plasma.fieldRadius', label: 'Field radius', digits: 1, min: 0, conditional: true },
-  { id: 'plasma.fieldTime', label: 'Field duration', unit: 's', digits: 1, min: 0, conditional: true },
+  { id: 'plasma.fieldDamage', label: 'Field damage a second', unit: '%', base: 0, min: 0, conditional: true },
+  { id: 'plasma.fieldRadius', label: 'Field radius', digits: 1, base: 2, min: 0, conditional: true },
+  { id: 'plasma.fieldTime', label: 'Field duration', unit: 's', digits: 1, base: 1.5, min: 0, conditional: true },
   // Plasma Storm.
-  { id: 'plasma.fan', label: 'Shots per fan', integer: true, min: 1, conditional: true },
-  { id: 'plasma.fanAngle', label: 'Fan width', unit: ' degrees', min: 0, conditional: true },
-  { id: 'plasma.blast', label: 'Blast damage', unit: '%', min: 0, conditional: true },
-  { id: 'plasma.blastRadius', label: 'Blast radius', digits: 1, min: 0, conditional: true },
+  { id: 'plasma.fan', label: 'Shots per fan', base: 1, integer: true, min: 1, conditional: true },
+  { id: 'plasma.fanAngle', label: 'Fan width', unit: 'degrees', base: 0, min: 0, conditional: true },
+  { id: 'plasma.blast', label: 'Blast damage', unit: '%', base: 0, min: 0, conditional: true },
+  { id: 'plasma.blastRadius', label: 'Blast radius', digits: 1, base: 0, min: 0, conditional: true },
   // Plasma Lance upgrades.
   { id: 'plasma.melt', label: 'Armour stripped', unit: '%', base: 0, min: 0, max: 100, conditional: true },
   { id: 'plasma.meltTime', label: 'Armour strip time', unit: 's', digits: 1, base: 4, min: 0, conditional: true },
@@ -60,16 +61,16 @@ const STATS: StatDef[] = [
 
 const MECHANICS: MechanicDef[] = [
   { id: 'plasma.shot', name: 'Plasma Shot',
-    text: 'Shots fly at {plasma.speed} to where the target will be and strike only it; shields take {shieldMult} damage from them. A shot that breaks a shield leaves the enemy Disrupted: its shield cannot regrow for {plasma.disrupt}, whoever hits it next.',
+    text: 'Shots fly at a shot speed of {plasma.speed} to where the target will be and strike only it; shields take {shieldMult} damage from them. A shot that breaks a shield leaves the enemy Disrupted: its shield cannot regrow for {plasma.disrupt}, whoever hits it next.',
     stats: ['plasma.speed', 'shieldMult', 'plasma.disrupt'] },
   { id: 'plasma.field', name: 'Plasma Field',
     text: 'Each attack leaves a field of plasma of radius {plasma.fieldRadius} under its target for {plasma.fieldTime}: every enemy in it takes {plasma.fieldDamage} of the shot\'s damage a second. A tower\'s fields do not add up on one enemy: the strongest counts, from at most two towers at once.',
     stats: ['plasma.fieldDamage', 'plasma.fieldRadius', 'plasma.fieldTime'] },
   { id: 'plasma.lance', name: 'Plasma Lance',
-    text: 'One heavy shot at a time, slower in flight ({plasma.speed}); shields take {shieldMult}, and a shield it breaks stays down {plasma.disrupt}.',
+    text: 'One heavy shot at a time, slower in flight (shot speed {plasma.speed}); shields take {shieldMult}, and a shield it breaks stays down {plasma.disrupt}.',
     stats: ['plasma.speed', 'shieldMult', 'plasma.disrupt'] },
   { id: 'plasma.orb', name: 'Plasma Orb',
-    text: 'The gun lobs a slow orb ({plasma.speed}) to where the target will be; it hits the enemy it lands on and splashes into a field where it lands, even if its target has hidden or died.',
+    text: 'The gun lobs a slow orb (shot speed {plasma.speed}) to where the target will be; it hits the enemy it lands on and splashes into a field where it lands, even if its target has hidden or died.',
     stats: ['plasma.speed'] },
   { id: 'plasma.fanShot', name: 'Plasma Fan',
     text: 'Every attack is a fan of {plasma.fan} shots spread over {plasma.fanAngle}; each strikes the first enemy in its way and blasts the enemies within {plasma.blastRadius} of it for {plasma.blast} of its damage.',
@@ -245,11 +246,9 @@ export const WEAPON: WeaponDef = {
   noun: 'Plasma',
   line: 'Medium shots of energy that break shields and keep them down, and leave plasma on the lane. It grows into a shield-breaking Plasma Lance, a lane-covering Plasma Field or a close-range Plasma Storm.',
   delivery: 'projectile',
-  base: {
-    damage: 240, rate: 1.6, range: 14, crit: 5, critMult: 2, shieldMult: 2.5,
-    'plasma.speed': 28, 'plasma.disrupt': 2, 'plasma.fieldDamage': 0, 'plasma.fieldRadius': 2, 'plasma.fieldTime': 1.5,
-    'plasma.fan': 1, 'plasma.fanAngle': 0, 'plasma.blast': 0, 'plasma.blastRadius': 0,
-  },
+  // Only what every Plasma tower uses is in the base; the stats of the Spread lane and the forms carry their base in
+  // their StatDef, so the plain gun's sheet does not list them.
+  base: { damage: 240, rate: 1.6, range: 14, crit: 5, critMult: 2, shieldMult: 2.5, 'plasma.speed': 28, 'plasma.disrupt': 2 },
   // 1.6 to 2.4 shots a second, whatever is bought (src/rpg/model/band.ts): the gap between the Cannon and the Arc.
   band: { min: 1.6, max: 2.4 },
   stats: STATS,

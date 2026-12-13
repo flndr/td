@@ -1,5 +1,5 @@
 // The dock under the board, always the same height (the board never jumps): a bar (next wave, the first-point
-// prompt, placing or moving) over the six weapons, or, with a tower selected, its panel. The message line lives
+// prompt, placing or moving) over the seven weapons, or, with a tower selected, its panel. The message line lives
 // here too: the newest message takes the text column of the bar (or of the panel's head) for its few seconds,
 // so it never lies over the board (the lane's entry, the gate) and never moves a button.
 import type { JSX } from 'preact';

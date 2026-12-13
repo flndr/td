@@ -1,4 +1,4 @@
-// Screen: the roster. Example towers to open at once, the six weapons to start a tower from, the later ones.
+// Screen: the roster. Example towers to open at once, the seven weapons to start a tower from, the later ones.
 import type { JSX } from 'preact';
 import { useMemo } from 'preact/hooks';
 import { LATER_WEAPONS, PATHS, WEAPON_IDS } from '../contract';

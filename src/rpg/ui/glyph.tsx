@@ -24,8 +24,11 @@ const P: Record<GlyphId, Part[]> = {
   railgun: ['M3 7.5h18M3 16.5h18', 'M6 5v5M10 5v5M6 14v5M10 14v5', { d: 'M13 12l2.5-2 5 2-5 2z', fill: true }, 'M3 12h7'],
   arc: ['M13.5 2.5 5.5 13.5h5.5l-1.5 8 8-11h-5.5z'],
   beam: [{ d: 'M3.5 8h5v8h-5z' }, 'M8.5 10l2 1v2l-2 1', { d: 'M10.5 12H21', w: 3 }, 'M17 8.5l2-1.5M17 15.5l2 1.5'],
-  // provisional (Plasma skeleton): SCREENS replaces this (a round shot with a glow ring)
-  plasma: [{ d: 'M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 1 0 0-7z', fill: true }, 'M12 4a8 8 0 1 0 0 16 8 8 0 1 0 0-16z'],
+  // a round shot in its glow, flying up and to the right with a short tail
+  plasma: [
+    { d: 'M15 5.8a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 1 0 0-6.4z', fill: true }, 'M15 2.8a6.2 6.2 0 1 0 0 12.4 6.2 6.2 0 1 0 0-12.4z',
+    'M3.5 20.5l5.2-5.2', 'M3 15.2l3-3', 'M8.8 21l3-3',
+  ],
 
   // attributes
   damage: ['M12 2.5l2.6 10.5L12 16l-2.6-3z', 'M6.5 16h11', 'M12 16v5.5', 'M10 21.5h4'],

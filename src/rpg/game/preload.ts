@@ -1,5 +1,5 @@
 // Fetches, while the title is up, the images the first seconds of a run need: the board and everything on it
-// that is not a tower (enemies but no boss, gate), the towers' base and the six plain heads. The renderer loads images when
+// that is not a tower (enemies but no boss, gate), the towers' base and the seven plain heads. The renderer loads images when
 // it first draws them and shows drawn stand-ins until they are in; with these already in the browser's cache a
 // new run or a continued one starts on the real art (playtest 2: flat stand-in art for 1 to 5 s on Play).
 // Specialized heads and second-weapon hardware still load when a tower first shows them.

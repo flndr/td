@@ -1,3 +1,5 @@
+/* The preview pages' shared style (src/site/preview/): the game's dark look with the preview's own glow
+   (--pm main, --pc core, --pd deep, set by layout.ts from the preview's colour). Phone first. */
 :root{color-scheme:dark;--bg:#070c17;--bg2:#0b1426;--panel:#0e1830;--edge:#24324d;--edge2:#3a4a6a;--text:#eaf0fa;--muted:#a9b4ca;--muted2:#7d89a3;--cyan:#2fe0ff;--gold:#ffc940;--good:#6fe39a;--bad:#ff8a99;
 --font:'Chakra Petch',ui-rounded,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
 *{box-sizing:border-box;min-width:0}
@@ -38,7 +40,7 @@ h1{font-size:clamp(52px,12vw,104px);line-height:.95;font-weight:700;margin:4px 0
 .notice{border:1px solid #7a5b12;background:rgba(255,201,64,.06);border-radius:10px;padding:10px 12px;font-size:14px;color:#e9dcb8;max-width:62ch}
 .notice b{color:var(--gold)}
 .jump{display:flex;gap:6px;overflow-x:auto;margin-top:18px;padding-bottom:4px;scrollbar-width:none}
-.jump a{flex:none;text-decoration:none;color:var(--text);font-size:14px;font-weight:600;border:1px solid var(--edge2);border-radius:10px;padding:0 12px;min-height:40px;display:flex;align-items:center;background:#0e172a}
+.jump a{flex:none;text-decoration:none;color:var(--text);font-size:14px;font-weight:600;border:1px solid var(--edge2);border-radius:10px;padding:0 12px;min-height:44px;display:flex;align-items:center;background:#0e172a}
 @media(min-width:900px){.herogrid{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:40px}.hpic{order:0}}
 
 /* variation picker */
@@ -121,7 +123,8 @@ h3:where(.vintro h3){margin:0 0 6px;font-size:clamp(28px,5vw,40px);line-height:1
 .etable{display:grid;gap:8px}
 @media(min-width:900px){.etable{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .er{display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;align-items:start;padding:10px 12px;border-radius:12px;border:1px solid #1a2640;background:#0d1528;font-size:15px}
-.er img{width:64px;height:64px;object-fit:contain}
+.ei{width:64px;height:64px;display:grid;place-items:center}
+.ei i{display:block;background-repeat:no-repeat}
 .en{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-bottom:2px}
 .en b{font-size:17px}
 .gr{font-weight:700;font-size:15px;min-width:34px;text-align:center;border-radius:7px;padding:0 6px;border:1.5px solid}
@@ -199,3 +202,12 @@ dd{color:var(--muted);font-size:14px}
 .sizephone{display:flex;justify-content:center;padding:12px 0;border-radius:14px;background:#0e1117;border:1px solid var(--edge)}
 .sizephone img{max-width:100%}
 @media(min-width:900px){.jump{flex-wrap:wrap;overflow:visible}}
+
+/* the bar back to the site, and the footer's links */
+.site{display:flex;align-items:center;gap:4px;padding:env(safe-area-inset-top,0px) max(5vw,12px) 0;min-height:52px;background:rgba(7,12,23,.94);border-bottom:1px solid #16213a}
+.site a{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;border-radius:10px;color:var(--muted);text-decoration:none;font-weight:700;font-size:13px;letter-spacing:.12em;text-transform:uppercase}
+.site a.home{color:#f6f1e4;font-size:15px;letter-spacing:.16em;padding-left:4px}
+.site .where{flex:1;font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--pc)}
+.site a:hover{color:var(--text);background:rgba(255,255,255,.05)}
+.back{display:flex;flex-wrap:wrap;gap:0 4px;margin-top:10px}
+.back a{display:inline-flex;align-items:center;min-height:44px;padding:0 10px 0 0;font-weight:600}

@@ -279,7 +279,7 @@ function Workshop() {
                 <li key={p.id}>
                   <a class="ws-pvl" href={`${ROOT}preview/${p.id}/`}>
                     <span class="ws-pic"><img src={`${ROOT}preview/${p.id}/${p.picture}`} alt={p.alt} loading="lazy" decoding="async" /></span>
-                    <span class="ws-pvt"><small>{p.kicker}</small><b>{p.name}</b><span>{p.line}</span><i>{p.status}</i></span>
+                    <span class="ws-pvt"><small>{p.kicker}</small><b>{p.name}</b><span>{p.line}</span><i>{p.status}</i><u>See the preview</u></span>
                   </a>
                 </li>
               ))}

@@ -111,6 +111,7 @@
 /* The workshop: the second group of the sheet, and the drop-down of the wide bar. */
 .sn-group { margin: 14px 4px 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.2em; text-transform: uppercase; color: var(--sn-brass); }
 .sn-rows.work .sn-row { min-height: 48px; font-size: 15px; letter-spacing: 0.06em; text-transform: none; }
+.sn-rows.work .sn-row > span { white-space: nowrap; }
 .sn-dropw { position: relative; }
 .sn-dropb { gap: 6px; border: 0; background: none; cursor: pointer; font-family: inherit; }
 .sn-dropb[aria-expanded='true'] { color: var(--sn-text); background: rgba(255, 255, 255, 0.05); }

@@ -213,7 +213,9 @@ export const TARGET_LABELS: Readonly<Record<TargetMode, string>> = {
 /** The mode a new tower starts on. */
 export const DEFAULT_TARGETING: Readonly<Record<WeaponId, TargetMode>> = {
   gunner: 'first', cannon: 'thickest', missile: 'thickest', railgun: 'strong', arc: 'first', beam: 'strong',
-  plasma: 'shielded',   // provisional (Plasma skeleton): SCREENS replaces this (the proposal: Shielded, falls back to First)
+  // Plasma: Shielded (the most shield; else First). Its job is to open a shield and keep it down: a broken shield is
+  // Disrupted for the towers behind it, and the gun turns to the next shield, which First would only meet by chance.
+  plasma: 'shielded',
 };
 
 /** What a tower is doing, for drawing (muzzle, spin, glow). */

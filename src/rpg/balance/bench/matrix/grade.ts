@@ -51,10 +51,8 @@ export function classify(relative: number | null, neutral: boolean, interval?: {
   return classifyBand(relative, MATRIX_BANDS, { neutral, interval });
 }
 
-/** The owner's table column of a gun (Arc and Beam share 'arc/beam'). */
-export const gunColumn = (w: WeaponId): GunColumn => (w === 'arc' || w === 'beam' ? 'arc/beam'
-  : w === 'plasma' ? 'arc/beam'   // provisional (Plasma skeleton): BALANCE replaces this (the owner's Plasma column)
-  : w);
+/** The owner's table column of a gun (Arc and Beam share 'arc/beam'; Plasma has its own since 13 December 2026). */
+export const gunColumn = (w: WeaponId): GunColumn => (w === 'arc' || w === 'beam' ? 'arc/beam' : w);
 
 /** The owner's target grade of a gun against an archetype (TARGET), or null for an enemy outside the table. */
 export function ownerTarget(w: WeaponId, enemy: string): { grade: Grade; note: string | null } | null {

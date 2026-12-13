@@ -22,7 +22,7 @@ const SHORT: Record<string, string> = {
 const mark = (m: boolean | null | undefined) => (m === true ? 'ok' : m === false ? 'no' : '?');
 const asCell = (v: unknown): BenchCell | null => (v && typeof v === 'object' ? (v as BenchCell) : null);
 
-/** The tables of matrix.tower-enemy: the owner-table (the six guns, plain and at their best form; per cell
+/** The tables of matrix.tower-enemy: the owner-table (the seven guns, plain and at their best form; per cell
  *  "grade/target verdict": ok meets, ok* met through the other gun of the shared Arc / Beam column, no misses,
  *  ? no verdict, n/r no ratio), its counts, the saturation of the share, and (`all`) every build's grade. */
 export function towerEnemyText(b: BenchmarkResult, all = true): string {
@@ -42,7 +42,7 @@ export function towerEnemyText(b: BenchmarkResult, all = true): string {
   };
   const o = b.tables.find((x) => x.id === 'owner-table');
   if (o) {
-    out.push('', 'OWNER-TABLE: measured grade (derived from runs: removal rate against the median of the six guns) / owner\'s grade (TARGET);',
+    out.push('', 'OWNER-TABLE: measured grade (derived from runs: removal rate against the median of the seven guns) / owner\'s grade (TARGET);',
       'ok meets, ok* met through the other gun of the shared "Arc / Beam" column, no misses, ? no verdict, n/r no ratio');
     block(o, true);
   }

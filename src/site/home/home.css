@@ -121,6 +121,7 @@
 .ws-pvt b { font-size: 19px; color: var(--s-cream); line-height: 1.15; }
 .ws-pvt span { font-size: 13.5px; line-height: 1.4; color: var(--s-muted); }
 .ws-pvt i { font-style: normal; font-size: 12.5px; line-height: 1.35; color: #ff9cc6; }
+.ws-pvt u { margin-top: 4px; text-decoration: none; font-size: 13px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--s-cyan); }
 @media (min-width: 900px) {
   .ws-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.25fr); gap: 16px; }
   .ws-card { padding: 18px; }

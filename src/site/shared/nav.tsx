@@ -46,7 +46,7 @@ export function siteLinks(root: string): Item[] {
     { id: 'book', label: 'Design book', href: r + 'book/', note: 'Weapons, forms and pairings', group: 'main' },
     { id: 'play', label: 'Play', href: r + 'rpg/', note: 'The game', group: 'main' },
     // the workshop: the pages the game is made with
-    { id: 'lab', label: 'Balance Lab', href: r + 'lab/', note: 'Run the fight, compare numbers', group: 'work' },
+    { id: 'lab', label: 'Balance Lab', href: r + 'lab/', note: 'Try numbers in the fight', group: 'work' },
     { id: 'report', label: 'Balance report', href: r + 'lab/report/', note: 'The latest measurements', group: 'work' },
     ...PREVIEWS.map((p): Item => ({ id: `preview-${p.id}`, label: `${p.name} preview`, href: `${r}preview/${p.id}/`, note: p.kicker, group: 'work' })),
   ];
@@ -156,7 +156,7 @@ export function SiteNav({ page, root, fonts = true }: SiteNavProps) {
               {work.map((i) => (
                 <li key={i.id}>
                   <a class="sn-row" href={i.href} aria-current={cur(i.id)} onClick={() => setOpen(false)}>
-                    {i.label}<small>{i.note}</small>
+                    <span>{i.label}</span><small>{i.note}</small>
                   </a>
                 </li>
               ))}

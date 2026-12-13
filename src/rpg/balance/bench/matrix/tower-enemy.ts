@@ -88,10 +88,10 @@ export function planTowerEnemy(o: TowerEnemyOptions = {}): MatrixPlan<TowerEnemy
     `The stream: ${o.sizing === 'health' ? 'equal health (Grunt health)' : 'equal threat (the game\'s threat costs)'} of density x one tower's share of that wave (budget / expected towers) over the wave's duration; the gate is held so every body dies or reaches it.`,
     `A cell is the mean over ${vars.length} variation(s) (${panel.lanes.join(', ')} lanes; densities ${panel.densities.join(', ')}${panel.spacings.length > 1 ? `; ${panel.spacings.join(', ')}` : ''}${panel.placements.length > 1 ? `; placements ${panel.placements.join(', ')}` : ''}${panel.speeds.length > 1 ? `; speeds x${panel.speeds.join(', x')}` : ''}) per seed, then over ${seeds.length} seed(s).`,
     'Graded figure: the removal rate, threat the tower eliminated (its kills and the offspring they left unborn) per second it had a target; it keeps separating builds where the share of threat eliminated reaches 1 for most of them (the saturation table counts those cells). The share stays beside it, ungraded.',
-    'Comparable builds: the same level and kind (the plain guns together, the forms together), all six guns, whatever rows are shown; the build itself is one of them. In the owner-table: the six plain guns, or the six guns each at its best form for that enemy (the form with the highest removal rate).',
+    'Comparable builds: the same level and kind (the plain guns together, the forms together), all seven guns, whatever rows are shown; the build itself is one of them. In the owner-table: the seven plain guns, or the seven guns each at its best form for that enemy (the form with the highest removal rate).',
     'Plain: the gun with its points spread evenly over its four lanes, no form. Forms: every point spent with the lanes written into the key by the form\'s purpose (its keystone\'s `best`): crowd forms Speed, Spread, Power, Reach; armour and boss forms Power, Speed, Reach, Spread (not the bots\' default, which takes Spread early for the boss forms). No second weapon, no element (element-enemy covers elements).',
     `Single-target columns (${SINGLE_TARGET.join(', ')}): bodies at least ${SINGLE_GAP} tiles apart, the stream stretched to at most ${SINGLE_STRETCH} times the wave's duration and its count cut to what fits, so a single-target gun meets them one or two at a time.`,
-    'Arc and Beam cover the owner\'s "Arc / Beam" column together: an owner-table cell of either meets it when the better of the two does. The game has no Plasma. `meets` is judged in the owner-table only; every other table shows the target for reference.',
+    'Arc and Beam cover the owner\'s "Arc / Beam" column together: an owner-table cell of either meets it when the better of the two does. Plasma has its own column (the owner\'s Plasma column, back since the owner\'s decision of 13 December 2026). `meets` is judged in the owner-table only; every other table shows the target for reference.',
     'The owner\'s table is about the base weapons: the form rows show their gun\'s target for comparison; the brief says specialisations may alter it.',
     'Grades are bands of the relative effectiveness (BRIEF_BANDS, a hypothesis): ++ 130 to 180%, + 90 to 130%, ~ 65 to 90%, - 30 to 65%; >++ 180% and more and <- under 30% lie outside them; ++ is met by >++ and - by <-.',
     `A median removal rate of the comparables at or below ${MIN_REFERENCE} threat a second gives no ratio and no verdict; with an interval that reaches bands that meet and bands that miss, no verdict either.`,
@@ -121,7 +121,7 @@ export function assembleTowerEnemy(plan: MatrixPlan<TowerEnemyCell>, samples: re
   plan.cells.forEach((c, i) => { const k = groupKey(c); groups.set(k, [...(groups.get(k) ?? []), i]); });
   const rels = plan.cells.map((c, i) => relative(figs[i], (groups.get(groupKey(c)) ?? []).map((j) => gradedOf(figs[j])), c.enemy === 'grunt'));
   // every cell's grade (the band of its relative effectiveness); the owner's target is shown beside it for
-  // reference, `meets` is judged only in the owner-table (the six guns, plain and at their best form)
+  // reference, `meets` is judged only in the owner-table (the seven guns, plain and at their best form)
   const verdicts = plan.cells.map((c, i) => ({ target: ownerTarget(c.weapon, c.enemy), ...verdict(rels[i], null) }));
   const repro: Repro[] = [];
   const scenarios: Record<string, BalanceScenario> = {};
@@ -139,7 +139,7 @@ export function assembleTowerEnemy(plan: MatrixPlan<TowerEnemyCell>, samples: re
   const rows = [...new Set(shown.map((x) => x.c.row))];
   const levels = [...new Set(plan.cells.map((c) => c.level))];
 
-  /* ---- the owner-table: the six guns, plain and at their best form, at the representative levels ---- */
+  /* ---- the owner-table: the seven guns, plain and at their best form, at the representative levels ---- */
   const ownerLevels = OWNER_LEVELS.filter((l) => levels.includes(l));
   if (!ownerLevels.length && levels.length) ownerLevels.push(Math.max(...levels));
   type Pick = { weapon: WeaponId; i: number; form: string | null };
@@ -159,7 +159,7 @@ export function assembleTowerEnemy(plan: MatrixPlan<TowerEnemyCell>, samples: re
       if (ps.length) picks.set(enemy, ps);
     }
     if (!picks.size) continue;
-    // relative effectiveness of each gun's pick against the median of the six picks in the column
+    // relative effectiveness of each gun's pick against the median of the seven picks in the column
     const judged = new Map<string, { rel: ReturnType<typeof relative>; v: ReturnType<typeof verdict>; target: ReturnType<typeof ownerTarget> }>();
     for (const [enemy, ps] of picks) {
       const comps = ps.map((p) => gradedOf(figs[p.i]));
@@ -288,7 +288,7 @@ export function assembleTowerEnemy(plan: MatrixPlan<TowerEnemyCell>, samples: re
   const summary = [
     `Measured: ${plan.runs.length} runs of one tower against a stream of one archetype (${rows.length} builds shown at levels ${levels.join(', ')}, ${enemies.length} enemies, ${plan.seeds.length} seed(s)).`,
     `Graded figure: the removal rate (threat eliminated per second the tower had a target), relative to the median of the comparable builds in the column; the share of threat eliminated is kept beside it, ungraded: ${satSum('ceiling')} of ${satSum('cells')} cells sit at its ceiling (the build and the column's median both eliminate everything) and ${satSum('floor')} at its floor.`,
-    `Owner-table (the six guns, plain and at their best form for each enemy, at level ${ownerLevels.join(' and ')}): ${sum('meets')} of ${sum('cells')} cells meet the owner's grade, ${sum('missByOne')} miss by one grade, ${sum('missByTwo')} by two or more, ${sum('noVerdict')} have no verdict.`,
+    `Owner-table (the seven guns, plain and at their best form for each enemy, at level ${ownerLevels.join(' and ')}): ${sum('meets')} of ${sum('cells')} cells meet the owner's grade, ${sum('missByOne')} miss by one grade, ${sum('missByTwo')} by two or more, ${sum('noVerdict')} have no verdict.`,
     'Every figure comes from runs of the game\'s fight and its telemetry; grades and verdicts are derived; the bands are the brief\'s hypothesis; targets are never applied.',
   ].join(' ');
 
@@ -296,10 +296,10 @@ export function assembleTowerEnemy(plan: MatrixPlan<TowerEnemyCell>, samples: re
     schema: BENCH_SCHEMA, kind: plan.kind, id: plan.id, title: plan.title, summary, command: plan.command,
     engine: o.engine ?? '', config: { id: plan.configId, hash: o.configHash ?? '', ...(o.configVersion !== undefined ? { version: o.configVersion } : {}) }, seeds: plan.seeds, runs: plan.runs.length,
     tables: [
-      { id: 'owner-table', title: 'The six guns against the owner\'s table', rowLabel: 'gun', view: 'heatmap', rows: ownerRows,
+      { id: 'owner-table', title: 'The seven guns against the owner\'s table', rowLabel: 'gun', view: 'heatmap', rows: ownerRows,
         columns: enemies.map((e) => ({ key: e, label: e, unit: 'x', provenance: 'derived' as const, higherIsBetter: true,
-          description: `Against ${e}: the gun's removal rate over the median of the six guns' in the same block (plain: the six plain guns; best form: each gun's best form for ${e}); band = grade (brief's bands, hypothesis); target = the owner's grade (TARGET); meets derived (Arc and Beam together).` })),
-        description: `One block per level (${ownerLevels.join(', ')}) and kind: the plain guns, and each gun at its best form for that enemy (the form with the highest removal rate). The stream: the archetype at the wave the game's pace expects for the level, sized by equal threat (the game's threat costs; Juggernaut and Guardian spaced ${SINGLE_GAP} tiles apart at the least) at densities ${plan.panel.densities.join(', ')} times one tower's share of that wave's budget over its duration, on the ${plan.panel.lanes.join(', ')} lanes, ${plan.seeds.length} seed(s). Forms with lanes by their purpose (crowd forms Speed and Spread first, armour and boss forms Power and Speed first). Graded: threat eliminated per second the tower had a target, against the median of the six guns.` },
+          description: `Against ${e}: the gun's removal rate over the median of the seven guns' in the same block (plain: the seven plain guns; best form: each gun's best form for ${e}); band = grade (brief's bands, hypothesis); target = the owner's grade (TARGET); meets derived (Arc and Beam together; Plasma its own column).` })),
+        description: `One block per level (${ownerLevels.join(', ')}) and kind: the plain guns, and each gun at its best form for that enemy (the form with the highest removal rate). The stream: the archetype at the wave the game's pace expects for the level, sized by equal threat (the game's threat costs; Juggernaut and Guardian spaced ${SINGLE_GAP} tiles apart at the least) at densities ${plan.panel.densities.join(', ')} times one tower's share of that wave's budget over its duration, on the ${plan.panel.lanes.join(', ')} lanes, ${plan.seeds.length} seed(s). Forms with lanes by their purpose (crowd forms Speed and Spread first, armour and boss forms Power and Speed first). Graded: threat eliminated per second the tower had a target, against the median of the seven guns.` },
       { id: 'verdicts', title: 'Verdicts against the owner\'s table', rowLabel: 'level and kind', view: 'table', rows: countRows,
         columns: [
           { key: 'cells', label: 'cells', provenance: 'derived', description: 'Cells of the owner-table with a target.' },
@@ -324,7 +324,7 @@ export function assembleTowerEnemy(plan: MatrixPlan<TowerEnemyCell>, samples: re
   });
 }
 
-/** The representative levels of the owner-table (the six guns): those of them the plan has. */
+/** The representative levels of the owner-table (the seven guns): those of them the plan has. */
 export const OWNER_LEVELS = [20, 40];
 const shownGuns = (plan: MatrixPlan<TowerEnemyCell>): WeaponId[] => [...new Set(plan.cells.filter((c) => c.shown).map((c) => c.weapon))];
 /** Grades apart on the scale - ~ + ++ (>++ counts as ++, <- as -). */

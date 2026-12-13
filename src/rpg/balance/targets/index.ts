@@ -10,52 +10,57 @@ import type { Grade, SourceDifference, TargetSet } from './types';
 
 export type * from './types';
 
-const ENEMY_SPEC = 'concept/docs/BFG_ENEMY_SYSTEM_OWNER_SPEC.md section 6.1 (made the target by concept/docs/BFG_OWNER_DECISIONS.md, "Guns and armour")';
+const ENEMY_SPEC = 'concept/docs/BFG_ENEMY_SYSTEM_OWNER_SPEC.md section 6.1 (made the target by concept/docs/BFG_OWNER_DECISIONS.md, "Guns and armour"; its Plasma column by the owner\'s decision of 13 December 2026, "add the plasma", concept/docs/next/PLASMA_BUILD.md)';
+/** Why the Plasma column is back: the earlier decision (BFG_OWNER_DECISIONS.md, 12 December 2026: six guns, "the
+ *  Plasma column is dropped") is overtaken by the owner's decision of 13 December 2026 to add Plasma as the seventh
+ *  gun. The column is the owner's own, as written in section 6.1. */
+export const PLASMA_COLUMN_NOTE = 'The Plasma column is the owner\'s own (section 6.1). The decision of 12 December 2026 ("no Plasma weapon", the column dropped) is overtaken by the owner\'s decision of 13 December 2026 to add Plasma as the seventh gun (concept/docs/next/PLASMA_BUILD.md).';
 const BRIEF = 'concept/docs/BFG_BALANCE_FRAMEWORK_OWNER_SPEC.md';
 
 /* ---------------- the owner's table of guns against enemies (THE target) ---------------- */
 
-/** The owner's columns: Gunner, Cannon, Missile, "Arc / Beam" (one column for two guns), Railgun. Plasma dropped
- *  (the owner: no Plasma weapon). */
-export type GunColumn = 'gunner' | 'cannon' | 'missile' | 'arc/beam' | 'railgun';
-export const GUN_COLUMNS: readonly GunColumn[] = ['gunner', 'cannon', 'missile', 'arc/beam', 'railgun'];
+/** The owner's columns: Gunner, Cannon, Missile, "Arc / Beam" (one column for two guns), Railgun, Plasma (back since
+ *  the owner's decision of 13 December 2026; see PLASMA_COLUMN_NOTE). Seven guns, six columns. */
+export type GunColumn = 'gunner' | 'cannon' | 'missile' | 'arc/beam' | 'railgun' | 'plasma';
+export const GUN_COLUMNS: readonly GunColumn[] = ['gunner', 'cannon', 'missile', 'arc/beam', 'railgun', 'plasma'];
 
 /** Row by row as the owner wrote it. Footnote 1: primarily applies to Arc or chain-damage builds; footnote 2:
  *  primarily applies to Beam or sustained single-target builds. */
-export const OWNER_GUN_TABLE: Readonly<Record<ArchetypeId, readonly [Grade, Grade, Grade, Grade, Grade]>> = {
-  grunt: ['+', '+', '+', '+', '+'],
-  swarm: ['++', '++', '++', '++', '-'],
-  runner: ['++', '-', '~', '+', '~'],
-  juggernaut: ['~', '+', '+', '++', '++'],
-  bulwark: ['-', '++', '+', '~', '++'],
-  sentinel: ['+', '~', '~', '++', '~'],
-  revenant: ['+', '~', '+', '++', '++'],
-  phantom: ['-', '++', '++', '~', '-'],
-  splitter: ['++', '++', '++', '++', '-'],
-  carrier: ['++', '++', '++', '++', '~'],
-  broodmother: ['+', '++', '++', '++', '++'],
-  medic: ['+', '+', '+', '+', '++'],
-  guardian: ['~', '+', '+', '++', '++'],
+export const OWNER_GUN_TABLE: Readonly<Record<ArchetypeId, readonly [Grade, Grade, Grade, Grade, Grade, Grade]>> = {
+  grunt: ['+', '+', '+', '+', '+', '+'],
+  swarm: ['++', '++', '++', '++', '-', '+'],
+  runner: ['++', '-', '~', '+', '~', '+'],
+  juggernaut: ['~', '+', '+', '++', '++', '+'],
+  bulwark: ['-', '++', '+', '~', '++', '~'],
+  sentinel: ['+', '~', '~', '++', '~', '++'],
+  revenant: ['+', '~', '+', '++', '++', '+'],
+  phantom: ['-', '++', '++', '~', '-', '+'],
+  splitter: ['++', '++', '++', '++', '-', '+'],
+  carrier: ['++', '++', '++', '++', '~', '+'],
+  broodmother: ['+', '++', '++', '++', '++', '+'],
+  medic: ['+', '+', '+', '+', '++', '+'],
+  guardian: ['~', '+', '+', '++', '++', '+'],
 };
 /** The footnotes of the Arc / Beam column: 1 Arc or chain builds, 2 Beam or sustained single-target builds. */
 export const OWNER_GUN_FOOTNOTES: Readonly<Partial<Record<ArchetypeId, 1 | 2>>> = {
   swarm: 1, splitter: 1, carrier: 1, juggernaut: 2, revenant: 2, guardian: 2,
 };
 
-/** The owner's table, read for the game's six guns: the Arc / Beam column is met when AT LEAST ONE of the two guns
- *  reaches the grade (the owner's decision); `primary` says which one the footnote expects. */
+/** The owner's table, read for the game's seven guns: the Arc / Beam column is met when AT LEAST ONE of the two guns
+ *  reaches the grade (the owner's decision); `arcBeamNote` says which one the footnote expects. Plasma has its own
+ *  column. */
 export function gunTable(): {
   weapons: WeaponId[];
   rows: { enemy: ArchetypeId; grades: Record<GunColumn, Grade>; arcBeamNote: string | null }[];
 } {
   return {
-    weapons: ['gunner', 'cannon', 'missile', 'arc', 'beam', 'railgun'],
+    weapons: ['gunner', 'cannon', 'missile', 'arc', 'beam', 'railgun', 'plasma'],
     rows: ARCHETYPE_IDS.map((enemy) => {
       const g = OWNER_GUN_TABLE[enemy];
       const fn = OWNER_GUN_FOOTNOTES[enemy];
       return {
         enemy,
-        grades: { gunner: g[0], cannon: g[1], missile: g[2], 'arc/beam': g[3], railgun: g[4] },
+        grades: { gunner: g[0], cannon: g[1], missile: g[2], 'arc/beam': g[3], railgun: g[4], plasma: g[5] },
         arcBeamNote: fn === 1 ? 'primarily the Arc or chain-damage builds' : fn === 2 ? 'primarily the Beam or sustained single-target builds' : null,
       };
     }),
@@ -65,7 +70,8 @@ export function gunTable(): {
 /* ---------------- the balancing brief's tables (section 13): hypotheses ---------------- */
 
 /** Section 13 "Base weapon expectations", in the owner's legend (Strong ++, Effective +, Situational ~, Weak -).
- *  Columns Swarm, Runner, Tank, Armour, Shield. Plasma dropped. */
+ *  Columns Swarm, Runner, Tank, Armour, Shield. The brief has a Plasma row (Effective, Effective, Effective,
+ *  Situational, Strong): kept as the brief's, as every row (a HYPOTHESIS beside the owner's Plasma column). */
 export const BRIEF_WEAPON_COLUMNS = ['swarm', 'runner', 'tank', 'armour', 'shield'] as const;
 export type BriefColumn = (typeof BRIEF_WEAPON_COLUMNS)[number];
 export const BRIEF_WEAPON_TABLE: Readonly<Record<WeaponId, readonly [Grade, Grade, Grade, Grade, Grade]>> = {
@@ -75,7 +81,7 @@ export const BRIEF_WEAPON_TABLE: Readonly<Record<WeaponId, readonly [Grade, Grad
   arc: ['++', '+', '-', '-', '+'],
   beam: ['-', '~', '++', '~', '++'],
   railgun: ['-', '~', '++', '++', '~'],
-  plasma: ['+', '+', '+', '~', '++'],   // provisional (Plasma skeleton): BALANCE replaces this (PLASMA_PREVIEW.md section 2)
+  plasma: ['+', '+', '+', '~', '++'],   // the brief's own Plasma row, section 13
 };
 /** The enemy that stands for each of the brief's columns when it is compared with the owner's table. */
 export const BRIEF_COLUMN_ENEMY: Readonly<Record<BriefColumn, ArchetypeId>> = {
@@ -190,8 +196,8 @@ export function limitComparison(): LimitRow[] {
 /* ---------------- every target set, with its source ---------------- */
 
 export const TARGETS: readonly TargetSet[] = [
-  { id: 'owner-gun-table', title: 'Guns against enemies (the owner\'s table)', kind: 'target', source: ENEMY_SPEC, note: 'Arc and Beam cover the "Arc / Beam" column together: where it says ++ or +, at least one of the two reaches it. Plasma dropped.', data: OWNER_GUN_TABLE },
-  { id: 'brief-weapon-table', title: 'Base weapon expectations', kind: 'hypothesis', source: `${BRIEF} section 13`, note: 'A second statement of the owner\'s table; both are kept, neither chosen. Plasma dropped.', data: BRIEF_WEAPON_TABLE },
+  { id: 'owner-gun-table', title: 'Guns against enemies (the owner\'s table)', kind: 'target', source: ENEMY_SPEC, note: `Arc and Beam cover the "Arc / Beam" column together: where it says ++ or +, at least one of the two reaches it. Plasma has its own column. ${PLASMA_COLUMN_NOTE}`, data: OWNER_GUN_TABLE },
+  { id: 'brief-weapon-table', title: 'Base weapon expectations', kind: 'hypothesis', source: `${BRIEF} section 13`, note: 'A second statement of the owner\'s table, with its own Plasma row; both are kept, neither chosen.', data: BRIEF_WEAPON_TABLE },
   { id: 'brief-element-expectations', title: 'Elemental expectations', kind: 'hypothesis', source: `${BRIEF} section 13`, note: 'Primary strengths in words.', data: BRIEF_ELEMENT_EXPECTATIONS },
   { id: 'brief-bands', title: 'Suggested performance bands', kind: 'hypothesis', source: `${BRIEF} section 13`, note: `Relative to the median of comparable-investment builds; above ${BRIEF_CONCERN}% in a neutral scenario a potential concern.`, data: BRIEF_BANDS },
   { id: 'brief-threat', title: 'Initial reference threat values', kind: 'hypothesis', source: `${BRIEF} section 12.1`, note: 'The game\'s threat costs (src/rpg/data/waves ARCHETYPES) differ; see threatComparison().', data: BRIEF_THREAT },
@@ -208,10 +214,10 @@ const better = (a: Grade, b: Grade): Grade => (['++', '+', '~', '-'].indexOf(a) 
 export function sourceDifferences(): SourceDifference[] {
   const out: SourceDifference[] = [];
   // 1. the two tables of guns (owner's section 6.1, brief's section 13), on the five enemies the brief's columns name
-  const col: Record<WeaponId, number> = { gunner: 0, cannon: 1, missile: 2, arc: 3, beam: 3, railgun: 4, plasma: 3 /* provisional (Plasma skeleton): BALANCE replaces this */ };
+  const col: Record<WeaponId, number> = { gunner: 0, cannon: 1, missile: 2, arc: 3, beam: 3, railgun: 4, plasma: 5 };
   for (const [i, c] of BRIEF_WEAPON_COLUMNS.entries()) {
     const enemy = BRIEF_COLUMN_ENEMY[c];
-    for (const w of ['gunner', 'cannon', 'missile', 'railgun'] as WeaponId[]) {
+    for (const w of ['gunner', 'cannon', 'missile', 'railgun', 'plasma'] as WeaponId[]) {
       const o = OWNER_GUN_TABLE[enemy][col[w]], b = BRIEF_WEAPON_TABLE[w][i];
       if (o !== b) out.push({ topic: `${w} against ${c} (${enemy})`, a: { source: ENEMY_SPEC, says: o }, b: { source: `${BRIEF} section 13`, says: b } });
     }

@@ -123,7 +123,7 @@ export function headlineCounters(b: ReportBundle): Headline | null {
   }
   return {
     id: 'counters', provenance: 'derived', source: src(r, v),
-    text: `Against the owner's table of guns against enemies, ${n(meets)} of ${n(cells)} cells meet the owner's grade, ${one !== null && two !== null ? `${n(one)} miss by one grade, ${n(two)} by two or more` : `${n(misses)} miss`}${none ? ` and ${n(none)} have no verdict` : ''}; ${most && least && most !== least ? `the block that meets most is ${most.label} (${most.m} of ${most.c}), least ${least.label} (${least.m} of ${least.c})` : 'in one block'}.${dir} The measured grade is a rate relative to the six guns in the same block, so a miss above means the gun removes that enemy better than hoped compared with the other guns, a miss below worse.`,
+    text: `Against the owner's table of guns against enemies, ${n(meets)} of ${n(cells)} cells meet the owner's grade, ${one !== null && two !== null ? `${n(one)} miss by one grade, ${n(two)} by two or more` : `${n(misses)} miss`}${none ? ` and ${n(none)} have no verdict` : ''}; ${most && least && most !== least ? `the block that meets most is ${most.label} (${most.m} of ${most.c}), least ${least.label} (${least.m} of ${least.c})` : 'in one block'}.${dir} The measured grade is a rate relative to the seven guns in the same block, so a miss above means the gun removes that enemy better than hoped compared with the other guns, a miss below worse.`,
   };
 }
 

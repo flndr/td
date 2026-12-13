@@ -63,7 +63,7 @@ const KIND_COLOR: Record<string, string> = {
 };
 const WEAPON_COLOR: Record<WeaponId, string> = {
   gunner: '#c9d3e6', cannon: '#ffb36b', missile: '#ff7d6b', railgun: '#8fe3ff', arc: '#b98cff', beam: '#ff5fa2',
-  plasma: '#ff3a8c',   // provisional (Plasma skeleton): SCREENS replaces this
+  plasma: '#ff3a8c',   // the artist's hot rose-pink glow
 };
 
 function standIn(canvas: HTMLCanvasElement, fight: FightApi): BoardView {

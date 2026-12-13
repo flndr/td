@@ -658,3 +658,16 @@ describe('saves', () => {
     expect(k.towers[0].weapon).toBe('plasma');
   });
 });
+
+describe('the state hash does not depend on how tags are numbered', () => {
+  test('the same fight hashes the same whether or not other tags were declared before the weapons\' (module load order)', () => {
+    const probe = join(import.meta.dir, 'fixtures/hash_probe.ts');
+    const run = (arg: string) => {
+      const r = Bun.spawnSync(['bun', probe, arg], { cwd: join(import.meta.dir, '..') });
+      return JSON.parse(r.stdout.toString().trim().split('\n').pop()!) as { hash: string; tagged: number };
+    };
+    const plain = run('plain'), early = run('early');
+    expect(plain.tagged).not.toBe(0);    // the enemy carries a tag (the Cannon's Armour Crack)
+    expect(early.hash).toBe(plain.hash);
+  });
+});

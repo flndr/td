@@ -31,19 +31,19 @@ All are subcommands of `config` (one command file; run through RUNNER's `scripts
 
 ```
 bun scripts/balance.ts config show
-5235 tunable numbers, production snapshot c5697a98322bee1c
+5240 tunable numbers, production snapshot 697081ed79ae5454
 
 bun scripts/balance.ts config show weapon.gunner.base
 weapon.gunner.base.crit = 5  number [0..100]  critical hit chance at level 1 (%)
 
 bun scripts/balance.ts config snapshot --out=balance/out/production-snapshot.json
-snapshot c5697a98322bee1c: 5235 values written to .../balance/out/production-snapshot.json
+snapshot 697081ed79ae5454: 5240 values written to .../balance/out/production-snapshot.json
 
 bun scripts/balance.ts config validate example-cheaper-towers
-ok: 'example-cheaper-towers' version 1 (an example), 2 change(s), hash 60a241cc11f4ae7d (production c5697a98322bee1c)
+ok: 'example-cheaper-towers' version 1 (an example), 2 change(s), hash 88dd196064709ec3 (production 697081ed79ae5454)
 
 bun scripts/balance.ts config diff example-cheaper-towers production
-example-cheaper-towers (60a241cc11f4ae7d) against production (c5697a98322bee1c): 2 number(s) differ
+example-cheaper-towers (88dd196064709ec3) against production (697081ed79ae5454): 2 number(s) differ
 
 bun scripts/balance.ts config targets
 bun scripts/balance.ts config reference --wave=30 --level=20
@@ -98,6 +98,7 @@ and time; it uses `stateHash()` too as soon as the fight has it).
 `CALL_BONUS`, `TRAIN_RATE`), `CURVES` (the literals of `towerXp` 1.04, `expectedTowers` 2, 6, 24, `waveGold` 60,
 1.04, `refTowerDps` 480, 1.03, 0.025, `refHit` 10, `waveBudget` 8, 4.6, 0.03, and `HP_SECONDS`, `LATE`). The old
 names are `export let` copies, refreshed by `syncRules()`; the curves read the objects.
+ENGINE added `PROJECTILES` (bullet 30, shell 0.35 + distance / 9, missile turn 5 + 12 a second of flight), read directly by the fight, so it needs no sync.
 `src/rpg/data/rules.ts`: `XP_CURVE` (`xpToNext`'s 100 and 1.12). `src/rpg/data/waves/index.ts`: `WAVE_NUMBERS`
 (`SPEED_EXP`, `VOLATILE_SPARKS`, `REINFORCED_HP`, `MODIFIER_DEBUT_SHARE`, `ELITE_FOLD`, `BOSS_GOLD`, `BOSS_AT`),
 refreshed by `syncWaveNumbers()`. The lead's golden outputs are identical before and after.
@@ -112,7 +113,7 @@ R = reachable as it was; M = reachable after a same-value move (done); N = not i
 | Base damage | R | `weapon.<w>.base.damage`; every level `rules.perLevel.damage.pct` |
 | Attack frequency | R | `weapon.<w>.base.rate`, the rhythm band `weapon.<w>.band.min/max`, forms `node.<form>.band.*`; cap `sim.caps.rate` |
 | Attack range | R | `weapon.<w>.base.range`; cap `sim.caps.range` |
-| Projectile speed | N | literals in `src/rpg/sim/fight.ts` (`BULLET_SPEED` 30, `SHELL_SPEED` 9, `SHELL_BASE` 0.35, missile default 16): a same-value move is small but the file is ENGINE's; left for the lead |
+| Projectile speed | M | `sim.projectiles.bulletSpeed`, `.shellBase`, `.shellSpeed`, `.missileTurn`, `.missileTurnGrowth` (ENGINE moved fight.ts's literals into `PROJECTILES` in rules.ts, same values; the fight reads the object at each use); missiles also `weapon.missile.stat.missile.speed` where a node sets it (default 16) |
 | Target acquisition time | R/N | `weapon.<w>.base.windUp` (R); `WINDUP_PAUSE` and `REJUDGE` are plain constants, not moved |
 | Target switching time | N | no such time; targets are re-judged every `REJUDGE` 0.25 s (plain constant) |
 | Critical hit chance, multiplier | R | `weapon.<w>.base.crit`, `.critMult`; limits `stat.core.crit.*` |
@@ -194,6 +195,7 @@ data each time, so an applied configuration shows in them. `config reference --w
 - Threat, brief 12.1 against the game (waves data): Swarm 0.1 / 0.3, Runner 1.5 / 2, Juggernaut 10 / 3.5, Bulwark
   5 / 3.5, Sentinel 4 / 3, Revenant 4 / 2.3, Splitter 3 / 2.5, Broodmother 8 / 5, Medic 3 / 4, Guardian 5 / 7.5.
   Grunt, Phantom and Carrier agree. Health and speed multipliers agree for all thirteen.
+- `limitComparison()` and ENGINE's table in TELEMETRY.md agree on every number. Two rows are read differently: freeze duration (here Frost's own `freezeTime` 1 s; TELEMETRY: no cap of its own, not in the engine) and repeated percentage-health triggers (here `thresholdGuard` 0.25 s; TELEMETRY: no limit of its own).
 - Limits, brief 14 against the game: propagation depth 3 / 4 (`sim.elementLimits.depth`); inherited potency 50 to
   70% / 80% (`spreadShare`); combined vulnerability +50% / +100% (`sim.caps.damageTaken`). Inside the brief's
   range or below it: overlapping zones 2, slow cap 60% (brief 70%), freeze 1 s, freeze recovery 3 s, armour

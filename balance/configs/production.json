@@ -3,6 +3,6 @@
   "id": "production",
   "version": 1,
   "description": "The game's own data, unchanged. basedOn is the hash of its snapshot (bun scripts/balance.ts config snapshot).",
-  "basedOn": "c5697a98322bee1c",
+  "basedOn": "697081ed79ae5454",
   "set": []
 }

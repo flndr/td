@@ -158,6 +158,11 @@ const RULES_BY_PATH: readonly (readonly [RegExp, Meta])[] = [
   [/^sim\.price\.growth$/, { min: 1, max: 3 }],
   [/^sim\.(sell\.|leak\.floor|move\.fee)/, { ...SHARE }],
   [/^sim\.proc\./, { min: 0, max: 1 }],
+  [/^sim\.projectiles\.bulletSpeed$/, { min: 1, max: 200, label: 'flying bullet speed, tiles a second (bulletSpeed)' }],
+  [/^sim\.projectiles\.shellBase$/, { min: 0, max: 5, label: "a lobbed shell's flight: seconds before distance counts (shellBase)" }],
+  [/^sim\.projectiles\.shellSpeed$/, { min: 0.5, max: 100, label: "a lobbed shell's flight: tiles a second (shellSpeed)" }],
+  [/^sim\.projectiles\.missileTurn$/, { min: 0, max: 100, label: 'missile turn rate, radians a second (missileTurn)' }],
+  [/^sim\.projectiles\.missileTurnGrowth$/, { min: 0, max: 200, label: 'missile turn rate gained per second of flight (missileTurnGrowth)' }],
   [/^sim\.spread\.(hp|speed)$/, { min: 0, max: 1.9, label: 'random spread of an ordinary enemy: health or speed x (1 - v/2 .. 1 + v/2)' }],
   [/^sim\.catchUp\.(free|max)$/, { min: 0 }],
 ];
@@ -301,7 +306,7 @@ function collect(): Found[] {
     ['enemyRules', R.ENEMY_RULES, EN], ['economy', R.ECONOMY, WV], ['curves', R.CURVES, WV], ['leak', R.LEAK, EN], ['price', R.PRICE, T],
     ['sell', R.SELL, WV], ['move', R.MOVE, WV], ['pace', R.PACE, WV], ['towerXp', R.TOWER_XP, WV], ['assist', R.ASSIST, WV],
     ['catchUp', R.CATCH_UP, WV], ['difficulty', R.DIFFICULTY, WV], ['maxCount', R.MAX_COUNT, WV], ['waveDur', R.WAVE_DUR, WV],
-    ['road', R.ROAD, WV], ['spread', R.SPREAD, EN], ['shield', R.SHIELD, EN], ['offspring', R.OFFSPRING, EN], ['shieldMult', R.SHIELD_MULT, L], ['heal', R.HEAL, EN],
+    ['road', R.ROAD, WV], ['spread', R.SPREAD, EN], ['projectiles', R.PROJECTILES, T], ['shield', R.SHIELD, EN], ['offspring', R.OFFSPRING, EN], ['shieldMult', R.SHIELD_MULT, L], ['heal', R.HEAL, EN],
   ];
   for (const [k, v, s] of sim) walk(v, `sim.${k}`, s, rs, out);
   return out.filter((f) => !SKIP_PATHS.has(f.path));

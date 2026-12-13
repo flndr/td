@@ -42,10 +42,10 @@ export interface SessionLog {
   startHash: string;
   speed: 1 | 2 | 3;
   commands: RecordedCommand[];
-  /** The tick and state hash when the log was taken, and frame()'s real-time remainder then (seconds of fight time
-   *  owed to the next frame: not game state, but the fight's stateHash counts it, so the replayer carries it over). */
+  /** The tick and state hash when the log was taken. */
   endTick: number;
   endHash: string;
+  /** Written by older recorders (frame()'s leftover real time); ignored: the state hash no longer counts it. */
   endAcc?: number;
 }
 
@@ -92,7 +92,7 @@ export function recordFight(fight: FightApi): Recorder {
     own.push(name);
   }
   F.__recording = true;
-  const log = (): SessionLog => ({ format: 'bfg-session', version: 1, ...head, commands: commands.slice(), endTick: f.tick, endHash: fightHash(f), endAcc: priv(f, 'acc', 0) });
+  const log = (): SessionLog => ({ format: 'bfg-session', version: 1, ...head, commands: commands.slice(), endTick: f.tick, endHash: fightHash(f) });
   return {
     log,
     json: () => JSON.stringify(log()),
@@ -123,7 +123,6 @@ export function replaySession(log: SessionLog): { fight: FightTest; hash: string
     fn.apply(f, args);
   });
   run(log.endTick);
-  if (log.endAcc !== undefined && 'acc' in f) (f as unknown as { acc: number }).acc = log.endAcc;
   const hash = fightHash(f);
   return { fight: f, hash, same: hash === log.endHash };
 }

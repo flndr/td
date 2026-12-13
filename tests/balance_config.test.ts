@@ -183,6 +183,20 @@ describe('apply and restore', () => {
     expect(campaignWave(25).budget).toBe(budget);
   });
 
+  test('projectiles (rules.ts PROJECTILES) are reachable and change the fight', () => {
+    expect(findTunable('sim.projectiles.bulletSpeed')!.value).toBe(R.PROJECTILES.bulletSpeed);
+    expect(tunables('sim.projectiles').map((t) => t.path)).toEqual(['sim.projectiles.bulletSpeed', 'sim.projectiles.missileTurn', 'sim.projectiles.missileTurnGrowth', 'sim.projectiles.shellBase', 'sim.projectiles.shellSpeed']);
+    expect(validateConfig(cfg([{ path: 'sim.projectiles.shellSpeed', value: 0 }])).ok).toBe(false);
+    const before = play();
+    const changed = withConfig(cfg([{ path: 'sim.projectiles.shellSpeed', value: 2 }, { path: 'sim.projectiles.bulletSpeed', value: 6 }]), () => {
+      expect(R.PROJECTILES.shellSpeed).toBe(2);
+      return play();
+    });
+    expect(changed.state).not.toBe(before.state);
+    expect(R.PROJECTILES.shellSpeed).toBe(9);
+    expect(play().state).toBe(before.state);
+  });
+
   test('a second configuration is refused while one is applied; withConfig restores after a throw', () => {
     const h = applyConfig(cfg([{ path: 'weapon.cannon.base.damage', value: 1 }]));
     expect(() => applyConfig(cfg([{ path: 'weapon.arc.base.damage', value: 1 }]))).toThrow(/still applied/);

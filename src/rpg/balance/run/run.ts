@@ -10,9 +10,9 @@ import { attachPolicy } from '../policy/attach';
 import { applyConfig, configHash, productionConfig } from '../config/apply';
 import type { AppliedConfig } from '../config/types';
 import type { ModifierId, TierId } from '../../contract';
-import { createTestFight, loadFight } from '../../sim/fight';
+import { createTestFight } from '../../sim/fight';
 import { TICK, type EnemyKind, type FightTest, type SpawnOpts } from '../../sim/contract';
-import { GATE, START_GOLD } from '../../sim/rules';
+import { START_GOLD } from '../../sim/rules';
 import { createTelemetry } from '../../sim/telemetry';
 import { collectTelemetry } from '../telemetry/collect';
 import { placeBuild, pointsSpent, type Placed } from '../scenario/build';
@@ -111,18 +111,15 @@ function runApplied(s: BalanceScenario, options: RunOptions, cfgHash: string, cf
   const maxTicks = options.maxTicks ?? MAX_TICKS;
   const tm = createTelemetry(detail);
   const startGold = s.gold ?? START_GOLD;
-  const fopts = { seed, startGold, difficulty: s.difficulty, defaultTargeting: true, waypoints: boardWaypoints(s.board), telemetry: tm };
-  let f: FightTest = createTestFight(fopts);
   const waves = s.waves ?? null;
+  const defeat = (s.stop ?? {}).defeat ?? true;
+  // lastWave: the timer sends nothing after the scenario's last wave; noDefeat: the gate cannot end the run (a leak
+  // still costs its whole gate value in the statistics, the events and the telemetry)
+  const f: FightTest = createTestFight({ seed, startGold, difficulty: s.difficulty, defaultTargeting: true, waypoints: boardWaypoints(s.board), telemetry: tm,
+    lastWave: waves ? waves.to : 0, noDefeat: !defeat });
   if (waves && waves.from > 1) {
-    if (f.setWave) {
-      const r = f.setWave(waves.from);
-      if (!r.ok) throw new Error(`scenario '${s.id}': starting at wave ${waves.from}: ${r.reason}`);
-    } else {
-      // an engine without setWave: the same fight from a save whose last wave is from - 1
-      f = loadFight({ v: 1, seed, rng: seed | 0, time: 0, tick: 0, wave: waves.from - 1, started: false, gold: startGold, gate: GATE, nextId: 1,
-        stats: { kills: 0, leaked: 0, goldEarned: 0, dealt: 0, dropped: 0 }, towers: [] }, fopts) as FightTest;
-    }
+    const r = f.setWave!(waves.from);
+    if (!r.ok) throw new Error(`scenario '${s.id}': starting at wave ${waves.from}: ${r.reason}`);
   }
   const gold0 = f.gold;
 
@@ -147,36 +144,32 @@ function runApplied(s: BalanceScenario, options: RunOptions, cfgHash: string, cf
   const reader = f.subscribe();
   const stop = s.stop ?? {};
   const time = stop.time ?? DEFAULT_TIME[s.mode];
-  const defeat = stop.defeat ?? true;
   const wantClear = stop.cleared ?? true;
   const waveTarget = stop.waves ?? (waves ? waves.to - waves.from + 1 : Infinity);
   const firstWave = waves?.from ?? 1;
   const every = options.everyTicks ?? 60;
-  let next = 0, stoppedBy: RunOutcome['stoppedBy'] = 'ticks', held = false;
+  let next = 0, stoppedBy: RunOutcome['stoppedBy'] = 'ticks';
   const cleared = () => tally.wavesCleared.filter((w) => w >= firstWave && w <= toWave).length;
-  const holdWaves = () => { if (!held && f.wave >= toWave) { held = true; (f as unknown as { nextWaveIn: number }).nextWaveIn = Infinity; } };
 
-  if (waves && !player) { const r = f.callWave(); if (!r.ok) throw new Error(`scenario '${s.id}': first wave: ${r.reason}`); holdWaves(); }
+  if (waves && !player) { const r = f.callWave(); if (!r.ok) throw new Error(`scenario '${s.id}': first wave: ${r.reason}`); }
   for (let k = 0; ; k++) {
-    if (player && k % DECISION_TICKS === 0) { player.act(); holdWaves(); }
+    if (player && k % DECISION_TICKS === 0) player.act();
     const now = k * TICK + 1e-9;
     while (next < sched.length && sched[next].t <= now) {
       const x = sched[next++];
-      tally.spawned(f.spawn(x.enemy as EnemyKind, x.opts), x.threat);
+      tally.spawned(f.spawn(x.enemy as EnemyKind, { ...x.opts, threat: x.threat }), x.threat);
     }
     if (k >= maxTicks) { stoppedBy = 'ticks'; break; }
     f.step();
     tally.events(reader.drain());
     tally.scan(f.enemies);
-    holdWaves();
-    if (!defeat && f.gate < f.gateMax && !f.over) (f as unknown as { gate: number }).gate = f.gateMax;
     if (options.observe && (k + 1) % every === 0) options.observe(f, k + 1);
     if (f.over) { stoppedBy = 'defeat'; break; }
     if (waves && cleared() >= waveTarget) { stoppedBy = f.campaign?.won ? 'won' : 'waves'; break; }
     if (wantClear && next >= sched.length && (sched.length > 0 || waves) && f.enemies.length === 0 && (!waves || cleared() >= waveTarget)) { stoppedBy = 'cleared'; break; }
     if (time !== undefined && f.time >= time - 1e-9) { stoppedBy = 'time'; break; }
     if (!waves && s.mode === 'game' && stop.waves !== undefined && cleared() >= stop.waves) { stoppedBy = 'waves'; break; }
-    if (waves && !player && waves.callEarly && f.enemies.length === 0 && f.canCall && f.wave < toWave) { f.callWave(); holdWaves(); }
+    if (waves && !player && waves.callEarly && f.enemies.length === 0 && f.canCall && f.wave < toWave) f.callWave();
   }
   reader.close();
   const tel = tm ? collectTelemetry(tm.close(f)) : null;

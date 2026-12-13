@@ -222,7 +222,7 @@ function lance() {
   const muzzles = [R.muzzle(head, 0, gy, b.zm + 0.01)];
   const hp = R.hardPoints({
     top: [[-0.07, H.yt + 0.04, -0.2], [0.07, H.yt + 0.04, -0.2]], roofY: H.yt + 0.04,
-    sides: [{ p: [-H.w / 2 - 0.005, 0.15, -0.12], n: [-1, 0, 0] }, { p: [H.w / 2 + 0.005, 0.15, -0.12], n: [1, 0, 0] }],
+    sides: [{ p: [-H.w / 2 - 0.015, 0.15, -0.12], n: [-1, 0, 0] }, { p: [H.w / 2 + 0.015, 0.15, -0.12], n: [1, 0, 0] }],   // outside the feed hoses
     // the caged run: r is the envelope over the four rails
     barrels: [{ x: 0, y: gy, z0: zb0 + 0.04, z1: b.zc1 - 0.01, r: rr + 0.01, flare: b.rn }],
     back: [0, 0.15, cz - 0.07],
@@ -308,8 +308,10 @@ function storm() {
   plan.push([half * 0.8, zb - 0.03], [-half * 0.8, zb - 0.03]);
   plan.reverse();
   const ybar = gy - bh / 2;
-  head.add(K.at(R.prism(plan, bh, M.plate2, 0.014), 0, ybar, 0));
-  head.add(K.at(R.prism(plan.map(([x, z]) => [x * 0.92, zb + (z - zb) * 0.85]), 0.02, M.plate, 0.007), 0, ybar + bh - 0.004, 0));
+  head.add(K.at(R.prism(plan, bh, M.plateDark, 0.014), 0, ybar, 0));
+  head.add(K.at(R.prism(plan.map(([x, z]) => [x * 0.92, zb + (z - zb) * 0.85]), 0.02, M.plate2, 0.007), 0, ybar + bh - 0.004, 0));
+  head.add(R.onFace(R.vents(0.1, 0.04, 4, { vertical: true, slotLit: 'cyan' }), [0, ybar + bh + 0.017, zb + 0.03], [0, 1, 0]));
+  head.add(R.bolts([-0.2, ybar + bh + 0.017, zb - 0.01], [0.2, ybar + bh + 0.017, zb - 0.01], 6, [0, 1, 0], 0.0055));
   for (const sx of [-1, 1]) {
     const s = R.strip(0.12, 0.013, 'orange'); R.onFace(s, [sx * 0.13, ybar + bh + 0.017, zb + 0.03], [0, 1, 0]); head.add(s);
     head.add(R.onFace(R.strip(0.06, 0.011, 'cyan'), [sx * (half - 0.004), gy, zb + 0.02], [sx * 0.9, 0, 0.45]));
@@ -333,7 +335,7 @@ function storm() {
   const rx = H.w / 2 + 0.005;
   for (const sx of [-1, 1]) head.add(radiator(sx, sx * rx, 0.1, -0.1, 5, 0.22));
   for (const sx of [-1, 1]) head.add(K.at(stack(0.12, 0.03), sx * 0.075, H.yt + 0.02, H.zb + 0.03));
-  for (const sx of [-1, 1]) head.add(coolant([[sx * 0.075, H.yt + 0.09, H.zb + 0.05], [sx * 0.2, H.yt + 0.03, -0.02], [sx * 0.19, gy + 0.03, H.zf + 0.05]], 0.012, [0.5]));
+  for (const sx of [-1, 1]) head.add(coolant([[sx * 0.215, 0.12, -0.22], [sx * 0.225, 0.15, -0.0], [sx * 0.2, gy + 0.02, H.zf + 0.05]], 0.012, [0.5]));
   const hp = R.hardPoints({
     top: [[-0.08, H.yt + 0.04, -0.06], [0.08, H.yt + 0.04, -0.06]], roofY: H.yt + 0.04,
     sides: [{ p: [-rx - 0.065, 0.15, -0.1], n: [-1, 0, 0] }, { p: [rx + 0.065, 0.15, -0.1], n: [1, 0, 0] }],

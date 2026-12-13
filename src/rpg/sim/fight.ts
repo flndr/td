@@ -1358,6 +1358,7 @@ class Fight implements FightTest {
     tm.tickEnd(TICK, this.enemies.length, this.projectiles.length, fields, this.el.zones.length, this.delayed.length, w.enemy + w.tower + w.deaths, this.rt.waiting);
   }
 
+  private readonly tmRange: number[] = [];
   /** FULL telemetry, after a tick: statuses alive; every SAMPLE_TICKS ticks the enemies inside some tower's range;
    *  every GROUP_TICKS ticks the enemies within GROUP_RADIUS of each enemy. Reads only. */
   private tmSample(tm: TelemetryRecorder): void {
@@ -1372,10 +1373,15 @@ class Fight implements FightTest {
     tm.statusesAlive(statuses);
     if (this.tick % SAMPLE_TICKS === 0) {
       const dt = SAMPLE_TICKS * TICK;
+      const T = this.towers, n = this.tmRange;
+      n.length = T.length; n.fill(0);
       for (const e of this.enemies) {
         if (!e.alive) continue;
-        for (const t of this.towers) if (this.inReach(t, e, t.rangeTiles)) { tm.inRange(e.arch, dt); break; }
+        let any = false;
+        for (let i = 0; i < T.length; i++) if (this.inReach(T[i], e, T[i].rangeTiles)) { any = true; n[i]++; }
+        if (any) tm.inRange(e.arch, dt);
       }
+      for (let i = 0; i < T.length; i++) { const r = T[i].tm; if (r) tm.towerInRange(r, n[i], dt); }
     }
     if (this.tick % GROUP_TICKS === 0) {
       let n = 0, sum = 0, max = 0;
@@ -2539,7 +2545,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     const m = Math.min(tiles, Math.max(0, left), e.d);
     if (m <= 0) return;
     e.pushed += m; e.d -= m; e.pushAt = this.time;
-    if (this.tm) this.tm.status(SK.push, e.arch, t ? t.tm : null);
+    if (this.tm) { this.tm.status(SK.push, e.arch, t ? t.tm : null); if (t && t.tm) this.tm.pushed(t.tm, m); }
     if (e.pushTick !== this.tick) { e.pushTick = this.tick; e.pushSum = 0; }
     e.pushSum += m;
     if (e.pushSum > this.moved) this.moved = e.pushSum;
@@ -2701,6 +2707,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
         const hits = copyInto(this.blastHits, list);   // resolve may run queries through hooks (runAction never nests)
         let hitN = 0;
         for (const o of hits) if (o.id !== a.exclude && o.alive) hitN++;
+        if (this.tm && t.tm) this.tm.blast(t.tm, hitN);
         this.group = a.group; this.groupSize = hitN;
         for (const o of hits) {
           if (o.id === a.exclude || !o.alive) continue;
@@ -2907,6 +2914,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     for (const o of this.fields) if (o.owner === t && o.alive) mine++;
     if (mine >= LIMITS.zonesPerTower) { this.drop('zones'); z.until = -1; z.alive = false; return z; }
     this.fields.push(z);
+    if (this.tm && t.tm) this.tm.field(t.tm);
     return z;
   }
 
@@ -2937,6 +2945,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
       this.newRoot();
       const inside = z.line ? this.queryLine(z.x, z.y, z.x1, z.y1, z.r) : this.query(z.x, z.y, z.r, true, null);
       const list = copyInto(this.zoneHits, inside, LIMITS.areaTargets);
+      if (this.tm && t.tm) this.tm.fieldTick(t.tm, list.length);
       for (const e of list) {
         if (z.once) { if (z.hitIds.includes(e.id)) continue; z.hitIds.push(e.id); }
         if (z.dps > 0) this.resolve(t, e, z.dps * (z.once ? 1 : z.every), 'zone', bit('zone') | (z.inst ? z.inst.makes : 0), 1, null, 0, z.mechanic, 0, 1, false, 0, 1, z.source);

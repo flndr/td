@@ -4,6 +4,7 @@
 //
 // Browser-safe: no `node:` or `Bun` imports.
 import { ELEMENTS, PAIRS, WEAPONS } from '../../data';
+import { RULES } from '../../data/rules';
 import type { NodeDef } from '../../contract';
 import type { Cause } from '../../sim/contract';
 import {
@@ -53,8 +54,11 @@ function pointsOf(ranks: Readonly<Record<string, number>>): { primary: number; s
   const out = { primary: 0, secondary: 0, pairing: 0, keystones: 0, element: 0 };
   for (const id of Object.keys(ranks).sort()) {
     const n = NODES.get(id), rk = ranks[id] ?? 0;
-    if (!n || rk <= 0) continue;
-    const cost = n.cost.slice(0, rk).reduce((a, b) => a + b, 0);
+    // the model's rule (the sheet's pointsSpent): a tree's free root costs nothing (the weapon root p:<w>/root has kind
+    // 'attribute'), the second weapon's gateway the rule's price
+    if (!n || rk <= 0 || n.kind === 'root' || id.endsWith('/root')) continue;
+    let cost = 0;
+    for (let k = 1; k <= rk; k++) cost += n.kind === 'gateway' ? RULES.gateway.cost : n.cost[k - 1] ?? n.cost[n.cost.length - 1] ?? 0;
     const tree = id[0];
     if (tree === 'e') out.element += cost;
     else if (n.kind === 'keystone' || n.kind === 'hybridKeystone') out.keystones += cost;
@@ -124,6 +128,10 @@ function tower(t: RawTower, end: number, full: boolean): TowerTelemetry {
       threatPerPoint: ratio(threat, pts.primary + pts.secondary + pts.pairing + pts.keystones + pts.element),
     },
     statuses: named(STATUS_KINDS, t.statuses),
+    blasts: { count: t.blasts ?? 0, enemies: t.blastHits ?? 0, perBlast: ratio(t.blastHits ?? 0, t.blasts ?? 0) },
+    fields: { count: t.fields ?? 0, enemyTicks: t.fieldEnemyTicks ?? 0 },
+    pushTiles: r6(t.pushTiles ?? 0),
+    coverage: full ? { seconds: r6(t.inRangeSeconds ?? 0), enemySeconds: r6(t.enemySecondsInRange ?? 0) } : null,
     progress: {
       levels: t.levels.map(([level, time, wave]) => ({ level, time: r6(time), wave })),
       unlocks: t.unlocks.map(([what, time, wave]) => ({ what, kind: unlockKind(what), time: r6(time), wave })),

@@ -163,9 +163,13 @@ capped health damage (already applied when the damage is asked: not separable).
 | `effectiveDps` | `damage.effective` over the seconds it stood (measured). `sheetDps` is the sheet's direct DPS (theoretical). |
 | `kills` | Its killing hits (damage it caused through its element counts as its own). |
 | `threatEliminated` | Threat of what it killed plus `threatUnborn`: offspring never born because it killed the parent first. |
-| `investment` | Gold (price and training; moving fees apart), level, weapon points by tree (primary lanes and forms' upgrades, the lent mastery, the pairing, keystones and synergies) and element points, from the data's node costs; experience settled and by source. |
+| `investment` | Gold (price and training; moving fees apart), level, weapon points by tree (primary lanes and forms' upgrades, the lent mastery, the pairing, keystones and synergies) and element points, by the model's own rule: every owned node's costs, a tree's free root nothing (also the weapon root `p:<weapon>/root`), the second weapon's gateway the rule's price. `points.weapon` equals the sheet's `pointsSpent` and `points.element` its `element.pointsSpent` (tested); experience settled and by source. |
 | `efficiency` | `damagePerGold`, `threatPerGold`, `threatPerPoint`; null where the investment is 0. Never merged into one score. |
 | `statuses` | Statuses it put on (below). |
+| `blasts` | Weapon explosions it set off (`ctx.explode` that went off; cancelled ones and element explosions not counted): `count`, `enemies` hit in all (after the area cap, the excluded enemy left out), `perBlast` = enemies / count (null with none). |
+| `fields` | Weapon fields it made (`ctx.zone`; one refused by the per-tower limit not counted): `count`, and `enemyTicks`, the enemies inside at each field pulse (after the area cap), summed. |
+| `pushTiles` | Tiles its weapon pushes moved enemies back along the lane (after the boss rule's push budget). |
+| `coverage` | FULL (null at totals), sampled every 6 ticks: `seconds` with at least one enemy inside its live range, `enemySeconds` inside it. |
 | `progress` | Levels reached (time, wave) and every build step bought (node id at its first rank, `secondary:<weapon>`, `element:<element>`), with its kind (`form`, `synergy`, `keystone`, `secondary`, `element`, `lane` ...). |
 
 A tower placed with the test control (`setLevel`) records the levels it was given at the time it was given them; its

@@ -153,6 +153,18 @@ export interface RawTower {
   threatUnborn: number;
   /** Statuses it put on (STATUS_KINDS). */
   statuses: number[];
+  /** Weapon explosions it set off (ctx.explode that went off; element explosions not counted) and the enemies they
+   *  hit together; weapon fields it made (ctx.zone, refused ones not counted) and enemy-ticks inside them (enemies
+   *  inside at each field pulse, after the area cap); tiles its weapon pushes moved enemies back. */
+  blasts: number;
+  blastHits: number;
+  fields: number;
+  fieldEnemyTicks: number;
+  pushTiles: number;
+  /** FULL, sampled every SAMPLE_TICKS ticks: seconds with at least one enemy inside its live range, and enemy-seconds
+   *  inside it (0 at 'totals'). */
+  inRangeSeconds: number;
+  enemySecondsInRange: number;
   /** Damage by cause (TM_CAUSES rows) and by build source (TM_SOURCES rows). */
   damage: DamageRows;
   bySource: DamageRows;
@@ -386,7 +398,8 @@ export class TowerRec {
       id, weapon, c, r, born, bornWave: wave, sold: null, price: 0, training: 0, moves: 0, level: 1, xp: 0, secondary: null, element: null,
       ranks: {}, points: 0, elementPoints: 0, sheetDps: 0, sheetDamage: 0, xpSettled: 0, xpBy: [], levels: [], unlocks: [], shots: [], shotsHit: [],
       fireCancelled: 0, missed: 0, missedDamage: 0, acquired: 0, switched: 0, lost: 0, ticksFiring: 0, ticksCharging: 0, ticksNoTarget: 0, ticksPaused: 0,
-      kills: 0, threatKilled: 0, threatUnborn: 0, statuses: [], damage: [], bySource: [],
+      kills: 0, threatKilled: 0, threatUnborn: 0, statuses: [], blasts: 0, blastHits: 0, fields: 0, fieldEnemyTicks: 0, pushTiles: 0,
+      inRangeSeconds: 0, enemySecondsInRange: 0, damage: [], bySource: [],
     };
     this.byEnemy = full ? new Float64Array(NA * NF) : null;
     this.byName = full ? new Map() : null;
@@ -659,6 +672,12 @@ export class TelemetryRecorder {
     K.slowLoss += slowLoss; K.stunLoss += stunLoss;
   }
   inRange(arch: string, seconds: number): void { this.kinds[archIndex(arch)].inRange += seconds; }
+  /** FULL: one sample of a tower's range: `n` enemies inside it, worth `seconds`. */
+  towerInRange(t: TowerRec, n: number, seconds: number): void { if (n > 0) { t.raw.inRangeSeconds += seconds; t.raw.enemySecondsInRange += n * seconds; } }
+  blast(t: TowerRec, hits: number): void { t.raw.blasts++; t.raw.blastHits += hits; }
+  field(t: TowerRec): void { t.raw.fields++; }
+  fieldTick(t: TowerRec, enemies: number): void { t.raw.fieldEnemyTicks += enemies; }
+  pushed(t: TowerRec, tiles: number): void { t.raw.pushTiles += tiles; }
 
   /* ---------------------------------------------------------------- elements (the element core calls these) */
 

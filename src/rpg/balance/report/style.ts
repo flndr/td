@@ -146,6 +146,7 @@ details.repro summary{cursor:pointer;font-size:13px;color:var(--ink2)}
 .notes{font-size:13px;color:var(--ink2)}
 .chg-up .mk,.chg-down .mk{font-weight:700}
 tr.chg-clear td{background:var(--wash)}
+tr.lz td{color:var(--ink2);font-style:italic;text-align:left}
 .hidden{display:none!important}
 @media (max-width:600px){body{font-size:14.5px}main{padding:4px 6px 30px}section.s{padding:10px 10px 8px;border-radius:8px}header.top h1{font-size:19px}
 table.g th:first-child,table.g td:first-child{max-width:120px;min-width:92px}
@@ -169,6 +170,32 @@ for(var i=0;i<tb.length;i++)tb[i].addEventListener('click',function(){setTheme(t
 var saved=null;try{saved=localStorage.getItem('bfg-report-theme');}catch(e){}
 if(saved&&saved!=='auto'){root.setAttribute('data-theme',saved);}
 for(var i=0;i<tb.length;i++)tb[i].setAttribute('aria-pressed',String(tb[i].getAttribute('data-t')===(saved||'auto')));
+// lazy rows: tables with many rows carry their cells as JSON; the rows are built when the table is shown
+var GL={target:'\u25CE'};
+function lzCell(col,c){var cls=[];if(c.h)cls.push('hc '+c.h);if(col.p==='target')cls.push('pt');else if(col.p==='hypothesis')cls.push('ph');if(c.m===0)cls.push('miss');if(col.t)cls.push('t');
+ var s=c.v===null?'<span class="v" title="no value">\u2014</span>':'<span class="v">'+(col.g?'<span class="gl" aria-hidden="true">'+col.g+'</span>':'')+esc(c.v)+'</span>';
+ if(c.i)s+='<span class="iv">'+esc(c.i)+'</span>';if(c.b&&c.b!==c.v)s+='<span class="bd">'+esc(c.b)+'</span>';
+ if(c.t!==undefined)s+='<span class="tg">'+GL.target+' '+esc(c.t)+(c.m===1?'<span class="mk" title="meets the target"> \u2713</span>':c.m===0?'<span class="mk" title="does not meet the target"> \u2715</span>':'')+'</span>';
+ else if(c.m===0)s+='<span class="tg"><span class="mk">\u2715</span> misses</span>';
+ if(c.r)s+='<span class="bd">'+esc(c.r)+'</span>';if(!c.h&&c.o&&c.v===null)s+='<span class="bd">'+esc(c.o)+'</span>';
+ return {cls:cls.join(' '),html:s};}
+function lzAria(row,col,c){var b=[row+', '+col.l,(c.v===null?'no value':c.v)+' ('+col.p+')'];if(c.i)b.push('interval '+c.i);var m=[];if(c.n!==undefined)m.push(c.n+' runs');if(c.d!==undefined)m.push('sd '+c.d);if(m.length)b.push(m.join(', '));
+ if(c.b)b.push('band '+c.b);if(c.t!==undefined)b.push('target '+c.t+(c.m===1?', met':c.m===0?', not met':''));else if(c.m===0)b.push('does not meet its target');if(c.r)b.push('STATS: '+c.r);if(c.o)b.push(String(c.o).replace(/;/g,','));return b.join('; ');}
+function build(tb){if(!tb||!tb.getAttribute('data-lazy'))return;var src=d.getElementById(tb.getAttribute('data-lazy'));tb.removeAttribute('data-lazy');if(!src)return;
+ var data=JSON.parse(src.textContent),out=[];
+ data.rows.forEach(function(r){var h='<tr data-row="'+esc(r[0]+' '+r[1]+' '+r[2])+'"><td class="t"><span>'+esc(r[0])+'</span>'+(r[1]?'<span class="grp">'+esc(r[1])+'</span>':'')+'</td>';
+  for(var i=0;i<data.cols.length;i++){var col=data.cols[i],c=r[i+3],x=lzCell(col,c);var more=(c.n!==undefined||c.i||c.b||c.t!==undefined||c.m!==undefined||c.r||c.o);
+   h+='<td'+(x.cls?' class="'+x.cls+'"':'')+(c.s!==undefined?' data-v="'+c.s+'"':'')+(more?' tabindex="0" aria-label="'+esc(lzAria(r[0],col,c))+'"':'')+'>'+x.html+'</td>';}
+  out.push(h+'</tr>');});
+ tb.innerHTML=out.join('');}
+function buildHtml(el){var id=el.getAttribute('data-lazyhtml');if(!id)return;el.removeAttribute('data-lazyhtml');var src=d.getElementById(id);if(src)el.innerHTML=JSON.parse(src.textContent);}
+function buildIn(el){if(!el)return;if(el.matches&&el.matches('tbody[data-lazy]'))build(el);if(el.matches&&el.matches('[data-lazyhtml]'))buildHtml(el);
+ if(el.querySelectorAll){el.querySelectorAll('[data-lazyhtml]').forEach(buildHtml);el.querySelectorAll('tbody[data-lazy]').forEach(build);}}
+d.querySelectorAll('details').forEach(function(x){x.addEventListener('toggle',function(){if(x.open)buildIn(x);});});
+var LZ='tbody[data-lazy],[data-lazyhtml]';
+if('IntersectionObserver' in window){var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){io.unobserve(e.target);if(!e.target.closest('details:not([open])'))buildIn(e.target);}});},{rootMargin:'800px 0px'});
+ d.querySelectorAll(LZ).forEach(function(x){io.observe(x);});}
+else d.querySelectorAll(LZ).forEach(function(x){if(!x.closest('details:not([open])'))buildIn(x);});
 // sorting
 function key(td){if(!td)return '';var v=td.getAttribute('data-v');if(v!==null&&v!==''&&!isNaN(+v))return +v;return (td.textContent||'').trim().toLowerCase();}
 d.querySelectorAll('table.g').forEach(function(tbl){
@@ -178,7 +205,7 @@ d.querySelectorAll('table.g').forEach(function(tbl){
    var dir=th.getAttribute('aria-sort')==='ascending'?'descending':'ascending';
    ths.forEach(function(o){o.removeAttribute('aria-sort');var a=o.querySelector('.arrow');if(a)a.textContent='';});
    th.setAttribute('aria-sort',dir);var ar=th.querySelector('.arrow');if(ar)ar.textContent=dir==='ascending'?'\\u25B2 low first':'\\u25BC high first';
-   var body=tbl.tBodies[0],rows=Array.prototype.slice.call(body.rows);
+   build(tbl.tBodies[0]);var body=tbl.tBodies[0],rows=Array.prototype.slice.call(body.rows);
    rows.sort(function(x,y){var a=key(x.cells[ci]),b2=key(y.cells[ci]);
     var ae=a===''||a===undefined,be=b2===''||b2===undefined;if(ae&&be)return 0;if(ae)return 1;if(be)return -1;
     var r=(typeof a==='number'&&typeof b2==='number')?a-b2:String(a).localeCompare(String(b2));return dir==='ascending'?r:-r;});
@@ -189,7 +216,7 @@ d.querySelectorAll('table.g').forEach(function(tbl){
 d.querySelectorAll('[data-filter-for]').forEach(function(inp){
  var tgt=d.getElementById(inp.getAttribute('data-filter-for'));if(!tgt)return;
  var count=d.getElementById(inp.getAttribute('data-filter-for')+'-n');
- inp.addEventListener('input',function(){var q=inp.value.trim().toLowerCase(),shown=0;
+ inp.addEventListener('input',function(){buildIn(tgt);var q=inp.value.trim().toLowerCase(),shown=0;
   var items=tgt.querySelectorAll('[data-row]');
   items.forEach(function(r){var ok=!q||(r.getAttribute('data-row')||'').toLowerCase().indexOf(q)>=0;r.classList.toggle('hidden',!ok);if(ok)shown++;});
   if(count)count.textContent=shown+' of '+items.length+' shown';});

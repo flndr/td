@@ -88,6 +88,13 @@ export interface TowerTelemetry {
   /** Per gold and per point (null where the investment is 0). */
   efficiency: { damagePerGold: number | null; threatPerGold: number | null; threatPerPoint: number | null };
   statuses: Record<string, number>;
+  /** Weapon explosions (count, enemies hit in all, enemies per explosion), weapon fields (count, enemy-ticks inside),
+   *  tiles its pushes moved enemies back. */
+  blasts: { count: number; enemies: number; perBlast: number | null };
+  fields: { count: number; enemyTicks: number };
+  pushTiles: number;
+  /** FULL (null at 'totals'), sampled: seconds with an enemy inside its live range, enemy-seconds inside it. */
+  coverage: { seconds: number; enemySeconds: number } | null;
   progress: { levels: { level: number; time: number; wave: number }[]; unlocks: { what: string; kind: string; time: number; wave: number }[] };
 }
 

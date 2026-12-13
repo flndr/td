@@ -189,6 +189,13 @@ function gridTable(r: BenchmarkResult, t: BenchTable, id: string, heat: Scale | 
   const uniform = !!heat && t.columns.length > 3 && t.columns.every((c) => (c.unit ?? '') === (t.columns[0].unit ?? '') && c.provenance === t.columns[0].provenance);
   const corner = uniform ? `<span class="unit">every cell${t.columns[0].unit ? `: ${esc(t.columns[0].unit)}` : ''}</span>${pvChip(t.columns[0].provenance)}` : '';
   const head = `<thead><tr><th scope="col" class="t"><button type="button" class="sort">${corner}${esc(t.rowLabel || 'row')}<span class="arrow" aria-hidden="true"></span></button></th>${t.columns.map((c) => headCell(c, textCol(c) && !heatCols.has(c.key) ? 't' : '', uniform)).join('')}</tr></thead>`;
+  if (t.rows.length > LAZY) {
+    // Many rows: the cells go in as compact JSON and the page's script builds the rows when the table is opened or
+    // scrolled near (the page opens fast on a phone). The rows built are the same as those made here.
+    const cols = t.columns.map((col) => ({ l: col.label, p: col.provenance, g: col.provenance === 'measured' ? '' : GLYPH[col.provenance], t: textCol(col) && !heatCols.has(col.key) ? 1 : 0, h: heatCols.has(col.key) ? 1 : 0 }));
+    const rows = t.rows.map((row) => [row.label, row.group ?? '', row.key, ...t.columns.map((col) => lazyCell(col, cellOf(row.cells[col.key]), heat && heatCols.has(col.key) ? heat.classOf(cellOf(row.cells[col.key])) ?? 'none' : null))]);
+    return `<div class="scroll"><table class="g${heat ? ' heat' : ''}" id="${id}"><caption class="hidden">${esc(t.title)}</caption>${head}<tbody data-lazy="${id}-d"><tr class="lz"><td colspan="${t.columns.length + 1}">${t.rows.length} rows: they appear when this table is shown.</td></tr></tbody></table></div><script type="application/json" id="${id}-d">${scriptJson({ cols, rows })}</script>`;
+  }
   const body = t.rows.map((row) => {
     const cells = t.columns.map((col) => {
       const c = cellOf(row.cells[col.key]);
@@ -201,6 +208,34 @@ function gridTable(r: BenchmarkResult, t: BenchTable, id: string, heat: Scale | 
     return `<tr data-row="${esc(`${row.label} ${row.group ?? ''} ${row.key}`)}">${rowHead(row.label, row.group)}${cells}</tr>`;
   }).join('');
   return `<div class="scroll"><table class="g${heat ? ' heat' : ''}" id="${id}"><caption class="hidden">${esc(t.title)}</caption>${head}<tbody>${body}</tbody></table></div>`;
+}
+
+/** A part of the page kept as a JSON string and put in place by the page's script when it is shown (opened or
+ *  scrolled near): a long page opens fast on a phone. */
+function lazyHtml(html: string, placeholder: string): string {
+  const id = nextId('h');
+  return `<div data-lazyhtml="${id}"><p class="notes lzp">${esc(placeholder)}</p></div><script type="application/json" id="${id}">${scriptJson(html)}</script>`;
+}
+
+/** Tables with more rows than this are built by the page's script when shown. */
+const LAZY = 20;
+
+/** One cell for the page's script: the texts already formatted, empty parts left out. */
+function lazyCell(col: BenchColumn, c: BenchCell, heatClass: string | null): Record<string, unknown> {
+  const u = col.unit ?? '';
+  const o: Record<string, unknown> = { v: c.value === null ? null : valueText(c, u) };
+  if (typeof c.value === 'number') o.s = c.value;
+  const iv = intervalText(c, u);
+  if (iv) o.i = iv;
+  if (typeof c.n === 'number') o.n = c.n;
+  if (typeof c.sd === 'number') o.d = fmtNumber(c.sd, u);
+  if (c.band) o.b = c.band;
+  if (c.target !== undefined && c.target !== null) o.t = String(c.target);
+  if (typeof c.meets === 'boolean') o.m = c.meets ? 1 : 0;
+  if (c.verdict) o.r = c.verdict.replace(/-/g, ' ');
+  if (c.note) o.o = c.note;
+  if (heatClass) o.h = heatClass;
+  return o;
 }
 
 function filterBox(id: string, rows: number, what: string): string {
@@ -248,7 +283,8 @@ function barsView(r: BenchmarkResult, t: BenchTable, id: string): string {
   const hasT = pts.some(({ c }) => typeof c.target === 'number');
   const hasI = pts.some(({ c }) => typeof c.low === 'number');
   const key = `<div class="scale"><span>Bars: ${esc(col.label)}${u ? ` (${esc(u)})` : ''}, ${pvChip(col.provenance)}</span>${hasI ? '<span>the thin dark line is the interval</span>' : ''}${hasT ? `<span>the dashed tick is the ${GLYPH.target} target</span>` : ''}</div>`;
-  return `${key}<div class="bars" id="${id}-bars">${items}</div>`;
+  const bars = `<div class="bars" id="${id}-bars">${items}</div>`;
+  return `${key}${pts.length > LAZY ? lazyHtml(bars, `${pts.length} bars: they appear when shown.`) : bars}`;
 }
 
 /* ---------------- curves ---------------- */
@@ -371,7 +407,7 @@ function findingsSection(b: ReportBundle): string {
       const byRule = new Map<string, ReportFinding[]>();
       for (const f of fs) { const k = f.rule ?? 'other'; byRule.set(k, [...(byRule.get(k) ?? []), f]); }
       const rules = [...byRule].sort((x, y) => y[1].length - x[1].length || (x[0] < y[0] ? -1 : 1));
-      groups.push(`<h3>${sevBadge(sev)} ${n} note${n === 1 ? '' : 's'}, by check</h3>${rules.map(([rule, xs]) => `<details class="fgroup" data-row="${esc(`${rule} ${ruleTitle.get(rule) ?? ''} ${xs.map((f) => `${f.title} ${f.subject ?? ''}`).join(' ')}`)}"><summary><b>${xs.length}</b> ${esc(ruleTitle.get(rule) ?? rule)} <code class="meta">${esc(rule)}</code></summary>${xs.map(findingBlock).join('')}</details>`).join('')}`);
+      groups.push(`<h3>${sevBadge(sev)} ${n} note${n === 1 ? '' : 's'}, by check</h3>${rules.map(([rule, xs]) => `<details class="fgroup" data-row="${esc(`${rule} ${ruleTitle.get(rule) ?? ''} ${xs.map((f) => `${f.title} ${f.subject ?? ''}`).join(' ')}`)}"><summary><b>${xs.length}</b> ${esc(ruleTitle.get(rule) ?? rule)} <code class="meta">${esc(rule)}</code></summary>${lazyHtml(xs.map(findingBlock).join(''), `${xs.length} notes: they appear when opened.`)}</details>`).join('')}`);
     }
     parts.push(`<div id="${id}">${groups.join('')}</div>`);
   }
@@ -381,7 +417,7 @@ function findingsSection(b: ReportBundle): string {
     parts.push(`<details class="repro"><summary>The ${F.rules.length} checks that ran: how many comparisons each made, how many fired, and how many flags luck alone would give</summary><div class="scroll"><table class="g" id="${nextId('r')}"><thead><tr>${th('check', 't')}${th('compared')}${th('fired')}${th('luck alone', 't')}${th('note', 't')}</tr></thead><tbody>${rows}</tbody></table></div></details>`);
   }
   if (F.skipped.length) parts.push(`<details class="repro"><summary>${F.skipped.length} check${F.skipped.length === 1 ? '' : 's'} could not run (their input is missing)</summary><ul class="tight notes">${F.skipped.map((x) => `<li>${esc(x.title)} <code>${esc(x.rule)}</code>: ${esc(x.reason)}</li>`).join('')}</ul></details>`);
-  if (F.gone.length) parts.push(`<details class="repro"><summary>${F.gone.length} finding${F.gone.length === 1 ? '' : 's'} gone since FINDINGS' earlier report</summary>${F.gone.map(findingBlock).join('')}</details>`);
+  if (F.gone.length) parts.push(`<details class="repro"><summary>${F.gone.length} finding${F.gone.length === 1 ? '' : 's'} gone since FINDINGS' earlier report</summary>${lazyHtml(F.gone.map(findingBlock).join(''), 'They appear when opened.')}</details>`);
   return parts.join('');
 }
 

@@ -2,7 +2,7 @@
 // estimate, the report and its hash, and the comparison with an earlier report. Pure; browser-safe.
 import { BENCH_SCHEMA, type BenchmarkResult } from '../bench/types';
 import { stableHash } from '../config/hash';
-import { resultKey, severityRank, type Facts, type Rule, type RuleContext } from './rule';
+import { findingId, resultKey, severityRank, type Facts, type Rule, type RuleContext } from './rule';
 import { RULES } from './rules';
 import { thresholdsWith, type Thresholds } from './thresholds';
 import { FINDINGS_SCHEMA, SEVERITIES, type Finding, type FindingSource, type FindingStatus, type FindingsReport, type RuleRun, type RuleSkipped, type Severity } from './types';
@@ -13,6 +13,8 @@ export interface FindingsOptions {
   /** Only these rules (ids, or a prefix ending in '.': 'strong.'). */
   rules?: readonly string[];
   configVersions?: Readonly<Record<string, number | null>>;
+  /** Results the caller left out (preferFull), repeated in the report. */
+  leftOut?: (FindingSource & { reason: string })[];
   /** The file each result came from, by `kind/id`. */
   files?: Readonly<Record<string, string>>;
 }
@@ -53,6 +55,63 @@ export function dedupe(list: readonly Finding[]): Finding[] {
   }
   return sortFindings([...by.values()]);
 }
+
+/** A result read from a quick setting ('quick' at the start of its id). */
+const isQuick = (r: BenchmarkResult): boolean => /^quick/.test(r.id);
+
+/** Leaves out a quick result when a result of the same kind that is not quick is there (the full setting measures
+ *  the same things with more seeds; reading both doubles every finding and lets the quick run's luck in). */
+export function preferFull(results: readonly BenchmarkResult[]): { kept: BenchmarkResult[]; leftOut: (FindingSource & { reason: string })[] } {
+  const full = new Set(results.filter((r) => !isQuick(r)).map((r) => r.kind));
+  const kept: BenchmarkResult[] = [], leftOut: (FindingSource & { reason: string })[] = [];
+  for (const r of results) {
+    if (isQuick(r) && full.has(r.kind)) leftOut.push({ kind: r.kind, id: r.id, hash: r.hash, reason: `a quick result; a full ${r.kind} is there` });
+    else kept.push(r);
+  }
+  return { kept, leftOut };
+}
+
+/** More than `above` findings of one rule in one table become one grouped finding: the count, the worst cases,
+ *  every member with its own id. Facts are never grouped. The group's id is stable: rule, kind, table, config. */
+export function groupFindings(list: readonly Finding[], above: number, shown: number): Finding[] {
+  const by = new Map<string, Finding[]>();
+  for (const f of list) {
+    const s = f.sources[0];
+    const k = f.side === 'fact' ? `single|${f.id}` : `${f.rule}|${s.kind}|${s.table ?? ''}|${f.config.id}`;
+    by.set(k, [...(by.get(k) ?? []), f]);
+  }
+  const out: Finding[] = [];
+  for (const [k, fs] of by) {
+    if (k.startsWith('single|') || fs.length <= above) { out.push(...fs); continue; }
+    const sorted = [...fs].sort((a, b) => severityRank(b.severity) - severityRank(a.severity) || (b.magnitude ?? 0) - (a.magnitude ?? 0) || (a.id < b.id ? -1 : 1));
+    const worst = sorted.slice(0, shown);
+    const top = sorted[0];
+    const counts = countOf(fs);
+    const s0 = top.sources[0];
+    const where = `${top.scenario.replace(/,.*$/, '').replace(/ \(.*$/, '')} (${s0.kind})`;
+    const sources = fs.flatMap((f) => f.sources).filter((x, i, a) => a.findIndex((y) => y.kind === x.kind && y.id === x.id && y.hash === x.hash) === i).map((x) => ({ ...x, row: undefined, column: undefined }));
+    const key = `${k}|group`;
+    out.push({
+      id: findingId(key), key, rule: top.rule, section: top.section, side: top.side,
+      title: `${fs.length} cases of "${ruleTitle(top.rule)}" in ${where}`,
+      seen: `${fs.length} cases in ${where} (${SEVERITIES.filter((x) => counts[x]).map((x) => `${counts[x]} ${x}`).join(', ')}); the worst: ${worst.map((f) => f.seen.replace(/\.$/, '')).join('; ')}.`,
+      subject: s0.table ?? top.subject, scenario: where, baseline: top.baseline,
+      figures: worst.flatMap((f) => f.figures.slice(0, 1).map((g) => ({ ...g, label: `${f.subject}: ${g.label}` }))),
+      config: top.config, engine: top.engine,
+      seeds: [...new Set(fs.flatMap((f) => f.seeds))].sort((a, b) => a - b),
+      severity: top.severity,
+      severityReason: `The worst member's severity (${top.severityReason.replace(/\.$/, '')}). ${counts.serious} serious, ${counts.look} look, ${counts.note} note in the group.`,
+      confidence: top.confidence,
+      repro: [...new Set(worst.map((f) => f.repro[0]).filter(Boolean))],
+      sources,
+      ...(top.magnitude !== undefined ? { magnitude: top.magnitude } : {}),
+      members: sorted.map((f) => ({ id: f.id, subject: f.subject, severity: f.severity, title: f.title, seen: f.seen })),
+    });
+  }
+  return out;
+}
+
+const ruleTitle = (id: string): string => RULES.find((r) => r.id === id)?.title ?? id;
 
 /** Most severe first, then by id. */
 export const sortFindings = (list: Finding[]): Finding[] =>
@@ -99,11 +158,11 @@ export function runFindings(results: readonly BenchmarkResult[], options: Findin
     rulesRan.push(run);
     all.push(...o.findings);
   }
-  const findings = dedupe(all);
+  const findings = sortFindings(groupFindings(dedupe(all), t.groupAbove, t.groupShown));
   const inputs: FindingSource[] = sorted.map((r) => ({ kind: r.kind, id: r.id, hash: r.hash, file: ctx.files[resultKey(r)] }));
   if (facts.sourceDifferences || facts.limits) inputs.push({ kind: 'targets', id: 'targets', hash: stableHash(JSON.stringify(facts)) });
   const thresholds = { hash: stableHash(JSON.stringify(t)), values: t };
-  const body: Omit<FindingsReport, 'hash'> = { schema: FINDINGS_SCHEMA, inputs, thresholds, rulesRan, rulesSkipped, findings, counts: countOf(findings) };
+  const body: Omit<FindingsReport, 'hash'> = { schema: FINDINGS_SCHEMA, inputs, thresholds, rulesRan, rulesSkipped, ...(options.leftOut?.length ? { leftOut: options.leftOut } : {}), findings, counts: countOf(findings) };
   return { ...body, hash: reportHash(body) };
 }
 
@@ -117,11 +176,14 @@ export function luck(checked: number, level: number): { level: number; expected:
 export function compareFindings(now: FindingsReport, earlier: FindingsReport, file?: string): FindingsReport {
   const before = new Map(earlier.findings.map((f) => [f.id, f]));
   const ids = new Set(now.findings.map((f) => f.id));
+  // a finding now inside a group (or a group now split up) is still there under its own id
+  const memberIds = new Set(now.findings.flatMap((f) => (f.members ?? []).map((m) => m.id)));
+  const earlierMembers = new Set(earlier.findings.flatMap((f) => (f.members ?? []).map((m) => m.id)));
   const status: Record<string, FindingStatus> = {};
-  for (const f of now.findings) status[f.id] = before.has(f.id) ? 'still-there' : 'new';
+  for (const f of now.findings) status[f.id] = before.has(f.id) || earlierMembers.has(f.id) ? 'still-there' : 'new';
   // a finding of a rule that did not run now (its input missing) is not "gone": we cannot tell
   const ranNow = new Set(now.rulesRan.map((r) => r.rule));
-  const gone = earlier.findings.filter((f) => !ids.has(f.id) && ranNow.has(f.rule));
+  const gone = earlier.findings.filter((f) => !ids.has(f.id) && !memberIds.has(f.id) && ranNow.has(f.rule));
   for (const f of gone) status[f.id] = 'gone';
   const counts = { new: 0, 'still-there': 0, gone: 0 } as Record<FindingStatus, number>;
   for (const s of Object.values(status)) counts[s]++;

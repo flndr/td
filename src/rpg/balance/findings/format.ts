@@ -29,6 +29,7 @@ export function formatFinding(f: Finding, status?: string): string {
     `  severity ${f.severity}: ${f.severityReason}`,
     `  confidence: ${f.confidence.text}`,
     `  config ${f.config.id}${f.config.version !== null ? ` version ${f.config.version}` : ''}${f.config.hash ? ` (${f.config.hash})` : ''}${f.seeds.length ? `, seeds ${seedText(f.seeds)}` : ''}`,
+    ...(f.members ? [`  members: ${f.members.length} (each with its own id in the JSON)`] : []),
     ...f.repro.slice(0, REPRO_SHOWN).map((c) => `  repro: ${c}`),
     ...(f.repro.length > REPRO_SHOWN ? [`  repro: ${f.repro.length - REPRO_SHOWN} more in the JSON (every seed and arm)`] : []),
   ];
@@ -61,6 +62,7 @@ export function formatReport(r: FindingsReport): string {
     out.push('', `== gone since the earlier report (${r.comparison.gone.length}) ==`);
     for (const f of r.comparison.gone) out.push(`${f.id} ${f.title} (${f.rule}, was ${f.severity})`);
   }
+  if (r.leftOut?.length) out.push('', `left out (${r.leftOut.length}): ${r.leftOut.map((x) => `${x.kind}/${x.id}`).join(', ')} (a full result of the same kind is there; --all reads them)`);
   out.push('', '== rules ==');
   for (const x of r.rulesRan) out.push(`ran ${x.rule}: ${x.checked} checked, ${x.fired} fired${x.luck ? `; ${x.luck.text}` : ''}${x.note ? ` (${x.note})` : ''}`);
   for (const x of r.rulesSkipped) out.push(`could not run ${x.rule}: ${x.reason}`);

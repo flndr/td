@@ -89,6 +89,8 @@ export interface FindingInput {
   cells?: BenchCell[];
   /** For facts: a hash of what was read. */
   factHash?: string;
+  /** How far past its threshold (orders the worst cases of a group). */
+  magnitude?: number;
 }
 
 /** Makes a finding: the stable id, the configuration, seeds and reproduction commands from the result. A figure
@@ -135,6 +137,7 @@ export function makeFinding(p: FindingInput): Finding {
     severityReason: reason,
     confidence: p.confidence,
     repro,
+    ...(p.magnitude !== undefined && Number.isFinite(p.magnitude) ? { magnitude: Math.round(p.magnitude * 1e4) / 1e4 } : {}),
     sources: [r
       ? { kind: r.kind, id: r.id, hash: r.hash, table: p.table?.id, row: p.row?.key, column: p.column?.key, file: p.ctx.files[resultKey(r)] }
       : { kind: 'targets', id: 'targets', hash: p.factHash ?? '' }],

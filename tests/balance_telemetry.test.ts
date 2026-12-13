@@ -221,6 +221,38 @@ describe('the state hash', () => {
   });
 });
 
+describe('investment and the per-tower area figures', () => {
+  test("points agree with the sheet's own pointsSpent and element.pointsSpent (free roots, the gateway's price)", () => {
+    const keys = [...BOARD, 'gunner/hyb/arc/thunderstorm', 'cannon/spec/heavy/el:poison:root'];
+    for (const level of [12, 20, 40]) {
+      const tm = createTelemetry('totals');
+      const f = createTestFight({ seed: 1, telemetry: tm });
+      const towers = board(f, level, keys);
+      const T = finishTelemetry(tm!, f);
+      T.towers.forEach((t, i) => {
+        expect(t.investment.points.weapon).toBe(towers[i].sheet.pointsSpent);
+        expect(t.investment.points.element).toBe(towers[i].sheet.element?.pointsSpent ?? 0);
+      });
+    }
+  });
+  test('blasts, enemies per blast, fields, pushes and range coverage per tower', () => {
+    const r = campaign('full', 28, 29, 16, 2);
+    const T = finishTelemetry(r.tm!, r.f);
+    const cannon = T.towers.find((t) => t.weapon === 'cannon')!;
+    expect(cannon.blasts.count).toBeGreaterThan(0);
+    expect(cannon.blasts.perBlast).toBe(Math.round((cannon.blasts.enemies / cannon.blasts.count) * 1e6) / 1e6);
+    for (const t of T.towers) {
+      expect(t.coverage).not.toBeNull();
+      expect(t.coverage!.seconds).toBeLessThanOrEqual(t.seconds + 1e-6);
+      expect(t.coverage!.enemySeconds).toBeGreaterThanOrEqual(t.coverage!.seconds);
+      expect(t.coverage!.seconds).toBeGreaterThan(0);
+    }
+    const pushes = T.towers.reduce((s, t) => s + t.pushTiles, 0), pushed = T.towers.reduce((s, t) => s + t.statuses.push, 0);
+    expect(pushes > 0).toBe(pushed > 0);
+    expect(T.towers.every((t) => t.fields.count >= 0 && t.fields.enemyTicks >= 0)).toBe(true);
+  });
+});
+
 describe('scenario options (FightOptions.lastWave, noDefeat)', () => {
   test('lastWave: no wave goes out by itself after it; noDefeat: the gate never ends the run', () => {
     // no towers: waves 30 and 31 walk through and break the gate

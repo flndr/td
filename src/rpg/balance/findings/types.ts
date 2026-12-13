@@ -29,9 +29,9 @@ export const SEVERITIES: readonly Severity[] = ['serious', 'look', 'note'];
  *  - fact:   a fact for the owner, not a defect (two sources disagree; a section 14 limit outside the brief's value). */
 export type FindingSide = 'strong' | 'weak' | 'target' | 'fact';
 
-/** Where a figure of a finding comes from: the benchmarks' four (measured, derived, target, hypothesis), and
- *  'game': a number of the game's own data (a threat cost, a limit), read, not measured and not a target. */
-export type FigureProvenance = Provenance | 'game';
+/** Where a figure of a finding comes from: the benchmarks' provenance (measured, derived, target, hypothesis, and
+ *  'game': a number of the game's own data, read, not measured and not a target). Kept as a name for REPORTS. */
+export type FigureProvenance = Provenance;
 
 /** One observed figure, with where it comes from (a report must never pass a target off as a measurement). */
 export interface FindingFigure {
@@ -113,6 +113,21 @@ export interface Finding {
   repro: string[];
   /** Where it was read; more than one when the same finding came out of several results (de-duplicated). */
   sources: FindingSource[];
+  /** How far past its threshold, in the rule's own terms (grades, times, margins): orders the worst cases of a
+   *  group. Not comparable between rules. */
+  magnitude?: number;
+  /** A grouped finding (one rule, one table, more than `groupAbove` findings): every member, worst first. The
+   *  members keep their own stable ids, so a report can still say which one is new or gone. */
+  members?: FindingMember[];
+}
+
+/** One finding inside a grouped finding. */
+export interface FindingMember {
+  id: string;
+  subject: string;
+  severity: Severity;
+  title: string;
+  seen: string;
 }
 
 /** A finding's place against an earlier report (`--against`). */
@@ -164,6 +179,9 @@ export interface FindingsReport {
   thresholds: { hash: string; values: unknown };
   rulesRan: RuleRun[];
   rulesSkipped: RuleSkipped[];
+  /** Results read but left out: a quick result when a full one of the same kind is there (the command's --all keeps
+   *  them). */
+  leftOut?: (FindingSource & { reason: string })[];
   /** Most severe first, then by id. De-duplicated: one finding per id. */
   findings: Finding[];
   counts: Record<Severity, number>;

@@ -56,6 +56,13 @@ export interface Thresholds {
   /** threat.cost: the game's threat cost against the measured one, as a ratio either way, and for 'serious'. */
   threatRatio: number;
   threatSerious: number;
+  /** More findings than this from one rule in one table become one grouped finding (the count and the worst
+   *  cases; every member listed with its own id). */
+  groupAbove: number;
+  /** How many worst cases a grouped finding names in its sentence. */
+  groupShown: number;
+  /** wave.kind: a kind of wave whose mean difficulty (0 to 1) lies this far above the median of the other kinds. */
+  kindGap: number;
   /** The column keys each rule reads, by meaning. Compared without case, '-', '_' or spaces. */
   columns: ColumnAliases;
 }
@@ -140,6 +147,9 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
   stepGap: 1,
   threatRatio: 1.5,
   threatSerious: 2,
+  groupAbove: 8,
+  groupShown: 5,
+  kindGap: 0.15,
   columns: {
     relative: ['relative', 'rel', 'relativeEffectiveness', 'vsMedian', 'effectiveness', 'ratio'],
     intended: ['intended', 'relIntended', 'relativeIntended', 'own', 'intendedRelative'],
@@ -203,6 +213,9 @@ export const THRESHOLD_NOTES: Readonly<Record<Exclude<keyof Thresholds, 'columns
   stepGap: { source: 'framework', text: 'Neighbouring waves: one apart. A benchmark that samples every fifth wave gives no neighbours.' },
   threatRatio: { source: 'framework', text: 'Section 12.2 gives no tolerance for threat calibration.' },
   threatSerious: { source: 'framework', text: 'As above.' },
+  groupAbove: { source: 'framework', text: 'Hundreds of lines tell a person less than one line with the count and the worst cases.' },
+  groupShown: { source: 'framework', text: 'The worst cases named in a grouped finding.' },
+  kindGap: { source: 'framework', text: 'Section 15.2 lets difficulty vary by kind; 15 points of the threat set one kind apart.' },
 };
 
 /** Defaults with the caller's changes on top (columns merged per meaning). */

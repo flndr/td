@@ -8,20 +8,20 @@ import { DIRS, fromRoot, userPath } from '../io/paths';
 import { BENCH_DIR, type BenchmarkResult } from '../bench/types';
 import { limitComparison, sourceDifferences } from '../targets';
 import {
-  FINDINGS_FILE, FINDINGS_SCHEMA, RULES, SEVERITIES, asBenchmark, compareFindings, filterSeverity, formatReport, runFindings,
+  FINDINGS_FILE, FINDINGS_SCHEMA, RULES, SEVERITIES, asBenchmark, compareFindings, filterSeverity, formatReport, preferFull, runFindings,
   type FindingsReport, type Severity,
 } from '../findings';
 import type { BalanceCommand } from '../run/types';
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
 
-const SPEC = { rule: 'list', severity: 'list', against: 'string', json: 'boolean', out: 'string', facts: 'boolean', list: 'boolean' } as const;
+const SPEC = { rule: 'list', severity: 'list', against: 'string', json: 'boolean', out: 'string', facts: 'boolean', list: 'boolean', all: 'boolean' } as const;
 
 export const command: BalanceCommand = {
   name: 'findings',
   summary: 'Flag what a person should look at in the benchmark results (sections 18.1 to 18.3); never proposes a number.',
   usage: `bun scripts/balance.ts findings [file.json | folder ...] [--rule=id,...] [--severity=serious,look,note]
-     [--against=earlier-findings.json] [--json] [--out=file.json] [--facts=false] [--list]
+     [--against=earlier-findings.json] [--json] [--out=file.json] [--facts=false] [--all] [--list]
 
 Reads every benchmark result under balance/out/bench/ (or the files and folders named), runs the rules over them,
 prints the findings grouped by severity (serious, look, note) with what was seen, the baseline, the figures (each
@@ -35,6 +35,8 @@ there are any. Nothing is changed, and no finding proposes a number.
   --json              print the report as JSON instead of text
   --out=file.json     write the report there (default balance/out/${FINDINGS_FILE})
   --facts=false       leave out CONFIG's facts (two sources that disagree, section 14 limits)
+  --all               read quick results too when a full result of the same kind is there (by default a quick
+                      result is left out then, and the report lists it)
   --list              list the rules (what each looks at, when it fires, what it cannot see) and stop
 
 Examples:
@@ -81,7 +83,9 @@ Examples:
       try { configVersions[id] = loadConfig(id).version ?? null; } catch { configVersions[id] = null; }
     }
     const facts = flags.facts === false ? {} : { sourceDifferences: sourceDifferences(), limits: limitComparison() };
-    let report = runFindings(results, { facts, rules, configVersions, files: fileOf });
+    const chosen = flags.all ? { kept: results, leftOut: [] } : preferFull(results);
+    for (const x of chosen.leftOut) x.file = fileOf[`${x.kind}/${x.id}`];
+    let report = runFindings(chosen.kept, { facts, rules, configVersions, files: fileOf, leftOut: chosen.leftOut });
     if (flags.against) {
       const file = userPath(flags.against);
       const earlier = readJson<FindingsReport>(file);

@@ -163,10 +163,10 @@ async function followed<T>(what: string, r: LiveRenderer, job: { done: Promise<T
 }
 const comboText = (c: Combo): string => `${c.spec}${c.secondary ? ` + ${c.secondary}` : ''}`;
 
-export async function makeBoard(c: Combo, facings: 16 | 32 | 64, pace: 'frame' | 'now', ppt = devicePpt(), signal?: AbortSignal): Promise<{ set: LiveBoardSet; ms: number }> {
+export async function makeBoard(c: Combo, facings: 16 | 32 | 64, pace: 'frame' | 'now', ppt = devicePpt(), signal?: AbortSignal, split = false): Promise<{ set: LiveBoardSet; ms: number }> {
   const r = await renderer();
   const t0 = performance.now();
-  const set = await followed(`Board set ${comboText(c)} (${facings} facings, ${ppt} px a tile)`, r, r.board(liveCombo(c), { ppt, facings, quality: quality.value, budgetMs: budget.value, pace, signal }));
+  const set = await followed(`Board set ${comboText(c)} (${facings} facings, ${ppt} px a tile${split ? ', with the finer split' : ''})`, r, r.board(liveCombo(c), { ppt, facings, quality: quality.value, budgetMs: budget.value, pace, signal, split }));
   // the renderer's own count from start to end leaves out any wait behind another job in its queue
   return { set, ms: Number.isFinite(set.data.ms.elapsedMs) ? set.data.ms.elapsedMs : performance.now() - t0 };
 }

@@ -25,7 +25,8 @@
     "site": "bun scripts/site-assemble.ts --build",
     "dev:balancelab": "vite --config vite.balancelab.config.ts",
     "build:balancelab": "tsc --noEmit && vite build --config vite.balancelab.config.ts",
-    "build:livetowers": "vite build --config vite.livetowers.config.ts"
+    "build:livetowers": "vite build --config vite.livetowers.config.ts",
+    "build:livescene": "vite build --config vite.livescene.config.ts"
   },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.6",

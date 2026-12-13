@@ -7,11 +7,12 @@
 // them; one whole-tower shadow per facing at half size; every frame anchored at the tile centre), built from the
 // same lower pieces (render.js render / renderTower, layers.js overLayer, pack.js trimColor / trimShadow), with the
 // work cut into steps of one render or one CPU pass and run in slices that keep to a time budget.
-import { THREE, initRenderer, yawFor, yawForFacing, markOccluders, trimColor, trimShadow, render, renderTower, TOWER_LOOK,
+import { THREE, initRenderer, setLighting, yawFor, yawForFacing, markOccluders, trimColor, trimShadow, render, renderTower, TOWER_LOOK,
   overLayer, withGround, blurShadow, alphaBox, type Sprite, type Piece, type SpriteOpts, type TowerLook, type Win } from './artlib';
 import { assembleTower, disposeTower, windowFor, muzzlePoints, preloadModules as preload, type Tower } from './models';
 import { layoutShelves } from './packing';
 import { runSteps, JobQueue, makeJob, type Step } from './schedule';
+import { splitTimer } from './split'; // TIMES: the finer split of a step's time, only when a job asks (split)
 import { LIVE_RENDER_VERSION, LiveRenderError, liveQuality } from './common';
 import type { LiveBoardOptions, LiveBoardSet, LiveCombo, LiveFrame, LiveFrameOptions, LiveJob, LivePace, LivePicture,
   LivePortraitOptions, LivePortraitSet, LiveProgress, LiveQuality, LiveRenderer, Offset, RpgBoardBase, RpgBoardHardware,
@@ -52,7 +53,15 @@ export function rimLook(ppt: number): TowerLook {
   return { rim: { k: R0.k * Math.min(1, at312 / energy(1)) } };
 }
 
-const qid = (q: LiveQuality): string => `s${q.samples}l${q.lights}${q.glow ? 'g' : ''}${q.layerShadows ? 'c' : ''}${q.rim ? 'r' : ''}${q.detail ? 'd' : ''}${q.shadowMap}`;
+// quick sets end in 'q' (lighting 'single'); the ids of the other qualities are as before
+const qid = (q: LiveQuality): string => `s${q.samples}l${q.lights}${q.glow ? 'g' : ''}${q.layerShadows ? 'c' : ''}${q.rim ? 'r' : ''}${q.detail ? 'd' : ''}${q.shadowMap}${q.lighting === 'single' ? 'q' : ''}`;
+/** Runs fn with the kit's lighting switched to the quality's (art/kit/engine.js setLighting), then puts it back. */
+function withLighting<T>(q: LiveQuality, fn: () => T): T {
+  const prev = setLighting(q.lighting);
+  try { return fn(); } finally { setLighting(prev); }
+}
+/** The steps with the quality's lighting in force while each runs (its renders are synchronous). */
+const litSteps = (q: LiveQuality, steps: Step[]): Step[] => steps.map((s) => ({ ...s, run: () => withLighting(q, () => s.run()) }));
 const comboId = (c: LiveCombo): string => `${c.weapon}/${c.spec}${c.secondary && c.secondary !== c.weapon ? '+' + c.secondary : ''}`;
 const hasHw = (c: LiveCombo): boolean => !!c.secondary && c.secondary !== c.weapon;
 
@@ -147,8 +156,9 @@ export function createLiveRenderer(): LiveRenderer {
 
   const check = (): void => { if (state !== 'ready') throw new LiveRenderError(state === 'closed' ? 'closed' : 'lost', state === 'closed' ? 'the renderer was closed' : lostWhy || 'WebGL context lost'); };
 
-  function runner(o: { budgetMs?: number; pace?: LivePace }, p: LiveProgress, tick: () => void, cancelled: () => boolean, steps: Step[]): Promise<void> {
-    return runSteps(steps, { budgetMs: o.budgetMs ?? 8, now, wait: o.pace === 'now' ? nextTask : nextFrame, stop: stopReason(cancelled) }, p, tick);
+  function runner(o: { budgetMs?: number; pace?: LivePace; split?: boolean }, p: LiveProgress, tick: () => void, cancelled: () => boolean, steps: Step[]): Promise<void> {
+    const sp = o.split ? splitTimer(gl, now) : null;
+    return runSteps(steps, { budgetMs: o.budgetMs ?? 8, now, wait: o.pace === 'now' ? nextTask : nextFrame, stop: stopReason(cancelled), inner: sp?.take }, p, tick).finally(() => sp?.remove());
   }
 
   function board(combo: LiveCombo, o: LiveBoardOptions): LiveJob<LiveBoardSet> {
@@ -234,7 +244,7 @@ export function createLiveRenderer(): LiveRenderer {
         out = { data: { combo: { ...combo }, ppt, facings: F, shadowScale: 2, quality: q, version: LIVE_RENDER_VERSION, base, head: headE, hardware, ms: p }, pictures, images };
       } });
       try {
-        await runner(o, p, tick, cancelled, steps);
+        await runner(o, p, tick, cancelled, litSteps(q, steps));
       } finally {
         if (t) disposeTower(t);
       }
@@ -291,7 +301,7 @@ export function createLiveRenderer(): LiveRenderer {
         const x1 = Math.max(...boxes.map((b) => b.x + b.w)), y1 = Math.max(...boxes.map((b) => b.y + b.h));
         out = { data: { combo: { ...combo }, size, quality: q, version: LIVE_RENDER_VERSION, layers: pictures.map((pc) => pc.name), boxes, box: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, ms: p }, pictures };
       } });
-      try { await runner(o, p, tick, cancelled, steps); } finally { if (t) disposeTower(t); }
+      try { await runner(o, p, tick, cancelled, litSteps(q, steps)); } finally { if (t) disposeTower(t); }
       const r = out as LivePortraitSet | null;
       if (!r) throw new LiveRenderError('failed', 'the portrait was not finished');
       r.data.ms = { ...p };
@@ -315,7 +325,7 @@ export function createLiveRenderer(): LiveRenderer {
     } else { frameTowers.delete(key); frameTowers.set(key, ft); }
     const t = ft.t;
     pose(t, { yaw: yawFor(Math.cos(o.angle), Math.sin(o.angle)), withHw: true });
-    const s = renderTower(t.root, ft.win, ppt, colourOpts(q), null, rimLook(ppt));
+    const s = withLighting(q, () => renderTower(t.root, ft.win, ppt, colourOpts(q), null, rimLook(ppt)));
     const pts = muzzlePoints(t, ppt);
     unpose(t);
     check();

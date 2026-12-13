@@ -24,8 +24,11 @@ export interface LiveQuality {
   detail: boolean;
   /** Shadow map size of every light pass (the bake: 1024). */
   shadowMap: 512 | 1024;
+  /** 'passes': one render per light, added up (the bake's way; bake, phone, fast). 'single': all lights in one render
+   *  with a few shadow maps, the finishing on the graphics chip and one 8-bit read-back (art/kit/engine-quick.js). */
+  lighting: 'passes' | 'single';
 }
-export type LiveQualityName = 'bake' | 'phone' | 'fast';
+export type LiveQualityName = 'bake' | 'phone' | 'fast' | 'quick';
 
 export interface LiveSupport { ok: boolean; why: string | null; webgl2: boolean; floatTargets: boolean; maxTexture: number }
 
@@ -49,7 +52,14 @@ export interface LiveProgress {
   overBudget: number;
   /** The first slice (holds shader compilation on the first job of a visit). */
   firstSliceMs: number;
+  /** Where the time went: by kind of step (the board job: build, window, base, S, A, B, C, pack; the portrait
+   *  job: build, pbase, pS, pA, pB, pC, ppack), how many ran, their summed and their longest time, ms. */
+  kinds: Record<string, LiveKindTime>;
 }
+/** The time of one kind of step. parts: only when the job asked for the finer split (LiveBoardOptions.split): ms
+ *  inside these steps spent issuing draws ('draw'), waiting for the graphics chip to finish them ('wait') and
+ *  reading pictures back ('read'); the rest of `ms` is JavaScript. */
+export interface LiveKindTime { n: number; ms: number; longest: number; parts?: Record<string, number> }
 
 export interface LiveJob<T> {
   readonly done: Promise<T>;
@@ -69,6 +79,9 @@ export interface LiveBoardOptions {
   budgetMs?: number;
   pace?: LivePace;
   signal?: AbortSignal;
+  /** Measure inside every step the time of draws, of waiting for the graphics chip and of read-backs
+   *  (LiveKindTime.parts). Costs one extra 1 x 1 pixel read before every read-back; for measuring only. */
+  split?: boolean;
 }
 
 export interface LiveBoardData {

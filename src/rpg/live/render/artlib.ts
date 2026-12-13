@@ -33,6 +33,7 @@ const E = EngineJs as {
   yawForFacing(i: number, n: number): number;
   project(x: number, y: number, z: number): { x: number; y: number };
   markOccluders(o: THREE.Object3D, on?: boolean): THREE.Object3D;
+  setLighting(m: 'passes' | 'single'): 'passes' | 'single';
 };
 const P = PackJs as { trimColor(s: Sprite, pad?: number): Piece; trimShadow(s: Sprite, strength?: number): Piece };
 const R = RenderJs as {
@@ -48,7 +49,7 @@ const L = LayersJs as {
 };
 const B = BaseJs as { base(o?: object): THREE.Group; PIVOT: [number, number, number] };
 
-export const initRenderer = E.init, yawFor = E.yawFor, yawForFacing = E.yawForFacing, project = E.project, markOccluders = E.markOccluders;
+export const initRenderer = E.init, yawFor = E.yawFor, yawForFacing = E.yawForFacing, project = E.project, markOccluders = E.markOccluders, setLighting = E.setLighting;
 export const trimColor = P.trimColor, trimShadow = P.trimShadow;
 export const render = R.render, renderTower = R.renderTower, TOWER_LOOK = R.TOWER_LOOK;
 export const overLayer = L.overLayer, withGround = L.withGround, blurShadow = L.blurShadow, alphaBox = L.alphaBox;

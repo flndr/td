@@ -21,3 +21,4 @@ art/rpg/.cache/*.pid
 # the balancing framework: generated results and the result cache
 balance/out/
 balance/.cache/
+dist-livescene/

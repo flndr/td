@@ -1,7 +1,7 @@
 // The page's side of the worker renderer: a LiveRenderer whose work runs in worker.ts. Loaded by index.ts with a
 // dynamic import; it holds only the worker's URL, the worker itself is its own file.
 import { LiveRenderError } from './common';
-import { newProgress } from './schedule';
+import { copyProgress, newProgress } from './schedule';
 import type { FromWorker, ToWorker } from './worker';
 import type { LiveBoardOptions, LiveBoardSet, LiveCombo, LiveErrorCode, LiveFrame, LiveFrameOptions, LiveJob, LivePicture,
   LivePortraitOptions, LivePortraitSet, LiveProgress, LiveRenderer } from './types';
@@ -45,7 +45,7 @@ export function createRemoteRenderer(timeoutMs = 15000): Promise<LiveRenderer> {
       send({ type, id, combo, o: rest } as ToWorker);
     }).then((r) => {
       const set = r as unknown as { data: { ms: LiveProgress }; pictures: LivePicture[]; images?: Record<string, LivePicture['image']> };
-      Object.assign(progress, set.data.ms);
+      copyProgress(progress, set.data.ms);
       if (type === 'board') { const images: Record<string, LivePicture['image']> = {}; for (const pc of set.pictures) images[pc.name] = pc.image; set.images = images; }
       return r;
     });
@@ -94,7 +94,7 @@ export function createRemoteRenderer(timeoutMs = 15000): Promise<LiveRenderer> {
       if (m.type === 'fail' && m.id === -1) { clearTimeout(timer); w.terminate(); reject(new LiveRenderError('unsupported', m.message)); return; }
       const p = pending.get(m.id);
       if (!p) return;
-      if (m.type === 'progress') { if (p.progress) Object.assign(p.progress, m.p); p.tick?.(); return; }
+      if (m.type === 'progress') { if (p.progress) copyProgress(p.progress, m.p as LiveProgress); p.tick?.(); return; }
       pending.delete(m.id);
       if (m.type === 'done') p.resolve(m.result);
       else if (m.type === 'fail') p.reject(new LiveRenderError(m.code as LiveErrorCode, m.message));

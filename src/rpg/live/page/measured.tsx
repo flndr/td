@@ -15,6 +15,8 @@ import { lateBoardCombos } from './late';
 import { record, results } from './results';
 import { Busy, Err, Section, Seg, Tag, useJob } from './ui';
 import { StutterTest } from './stutter';
+import { KindTable, PartTable, breakdown, breakdownLines, partLines, type Breakdown } from './kinds';
+import type { LiveProgress } from '../render';
 
 function TimingRows({ name, t }: { name: string; t: Timing }): JSX.Element {
   return (
@@ -55,7 +57,7 @@ function QualityLine(): JSX.Element {
 export function Measured(): JSX.Element {
   const s = support();
   const job = useJob();
-  const [one, setOne] = useState<{ board: Timing; portrait: Timing; both: Timing; slices: string; name: string } | null>(null);
+  const [one, setOne] = useState<{ board: Timing; portrait: Timing; both: Timing; slices: string; name: string; warm: Breakdown | null; split: Breakdown | null; splitMs: number } | null>(null);
   const [board, setBoard] = useState<{ cold: number; coldEach: number[]; memory: number; store: number | null; storeWhy: string; sets: number; bytes: number; busy: number; longest: number; overBudget: number; inMemory: number; inStore: number; memLimit: number; thread: 'main' | 'worker' | null } | null>(null);
   const [mem, setMem] = useState(0);
   void results.value;
@@ -64,23 +66,36 @@ export function Measured(): JSX.Element {
   const runOne = () => job.run('Measuring one combination…', async () => {
     const n = repeats.value, b: number[] = [], p: number[] = [], both: number[] = [];
     let longest = 0, over = 0, slices = 0;
+    const bp: LiveProgress[] = [], pp: LiveProgress[] = [];
     for (let i = 0; i < n; i++) {
-      const r = await makeBoard(c, 16, 'now'); b.push(r.ms);
+      const r = await makeBoard(c, 16, 'now'); b.push(r.ms); bp.push(r.set.data.ms);
       longest = Math.max(longest, r.set.data.ms.longestSliceMs); over += r.set.data.ms.overBudget; slices += r.set.data.ms.slices;
       await settle();
-      const q = await makePortrait(c, 'now'); p.push(q.ms);
+      const q = await makePortrait(c, 'now'); p.push(q.ms); pp.push(q.set.data.ms);
       await settle();
       const t0 = performance.now();
       await makeBoard(c, 16, 'now'); await makePortrait(c, 'now');
       both.push(performance.now() - t0);
       await settle();
     }
-    const res = { board: timing(b), portrait: timing(p), both: timing(both), slices: `${slices} slices in all, the longest ${ms(longest)}, ${over} over the budget`, name: comboName(c) };
+    // one more board set with the finer split inside the steps: not in the timings above (the split costs a little)
+    const sp = await makeBoard(c, 16, 'now', undefined, undefined, true);
+    await settle();
+    const warm = breakdown(bp.slice(1)), first = breakdown(bp.slice(0, 1)), portraitWarm = breakdown(pp.slice(1)), split = breakdown([sp.set.data.ms]);
+    const res = { board: timing(b), portrait: timing(p), both: timing(both), slices: `${slices} slices in all, the longest ${ms(longest)}, ${over} over the budget`, name: comboName(c), warm, split, splitMs: sp.ms };
     setOne(res);
+    const later = `runs 2 to ${n}`;
+    const kindsText = [
+      ...(warm ? [`Where the time of a board set went (average of ${later}, ${(warm.elapsed / 1000).toFixed(2)} s a set; step kind, words, steps, total, share of the whole, longest step):`, ...breakdownLines(warm)] : ['Where the time of a board set went: not counted by this renderer']),
+      ...(first ? ['The first board set (with compiling the shaders):', ...breakdownLines(first)] : []),
+      ...(portraitWarm ? [`Where the time of a portrait went (average of ${later}):`, ...breakdownLines(portraitWarm)] : []),
+      ...(split && Object.keys(split.parts).length ? [`Inside the steps, from one more board set made with the finer split on (it took ${ms(sp.ms)}; the median without the split ${ms(res.board.median)}: the difference is the split's own cost and chance):`, ...partLines(split)] : ['Inside the steps: the finer split gave nothing on this renderer']),
+    ];
     record('one', 'Measured: one combination', settingsText(), [
       `Combination: ${res.name}, board set at ${devicePpt()} px a tile, 16 facings; portrait ${portraitSize()} px`,
       `Renderer chunk loaded and started in ${ms(chunkMs.value ?? NaN)} (once a visit)`,
       tLine('Board set', res.board), tLine('Portrait', res.portrait), tLine('Both', res.both), `Board sets (made without a fight running, slice after slice): ${res.slices}`,
+      ...kindsText,
     ]);
   });
 
@@ -159,6 +174,11 @@ export function Measured(): JSX.Element {
         </div>
       )}
       {one && <p class="lp-tiny">Board sets: {one.slices}.</p>}
+      {one?.warm && <KindTable b={one.warm} caption={`Where the time of one board set went: the average of runs 2 to ${one.board.runs.length} (the first run, with the shaders, is in the copied text). Times on the ${runsOn.value === 'worker' ? 'worker thread' : 'page\'s own thread'}.`} />}
+      {one?.split && (
+        <PartTable b={one.split} kind="A" caption={`Inside the lit pictures of a layer, from one more set made with the finer split on. It took ${ms(one.splitMs)}, against a median of ${ms(one.board.median)} without it: the difference is what the split itself costs, give or take chance.`} />
+      )}
+      {one?.split && <p class="lp-tiny">Waiting for the graphics chip is the drawing the chip still had to finish before a picture could be read; handing the draws over is the browser taking them. The other kinds are in the copied text.</p>}
       {one && <p class="lp-tiny"><Tag kind="measured" /></p>}
 
       <h3>A full late board of 24</h3>

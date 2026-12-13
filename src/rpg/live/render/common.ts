@@ -19,11 +19,13 @@ export function liveCovers(weapon: string, spec: string | null, secondary: strin
 
 /** Quality presets. bake: as art/rpg/board.js (2 x 2 samples, 36 light passes, glow, layer shadows, rim, detail).
  *  phone: the default (20 light passes, otherwise as the bake). fast: the least (1 sample, no glow, no layer
- *  shadows, smaller shadow maps), for the "any angle" way. */
+ *  shadows, smaller shadow maps), for the "any angle" way. quick: as phone, with every light in one render and the
+ *  finishing on the graphics chip (lighting 'single', art/kit/engine-quick.js): a few passes a picture, not ~120. */
 export const LIVE_QUALITY: Record<LiveQualityName, LiveQuality> = {
-  bake: { samples: 2, lights: 1, glow: true, layerShadows: true, rim: true, detail: true, shadowMap: 1024 },
-  phone: { samples: 2, lights: 0, glow: true, layerShadows: true, rim: true, detail: true, shadowMap: 1024 },
-  fast: { samples: 1, lights: 0, glow: false, layerShadows: false, rim: true, detail: true, shadowMap: 512 },
+  bake: { samples: 2, lights: 1, glow: true, layerShadows: true, rim: true, detail: true, shadowMap: 1024, lighting: 'passes' },
+  phone: { samples: 2, lights: 0, glow: true, layerShadows: true, rim: true, detail: true, shadowMap: 1024, lighting: 'passes' },
+  fast: { samples: 1, lights: 0, glow: false, layerShadows: false, rim: true, detail: true, shadowMap: 512, lighting: 'passes' },
+  quick: { samples: 2, lights: 0, glow: true, layerShadows: true, rim: true, detail: true, shadowMap: 1024, lighting: 'single' },
 };
 
 export function liveQuality(q?: LiveQualityName | Partial<LiveQuality>): LiveQuality {
@@ -33,7 +35,10 @@ export function liveQuality(q?: LiveQualityName | Partial<LiveQuality>): LiveQua
 
 /** The quality as a flat record (KeepKey.quality). */
 export function liveQualityKey(q: LiveQuality): Record<string, string | number | boolean> {
-  return { samples: q.samples, lights: q.lights, glow: q.glow, layerShadows: q.layerShadows, rim: q.rim, detail: q.detail, shadowMap: q.shadowMap };
+  const k: Record<string, string | number | boolean> = { samples: q.samples, lights: q.lights, glow: q.glow, layerShadows: q.layerShadows, rim: q.rim, detail: q.detail, shadowMap: q.shadowMap };
+  // only quick sets carry the lighting, so the keys of sets kept before it existed stay the same
+  if (q.lighting === 'single') k.lighting = 'single';
+  return k;
 }
 
 /** Pixels a tile to ask for: the tile's device pixels at this zoom, rounded up to a step of 12, at least 24. */

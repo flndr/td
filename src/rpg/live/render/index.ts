@@ -3,6 +3,7 @@
 // dynamic import in loadLiveRenderer(). Published in concept/docs/next/LIVE_TOWERS_BUILD.md, "What the others read:
 // RENDER".
 import { LiveRenderError } from './common';
+import { copyProgress, newProgress } from './schedule';
 import type { LiveBoardOptions, LiveBoardSet, LiveCombo, LiveJob, LivePicture, LivePortraitOptions, LivePortraitSet, LiveProgress, LiveRenderer, LiveSupport } from './types';
 
 export * from './types';
@@ -128,14 +129,14 @@ function watched(worker: LiveRenderer): LiveRenderer {
     return (mainP ??= loadOn('main').then((r) => { cur = r; r.onLost((w) => { for (const cb of lostSubs) { try { cb(w); } catch { /* the listener's own error */ } } }); return r; }));
   };
   function job<T>(start: (r: LiveRenderer, signal: AbortSignal) => LiveJob<T>, signal?: AbortSignal): LiveJob<T> {
-    const progress: LiveProgress = { steps: 0, done: 0, slices: 0, busyMs: 0, elapsedMs: 0, longestSliceMs: 0, overBudget: 0, firstSliceMs: 0 };
+    const progress: LiveProgress = newProgress();
     const subs = new Set<(p: LiveProgress) => void>();
     const ac = new AbortController();
     if (signal) { if (signal.aborted) ac.abort(); else signal.addEventListener('abort', () => ac.abort(), { once: true }); }
     const follow = (j: LiveJob<T>, onTick?: () => void): void => {
-      j.onProgress((p) => { onTick?.(); Object.assign(progress, p); for (const cb of subs) { try { cb(progress); } catch { /* the listener's own error */ } } });
+      j.onProgress((p) => { onTick?.(); copyProgress(progress, p); for (const cb of subs) { try { cb(progress); } catch { /* the listener's own error */ } } });
     };
-    const onMain = async (r: LiveRenderer): Promise<T> => { const j = start(r, ac.signal); follow(j); const v = await j.done; Object.assign(progress, j.progress); return v; };
+    const onMain = async (r: LiveRenderer): Promise<T> => { const j = start(r, ac.signal); follow(j); const v = await j.done; copyProgress(progress, j.progress); return v; };
     const done = (async (): Promise<T> => {
       if (gaveUp) return onMain(await toMain(''));
       const j = start(worker, ac.signal);
@@ -148,7 +149,7 @@ function watched(worker: LiveRenderer): LiveRenderer {
       const end = await Promise.race([j.done.then((v) => ({ v }), (e: unknown) => ({ e })), stalled]);
       clearInterval(timer);
       owed--; last = Date.now();
-      if (end !== 'stall' && 'v' in end) { Object.assign(progress, j.progress); return end.v; }
+      if (end !== 'stall' && 'v' in end) { copyProgress(progress, j.progress); return end.v; }
       if (ac.signal.aborted) throw new LiveRenderError('cancelled', 'cancelled');
       if (end !== 'stall' && !gaveUp && !(end.e instanceof LiveRenderError && end.e.code === 'lost')) throw end.e;
       const why = end === 'stall' ? `The render worker made no progress for ${Math.round((seen ? LIVE_STALL_MS : LIVE_STALL_FIRST_MS) / 1000)} s` : 'The render worker lost its drawing context';

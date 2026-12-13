@@ -7,9 +7,11 @@ import { signal } from '@preact/signals';
 import type { LiveBoardData, LivePortraitData } from '../render';
 import type { KeptSet } from '../keep';
 import { COMBOS, SECONDARIES, SEC_NAME, SPECS, SPEC_NAME, bakedPortrait, comboName, loadBaked, loadImage, type Combo, type Secondary, type Spec } from './combos';
-import { boardTile, buildLook, deviceArt, devicePpt, diag, drawLook, keptBoard, keptPortrait, late, making, quality, support, type Look } from './device';
+import { boardTile, buildLook, deviceArt, devicePpt, diag, drawLook, keptBoard, keptPortrait, late, making, quality, settingsText, support, type Look } from './device';
 import { ms } from './measure';
 import { Busy, Err, Section, Seg, Tag, useJob } from './ui';
+import { breakdown, breakdownLines, topLine } from './kinds';
+import { record } from './results';
 
 export const picked = signal<Combo>(COMBOS.find((c) => c.spec === 'rapid' && c.secondary === 'arc') ?? COMBOS[0]);
 
@@ -83,7 +85,7 @@ async function paintPortrait(c: HTMLCanvasElement | null, layers: CanvasImageSou
 
 /* ---------------------------------------------------------------- the section */
 
-interface Pair { baked: Look | null; device: Look | null; deviceFrom: string; deviceMs: number | null; Se: number; dpr: number; ppt: number }
+interface Pair { baked: Look | null; device: Look | null; deviceFrom: string; deviceMs: number | null; Se: number; dpr: number; ppt: number; where?: string }
 
 export function SideBySide(): JSX.Element {
   const c = picked.value;
@@ -121,7 +123,10 @@ export function SideBySide(): JSX.Element {
       const dt = performance.now() - t0;
       if (gone) return;
       const device = buildLook(deviceArt(set.data), set.images, t.Se);
-      setPair({ baked, device, deviceFrom: set.from, deviceMs: dt, Se: t.Se, dpr: t.dpr, ppt: set.data.ppt });
+      // where the time of a set made now went (a kept set's own count is of the visit that made it)
+      const bd = set.from === 'made' ? breakdown([set.data.ms]) : null;
+      setPair({ baked, device, deviceFrom: set.from, deviceMs: dt, Se: t.Se, dpr: t.dpr, ppt: set.data.ppt, where: bd ? topLine(bd) : undefined });
+      if (bd) record('side', 'Side by side: the device set made now', settingsText(), [`${comboName(c)}, ${set.data.ppt} px a tile, 16 facings, made in ${ms(dt)} (made while the page is idle, slice by slice); where the time went:`, ...breakdownLines(bd)]);
       const p: KeptSet<LivePortraitData> = await keptPortrait(c, 'frame', undefined, stop.signal);
       if (gone) return;
       const layers = p.data.layers.map((n) => p.picture(n)).filter((x): x is CanvasImageSource => !!x);
@@ -194,6 +199,7 @@ export function SideBySide(): JSX.Element {
           {pair.deviceMs !== null && <> Device set {pair.deviceFrom === 'made' ? 'made now' : pair.deviceFrom === 'memory' ? 'kept in this visit' : 'read from the browser\'s store'} in {ms(pair.deviceMs)} <Tag kind="measured" />.</>}
         </p>
       )}
+      {pair?.where && <p class="lp-fine">Where the time went: {pair.where}.</p>}
 
       <h3>At board size</h3>
       <div class="lp-pair">

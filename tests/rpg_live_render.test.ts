@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test';
 import { RPG_ART } from '../src/rpg/art/manifest';
 import { LIVE_SCOPE, LIVE_QUALITY, liveCovers, liveQuality, liveQualityKey, liveBoardPpt, liveFacing, LiveRenderError } from '../src/rpg/live/render/common';
 import { layoutShelves, layoutIsClean, pointPair, projectTiles, scalePoint } from '../src/rpg/live/render/packing';
-import { runSteps, newProgress, makeJob, JobQueue, type Step } from '../src/rpg/live/render/schedule';
+import { runSteps, newProgress, makeJob, JobQueue, copyProgress, type Step } from '../src/rpg/live/render/schedule';
 import { assembleTower, muzzlePoints, windowFor } from '../src/rpg/live/render/models';
 import { yawForFacing, project } from '../src/rpg/live/render/artlib';
 import { PORTRAIT_WIN, PORTRAIT_AIM, PORTRAIT_SHADOW_K, PORTRAIT_BLUR_AT_1536, rimLook } from '../src/rpg/live/render/engine';
@@ -217,6 +217,61 @@ describe('budget and cancelling (fake clock)', () => {
     const err = await runSteps([{ kind: 'x', run: () => { throw new Error('boom'); } }], { budgetMs: 8, now: c.now, wait: async () => undefined, stop: () => null }, newProgress(), () => undefined).catch((e) => e);
     expect((err as LiveRenderError).code).toBe('failed');
     expect((err as LiveRenderError).message).toBe('boom');
+  });
+  test('the time is counted by kind of step: how many, summed and longest', async () => {
+    const c = clock();
+    const p = newProgress();
+    expect(p.kinds).toEqual({});
+    await runSteps(steps(c, [5, 30, 2, 40, 3, 10], (i) => ['build', 'A', 'C', 'A', 'C', 'pack'][i]), { budgetMs: 8, now: c.now, wait: async () => undefined, stop: () => null }, p, () => undefined);
+    expect(p.kinds).toEqual({
+      build: { n: 1, ms: 5, longest: 5 },
+      A: { n: 2, ms: 70, longest: 40 },
+      C: { n: 2, ms: 5, longest: 3 },
+      pack: { n: 1, ms: 10, longest: 10 },
+    });
+    const sum = Object.values(p.kinds).reduce((s, k) => s + k.ms, 0);
+    expect(sum).toBe(p.busyMs);
+  });
+  test('a step that fails or is cancelled is not counted; the kinds of one job are its own', async () => {
+    const c = clock();
+    const p = newProgress(), q = newProgress();
+    let stop = false;
+    const st: Step[] = [{ kind: 'A', run: () => { c.advance(4); stop = true; } }, { kind: 'A', run: () => c.advance(4) }];
+    await runSteps(st, { budgetMs: 100, now: c.now, wait: async () => undefined, stop: () => (stop ? new LiveRenderError('cancelled', 'cancelled') : null) }, p, () => undefined).catch(() => undefined);
+    expect(p.kinds).toEqual({ A: { n: 1, ms: 4, longest: 4 } });
+    await runSteps([{ kind: 'x', run: () => { throw new Error('boom'); } }], { budgetMs: 8, now: c.now, wait: async () => undefined, stop: () => null }, q, () => undefined).catch(() => undefined);
+    expect(q.kinds).toEqual({});
+    expect(p.kinds).not.toBe(q.kinds);
+  });
+  test('the finer split inside steps is added to the kind of the step', async () => {
+    const c = clock();
+    const p = newProgress();
+    let draw = 0, read = 0, calls = 0;
+    const inner = () => { calls++; const r = { draw, wait: 1, read }; draw = 0; read = 0; return r; };
+    const st: Step[] = [
+      { kind: 'A', run: () => { c.advance(10); draw += 3; read += 2; } },
+      { kind: 'A', run: () => { c.advance(12); draw += 4; read += 2; } },
+      { kind: 'C', run: () => { c.advance(1); } },
+    ];
+    await runSteps(st, { budgetMs: 100, now: c.now, wait: async () => undefined, stop: () => null, inner }, p, () => undefined);
+    expect(calls).toBe(6); // before and after each step
+    expect(p.kinds.A).toEqual({ n: 2, ms: 22, longest: 12, parts: { draw: 7, wait: 2, read: 4 } });
+    expect(p.kinds.C).toEqual({ n: 1, ms: 1, longest: 1, parts: { draw: 0, wait: 1, read: 0 } });
+  });
+  test('copying a progress copies its kinds, never shares them', () => {
+    const a = newProgress(3);
+    a.kinds.A = { n: 1, ms: 5, longest: 5, parts: { draw: 2 } };
+    const b = copyProgress(newProgress(), a);
+    expect(b.kinds).toEqual(a.kinds);
+    expect(b.kinds).not.toBe(a.kinds);
+    a.kinds.A.n = 9; a.kinds.A.parts!.draw = 9;
+    expect(b.kinds.A.n).toBe(1);
+    expect(b.kinds.A.parts!.draw).toBe(2);
+    expect(b.steps).toBe(3);
+    // an older kept set without kinds copies as none
+    const old = { ...newProgress() } as Partial<ReturnType<typeof newProgress>>;
+    delete old.kinds;
+    expect(copyProgress(newProgress(), old as ReturnType<typeof newProgress>).kinds).toEqual({});
   });
   test('jobs run one at a time, in order; a job cancelled before it starts never runs', async () => {
     const q = new JobQueue();

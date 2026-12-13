@@ -21,6 +21,7 @@ import { ELEMENT_IDS, LANES, PATHS, WEAPON_IDS, type ElementId, type LaneId, typ
 import { PAIRS, WEAPONS } from '../../data';
 import { TARGET_MODES, type FightTest, type TargetMode, type TowerView } from '../../sim/contract';
 import { trainRate, xpBetween } from '../../sim/rules';
+import { RULES } from '../../data/rules';
 import { NODE_BY_ID, buildWish, elementOrder, spendElement, spendWish, type BuildSpec, type Wish } from './wish';
 
 export type { BuildSpec, Wish } from './wish';
@@ -199,13 +200,16 @@ export interface Placed {
   };
 }
 
-/** Points a build has spent: weapon tree, mastery and pairing nodes, and element nodes apart. */
+/** Points a build has spent, as the game charges them (the model's own rule): every owned node's costs, a tree's
+ *  free root nothing, the second weapon's gateway the rule's price; weapon trees (primary, mastery, pairing) and
+ *  element nodes apart. Equal to the sheet's pointsSpent and element.pointsSpent (tests/balance_run.test.ts). */
 export function pointsSpent(ranks: Readonly<Record<string, number>>): { weapon: number; element: number } {
   let weapon = 0, element = 0;
   for (const [id, r] of Object.entries(ranks)) {
     const n = NODE_BY_ID.get(id);
-    if (!n || !(r > 0)) continue;
-    const c = n.cost.slice(0, r).reduce((a, b) => a + b, 0);
+    if (!n || !(r > 0) || n.kind === 'root' || id.endsWith('/root')) continue;
+    let c = 0;
+    for (let k = 1; k <= r; k++) c += n.kind === 'gateway' ? RULES.gateway.cost : n.cost[k - 1] ?? n.cost[n.cost.length - 1] ?? 0;
     if (id.startsWith('e:')) element += c; else weapon += c;
   }
   return { weapon, element };

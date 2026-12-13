@@ -99,7 +99,7 @@ and enemies (or campaign waves) for every mode but `game`, which needs a `policy
 | `waves.callEarly` | call the next wave as soon as the lane is empty | false |
 | `gold` | starting gold | the game's `START_GOLD` |
 | `policy` | who plays a game: a POLICIES id (`generalist`, `specialist`, `swarm`, `heavy`, `control`, `synergy`, `economy`, `reference`) or `script:<id>` of `balance/policies/` | game mode only |
-| `difficulty` | enemy health times this (the fight's own option) | 1 |
+| `difficulty` | campaign waves' enemy health times this (the fight's own option). It does nothing to hand-made enemies, whose health comes from their `wave` and `hp` (the test spawn), so a scenario with hand-made enemies and no campaign waves is refused if it sets it | 1 |
 | `stop.time` | seconds of fight time | 60 (micro, formation, invest), 120 (stress), none (wave, game) |
 | `stop.waves` | stop once this many waves are cleared | all of `waves` |
 | `stop.defeat` | the run ends when the gate falls; `false` runs the fight with the engine's `noDefeat` option: the gate cannot end the run (it stays at 0 at worst), and every leak still costs its whole gate value in the statistics, the events, the telemetry and `outcome.gate.lost` | true |
@@ -120,8 +120,9 @@ Every run also stops at a hard cap of two hours of fight time (`RunOptions.maxTi
 | `train` | reach the level by training bought with gold, instead of the test control | false |
 
 The investment of each tower is reported apart, never merged: gold (price and training; training is the game's
-own price for those levels at the scenario's wave when the level was set free), weapon points, element points,
-level, and its pad.
+own price for those levels at the scenario's wave when the level was set free), weapon points and element points
+(what the game charges: a tree's free root costs nothing, so they equal the tower sheet's `pointsSpent` and
+`element.pointsSpent`), level, and its pad.
 
 **A group of enemies** (`enemies[]`):
 

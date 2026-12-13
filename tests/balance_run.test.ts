@@ -15,7 +15,7 @@ import { planBatch } from '../src/rpg/balance/run/batch';
 import { recordFight, replaySession } from '../src/rpg/balance/run/record';
 import { expandSchedule, runScenario } from '../src/rpg/balance/run/run';
 import type { RunResult } from '../src/rpg/balance/run/types';
-import { parseBuild, parseBuildKey, placeBuild } from '../src/rpg/balance/scenario/build';
+import { parseBuild, parseBuildKey, placeBuild, pointsSpent } from '../src/rpg/balance/scenario/build';
 import type { BalanceScenario } from '../src/rpg/balance/scenario/types';
 import { ScenarioError, parseScenario, scenarioHash, serialiseScenario, validateScenario } from '../src/rpg/balance/scenario/validate';
 import { createFight, createTestFight } from '../src/rpg/sim/fight';
@@ -117,6 +117,7 @@ describe('scenarios', () => {
     expect(paths).toContain('stop.time');
     expect(() => parseScenario(bad)).toThrow(ScenarioError);
     expect(validateScenario({ ...micro, mode: 'game' }).map((i) => i.path)).toContain('policy');
+    expect(validateScenario({ ...micro, difficulty: 2 }).map((i) => i.path)).toEqual(['difficulty']);
     expect(validateScenario(micro)).toEqual([]);
   });
 
@@ -138,6 +139,18 @@ describe('build keys', () => {
     expect(parseBuildKey('railgun/ranks/power@9+hypervelocity').ranks).toEqual([{ node: 'p:railgun/power', rank: 9 }, { node: 'p:railgun/hypervelocity', rank: 1 }]);
     expect(() => parseBuildKey('gunner/spec/nothing')).toThrow(/no form/);
     expect(() => parseBuildKey('gunner/base/t:sideways')).toThrow(/targeting/);
+  });
+
+  test('points are counted as the game charges them (a free root costs nothing): the sheet\'s own figures', () => {
+    const f = createTestFight({ seed: 1, defaultTargeting: true });
+    for (const [build, level] of [['gunner/base', 1], ['gunner/spec/rapid', 20], ['gunner/hyb/arc/thunderstorm', 30], ['cannon/spec/heavy/el:poison', 40], ['arc/spec/chain/el:electricity', 20]] as const) {
+      const p = placeBuild(f, { build, level });
+      expect(p.investment.weaponPoints).toBe(p.tower.sheet.pointsSpent);
+      expect(p.investment.elementPoints).toBe(p.tower.sheet.element?.pointsSpent ?? 0);
+      expect(pointsSpent(p.tower.build.ranks)).toEqual({ weapon: p.tower.sheet.pointsSpent, element: p.tower.sheet.element?.pointsSpent ?? 0 });
+    }
+    const r = runScenario(micro);
+    expect(r.towers[0].investment.weaponPoints).toBe(20);
   });
 
   test("placing follows the game's rules: a form needs level 12", () => {

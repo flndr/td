@@ -167,6 +167,12 @@ export function validateScenario(value: unknown): ScenarioIssue[] {
     }
   }
 
+  // difficulty is the fight's option: it scales the campaign waves' health; a hand-made enemy takes its health from its
+  // `wave` (or `hp`) whatever the difficulty (the test spawn), so on hand-made enemies alone it would do nothing
+  if (s.difficulty !== undefined && Array.isArray(s.enemies) && s.enemies.length > 0 && s.waves === undefined && s.mode !== 'game') {
+    bad('difficulty', "scales campaign waves only: hand-made enemies take their health from their 'wave' and 'hp' (raise those instead)");
+  }
+
   // what the mode needs
   const hasTowers = Array.isArray(s.towers) && s.towers.length > 0;
   const hasEnemies = Array.isArray(s.enemies) && s.enemies.length > 0;

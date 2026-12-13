@@ -63,12 +63,12 @@ export function Download(): JSX.Element {
       {oRows && columns && (
         <>
           <h3>All seven guns: an outlook, not built</h3>
-          <Table columns={columns} body={oRows} unit="kB" />
+          <Table columns={['Different towers met', ...columns.slice(1)]} body={oRows} unit="kB" />
           <p class="lp-tiny">{str(outlook?.note) ?? 'An outlook: the other guns are not part of the trial.'}</p>
         </>
       )}
       <p class="lp-tiny">Counted when the page was built ({str(d.made) ?? 'time not given'}, three.js {str(d.three) ?? '?'}): code measured by building it, pictures counted from the game's manifest. {str(d.units) ?? ''}</p>
-      <p class="lp-tiny">Measured here: loading and starting the renderer's code took {chunkMs.value !== null ? ms(chunkMs.value) : 'not measured yet (it loads with the first picture made)'} on this device in this visit (from the page's own files, perhaps from the browser's cache).</p>
+      <p class="lp-tiny">Measured here: loading and starting the renderer's code took {chunkMs.value !== null ? ms(chunkMs.value) : 'not measured yet (it starts with the first picture made)'} on this device in this visit. On this page the code for the page's own thread is inside the page (so that it works in the artifact's frame) and the worker's code is a file beside it, so this is mostly the time to start it, not the download the game would have; that is SIZES' count above.</p>
     </Section>
   );
 }

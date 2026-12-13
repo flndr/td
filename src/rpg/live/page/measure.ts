@@ -23,7 +23,7 @@ export function timing(runs: number[]): Timing {
   return { runs, first: runs[0] ?? NaN, median: median(rest), worst: rest.length ? Math.max(...rest) : NaN };
 }
 
-export const ms = (x: number, d = 1): string => (Number.isFinite(x) ? `${x.toFixed(x >= 100 ? 0 : d)} ms` : 'none');
+export const ms = (x: number, d = 1): string => (!Number.isFinite(x) ? 'none' : x >= 10000 ? `${(x / 1000).toFixed(1)} s` : `${x.toFixed(x >= 100 ? 0 : d)} ms`);
 export const sec = (x: number): string => `${(x / 1000).toFixed(x >= 10000 ? 1 : 2)} s`;
 export function bytes(n: number): string {
   if (!Number.isFinite(n)) return 'none';

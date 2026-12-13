@@ -114,7 +114,7 @@ export function StutterTest(): JSX.Element {
             <FrameBox title="Nothing being made" f={res.quiet} />
             <FrameBox title="While making" f={res.busy} />
           </div>
-          <p class="lp-tiny">{res.board}. Measured here <Tag kind="measured" /></p>
+          <p class="lp-tiny">{res.board}. <Tag kind="measured" /></p>
           <p class="lp-fine">Made during the second run: {res.made.length ? res.made.length : 'none finished'}.{res.partial ? ` ${res.partial}` : ''}</p>
           {res.made.length > 0 && <ul class="lp-tiny">{res.made.map((m) => <li key={m}>{m}</li>)}</ul>}
         </>

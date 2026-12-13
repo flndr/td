@@ -167,10 +167,10 @@ async function portraitOne(p: PwPage, combo: string, quality: string | object, t
 
 /** Variants of the 'bake' quality, each with one thing changed, at the phone's size; and the bake's own size. */
 const BAKE = LIVE_QUALITY.bake;
-const VARIANTS: { tag: string; what: string; q: object; ppt?: number }[] = [
+const VARIANTS: { tag: string; what: string; q: object; ppt?: number; firstOnly?: boolean }[] = [
   { tag: 'ref', what: 'everything as the bake (quality "bake"), rendered at the phone\'s size', q: BAKE },
   { tag: 'samples1', what: '1 sample a pixel instead of 2 x 2', q: { ...BAKE, samples: 1 } },
-  { tag: 'samples3', what: '3 x 3 samples a pixel instead of 2 x 2', q: { ...BAKE, samples: 3 } },
+  { tag: 'samples3', what: '3 x 3 samples a pixel instead of 2 x 2', q: { ...BAKE, samples: 3 }, firstOnly: true },
   { tag: 'noglow', what: 'no glow of the light strips', q: { ...BAKE, glow: false } },
   { tag: 'nolayershadows', what: 'no shadows of the upper layers on the lower ones', q: { ...BAKE, layerShadows: false } },
   { tag: 'norim', what: 'no rim light', q: { ...BAKE, rim: false } },
@@ -178,9 +178,20 @@ const VARIANTS: { tag: string; what: string; q: object; ppt?: number }[] = [
   { tag: 'shadow512', what: 'shadow maps of 512 instead of 1024', q: { ...BAKE, shadowMap: 512 } },
   { tag: 'lights0', what: 'the smaller light set (20 light passes instead of 36)', q: { ...BAKE, lights: 0 } },
   { tag: 'x2', what: 'everything as the bake, rendered at twice the pixels a tile and drawn down', q: BAKE, ppt: 0 },
-  { tag: 'phone-x2', what: 'quality "phone" rendered at twice the pixels a tile and drawn down', q: LIVE_QUALITY.phone, ppt: 0 },
+  { tag: 'phone-x2', what: 'quality "phone" rendered at twice the pixels a tile and drawn down', q: LIVE_QUALITY.phone, ppt: 0, firstOnly: true },
   { tag: 'at312', what: 'everything as the bake, rendered at the bake\'s own 312 px a tile and drawn down', q: BAKE, ppt: 312 },
 ];
+/** What is rendered, in this order (the software WebGL here is slow: a board set at quality "bake" takes about a
+ *  minute). The phone's size in all three qualities for all 28; the smaller and larger size in "phone" and "fast"
+ *  for all 28 and in "bake" for a sample of eight (the four heads alone and four with a second weapon). */
+const SAMPLE = ['gunner/plain', 'gunner/rapid', 'gunner/heavy', 'gunner/precision', 'gunner/plain+cannon', 'gunner/rapid+plasma', 'gunner/heavy+arc', 'gunner/precision+beam'];
+const BOARD_PLAN: [(typeof SIZES)[number], string, string[]][] = [
+  ...QUALITIES.map((q) => [SIZES[1], q, COMBOS] as [(typeof SIZES)[number], string, string[]]),
+  ...(['phone', 'fast'] as const).flatMap((q) => [SIZES[0], SIZES[2]].map((s) => [s, q, COMBOS] as [(typeof SIZES)[number], string, string[]])),
+  ...[SIZES[0], SIZES[2]].map((s) => [s, 'bake', SAMPLE] as [(typeof SIZES)[number], string, string[]]),
+];
+/** Portraits: "phone" (the default) for all 28, "bake" and "fast" for the sample. */
+const PORTRAIT_PLAN: [string, string[]][] = [['phone', COMBOS], ['bake', SAMPLE], ['fast', SAMPLE]];
 const CAUSE_COMBOS = ['gunner/heavy+arc', 'gunner/precision+beam', 'gunner/rapid+plasma', 'gunner/plain'];
 const PHONE = SIZES[1];
 
@@ -352,15 +363,15 @@ async function main(): Promise<void> {
         if (!want('boards')) return;
         const { b, p } = await openPage();
         try {
-          for (const size of [PHONE, SIZES[0], SIZES[2]]) for (const q of QUALITIES) for (const c of COMBOS) await boardOne(p, c, size, q, q);
+          for (const [size, q, cs] of BOARD_PLAN) for (const c of cs) await boardOne(p, c, size, q, q);
         } finally { await b.close(); }
       };
       const Bq = async () => {
         if (!want('portraits') && !want('causes')) return;
         const { b, p } = await openPage();
         try {
-          if (want('causes')) for (const c of CAUSE_COMBOS) for (const v of VARIANTS) await causeOne(p, c, v);
-          if (want('portraits')) for (const q of QUALITIES) for (const c of COMBOS) await portraitOne(p, c, q, q);
+          if (want('causes')) for (const c of CAUSE_COMBOS) for (const v of VARIANTS) if (c === CAUSE_COMBOS[0] || !v.firstOnly) await causeOne(p, c, v);
+          if (want('portraits')) for (const [q, cs] of PORTRAIT_PLAN) for (const c of cs) await portraitOne(p, c, q, q);
         } finally { await b.close(); }
       };
       await Promise.all([A(), Bq()]);

@@ -187,7 +187,7 @@ export function Facings(): JSX.Element {
           </tbody>
         </table>
       )}
-      {rows.length > 0 && <p class="lp-tiny">24 towers turning at once for 5 s each, measured here <Tag kind="measured" />. Memory for 16, 32 and 64 is the one set all 24 share; at any angle it is one picture and its shadow for each of the 24.</p>}
+      {rows.length > 0 && <p class="lp-tiny">24 towers turning at once for 5 s each <Tag kind="measured" />. Memory for 16, 32 and 64 is the one set all 24 share; at any angle it is one picture and its shadow for each of the 24.</p>}
       {last && <details><summary>Last run in detail</summary><FrameBox title={modeName(last.mode)} f={last.frames} />{last.mode === 'any' && <p class="lp-tiny">Pictures made during the run: {last.renders}</p>}</details>}
     </div>
   );

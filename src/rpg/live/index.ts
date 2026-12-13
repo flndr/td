@@ -39,7 +39,9 @@ const FACINGS = 16;
 
 interface QaKnobs { fail: LiveFailure | null; limit: number }
 const QA: QaKnobs = (() => {
-  const k: QaKnobs = { fail: null, limit: SET_LIMIT_MS };
+  // a trial build for the owner to try (VITE_LIVE_DEFAULT=device) waits four minutes for a tower before it gives up:
+  // the usual limit is a guess no phone has measured yet, and giving up early would hide what the trial is for
+  const k: QaKnobs = { fail: null, limit: import.meta.env.VITE_LIVE_DEFAULT === 'device' ? 240_000 : SET_LIMIT_MS };
   if (!import.meta.env.VITE_QA && !import.meta.env.DEV) return k;
   try {
     const q = new URLSearchParams(location.search);
@@ -51,6 +53,9 @@ const QA: QaKnobs = (() => {
   return k;
 })();
 
+/** A trial build for the owner to try (VITE_LIVE_DEFAULT=device): each tower made says so with its time. */
+const TRIAL_NOTES = import.meta.env.VITE_LIVE_DEFAULT === 'device';
+
 /* ---------------------------------------------------------------- the game's hooks */
 
 export interface LiveHooks {
@@ -58,6 +63,9 @@ export interface LiveHooks {
   setting: ReadonlySignal<{ towers: 'baked' | 'device' }>;
   /** Says the one message on the message line. */
   say: (text: string) => void;
+  /** A trial build only (VITE_LIVE_DEFAULT=device): a plain line for each tower made, with the time it took, so the
+   *  person trying it sees that the picture is the device's own and how long it needed. */
+  note?: (text: string) => void;
   /** A signal bumped while the fight runs, and the towers on the board now. */
   tick: ReadonlySignal<number>;
   towers: () => Iterable<{ weapon: string; sheet: { spec: { id: string } | null }; build: { secondary: string | null } }>;
@@ -245,11 +253,18 @@ async function timed<T>(make: (r: LiveRenderer) => LiveJob<T>): Promise<T> {
 async function makeBoard(t: Task): Promise<void> {
   const k = await keep();
   const key: KeepKey = boardKey(t.combo, { ppt: t.size, facings: FACINGS, quality: QUALITY, version: LIVE_RENDER_VERSION });
+  let made = 0;
   const set = await k.getOrMake(key, async () => {
+    const t0 = performance.now();
     const s = await timed((r) => r.board(t.combo, { ppt: t.size, facings: FACINGS, quality: QUALITY }));
+    made = performance.now() - t0;
     return { data: s.data, pictures: s.pictures };
   });
   if (!trial.on) return;
+  if (TRIAL_NOTES && hooks?.note && set.from !== 'memory') {
+    const c = t.combo, name = c.weapon.charAt(0).toUpperCase() + c.weapon.slice(1) + (c.spec !== 'plain' ? ` (${c.spec})` : '') + (c.secondary ? ` with ${c.secondary}` : '');
+    hooks.note(set.from === 'made' && made > 0 ? `${name}: drawn on this device in ${(made / 1000).toFixed(made < 10000 ? 1 : 0)} s.` : `${name}: its picture was kept from an earlier visit.`);
+  }
   const art = boardArt(set as KeptSet<LiveBoardData>);
   const ck = comboKey(t.combo);
   pins.get('board:' + ck)?.();

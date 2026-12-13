@@ -31,7 +31,9 @@ const LIVE_CHOSEN = 'liveChosen';
 /** The settings from their stored text (null: none stored). Anything missing or unknown keeps its default, so
  *  settings stored before a setting existed load with its default ("Baked" for the tower pictures). */
 export function parseSettings(raw: string | null): Settings {
-  const d: Settings = { graphics: 'high', liveScreens: true, effects: 'full', towers: 'baked' };
+  // VITE_LIVE_DEFAULT=device (a trial build for the owner to try): towers made on the device unless the player chose
+  // otherwise. Every other build: baked.
+  const d: Settings = { graphics: 'high', liveScreens: true, effects: 'full', towers: import.meta.env.VITE_LIVE_DEFAULT === 'device' ? 'device' : 'baked' };
   try {
     if (raw) {
       const s = JSON.parse(raw) as Partial<Settings>;
@@ -430,6 +432,7 @@ connectLive({
     if (cur?.hint) { setTimeout(() => sayLive(text), cur.until - now + 50); return; }
     say(text, 'bad', undefined, 7, true);
   },
+  note: (text: string): void => { say(text, 'info', undefined, 3.4); },
   tick: rev,
   towers: () => run?.fight.towers ?? [],
 });

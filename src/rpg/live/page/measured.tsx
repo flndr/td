@@ -56,7 +56,7 @@ export function Measured(): JSX.Element {
   const s = support();
   const job = useJob();
   const [one, setOne] = useState<{ board: Timing; portrait: Timing; both: Timing; slices: string; name: string } | null>(null);
-  const [board, setBoard] = useState<{ cold: number; coldEach: number[]; memory: number; store: number | null; storeWhy: string; sets: number; bytes: number; busy: number; longest: number; overBudget: number } | null>(null);
+  const [board, setBoard] = useState<{ cold: number; coldEach: number[]; memory: number; store: number | null; storeWhy: string; sets: number; bytes: number; busy: number; longest: number; overBudget: number; inMemory: number; inStore: number; memLimit: number; thread: 'main' | 'worker' | null } | null>(null);
   const [mem, setMem] = useState(0);
   void results.value;
   const c = picked.value;
@@ -96,7 +96,8 @@ export function Measured(): JSX.Element {
     for (const cb of combos) {
       const a = performance.now();
       const set = await keptBoard(cb, 16, 'now', ppt);
-      each.push(performance.now() - a);
+      // the renderer's own start to end (a wait in its queue behind section 1's pictures left out)
+      each.push(set.from === 'made' && Number.isFinite(set.data.ms.elapsedMs) ? set.data.ms.elapsedMs : performance.now() - a);
       busy += set.data.ms.busyMs; longest = Math.max(longest, set.data.ms.longestSliceMs); overBudget += set.data.ms.overBudget;
     }
     const cold = performance.now() - t0;
@@ -104,7 +105,13 @@ export function Measured(): JSX.Element {
     // again, from this visit's memory
     const t1 = performance.now();
     let sum = 0;
-    for (const cb of combos) { const set = await k.get(boardKey(cb, ppt, 16)); sum += set ? set.bytes : 0; }
+    let inMemory = 0, inStore = 0;
+    for (const cb of combos) {
+      const set = await k.get(boardKey(cb, ppt, 16));
+      sum += set ? set.bytes : 0;
+      if (set?.from === 'memory') inMemory++; else if (set?.from === 'store') inStore++;
+    }
+    const memLimit = k.summary().memory.limit;
     const memory = performance.now() - t1;
     // again, from the browser's store: a second store on the same database, with nothing in memory
     let store: number | null = null, storeWhy = '';
@@ -120,13 +127,13 @@ export function Measured(): JSX.Element {
       } else storeWhy = k2.why ?? 'The second store opened without the browser\'s store.';
       k2.close();
     } else storeWhy = k.why ?? 'This browser gives the page no store.';
-    const r = { cold, coldEach: each, memory, store, storeWhy, sets: combos.length, bytes: sum, busy, longest, overBudget };
+    const r = { cold, coldEach: each, memory, store, storeWhy, sets: combos.length, bytes: sum, busy, longest, overBudget, inMemory, inStore, memLimit, thread: runsOn.value };
     setBoard(r);
     setMem((x) => x + 1);
     record('board', 'Measured: a full late board of 24', settingsText(), [
       `24 Gunner combinations (every head with every second weapon but four), ${ppt} px a tile, 16 facings`,
-      `Cold, every set made now: ${ms(cold)} in all; each set median ${ms(timing([0, ...each]).median)}, worst ${ms(Math.max(...each))}; main thread busy ${ms(busy)}, longest hold ${ms(longest)}, ${overBudget} slices over the budget`,
-      `Again from this visit's memory: ${ms(memory)} for all 24`,
+      `Cold, every set made now: ${ms(cold)} in all; each set median ${ms(timing([0, ...each]).median)}, worst ${ms(Math.max(...each))}; renderer's thread (${runsOn.value ?? '?'}) busy ${ms(busy)}, longest hold ${ms(longest)}, ${overBudget} slices over the budget`,
+      `Again from the kept pictures: ${ms(memory)} for all 24 (${inMemory} from this visit's memory, ${inStore} from the browser's store: the memory limit is ${bytes(memLimit)})`,
       store !== null ? `Again from the browser's store (as after a reload): ${ms(store)} for all 24${storeWhy ? ` (${storeWhy})` : ''}` : `From the browser's store: not measured: ${storeWhy}`,
       `Pictures held for the 24 sets: ${exactBytes(sum)} (decoded, width x height x 4, counted by the store)`,
     ]);
@@ -152,7 +159,7 @@ export function Measured(): JSX.Element {
         </div>
       )}
       {one && <p class="lp-tiny">Board sets: {one.slices}.</p>}
-      {one && <p class="lp-tiny">Measured here <Tag kind="measured" /></p>}
+      {one && <p class="lp-tiny"><Tag kind="measured" /></p>}
 
       <h3>A full late board of 24</h3>
       <p class="lp-fine">24 Gunner combinations at board size: all made now (the kept pictures cleared first), then the same 24 again from the kept pictures, first from this visit's memory and then from the browser's store, as after a reload.</p>
@@ -162,13 +169,15 @@ export function Measured(): JSX.Element {
           <span>Cold, all 24 made</span><span>{ms(board.cold)}</span>
           <span>Each set, median</span><span>{ms(timing([0, ...board.coldEach]).median)}</span>
           <span>Each set, worst</span><span>{ms(Math.max(...board.coldEach))}</span>
-          <span>Main thread busy</span><span>{ms(board.busy)}</span>
-          <span>Longest hold of the main thread</span><span>{ms(board.longest)}</span>
-          <span>From this visit's memory</span><span>{ms(board.memory)}</span>
+          <span>Renderer's thread ({board.thread === 'worker' ? 'worker' : 'page'}) busy</span><span>{ms(board.busy)}</span>
+          <span>Its longest hold</span><span>{ms(board.longest)}</span>
+          <span>Again, from the kept pictures</span><span>{ms(board.memory)}</span>
+          <span>of them from memory, from the store</span><span>{board.inMemory}, {board.inStore}</span>
           <span>From the browser's store</span><span>{board.store !== null ? ms(board.store) : 'not measured'}</span>
           <span>Pictures held for 24 sets</span><span>{bytes(board.bytes)}</span>
         </div>
       )}
+      {board && board.inStore > 0 && <p class="lp-tiny">The kept pictures in memory have a limit of {bytes(board.memLimit)}: the 24 sets do not all fit, so the oldest left memory and came back from the browser's store.</p>}
       {board?.storeWhy && <p class="lp-tiny">{board.storeWhy}</p>}
 
       <h3>Memory</h3>

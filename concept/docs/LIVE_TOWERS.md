@@ -23,7 +23,26 @@ switch in the game, `page/` the comparison page). The brief the prototype was bu
 
 ## How to build the page
 
-<!-- LEAD: how to build and open the comparison page (build:livetowers), where it is published. -->
+```
+bun run build:livetowers     # writes dist-livetowers/ (index.html with script, style and fonts inside, the
+                             # renderer's worker beside it, and the pictures the page compares against)
+```
+
+Open `dist-livetowers/index.html` from any static server (for example `node scripts/checks/serve.cjs
+dist-livetowers 8975`). The page is published for the owner as the artifact "BFG – towers drawn on your device
+(comparison)". It needs WebGL to measure anything; without it the page says so and shows the fallback only.
+
+A trial build of the game itself, with the switch on from the start, a line per tower made ("Gunner: drawn on
+this device in 3 s.") and four minutes of patience instead of twenty seconds:
+
+```
+VITE_LIVE_DEFAULT=device bunx vite build --config vite.rpggame.config.ts --outDir <folder>
+```
+
+Checked in the real artifact viewer on 13 December 2026: its frame has an origin of its own, so the renderer's
+separate files load there (`live-engine.js`, its model chunks, the worker) and the browser's store opens. That
+check machine has no WebGL, so the rendering itself was only seen in plain headless Chromium (software
+rendering: about 33 s for the first Gunner, a number that says nothing about a phone).
 
 ## Where the look differs
 

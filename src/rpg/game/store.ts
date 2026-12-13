@@ -15,7 +15,8 @@ import { connectLive } from '../live';
 
 /** effects: the element effects' quality on the board ('reduced' is cheaper to draw), apart from the fight.
  *  towers: where the tower pictures come from: 'baked' (the default: the pictures made ahead of time) or 'device'
- *  (the trial: the Gunner's pictures made on this device, src/rpg/live/; every other tower stays baked). */
+ *  (the trial: the Gunner's pictures made on this device, src/rpg/live/; every other tower stays baked).
+ *  The setting "Towers" (Live 3D or Pictures) is kept apart from these: `towers3d` below. */
 export interface Settings { graphics: 'high' | 'low'; liveScreens: boolean; effects: 'full' | 'reduced'; towers: 'baked' | 'device' }
 const SETTINGS_KEY = 'td-rpggame-settings-v1';
 // v2 since the lanes rebuild (concept/docs/TOWER_RPG_LANES.md): a run saved with the old trees is discarded
@@ -56,6 +57,25 @@ export function setSettings(p: Partial<Settings>): void {
   settings.value = { ...settings.value, ...p };
   if (p.liveScreens !== undefined) liveChosen = true;
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...settings.value, [LIVE_CHOSEN]: liveChosen })); } catch { /* this visit only */ }
+}
+
+/* ---------------------------------------------------------------- the setting "Towers" */
+
+// How the board draws its towers: 'pictures' (the baked pictures, as always) or 'live' (every tower drawn from its
+// 3D model each frame: src/rpg/live3d/, loaded by ./stage3.ts when a run starts). Stored under a key of its own so
+// that the earlier trial "Tower pictures" (Settings.towers) stays as it was beside it. The default is 'pictures';
+// a trial build (VITE_LIVE_DEFAULT=3d) starts on 'live' until the player chooses.
+export type Towers3d = 'live' | 'pictures';
+const TOWERS3D_KEY = 'td-rpggame-towers3d-v1';
+/** The setting from its stored text (null: none stored: the build's default). */
+export function parseTowers3d(raw: string | null): Towers3d {
+  if (raw === 'live' || raw === 'pictures') return raw;
+  return import.meta.env.VITE_LIVE_DEFAULT === '3d' ? 'live' : 'pictures';
+}
+export const towers3d = signal<Towers3d>(parseTowers3d((() => { try { return localStorage.getItem(TOWERS3D_KEY); } catch { return null; } })()));
+export function setTowers3d(v: Towers3d): void {
+  towers3d.value = v;
+  try { localStorage.setItem(TOWERS3D_KEY, v); } catch { /* this visit only */ }
 }
 
 /* ---------------------------------------------------------------- screens and selection */

@@ -9,8 +9,9 @@ import { MsgLine } from './msg';
 import { ScreensOverlay } from './screens';
 import {
   bump, done, makeResult, newRun, records, result, rev, run, saveRun, screensOpen, waveOf, winSeen,
-  settings, settingsOpen, setSettings, toTitle, userPaused, type RunResult,
+  settings, settingsOpen, setSettings, setTowers3d, toTitle, towers3d, userPaused, type RunResult,
 } from './store';
+import { stage3 } from './stage3';
 import { RULES } from '../data';
 import { muted, setMuted, ui } from './sound';
 import { liveOff, settingNote } from '../live';
@@ -52,6 +53,28 @@ function Stage(): JSX.Element {
   );
 }
 
+/* ---------------------------------------------------------------- the setting "Towers" */
+
+/** "Towers": Live 3D (every tower drawn from its 3D model as it turns) or Pictures (made ahead of time). Reads its
+ *  own signals (the setting and the stage's state), so it is drawn again when either changes. */
+function TowersSwitch(): JSX.Element {
+  const v = towers3d.value, st = stage3.value.state;
+  const note = v === 'pictures' ? 'Towers are drawn from pictures made ahead of time.'
+    : st === 'failed' ? 'Live 3D towers cannot be drawn on this device, so the towers are shown as pictures.'
+    : st === 'loading' ? 'Loading the 3D towers.'
+    : 'Every tower is drawn from its 3D model as it turns.';
+  return (
+    <>
+      <p class="rg-lbl">Towers</p>
+      <div class="rg-seg" role="radiogroup" aria-label="Towers">
+        <button type="button" role="radio" aria-checked={v === 'live'} class={v === 'live' ? 'is-on' : ''} onClick={() => setTowers3d('live')}>Live 3D</button>
+        <button type="button" role="radio" aria-checked={v === 'pictures'} class={v === 'pictures' ? 'is-on' : ''} onClick={() => setTowers3d('pictures')}>Pictures</button>
+      </div>
+      <p class="rg-fine rg-set-note">{note}</p>
+    </>
+  );
+}
+
 /* ---------------------------------------------------------------- over everything */
 
 /** Plays open when it appears and close when it goes (sheets and cards). */
@@ -85,6 +108,7 @@ export function SettingsCard({ s, onClose }: { s: typeof settings.value; onClose
           <p class="rg-fine rg-set-note">{s.liveScreens
             ? 'Enemies keep walking while a tower\'s skills are open.'
             : 'The fight stands still while a tower\'s skills are open.'}</p>
+          <TowersSwitch />
           <p class="rg-lbl">Tower pictures</p>
           <div class="rg-seg" role="radiogroup" aria-label="Tower pictures">
             <button type="button" role="radio" aria-checked={s.towers === 'baked'} class={s.towers === 'baked' ? 'is-on' : ''} onClick={() => setSettings({ towers: 'baked' })}>Baked</button>

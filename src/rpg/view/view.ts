@@ -16,7 +16,8 @@ import { Fx, FX_LEVEL, gput, Particles, P_EMBER, P_SMOKE, P_SMOKE_DARK, P_SPARK,
 import { Numbers } from './numbers';
 import { styleOf, TINTS, type Tint } from './palette';
 import { put, Sprites } from './sprites';
-import { TowerArt, type TowerLook } from './towers';
+import { Live3D, TowerArt, towerKind, WEAPON_IDS, type TowerLook } from './towers';
+import type { Cell as StageCell, Stage, Stage3Frame, Stage3Slot, Stage3Tower } from '../live3d';
 import { artOf, overlayArt, WORLD, type ArtRef, type WUnit } from './world';
 import { EnemyLayer, TIER_SCALE, tierOf } from './enemies';
 import { route } from './events';
@@ -61,6 +62,10 @@ export class TV {
   /** Its specialization keystone (a PATHS id, '' none) and its hit power against the wave (1 = ordinary). */
   spec = ''; pw = 1;
   look: TowerLook | null = null;
+  /** Live 3D (setting "Towers"): its slot of the stage in this frame (its pixels and points), null with the
+   *  pictures. While set, `look` is only the stand-in that keeps the board's checks (`if (!v.look)`) as they are:
+   *  nothing of it is drawn, and its points are replaced by the slot's. */
+  slot: Stage3Slot | null = null;
   /** Its element (ELEMENT_IDS index, -1 none). */
   el = -1;
   /** Muzzle of the current barrel: ground offset (tiles) and height (tiles). */
@@ -394,7 +399,7 @@ export class View implements Cam {
     let v = this.tvs.get(t.id);
     if (!v) {
       v = this.tvPool.pop() ?? new TV();
-      v.id = t.id; v.ang = t.angle; v.levelT = -9; v.look = null; v.lift = 0; v.barrel = 0; v.lookS = 0; v.grow = 1; v.ks = null;
+      v.id = t.id; v.ang = t.angle; v.levelT = -9; v.look = null; v.slot = null; v.lift = 0; v.barrel = 0; v.lookS = 0; v.grow = 1; v.ks = null;
       v.nd = null; v.ndB = null; v.ndS = null; v.ndL = -1; v.ndP = -1; v.ndT = -9;
       v.mLv = -1; v.mLvT = -9; v.mGold = -1; v.mGoldT = -9; v.mEl = -1; v.mElT = -9; v.mGem = -1; v.mGemT = -9;
       this.tvs.set(t.id, v);
@@ -575,6 +580,9 @@ export class View implements Cam {
     const cw = this.canvas.clientWidth, ch = this.canvas.clientHeight;
     if (cw > 0 && ch > 0 && (Math.round(cw * this.dpr) !== this.W || Math.round(ch * this.dpr) !== this.H)) this.resize();
     const F = this.fight, g = this.g, S = this.S, sp = this.sp!;
+    // live 3D (setting "Towers"): the stage while the game has handed one over; switching either way rebuilds the
+    // towers' looks (the baked pictures come back as they were)
+    const stage = this.liveStage();
 
     // enemies by id (for events of this tick)
     this.enemyById.clear();
@@ -593,7 +601,10 @@ export class View implements Cam {
       // a tower grows with its level: 1.0 at level 1 to 1.3 from level 30 (sprites stay drawn downward)
       const grow = 1 + 0.3 * Math.min(1, Math.max(0, (t.level - 1) / 29));
       const Se = Math.round(S * Math.round(grow / 0.05) * 0.05);
-      if (!v.look || !v.look.art || v.lookS !== Se) { v.look = this.towerArt.get(t.weapon, t.sheet.spec?.id ?? null, t.build.secondary, Se); v.lookS = Se; }
+      if (stage) {
+        // live 3D: no baked picture is asked for (none is loaded); the stand-in only carries the fallback points
+        if (!v.look || v.lookS !== Se) { v.look = this.towerArt.standIn(t.weapon, t.build.secondary, Se); v.lookS = Se; }
+      } else if (!v.look || !v.look.art || v.lookS !== Se) { v.look = this.towerArt.get(t.weapon, t.sheet.spec?.id ?? null, t.build.secondary, Se); v.lookS = Se; }
       v.grow = Se / S;
       v.spec = t.sheet.spec?.id ?? '';
       v.el = elIndex(t.element ?? null);
@@ -616,7 +627,12 @@ export class View implements Cam {
       const sel = this.selected === t.id ? 1 : 0;
       v.lift += (sel - v.lift) * Math.min(1, dt * 14);
     }
-    for (const [id, v] of this.tvs) if (v.seen !== this.frame) { this.tvs.delete(id); this.tvPool.push(v); this.towerLog.delete(id); }
+    for (const [id, v] of this.tvs) if (v.seen !== this.frame) { this.tvs.delete(id); v.slot = null; this.tvPool.push(v); this.towerLog.delete(id); }
+    // the camera of this frame (zoom animation, lift): worked out before the events so that live 3D towers are
+    // drawn, and their muzzles known, before this frame's shots start (nothing here depends on the events)
+    if (this.anim) this.stepAnim(dt);
+    this.stepLift(dt);
+    if (stage) this.liveFrame(stage);
 
     // events
     this.impacts = 0;
@@ -641,13 +657,12 @@ export class View implements Cam {
       const a = this.shakeA * (1 - sk / 0.22);
       shx = Math.round(Math.sin(this.now * 91) * a); shy = Math.round(Math.cos(this.now * 77) * a);
     }
-    if (this.anim) this.stepAnim(dt);
-    this.stepLift(dt);
     const lift = Math.round(this.liftNow * this.dpr);
     if (shx || shy) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#060B16'; g.fillRect(0, 0, this.W, this.H); }
     else if (lift > 0) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#060B16'; g.fillRect(0, this.H - lift - 2, this.W, lift + 2); }
     const z = this.zoom;
     this.shx = shx; this.shy = shy - lift;
+    this.shakeX = shx; this.shakeY = shy;
     g.setTransform(z, 0, 0, z, this.camX + shx, this.camY + shy - lift);
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
     // every sprite is a 1:1 blit at whole pixels from a pre-reduced sheet, and glows are smooth gradients:
@@ -1099,9 +1114,11 @@ export class View implements Cam {
   private drawShadows(g: CanvasRenderingContext2D): void {
     const S = this.S;
     g.globalAlpha = 1;
+    // live 3D: every tower's shadow (and the ghost's) in one layer of the stage
+    if (this.liveOn && this.liveShadows) this.drawCell(g, this.liveShadows, 1);
     for (const t of this.fight.towers) {
       const v = this.tvs.get(t.id);
-      if (!v || !v.look) continue;
+      if (!v || !v.look || v.slot) continue;
       blit(g, v.look.shadows[v.f], this.ox + t.x * S, this.oy + t.y * S);
     }
     if (this.low && this.crowd > 60) return; // low quality in a crowd: towers keep their shadows, enemies go without
@@ -1216,11 +1233,14 @@ export class View implements Cam {
       gput(g, this, this.sp!.halo[TINTS.rail.g], gx, this.oy + t.y * S, S * 0.6);
       g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
     }
-    if (L.base) blit(g, L.base, gx, gy);
-    const rc = t.recoil * S * 0.045;
-    const hx = gx - Math.cos(v.ang) * rc, hy = gy - Math.sin(v.ang) * rc;
-    blit(g, L.heads[v.f], hx, hy);
-    if (L.hw) blit(g, L.hw[v.f], hx, hy);
+    if (v.slot) this.drawCell(g, v.slot.cell, v.slot.alpha);
+    else {
+      if (L.base) blit(g, L.base, gx, gy);
+      const rc = t.recoil * S * 0.045;
+      const hx = gx - Math.cos(v.ang) * rc, hy = gy - Math.sin(v.ang) * rc;
+      blit(g, L.heads[v.f], hx, hy);
+      if (L.hw) blit(g, L.hw[v.f], hx, hy);
+    }
     // the level-up moment: the tower lit gold for a beat
     const lt = this.now - v.levelT;
     if (lt < 0.6) {
@@ -1754,7 +1774,7 @@ export class View implements Cam {
       const gx = this.ox + t.x * S, gy = this.oy + t.y * S - v.lift * S * 0.08;
       // spin-up: heat at the muzzles and a turning blur ring
       if (t.spin > 0.02 || t.activity === 'charging') {
-        const ms = v.look.muzzles[v.f];
+        const ms = v.slot ? v.slot.muzzles : v.look.muzzles[v.f];
         const tint = styleOf('', t.weapon).tint;
         g.globalCompositeOperation = 'lighter';
         for (let b = 0; b < ms.length; b++) {
@@ -1901,7 +1921,7 @@ export class View implements Cam {
   private plasmaMuzzle(g: CanvasRenderingContext2D, sp: Sprites, t: TowerView, v: TV, gx: number, gy: number): void {
     const L = v.look;
     if (!L) return;
-    const ms = L.muzzles[v.f];
+    const ms = v.slot ? v.slot.muzzles : L.muzzles[v.f];
     if (!ms.length) return;
     const S = this.S, m = ms[v.barrel % ms.length], mx = gx + m[0], my = gy + m[1];
     const tint = TINTS.plasma;
@@ -1949,19 +1969,151 @@ export class View implements Cam {
     const gh = this.ghostSpec;
     if (!gh) return;
     const S = this.S;
-    const L = this.towerArt.get(gh.weapon, null, null, S);
     const gx = this.ox + (gh.c + 0.5) * S, gy = this.oy + (gh.r + 0.5) * S;
-    const f = 3;
-    g.globalAlpha = gh.ok ? 0.75 : 0.4;
-    blit(g, L.shadows[f], gx, gy);
-    if (L.base) blit(g, L.base, gx, gy);
-    blit(g, L.heads[f], gx, gy);
-    g.globalAlpha = 1;
+    const a = gh.ok ? 0.75 : 0.4;
+    const gs = this.ghostSlot;
+    if (gs) {
+      // live 3D: the ghost's own cell at its transparency (its shadow is in the stage's shadows layer)
+      this.drawCell(g, gs.cell, gs.alpha);
+    } else {
+      const L = this.towerArt.get(gh.weapon, null, null, S);
+      const f = 3;
+      g.globalAlpha = a;
+      blit(g, L.shadows[f], gx, gy);
+      if (L.base) blit(g, L.base, gx, gy);
+      blit(g, L.heads[f], gx, gy);
+      g.globalAlpha = 1;
+    }
     if (!gh.ok) {
       const k = S * 0.18;
       g.strokeStyle = '#FF4A4A'; g.lineWidth = Math.max(2, S * 0.05); g.lineCap = 'round';
       g.beginPath(); g.moveTo(gx - k, gy - k); g.lineTo(gx + k, gy + k); g.moveTo(gx + k, gy - k); g.lineTo(gx - k, gy + k); g.stroke();
     }
+  }
+
+  /* ------------------------------------------------------------------ live 3D towers (setting "Towers")
+   * With a stage handed over (./towers.ts Live3D, loaded by the game), every tower and the ghost are drawn by the
+   * stage once a frame (liveFrame, before the events) into cells of its canvas; the board then copies each cell 1:1
+   * in canvas pixels where it drew the baked layers: the shadows in the ground pass, each tower in its place among
+   * the enemies sorted by where they stand, the ghost last. The muzzle and ground points of the stage's model at
+   * its current angle replace the pictures' 16 facings. Everything else of the board stays as it is. Any error of
+   * the stage: the pictures for the rest of the visit (the game says so once). */
+  private liveOn: Stage | null = null;
+  /** A stage that failed in this view: never used again. */
+  private liveBad: Stage | null = null;
+  private liveList: Stage3Tower[] = [];
+  private liveTv: (TV | null)[] = [];
+  private ghostSlot: Stage3Slot | null = null;
+  /** This frame's shadows layer of the stage (every tower's, the ghost's too), or null. */
+  private liveShadows: StageCell | null = null;
+  private readonly liveF: Stage3Frame = { W: 1, H: 1, dpr: 1, S: 1, ox: 0, oy: 0, zoom: 1, tx: 0, ty: 0 };
+  /** This frame's shake (device px), apart from the lift (the stage's cells already hold the lift). */
+  private shakeX = 0;
+  private shakeY = 0;
+
+  /** The stage to draw from this frame, or null (the pictures). A change either way rebuilds the looks. */
+  private liveStage(): Stage | null {
+    let st = Live3D.stage && Live3D.stage !== this.liveBad ? Live3D.stage : null;
+    if (st && st.failed) { this.liveFail(st, 'the stage failed'); st = null; }
+    if (st !== this.liveOn) {
+      this.liveOn = st;
+      this.liveReset();
+      if (st) {
+        // every gun's plain model (the tray, the ghost) and what stands on the board, built now rather than mid-fight
+        const kinds = WEAPON_IDS.map((w) => towerKind(w, null, null));
+        for (const t of this.fight.towers) kinds.push(towerKind(t.weapon, t.sheet.spec?.id ?? null, t.build.secondary));
+        try { st.prepare(kinds); } catch (e) { this.liveFail(st, e); return null; }
+      }
+    }
+    return this.liveOn;
+  }
+
+  private liveReset(): void {
+    for (const v of this.tvs.values()) { v.look = null; v.lookS = 0; v.slot = null; }
+    this.ghostSlot = null; this.liveShadows = null;
+  }
+
+  private liveFail(st: Stage, e: unknown): void {
+    this.liveBad = st;
+    this.liveOn = null;
+    this.liveReset();
+    try { Live3D.failed?.(e); } catch { /* the game's message only */ }
+  }
+
+  /** The stage draws this frame's towers (and the ghost); each tower takes its slot and its muzzle. */
+  private liveFrame(stage: Stage): void {
+    const F = this.fight, list = this.liveList, tvs = this.liveTv, S = this.S;
+    let n = 0;
+    const item = (): Stage3Tower => {
+      let o = list[n];
+      if (!o) { o = { id: 0, weapon: 'gunner', spec: null, secondary: null, x: 0, y: 0, aim: 0, grow: 1, lift: 0, recoil: 0, alpha: 1 }; list[n] = o; }
+      return o;
+    };
+    for (const t of F.towers) {
+      const v = this.tvs.get(t.id)!;
+      const o = item();
+      o.id = t.id; o.weapon = t.weapon; o.spec = t.sheet.spec?.id ?? null; o.secondary = t.build.secondary;
+      o.x = t.x; o.y = t.y; o.aim = v.ang; o.grow = v.grow; o.lift = v.lift * S * 0.08; o.recoil = t.recoil * S * 0.045; o.alpha = 1;
+      tvs[n++] = v;
+    }
+    const gh = this.ghostSpec;
+    if (gh) {
+      const o = item();
+      o.id = -1; o.weapon = gh.weapon; o.spec = null; o.secondary = null;
+      o.x = gh.c + 0.5; o.y = gh.r + 0.5; o.aim = (3 / 16) * TAU; o.grow = 1; o.lift = 0; o.recoil = 0; o.alpha = gh.ok ? 0.75 : 0.4;
+      tvs[n++] = null;
+    }
+    list.length = n; tvs.length = n;
+    const f = this.liveF;
+    f.W = this.W; f.H = this.H; f.dpr = this.dpr; f.S = S; f.ox = this.ox; f.oy = this.oy; f.low = this.low;
+    f.zoom = this.zoom; f.tx = this.camX; f.ty = this.camY - Math.round(this.liftNow * this.dpr);
+    let r: ReturnType<Stage['frame']>;
+    try { r = stage.frame(f, list); } catch (e) { this.liveFail(stage, e); return; }
+    if (stage.failed) { this.liveFail(stage, 'the stage failed'); return; }
+    this.ghostSlot = null;
+    this.liveShadows = r.shadows;
+    for (let i = 0; i < n; i++) {
+      const v = tvs[i], sl = r.slots[i] ?? null;
+      if (!v) { this.ghostSlot = sl && sl.ok ? sl : null; continue; }
+      if (!sl || !sl.ok) {
+        // its model could not be built: this one tower from its baked picture
+        v.slot = null;
+        const t = F.towers[i];
+        if (v.look && !v.look.art) v.look = this.towerArt.get(t.weapon, t.sheet.spec?.id ?? null, t.build.secondary, v.lookS);
+        continue;
+      }
+      v.slot = sl;
+      const ms = sl.muzzles, gs = sl.grounds;
+      if (ms.length && gs.length === ms.length) {
+        const b = F.towers[i].shots % ms.length;
+        v.barrel = b; v.mx = gs[b][0] / S; v.my = gs[b][1] / S; v.mz = (gs[b][1] - ms[b][1]) / S;
+      }
+    }
+  }
+
+  /** Copies one cell of the stage onto the board in canvas pixels (1:1 when the stage draws at the board's ratio;
+   *  the shake added), then puts the board's transform back. */
+  private drawCell(g: CanvasRenderingContext2D, c: StageCell, alpha: number): void {
+    const st = this.liveOn;
+    if (!st || c.sw <= 0 || c.sh <= 0) return;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    const a0 = g.globalAlpha;
+    g.globalAlpha = a0 * alpha;
+    if (c.dw !== c.sw) g.imageSmoothingQuality = 'high';
+    g.drawImage(st.canvas, c.sx, c.sy, c.sw, c.sh, c.dx + this.shakeX, c.dy + this.shakeY, c.dw, c.dh);
+    g.globalAlpha = a0;
+    g.imageSmoothingQuality = 'low';
+    const z = this.zoom;
+    g.setTransform(z, 0, 0, z, this.camX + this.shx, this.camY + this.shy);
+  }
+
+  /** For the checks: whether the towers come from the stage, how many slots this frame, and the stage's numbers. */
+  liveInfo(): { on: boolean; slots: number; ghost: boolean; stage: ReturnType<Stage['info']> | null } {
+    let n = 0;
+    for (const v of this.tvs.values()) if (v.slot) n++;
+    let info: ReturnType<Stage['info']> | null = null;
+    try { info = this.liveOn ? this.liveOn.info() : null; } catch { info = null; }
+    return { on: !!this.liveOn, slots: n, ghost: !!this.ghostSlot, stage: info };
   }
 
   private drawWarn(g: CanvasRenderingContext2D): void {

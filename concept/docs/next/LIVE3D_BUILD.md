@@ -88,7 +88,63 @@ dashes as punctuation, nothing from existing games or films, no balance changes 
 
 ## What the others read: STAGE
 
-(STAGE writes this.)
+Everything is in `src/rpg/live3d/index.ts` (no three.js in it; the main bundle may import it). The chunk is
+`src/rpg/live3d/stage.ts` (three.js, the models), loaded only by `loadStage3()` through `import('./stage')`.
+
+Entry (`index.ts`):
+
+- `stageSupported(): boolean`: WebGL 2 present (checked once).
+- `loadStage3(): Promise<Stage>`: loads the chunk and makes the one stage; rejects when no WebGL 2 or the chunk
+  fails to load or start (then: baked pictures, the one message). A second call gives the same stage.
+- `drawCell(g, stage, cell, alpha = 1)`: copies a `Cell` of `stage.canvas` onto the board canvas: sets the transform
+  to identity for the copy and puts it back, multiplies `alpha` into `g.globalAlpha`.
+- `kindKey({ weapon, spec, secondary })`: `'gunner/rapid+arc'`.
+
+The board's call each frame: `stage.frame(frame: Stage3Frame, towers: Stage3Tower[]): Stage3Result`, after the board
+has every tower's angle and before it draws; copy from `stage.canvas` in the same task.
+
+- `Stage3Frame` is BOARD's own proposal: `{ W, H, dpr, S, ox, oy, zoom, tx, ty, low?, sharp? }`, board canvas
+  device px; a board point (x, y) in tiles lands on `((ox + x*S) * zoom + tx, (oy + y*S) * zoom + ty)`.
+- `Stage3Tower` is BOARD's own proposal: `{ id, weapon, spec, secondary, x, y, aim, grow, lift, recoil, alpha }`
+  (spec as `t.sheet.spec?.id`, the stage applies `headSpec`; `aim` radians on the screen, 0 east, clockwise; `lift`
+  and `recoil` base px; ghost id -1). The head turns to exactly `aim`.
+- `Stage3Result = { slots: Stage3Slot[] /* same order as towers */, shadows: Cell }`.
+- `Cell = { sx, sy, sw, sh /* stage px, whole */, dx, dy, dw, dh /* board canvas px after zoom and pan */ }`.
+  `sw = 0`: nothing to draw.
+- `shadows`: every tower's ground shadow (the ghost's at its alpha) for the whole board canvas, already at zoom and
+  pan, lift not applied: `dx = dy = 0, dw = W, dh = H`. Draw it whole, once, where tower shadows are drawn today.
+- `Stage3Slot = { id, ok, cell, alpha, ax, ay, muzzles, grounds, top }`:
+  - `ok` false: its model could not be built (an error in a model module): draw that one from the baked look.
+    Models are built synchronously the first time a combination is seen (milliseconds; `stage.prepare(kinds)` builds
+    ahead at the start of a fight), so there is no "not yet" state.
+  - `cell`: this tower's colour picture only (its own cell, never a neighbour's pixels), lift and recoil included.
+    Draw it in the standing pass with `drawCell(g, stage, slot.cell, slot.alpha)`.
+  - `ax, ay`: the anchor on the board canvas (lift not included).
+  - `muzzles[b]`, `grounds[b]`, `top`: exactly as `TowerLook.muzzles[f]`, `grounds[f]`, `tops[f]` at the tower's
+    current aim: base device px (zoom 1), growth included, lift and recoil not included; barrel order fixed per
+    combination (the model's own muzzles).
+  - The slot objects and arrays are reused next frame: read them in the same task.
+
+Sharpness (the owner's rule "Sharpness only needed when zooming in"): the stage draws at `scale` stage px per board
+canvas px: `scale = 1` when sharp, else `min(1, 2 / dpr)` (at most 2 px a CSS px: at dpr 3 the stage draws 2/3 of
+the board's pixels, at dpr 2 or less nothing changes). `sharp` in the frame forces it; absent, the stage decides
+from `zoom`: sharp once `zoom >= 1.25`, normal again once `zoom <= 1.1` (two thresholds, no flipping). The canvas
+is resized only when that state, the board size, or the space the cells need changes. A tower lands on its board
+pixels at either scale: each cell's camera is placed from the exact fractional anchor, and `dw = sw / scale`,
+`dh = sh / scale` scale the copy back (drawCell does it; with `scale = 1` the copy is 1:1).
+
+Stills for FACES: `stage.portrait(kind: TowerKind, px): Still`, synchronous, one draw, kept per kind and px for
+the visit. `TowerKind = { weapon, spec /* 'plain' or a PATHS id */, secondary }`. `Still = { canvas
+/* its own 2D canvas, px x px, transparent, straight alpha */, w, h, box /* drawn part, shadow excluded */, ring
+/* the base's box */ }`, boxes in px of that canvas. Framed exactly as the baked portraits (`PORTRAIT.win` mapped onto
+the square, head at `yawFor(1, 0.22)`, growth 1, soft ground shadow included), so the manifest's boxes times
+`px / 1536` fit. Throws when it cannot. It does not disturb the board: `frame()` draws everything anew each time.
+
+Failure: `stage.failed` (true after a lost WebGL context or a frame that threw) and `stage.onFail(cb)` (called once).
+Then go back to the baked pictures.
+
+Numbers for the checks: `stage.info()` gives `{ calls, triangles, shadowMaps, ms, towers, width, height, scale,
+builds /* ms per kindKey */ }` of the last frame.
 
 ## What the others read: BOARD
 
@@ -142,8 +198,8 @@ What I need back, per tower, after that call (synchronously: I `drawImage` from 
 
 Nice to have: the counts for the checks (draw calls, triangles last frame, models built and ms each).
 
-For FACES (from BOARD): the setting is `settings.value.towers3d` of `src/rpg/game/store.ts`, `'live' | 'pictures'`
-(its own field; the old trial's `settings.value.towers` stays beside it). The stage's state is the signal
+For FACES (from BOARD): the setting is the signal `towers3d` of `src/rpg/game/store.ts`, `'live' | 'pictures'`
+(its own signal and storage key, so the old trial's `settings.value.towers` and its tests stay as they are). The stage's state is the signal
 `stage3` of `src/rpg/game/stage3.ts`: `{ state: 'off' | 'loading' | 'ready' | 'failed'; stage: <STAGE's stage
 object> | null }`. `stage` is set only while `state === 'ready'`; on `'failed'` (and with "Pictures", `'off'`) show
 the baked pictures. The board loads the stage when a run starts with "Live 3D" on (or when the player switches to it
@@ -158,7 +214,7 @@ that): the tray `rg-wpn-pic` 28 to 34, the card `rg-c-art` 42, the dragged tower
 drawer `sk-form-pic` 74, the build page `rb-myform-pic` 56, `rb-head-pic` 58 to 70, `rb-form-pic` (grid cell, about
 100), `rb-wait-pic` 160, `rb-sheet-pic` up to 230, the tower page `rp-hero-pic` up to 270; the roster
 (`rp-ex-pic` 74, `rp-wcard-pic`) is in the separate screens page, not the game. At device pixel ratio 3 the largest
-is about 830 device px. FACES asks in buckets of 128, 256, 512 and 1024 px (square) and keeps each for the visit.
+is about 830 device px. FACES asks in buckets of 256, 512 and 1024 px (square; the tray, the card and the dragged tower share the 256 one) and keeps each for the visit.
 
 What FACES needs from STAGE's `portrait`:
 

@@ -6,8 +6,27 @@ import type { WeaponId } from '../contract';
 import { askBoard, onLiveChange } from '../live';
 import { pptServes } from '../live/game';
 import { makeCanvas, Sheet, type Images, type PF, type Src } from './atlas';
+import type { Stage, TowerKind } from '../live3d';
 
 const TAU = Math.PI * 2;
+
+/* ---------------------------------------------------------------- the live 3D stage (setting "Towers: Live 3D")
+ * The game (src/rpg/game/stage3.ts) loads the stage of src/rpg/live3d/ and hands it here; every board view draws
+ * its towers from it while it is set. null: the baked pictures, exactly as without the setting. A view that meets
+ * an error while drawing from it calls `failed` once (the game then drops the stage and says so). Only types are
+ * imported from src/rpg/live3d: nothing of three.js comes into the main bundle through here. */
+export const Live3D: { stage: Stage | null; failed: ((e: unknown) => void) | null } = { stage: null, failed: null };
+/** Hands the board the stage (null: back to the pictures). */
+export function setLiveStage(stage: Stage | null, failed: ((e: unknown) => void) | null = null): void {
+  Live3D.stage = stage; Live3D.failed = failed;
+}
+/** The stage's combination of a tower: its head as the baked art names it ('plain' when the form has no model of
+ *  its own), its second weapon (none when it is the gun itself). */
+export function towerKind(weapon: WeaponId, spec: string | null, secondary: WeaponId | null): TowerKind {
+  let s: string | null = null;
+  try { s = headSpec(weapon, spec); } catch { s = null; }
+  return { weapon, spec: s ?? 'plain', secondary: secondary && secondary !== weapon ? secondary : null };
+}
 
 /** What the board draws for one tower look, at one tile size. */
 export interface TowerLook {
@@ -137,6 +156,8 @@ const GEOM: Record<WeaponId, { len: number; barrels: number; spread: number; bod
   beam: { len: 0.6, barrels: 1, spread: 0, body: 0.24 },
   plasma: { len: 0.48, barrels: 1, spread: 0, body: 0.26 },
 };
+/** Every gun (the stage builds their plain models when the board first draws from it). */
+export const WEAPON_IDS = Object.keys(GEOM) as WeaponId[];
 const PIVOT_H = 0.3; // head height above the ground, tiles
 
 function bakeStandIn(weapon: WeaponId, secondary: WeaponId | null, S: number): TowerLook {

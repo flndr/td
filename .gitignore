@@ -22,3 +22,4 @@ art/rpg/.cache/*.pid
 balance/out/
 balance/.cache/
 dist-livescene/
+dist-livefield/

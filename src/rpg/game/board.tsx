@@ -3,7 +3,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { signal } from '@preact/signals';
-import type { FightEvent } from '../sim';
+import type { FightApi, FightEvent, Result } from '../sim';
 import type { WeaponId } from '../contract';
 import { ELEMENT_RULES, RANGE_UNITS_PER_TILE, elementPointsAt } from '../contract';
 import { EnemyDetails, dropEnemy } from './enemy';
@@ -12,12 +12,13 @@ import { Dock } from './dock';
 import { Hud, setUserPause } from './hud';
 import { Overlays } from './overlays';
 import { FIGHT_RULES } from '../sim';
-import { atLeast1, wline, wname, wshort } from './common';
+import { atLeast1, gold, wline, wname, wshort } from './common';
 import { soundFrame, ui } from './sound';
 import {
-  banner, boardFull, bump, cancelPlacing, done, drag, finishRun, hintOnce, gateHit, ghostTile, mode, moveCommand, moveQuote, pruneToasts, result, run,
-  saveRun, say, screensOpen, selectTower, selected, settings, settingsOpen, userPaused, enemyDetails, selectedEnemy,
+  banner, boardFull, bump, cancelPlacing, clearUndo, done, drag, finishRun, hintOnce, gateHit, ghostTile, mode, moveCommand, moveQuote, offerUndo,
+  pruneToasts, result, rev, run, saveRun, say, screensOpen, selectTower, selected, settings, settingsOpen, toasts, userPaused, enemyDetails, selectedEnemy,
 } from './store';
+import { sayAction } from './msg';
 import { Portrait } from '../ui/portrait';
 import { createView, towerIdOf, type BoardView } from './view';
 
@@ -49,18 +50,15 @@ function zoomBlocked(): boolean {
   return !!screensOpen.value || settingsOpen.value || userPaused.value || !!result.value;
 }
 
-/** The point a dragged or slid tower stands at (client px), for edge scrolling; null when nothing is carried. */
-let carried: { x: number; y: number } | null = null;
 let edgeArmed = 0;
 
-/** While a tower is carried near the stage's edge with more board beyond, the view scrolls that way (gently: up to
+/** While a tower is dragged near the stage's edge with more board beyond, the view scrolls that way (gently: up to
  *  about 9 px a frame, faster the nearer the edge). Returns true when it moved. */
 function edgeScroll(v: BoardView, stage: HTMLElement, dt: number): boolean {
   const d = drag.value;
-  let x: number, y: number;
-  if (d) { if (d.y >= d.home) return false; x = d.x; y = d.y - d.lift; }
-  else if (carried) { x = carried.x; y = carried.y; }
-  else { edgeArmed = 0; return false; }
+  if (!d) { edgeArmed = 0; return false; }
+  if (d.y >= d.home) return false;
+  const x = d.x, y = d.y - d.lift;
   if (!v.panBy || !v.zoom || v.zoom() <= 1.001) return false;
   const r = stage.getBoundingClientRect(), M = 44, k = 9 * Math.min(2, dt * 60);
   // armed once the tower has been over the board for 0.3 s (lifting it out of the tray crosses the bottom edge
@@ -73,69 +71,162 @@ function edgeScroll(v: BoardView, stage: HTMLElement, dt: number): boolean {
   return true;
 }
 
-/** The free pad where a weapon covers the most lane: where the ghost first stands when a weapon is chosen, so that
- *  the free pads light up at once (the renderer draws them while a ghost is shown) with a sensible spot to start. */
-export function bestTile(w: WeaponId): { c: number; r: number } | null {
+/* ---------------------------------------------------------------- placing and moving (TOWER_UI.md 2.6, decision 4)
+ * By tap: a tap on a weapon puts it "in the hand" (its tray button gold, the free pads lit, no ghost anywhere); a
+ * tap on a lit pad places at once, and the message line carries Undo for 5 seconds of real time (the fight takes
+ * the tower back with all its gold while its own rule allows). The weapon stays in the hand while the gold lasts.
+ * A tap on a tower while a weapon is in the hand selects that tower and ends placing. Moving by tap is the same:
+ * the pads lit, a tap on one moves the tower at once, with Undo.
+ * By drag: see "dragging" below. */
+
+type Tile = { c: number; r: number };
+
+/** The fight's take back (SIM's command and its quote), when the fight has it. */
+function takeBack(f: FightApi): { ok: () => boolean; run: () => Result } | null {
+  const x = f as FightApi & { takeBackQuote?: () => { ok: boolean }; takeBack?: () => Result };
+  if (!x.takeBack || !x.takeBackQuote) return null;
+  return { ok: () => !!x.takeBackQuote?.().ok, run: () => x.takeBack!() };
+}
+
+/** Offers Undo for what was just done (the store's slot is the record, the message line shows it). */
+function offerTakeBack(kind: 'place' | 'move', tower: number, text: string): void {
+  const r = run;
+  const tb = r ? takeBack(r.fight) : null;
+  offerUndo(kind, tower, text);
+  if (!r || !tb) { say(text, 'gold'); return; }
+  const f = r.fight;
+  sayAction({
+    text, label: 'Undo',
+    valid: () => run?.fight === f && tb.ok(),
+    act: () => {
+      clearUndo();
+      if (run?.fight !== f) return;
+      const res = tb.run();
+      if (!done(res)) return;
+      if (selected.value === tower && kind === 'place') selected.value = null;
+      ui('deny');
+      say(kind === 'place' ? 'Taken back: all its gold is yours again.' : 'Moved back: the fee is yours again.', 'info');
+      bump();
+    },
+  });
+}
+
+/** The nearest free pad to a point on the board (tiles), within `max` tiles of its centre; null for none. */
+function freePadNear(p: { x: number; y: number }, max: number): Tile | null {
   const r = run;
   if (!r) return null;
-  const f = r.fight, L = f.lane, R = rangeOf(w) / RANGE_UNITS_PER_TILE;
-  let best: { c: number; r: number } | null = null, bestN = -1;
-  const step = Math.max(1, Math.floor(L.px.length / 400));
-  for (let y = 0; y < f.rows; y++) for (let x = 0; x < f.cols; x++) {
-    if (!f.buildable(x, y) || f.towerAt(x, y)) continue;
-    let n = 0;
-    for (let i = 0; i < L.px.length; i += step) if (Math.hypot(L.px[i] - x - 0.5, L.py[i] - y - 0.5) <= R) n++;
-    if (n > bestN) { bestN = n; best = { c: x, r: y }; }
+  const f = r.fight;
+  const c0 = Math.floor(p.x), r0 = Math.floor(p.y);
+  let best: Tile | null = null, bd = max * max;
+  const reach = Math.ceil(max) + 1;
+  for (let rr = r0 - reach; rr <= r0 + reach; rr++) for (let c = c0 - reach; c <= c0 + reach; c++) {
+    if (c < 0 || rr < 0 || c >= f.cols || rr >= f.rows || !f.buildable(c, rr) || f.towerAt(c, rr)) continue;
+    const d = (c + 0.5 - p.x) ** 2 + (rr + 0.5 - p.y) ** 2;
+    if (d < bd) { bd = d; best = { c, r: rr }; }
   }
   return best;
 }
 
-/** Chooses a weapon to place (or, with the same weapon again, stops placing). */
+/** Puts a weapon in the hand (or, with the same weapon again, puts it down). */
 export function chooseWeapon(w: WeaponId): void {
+  const r = run;
+  if (!r || r.fight.over) return;
   const m = mode.value;
   if (m.kind === 'place' && m.weapon === w) { cancelPlacing(); bump(); return; }
-  selected.value = null;
+  if (m.kind === 'move') { say('Finish moving first: tap a lit pad, or Cancel.', 'info'); return; }
+  const q = r.fight.placeQuote();
+  if (!q.ok || !q.afford) { ui('deny'); say(q.reason, 'bad'); return; }
+  selectTower(null);
+  selectedEnemy.value = null;
   mode.value = { kind: 'place', weapon: w };
-  ghostTile.value = bestTile(w);
-  // what the weapon does, in the data's words, in the message line for a moment
-  say(`${wshort(w)}: ${wline(w)}`, 'weapon', undefined, 4.5);
+  ghostTile.value = null;
+  // what the weapon does, in the data's words, on the message line for a moment (the bar keeps the price)
+  say(`${wshort(w)}: ${wline(w)}`, 'weapon', undefined, 3.5);
+  bump();
+}
+
+/** Places a tower at once. `keep`: the weapon stays in the hand while the gold lasts (a tap); a drop empties it. */
+function placeAt(w: WeaponId, c: number, rr: number, keep: boolean): boolean {
+  const r = run;
+  if (!r) return false;
+  const f = r.fight;
+  const res = f.place(w, c, rr);
+  if (!done(res) || !res.ok) return false;
+  ui('place');
+  // the first tower sends wave 1 at once: the run starts with something to watch
+  if (!f.started) done(f.callWave());
+  const q = f.placeQuote();
+  if (keep && q.ok && q.afford) ghostTile.value = null;
+  else cancelPlacing();
+  offerTakeBack('place', res.tower.id, `${wshort(w)} placed for ${gold(res.cost)} gold.`);
+  // the first tower: why the next one costs more (it waits under the Undo line, then has the line to itself)
+  if (f.towers.length === 1) {
+    const pct = Math.round((FIGHT_RULES.PRICE.growth - 1) * 100);
+    hintOnce('price', `Next tower: ${gold(f.placeQuote().cost)} gold. Each tower costs ${pct}% more, whatever the weapon.`, 'info', undefined, 10);
+  }
+  bump();
+  return true;
+}
+
+/** Moves a tower at once to a free pad; the tower stays selected. */
+function moveTo(id: number, c: number, rr: number): boolean {
+  const r = run;
+  if (!r) return false;
+  const f = r.fight, mv = moveCommand(f), t = f.tower(id);
+  if (!mv || !t) { cancelPlacing(); bump(); return false; }
+  const fee = moveQuote(f, id, c, rr)?.cost ?? 0;
+  const res = mv(id, c, rr);
+  if (!done(res) || !res.ok) return false;
+  ui('place');
+  cancelPlacing();
+  selected.value = id;
+  offerTakeBack('move', id, `${wshort(t.weapon)} moved for ${gold(fee)} gold.`);
+  bump();
+  return true;
+}
+
+/** Starts moving the selected tower: the free pads light, the bar says the fee. */
+export function beginMove(id: number): void {
+  const r = run;
+  if (!r || !moveCommand(r.fight) || !r.fight.tower(id)) return;
+  mode.value = { kind: 'move', tower: id };
+  ghostTile.value = null;
   bump();
 }
 
 /* ---------------------------------------------------------------- dragging a tower onto the board
- * A weapon is dragged from the tray (dock.tsx): the tower follows the finger and stands where the finger lets go.
+ * A weapon is dragged from the tray (tray.tsx): the tower follows the finger and stands where the finger lets go.
  * A finger hides what is under it, so the tower is shown DRAG_LIFT pixels above the finger; a mouse pointer hides
  * nothing. A point that is not on a free pad (the lane, a taken pad, just beside the board) takes the nearest free
- * pad within SNAP tiles, so a drop does not need to be exact on a small screen. */
+ * pad within SNAP tiles, so a drop does not need to be exact on a small screen. At the pad the renderer shows the
+ * tower, its ring and the lane inside the ring lit; a label above it says the weapon, the price and how many lane
+ * tiles it reaches. Off a pad: "Not here: use a lit pad". Over the tray: the zone "Bring it back here to cancel".
+ * Nothing is spent unless the finger lets go on a pad. */
 
 /** Pixels the dragged tower stands above a finger. */
 export const DRAG_LIFT = 52;
 /** A point this far (in tiles) from a free pad's centre takes that pad. */
 const SNAP = 1.3;
+/** A tap this far (in tiles) from a free pad's centre takes that pad (a finger is not exact). */
+const TAP_SNAP = 0.75;
 
-/** The pad a dragged tower would stand on with the pointer at (x, y), or null when the pointer is off the board
- *  (or still over the tray: at or below `home`). */
-function dragTile(x: number, y: number, lift: number, home = Infinity): { c: number; r: number } | null {
+/** Where a dragged tower is over the board but not near a free pad (client px, at the tower), else null: the
+ *  words "Not here: use a lit pad" stand there. */
+export const dragOff = signal<{ x: number; y: number } | null>(null);
+
+/** The pad a dragged tower would stand on with the pointer at (x, y): `over` is false when the pointer is off the
+ *  board (or still over the tray: at or below `home`). */
+function dragPad(x: number, y: number, lift: number, home = Infinity): { pad: Tile | null; over: boolean } {
   const v = boardView, r = run;
-  if (!v || !r || y >= home) return null;
+  if (!v || !r || y >= home) return { pad: null, over: false };
   const f = r.fight;
   const p = v.pointAt(x, y - lift);
-  // off the board (the dock, the HUD): no pad. Half a tile of margin, so that the edge rows are easy to reach.
-  if (p.x < -0.5 || p.y < -0.5 || p.x > f.cols + 0.5 || p.y > f.rows + 0.5) return null;
-  const free = (c: number, rr: number) => c >= 0 && rr >= 0 && c < f.cols && rr < f.rows && f.buildable(c, rr) && !f.towerAt(c, rr);
-  const c0 = Math.min(f.cols - 1, Math.max(0, Math.floor(p.x))), r0 = Math.min(f.rows - 1, Math.max(0, Math.floor(p.y)));
-  if (free(c0, r0)) return { c: c0, r: r0 };
-  let best: { c: number; r: number } | null = null, bd = SNAP * SNAP;
-  for (let rr = r0 - 2; rr <= r0 + 2; rr++) for (let c = c0 - 2; c <= c0 + 2; c++) {
-    if (!free(c, rr)) continue;
-    const d = (c + 0.5 - p.x) ** 2 + (rr + 0.5 - p.y) ** 2;
-    if (d < bd) { bd = d; best = { c, r: rr }; }
-  }
-  // no free pad near: the tile itself, shown as refused
-  return best ?? { c: c0, r: r0 };
+  // off the board (the dock, the top bar): no pad. Half a tile of margin, so that the edge rows are easy to reach.
+  if (p.x < -0.5 || p.y < -0.5 || p.x > f.cols + 0.5 || p.y > f.rows + 0.5) return { pad: null, over: false };
+  return { pad: freePadNear(p, SNAP), over: true };
 }
 
-function sameTile(a: { c: number; r: number } | null, b: { c: number; r: number } | null): boolean {
+function sameTile(a: Tile | null, b: Tile | null): boolean {
   return a === b || (!!a && !!b && a.c === b.c && a.r === b.r);
 }
 
@@ -143,7 +234,7 @@ function sameTile(a: { c: number; r: number } | null, b: { c: number; r: number 
 export function beginDrag(w: WeaponId, x: number, y: number, touch: boolean): boolean {
   const r = run;
   if (!r || r.fight.over || screensOpen.value) return false;
-  if (mode.value.kind === 'move') { say('Finish moving first: Move or Cancel.', 'info'); return false; }
+  if (mode.value.kind === 'move') { say('Finish moving first: tap a lit pad, or Cancel.', 'info'); return false; }
   const q = r.fight.placeQuote();
   if (!q.ok || !q.afford) { say(q.reason, 'bad'); ui('deny'); return false; }
   const lift = touch ? DRAG_LIFT : 0;
@@ -151,9 +242,13 @@ export function beginDrag(w: WeaponId, x: number, y: number, touch: boolean): bo
   // still "in the hand", not on those pads
   const home = document.querySelector('.rg-tray')?.getBoundingClientRect().top ?? Infinity;
   selected.value = null;
+  // the weapon's line from a tap before goes: the label at the tower says what matters now
+  if (toasts.value.some((t) => t.kind === 'weapon')) toasts.value = toasts.value.filter((t) => t.kind !== 'weapon');
   mode.value = { kind: 'place', weapon: w };
   drag.value = { weapon: w, x, y, lift, home };
-  ghostTile.value = dragTile(x, y, lift, home);
+  const d = dragPad(x, y, lift, home);
+  ghostTile.value = d.pad;
+  dragOff.value = d.over && !d.pad ? { x, y: y - lift } : null;
   bump();
   return true;
 }
@@ -163,46 +258,101 @@ export function moveDrag(x: number, y: number): void {
   const d = drag.value;
   if (!d) return;
   drag.value = { ...d, x, y };
-  const t = dragTile(x, y, d.lift, d.home);
-  if (!sameTile(t, ghostTile.value)) { ghostTile.value = t; bump(); }
+  const t = dragPad(x, y, d.lift, d.home);
+  const off = t.over && !t.pad ? { x, y: y - d.lift } : null;
+  if (!!off !== !!dragOff.value || off) dragOff.value = off;
+  if (!sameTile(t.pad, ghostTile.value)) { ghostTile.value = t.pad; bump(); }
 }
 
-/** The pointer lets go: on a free pad the tower is placed; off the board nothing happens; elsewhere it says why not. */
+/** The pointer lets go: on a free pad the tower is placed (with Undo); anywhere else nothing is spent. */
 export function dropDrag(x: number, y: number): void {
   const d = drag.value, r = run;
   if (!d) return;
-  const t = r ? dragTile(x, y, d.lift, d.home) : null;
+  const t = r ? dragPad(x, y, d.lift, d.home) : { pad: null, over: false };
   drag.value = null;
-  if (!r || !t) { cancelPlacing(); bump(); return; }
-  const f = r.fight;
-  ghostTile.value = t;
-  if (f.buildable(t.c, t.r) && !f.towerAt(t.c, t.r)) {
-    confirmGhost();
-    cancelPlacing();
-  } else {
-    cancelPlacing();
-    ui('deny');
-    say('Not there: drop it on a lit pad.', 'bad');
-  }
+  dragOff.value = null;
+  if (r && t.pad && placeAt(d.weapon, t.pad.c, t.pad.r, false)) return;
+  cancelPlacing();
+  say(y >= d.home ? 'Put back. Nothing spent.' : 'Not placed. Nothing spent.', 'info', undefined, 1.8);
   bump();
 }
 
 /** The drag ended without a drop (the browser took the touch away). */
 export function abortDrag(): void {
   if (!drag.value) return;
+  dragOff.value = null;
   cancelPlacing();
   bump();
 }
 
-/** The dragged tower's picture at the finger while it is not over the board (over the board the renderer draws it). */
+/** The dragged tower's picture at the finger while it is not over a pad (at a pad the renderer draws it). */
 function DragChip(): JSX.Element | null {
   const d = drag.value;
   if (!d || ghostTile.value) return null;
+  const home = d.y >= d.home;
   return (
-    <div class="rg-drag" style={{ left: `${d.x}px`, top: `${d.y - d.lift}px` }} aria-hidden="true">
+    <div class="rg-drag" style={{ left: `${d.x}px`, top: `${d.y - (home ? 26 : d.lift)}px` }} aria-hidden="true">
       <Portrait weapon={d.weapon} spec={null} secondary={null} class="rg-drag-pic" label="" />
     </div>
   );
+}
+
+/** Lane tiles a weapon at a pad reaches (the length of lane inside its ring, rounded). */
+function laneTilesAt(w: WeaponId, c: number, rr: number): number {
+  const r = run;
+  if (!r) return 0;
+  const L = r.fight.lane, R = rangeOf(w) / RANGE_UNITS_PER_TILE, n = L.px.length;
+  let len = 0;
+  for (let i = 1; i < n; i++) {
+    const mx = (L.px[i] + L.px[i - 1]) / 2, my = (L.py[i] + L.py[i - 1]) / 2;
+    if (Math.hypot(mx - c - 0.5, my - rr - 0.5) <= R) len += Math.hypot(L.px[i] - L.px[i - 1], L.py[i] - L.py[i - 1]);
+  }
+  return Math.round(len);
+}
+
+/** A point of the board (tiles) on the screen (client px), and the size of a tile there. */
+function boardToScreen(x: number, y: number): { x: number; y: number; tile: number } | null {
+  const v = boardView;
+  if (!v) return null;
+  // pointAt is the screen to board map of the camera (a scale and a shift): two points give its inverse
+  const a = v.pointAt(0, 0), b = v.pointAt(100, 100);
+  const kx = (b.x - a.x) / 100, ky = (b.y - a.y) / 100;
+  if (!(kx > 0) || !(ky > 0)) return null;
+  return { x: (x - a.x) / kx, y: (y - a.y) / ky, tile: 1 / kx };
+}
+
+/** The label over a dragged tower at its pad, and "Not here" off a pad. Placed every frame by the board's loop. */
+let labelEl: HTMLDivElement | null = null;
+function placeLabel(): void {
+  const el = labelEl, d = drag.value, g = ghostTile.value;
+  if (!el) return;
+  if (!d || !g) return;
+  const p = boardToScreen(g.c + 0.5, g.r + 0.5);
+  if (!p) return;
+  const half = Math.min(150, el.offsetWidth / 2 + 4);
+  const x = Math.max(half, Math.min(window.innerWidth - half, p.x));
+  const y = Math.max(52, p.y - p.tile * 0.95);
+  el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%, -100%)`;
+}
+
+function DragLabel(): JSX.Element | null {
+  void rev.value;
+  const d = drag.value, g = ghostTile.value, off = dragOff.value, r = run;
+  if (!d || !r) return null;
+  if (g) {
+    const q = r.fight.placeQuote();
+    const n = laneTilesAt(d.weapon, g.c, g.r);
+    return (
+      <div class="rg-plabel" ref={(e) => { labelEl = e; placeLabel(); }} aria-live="polite">
+        {wshort(d.weapon)} · <b>{gold(q.cost)}</b> gold · reaches <b>{n}</b> lane {n === 1 ? 'tile' : 'tiles'}
+      </div>
+    );
+  }
+  if (off) {
+    const x = Math.max(90, Math.min(window.innerWidth - 90, off.x));
+    return <div class="rg-plabel is-bad" style={{ transform: `translate(${Math.round(x)}px, ${Math.round(Math.max(52, off.y - 34))}px) translate(-50%, -100%)` }} role="status">Not here: use a lit pad</div>;
+  }
+  return null;
 }
 
 /** The board's height is the short side on a phone; the renderer leaves half a tile empty above and below the
@@ -248,19 +398,16 @@ export function Board(): JSX.Element {
       const sel = selected.value;
       view.select(sel !== null && f.tower(sel) ? sel : null);
       view.ghost(ghost());
-      // a tower dragged from the tray that is not over the board yet: the free pads are lit all the same
-      view.buildMarks?.(drag.value !== null);
+      // a weapon in the hand, a tower dragged or moved: the free pads are lit (no ghost until a drag is at a pad)
+      view.buildMarks?.(drag.value !== null || mode.value.kind !== 'none');
       if (settings.value.graphics !== quality) { quality = settings.value.graphics; view.quality(quality); }
       if (settings.value.effects !== effects) { effects = settings.value.effects; view.effects?.(effects); }
       // the tapped enemy shows its element marks while its card is up
       view.tapEnemy?.(selectedEnemy.value);
-      // a carried tower near the edge scrolls the zoomed view; the pad under it follows
-      if (edgeScroll(view, wrap, dt)) {
-        const d = drag.value;
-        if (d) moveDrag(d.x, d.y);
-        else if (carried) { const t = dragTile(carried.x, carried.y, 0); if (t && !sameTile(t, ghostTile.value)) { ghostTile.value = t; bump(); } }
-      }
+      // a dragged tower near the edge scrolls the zoomed view; the pad under it follows
+      if (edgeScroll(view, wrap, dt)) { const d = drag.value; if (d) moveDrag(d.x, d.y); }
       view.draw(dt);
+      placeLabel();
       const zi = (view.zoom?.() ?? 1) > 1.01;
       if (zi !== zoomedIn.value) zoomedIn.value = zi;
       soundFrame();
@@ -296,10 +443,8 @@ export function Board(): JSX.Element {
     };
   }, []);
 
-  // ---- touch: a tap is a short press that hardly moved; a mouse hover moves the ghost while placing; a finger
-  // that slides over the board while placing or moving carries the ghost with it (a look at ranges: letting go
-  // leaves the ghost there, and a tap on it or the bar's button confirms as before). Two fingers pinch-zoom and pan;
-  // while zoomed, a drag with nothing to place pans (see "zoom" above).
+  // ---- touch: a tap is a short press that hardly moved (placing and moving act on a tap: see "placing" above).
+  // Two fingers pinch-zoom and pan; while zoomed, a one-finger drag that began on the board pans (see "zoom").
   const down = useRef<{ x: number; y: number; lx: number; ly: number; t: number; id: number; slid: boolean; pan: boolean } | null>(null);
   const fingers = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef<{ d: number; cx: number; cy: number } | null>(null);
@@ -312,7 +457,7 @@ export function Board(): JSX.Element {
     if (e.pointerType !== 'mouse') fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (fingers.current.size >= 2) {
       // a second finger: a pinch, never a tap or a pan
-      down.current = null; carried = null;
+      down.current = null;
       if (!zoomBlocked() && !drag.value) pinch.current = pinchInfo();
       return;
     }
@@ -333,28 +478,17 @@ export function Board(): JSX.Element {
       return;
     }
     const d = down.current;
-    if (mode.value.kind === 'none') {
-      // zoomed: a drag that began on the board pans it (a mouse only with its button held)
-      if (!d || d.id !== e.pointerId || (e.pointerType === 'mouse' && !(e.buttons & 1))) return;
-      if (!d.pan) {
-        if (Math.hypot(e.clientX - d.x, e.clientY - d.y) <= 14 || (v.zoom?.() ?? 1) <= 1.001 || zoomBlocked()) return;
-        d.pan = true;
-      }
-      v.panBy?.(e.clientX - d.lx, e.clientY - d.ly);
-      d.lx = e.clientX; d.ly = e.clientY;
-      return;
+    // zoomed: a drag that began on the board pans it (a mouse only with its button held); a press that slid is
+    // never a tap
+    if (!d || d.id !== e.pointerId || (e.pointerType === 'mouse' && !(e.buttons & 1))) return;
+    if (!d.pan) {
+      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) <= 14) return;
+      d.slid = true;
+      if ((v.zoom?.() ?? 1) <= 1.001 || zoomBlocked()) return;
+      d.pan = true;
     }
-    if (e.pointerType === 'mouse') {
-      const t = v.tileAt(e.clientX, e.clientY);
-      if (t && !sameTile(t, ghostTile.value)) ghostTile.value = t;
-      return;
-    }
-    if (!d || d.id !== e.pointerId) return;
-    if (!d.slid && Math.hypot(e.clientX - d.x, e.clientY - d.y) <= 14) return;
-    d.slid = true;
-    carried = { x: e.clientX, y: e.clientY - DRAG_LIFT };
-    const t = dragTile(e.clientX, e.clientY, DRAG_LIFT);
-    if (t && !sameTile(t, ghostTile.value)) { ghostTile.value = t; bump(); }
+    v.panBy?.(e.clientX - d.lx, e.clientY - d.ly);
+    d.lx = e.clientX; d.ly = e.clientY;
   };
   const lift = (e: PointerEvent) => {
     fingers.current.delete(e.pointerId);
@@ -363,7 +497,6 @@ export function Board(): JSX.Element {
   const onUp = (e: PointerEvent) => {
     const wasPinch = !!pinch.current || fingers.current.size >= 2;
     lift(e);
-    carried = null;
     const d = down.current;
     down.current = null;
     if (wasPinch || !d || d.id !== e.pointerId || d.pan) return;
@@ -382,7 +515,7 @@ export function Board(): JSX.Element {
       <Hud />
       <div class="rg-stage" ref={wrapRef}>
         <canvas ref={canvasRef} class="rg-canvas" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp}
-          onPointerCancel={(e) => { lift(e); down.current = null; carried = null; }} onWheel={onWheel}
+          onPointerCancel={(e) => { lift(e); down.current = null; }} onWheel={onWheel}
           onDblClick={(e) => e.preventDefault()} onContextMenu={(e) => e.preventDefault()} />
         {zoomedIn.value && (
           <button type="button" class="rg-zoom-reset" aria-label="Show the whole board" onClick={() => boardView?.resetZoom?.(true)}>1x</button>
@@ -392,6 +525,7 @@ export function Board(): JSX.Element {
       <Dock />
       <EnemyDetails />
       <Overlays.Top />
+      <DragLabel />
       <DragChip />
     </div>
   );
@@ -413,32 +547,6 @@ function ghost() {
   return { weapon: t.weapon, c: g.c, r: g.r, ok, range: (t.sheet.stats.range ?? 0) / RANGE_UNITS_PER_TILE };
 }
 
-/** Placing or moving to the ghost's tile. */
-export function confirmGhost(): void {
-  const r = run, m = mode.value, g = ghostTile.value;
-  if (!r || !g) return;
-  const f = r.fight;
-  if (m.kind === 'place') {
-    const res = f.place(m.weapon, g.c, g.r);
-    if (done(res) && res.ok) {
-      ui('place');
-      // the weapon stays chosen for the next tower; its ghost moves to the next best pad
-      ghostTile.value = bestTile(m.weapon);
-      // the first tower sends wave 1 at once: the run starts with something to watch
-      if (!f.started) done(f.callWave());
-      // no sheet opens by itself: the tower's point waits behind the star and the prompt above the tray
-      if (f.towers.length === 1) {
-        const pct = Math.round((FIGHT_RULES.PRICE.growth - 1) * 100);
-        hintOnce('price', `Next tower: ${f.placeQuote().cost} gold. Each tower costs ${pct}% more, whatever the weapon.`, 'info', undefined, 6);
-      }
-    }
-  } else if (m.kind === 'move') {
-    const mv = moveCommand(f);
-    if (!mv) return;
-    if (done(mv(m.tower, g.c, g.r))) { ghostTile.value = null; mode.value = { kind: 'none' }; selected.value = m.tower; }
-  }
-}
-
 /** `when` is the touch's own time stamp: a double tap is judged by when the fingers lifted, not by when a busy
  *  frame got round to handling them. */
 function tap(x: number, y: number, mouse: boolean, when = performance.now()): void {
@@ -446,21 +554,14 @@ function tap(x: number, y: number, mouse: boolean, when = performance.now()): vo
   if (!r || !v || r.fight.over || screensOpen.value) return;
   const m = mode.value;
   if (m.kind !== 'none') {
-    // placing, a tap on a tower selects that tower and ends placing (no need to press Done first)
+    // a weapon in the hand: a tap on a tower selects that tower and ends placing (no need to press Done first)
     const hit = m.kind === 'place' ? towerIdOf(v.towerAt(x, y)) : null;
     if (hit !== null) { selectTower(hit); return; }
-    const t = v.tileAt(x, y);
-    if (!t) return;
-    const g = ghostTile.value;
-    // touch: the first tap shows the ghost (range, allowed or not), a second tap on the same tile confirms;
-    // a mouse has hovered already, so one click confirms
-    if (mouse || (g && g.c === t.c && g.r === t.r)) { ghostTile.value = t; confirmGhost(); }
-    else {
-      ghostTile.value = t;
-      // a refused spot: the reason in words (the bar above the tray) and the free pads lit around it
-      if (m.kind === 'place' && (!r.fight.buildable(t.c, t.r) || r.fight.towerAt(t.c, t.r))) ui('deny');
-    }
-    bump();
+    // a tap on a lit pad (or within a finger's slack of one) acts at once, with Undo
+    const pad = freePadNear(v.pointAt(x, y), mouse ? 0.71 : TAP_SNAP);
+    if (!pad) { ui('deny'); say('Not here: use a lit pad.', 'bad', undefined, 1.8); bump(); return; }
+    if (m.kind === 'place') placeAt(m.weapon, pad.c, pad.r, true);
+    else moveTo(m.tower, pad.c, pad.r);
     return;
   }
   const id = towerIdOf(v.towerAt(x, y));
@@ -538,7 +639,7 @@ function handle(evs: readonly FightEvent[]): void {
       }
       case 'waveClear':
         say(`Wave ${e.amount} cleared${Math.round(e.r) >= 1 ? ` · gate +${Math.round(e.r)}` : ''}`, 'wave', -3, 1.6);
-        if (boardFull(f)) hintOnce('full', 'The board is full: gold now buys levels. Tap a tower, then Train (each level is a point).', 'info', undefined, 6);
+        if (boardFull(f)) hintOnce('full', 'The board is full: gold now buys levels. Tap a tower, then Train +1, or tap your gold to train them all.', 'info', undefined, 6);
         saveRun(); break;
       case 'gameOver': finish(); break;
       default: break;
@@ -550,7 +651,7 @@ function handle(evs: readonly FightEvent[]): void {
     const pts = t.pointsFree;
     if (pts > 0 && run && !run.hints.has('level')) {
       // the first level-up of the run says why towers grow and what to do with it
-      hintOnce('level', `${wname(t.weapon)} reached level ${lv} by fighting: +1 point. Tap here to see it.`, 'level', id, 5);
+      hintOnce('level', `${wname(t.weapon)} reached level ${lv} by fighting: +1 point, shown on the tower. Tap it, then Skills.`, 'level', id, 5);
       continue;
     }
     // an element point comes at every even level from 14 (the element's own pool); at 14 a tower with a form can take one

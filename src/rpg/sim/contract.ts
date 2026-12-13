@@ -634,8 +634,10 @@ export type FightEventType =
   | 'elementZone'      // a ground zone was born (or grown by a merge): x,y, r, amount = seconds it lasts
   | 'elementTrigger'   // an element mechanic fired on an enemy (a threshold reached, a death effect): enemy, x,y
   // ---- towers ----
-  | 'place' | 'sell' | 'build'   // tower; 'build': its build changed (node, secondary, reset)
-  | 'move'        // tower moved: x,y = from, x1,y1 = to, amount = fee
+  | 'place' | 'sell' | 'build'   // tower; 'build': its build changed (node, secondary, reset). 'sell' with name
+                                 //   'takeBack': a placing taken back (takeBack), amount = the whole price refunded
+  | 'move'        // tower moved: x,y = from, x1,y1 = to, amount = fee; name 'takeBack': a move taken back (to its
+                  //   old pad x1,y1), amount = the fee refunded
   | 'levelUp'     // tower, amount = new level; name = 'elementPoint' when this level brings an element point
   | 'xp'          // tower, amount = experience gained since the last 'xp' of that tower (at most 4 a second)
   | 'train'       // tower, amount = levels gained by training (0 if only experience)
@@ -712,7 +714,8 @@ export type RefuseCode =
   | 'build'     // the build is not legal for this tower (wrong weapon, too many points, requirement missing ...)
   | 'level'     // level cap reached
   | 'wave'      // a wave cannot be called now
-  | 'limit';    // a board limit (most towers on the board)
+  | 'limit'     // a board limit (most towers on the board)
+  | 'undo';     // nothing to take back (FightCommands.takeBack): none recorded, no longer the last thing bought, or too late
 
 export type Result<T extends object = object> =
   | ({ ok: true } & T)
@@ -742,7 +745,69 @@ export interface TrainQuote {
   reason: string;
 }
 
+/** What taking back would do now (FightCommands.takeBackQuote). Reads only. */
+export interface TakeBackQuote {
+  /** takeBack() would succeed now. */
+  ok: boolean;
+  /** What is recorded to take back: the last placing or the last move; null when nothing is. */
+  kind: 'place' | 'move' | null;
+  /** Its tower, -1 with kind null. */
+  tower: number;
+  /** Gold that comes back: the whole price paid (a placing) or the whole fee (a move). */
+  refund: number;
+  /** Seconds of FIGHT time left (TAKE_BACK.seconds after the command); 0 when ok is false. */
+  left: number;
+  /** A move: the pad the tower goes back to; a placing: null. */
+  from: { c: number; r: number } | null;
+  /** Where the tower stands now (a placing: its pad); null with kind null. */
+  to: { c: number; r: number } | null;
+  /** '' when ok; else why not, in plain words. */
+  reason: string;
+}
+
+/** Training every tower (FightCommands.trainAll). Each step is exactly train(id, 1).
+ *  'each': "One level each": the towers under the level cap, lowest level first (ties: the older tower, the lower id),
+ *          each buys one level; it stops at the first tower whose level the gold cannot pay (no skipping).
+ *  'gold': "As far as the gold goes": again and again the lowest tower under the cap (ties: the older) buys one level,
+ *          until that next level cannot be paid or every tower is at the cap. */
+export type TrainAllWay = 'each' | 'gold';
+
+/** One tower's part of training every tower. */
+export interface TrainAllStep { tower: number; levels: number; cost: number }
+
+/** What trainAll(way) would do now. With no command in between, trainAll does exactly this. */
+export interface TrainAllQuote {
+  way: TrainAllWay;
+  /** Towers that would gain at least one level. */
+  towers: number;
+  /** Levels in all (= points in all: each level is one point on its tower). */
+  levels: number;
+  /** The gold sum. */
+  cost: number;
+  /** levels > 0. */
+  afford: boolean;
+  /** Per tower, in the order first trained. */
+  steps: readonly TrainAllStep[];
+  /** The price of the step that could not be paid and stopped it (0 when it stopped at the cap or had no towers). */
+  next: number;
+  /** '' when afford; else why not. */
+  reason: string;
+}
+
 export interface FightCommands {
+  /** What takeBack() would do now (reads only). */
+  takeBackQuote(): TakeBackQuote;
+  /** Takes back the last placing or move while it is still the last thing bought (no tower placed, moved, sold or
+   *  trained since, no build change of that tower) and at most TAKE_BACK.seconds of fight time ago. A placing: the
+   *  tower goes, its whole price comes back (the next tower's price steps back with it); gold its kills earned
+   *  stays; event 'sell' with name 'takeBack', amount = refund. A move: the tower returns to its old pad, the fee
+   *  comes back, its stand-still time is what it was before the move; event 'move' with name 'takeBack', x,y = where
+   *  it stood, x1,y1 = the old pad, amount = the fee. One step only. A loaded fight has nothing to take back. */
+  takeBack(): Result<{ kind: 'place' | 'move'; tower: number; refund: number }>;
+  /** What trainAll(way) would do now (reads only): towers, levels and the gold sum before anything is spent. */
+  trainAllQuote(way: TrainAllWay): TrainAllQuote;
+  /** Trains every tower the given way (TrainAllWay), step by step through train(id, 1). */
+  trainAll(way: TrainAllWay): Result<{ towers: number; levels: number; cost: number; steps: readonly TrainAllStep[] }>;
   placeQuote(): PlaceQuote;
   place(weapon: WeaponId, c: number, r: number): Result<{ tower: TowerView; cost: number }>;
   /** Gold a sale returns now. */

@@ -31,6 +31,7 @@ import {
   type Foe, type Hit, type Jump, type Landing, type LaneView, type Link, type LinkKind, type LinkSpec, type LinkView, type LaunchSpec,
   type Live, type MechanicImpl, type Meter, type PlaceQuote, type ProjectileKind, type ProjectileView, type RepeatOpts, type Result,
   type RetargetReason, type Shot, type ShotFlag, type Tag, type TargetMode, type TowerActivity, type TowerView, type TrainQuote,
+  type TakeBackQuote, type TrainAllQuote, type TrainAllStep, type TrainAllWay,
   type WavePreview, type Zone, type ZoneSpec, type FightSave, type Explosion, type BuildSource, type CallBonus, type EventReader,
   type DamageMeter, type MeterEntry, type MeterSave, type MeterSplit,
   EVENT_RING, METER_NAMES, METER_SLOTS, METER_STEP, METER_WINDOW,
@@ -40,7 +41,7 @@ import { buildRegistry, tagDefByKey, units } from './registry';
 import { ALL_MECHANICS } from './mechanics';
 import {
   AREA_WEAPONS, ARMOR_FLOOR, ASSIST, BEAM_PACKET, CAMPAIGN, GRUNT_SPEED, OFFSPRING, REJUDGE, SHIELD_MULT, WINDUP_PAUSE, gruntHp, PROTECT_CAP, TOUGH, GATE_REGEN, LEAK, CALL_BONUS, CAPS, GATE, HARD_CAP, KILL_XP, LIMITS, MAX_LIVE_CALL, MAX_SPAWNING, SHARED, catchUp,
-  MAX_TOWERS, MOVE, PRICE, PROC, PROJECTILES, RESPEC_COST, ROAD, SELL, SHIELD, SPREAD, START_GOLD, STATUS_RULE, WAVE_GAP, refHit, speedScale, trainRate,
+  MAX_TOWERS, MOVE, PRICE, PROC, PROJECTILES, RESPEC_COST, ROAD, SELL, SHIELD, SPREAD, START_GOLD, STATUS_RULE, TAKE_BACK, WAVE_GAP, refHit, speedScale, trainRate,
   xpBetween,
 } from './rules';
 import { ElementCore, type ElementHost, type ElementImpl, type ElemState, type TowerElement } from './elements/core';
@@ -633,6 +634,10 @@ class Fight implements FightTest {
   private curElement: ElementId | null = null;
   /** The telemetry recorder (FightOptions.telemetry), null without one: every hook is `if (this.tm)`. */
   private readonly tm: TelemetryRecorder | null;
+  /** The last placing or move, while it may still be taken back (takeBack); null when nothing may. Bookkeeping of the
+   *  interface's Undo: not in the state hash, not in saves (a loaded fight has nothing to take back), and nothing in
+   *  the fight reads it but takeBack and its quote. */
+  private undo: { kind: 'place' | 'move'; tower: number; at: number; refund: number; c: number; r: number; pausedUntil: number } | null = null;
   /** A loop guard or budget refused something: counted in stats.dropped and stats.droppedBy[why]. */
   drop(why: string, n = 1): void { this.stats.dropped += n; this.stats.droppedBy[why] = (this.stats.droppedBy[why] ?? 0) + n; }
   /** The root (the attack, tick or zone pulse an effect comes from) of what is being handled now. */
@@ -843,6 +848,7 @@ class Fight implements FightTest {
     if (this.tm) { t.tm = this.tm.tower(t.id, weapon, c, r, this.time, this.wave, q.cost); this.tm.spend(0, q.cost, null); }
     const ev = this.emit('place', t.x, t.y);
     if (ev) { ev.tower = t.id; ev.weapon = weapon; ev.amount = q.cost; }
+    this.undo = { kind: 'place', tower: t.id, at: this.time, refund: q.cost, c, r, pausedUntil: 0 };
     return { ok: true, tower: t, cost: q.cost };
   }
 
@@ -856,6 +862,13 @@ class Fight implements FightTest {
     if (!t) return this.refuse('tower', 'There is no such tower.');
     if (this.over) return this.refuse('over', 'The run is over.');
     const refund = this.sellValue(id);
+    this.undo = null;
+    this.removeTower(t, refund, '');
+    return { ok: true, refund };
+  }
+
+  /** A tower leaves the board (a sale, or a placing taken back: name 'takeBack'), `refund` gold comes back. */
+  private removeTower(t: Tw, refund: number, name: string): void {
     this.gold += refund;
     if (this.tm && t.tm) this.tm.sold(t.tm, t, refund, this.time, this.wave);
     for (const i of t.insts) this.callOff(t, i);
@@ -867,8 +880,7 @@ class Fight implements FightTest {
     this.byId.delete(t.id);
     t.alive = false;
     const ev = this.emit('sell', t.x, t.y);
-    if (ev) { ev.tower = t.id; ev.weapon = t.weapon; ev.amount = refund; }
-    return { ok: true, refund };
+    if (ev) { ev.tower = t.id; ev.weapon = t.weapon; ev.amount = refund; ev.name = name; }
   }
 
   setBuild(id: number, build: TowerBuild): Result<{ tower: TowerView }> {
@@ -885,6 +897,7 @@ class Fight implements FightTest {
       if (lost) return this.refuse('wave', 'Change between waves.');
     }
     const before = t.build;
+    if (this.undo && this.undo.tower === t.id) this.undo = null;   // a point or element spent on it: no taking back
     this.takeSheet(t, { ...legal.build, xp: t.xp });
     if (this.tm && t.tm) this.tm.built(t.tm, before, t.build, this.time, this.wave);
     const ev = this.emit('build', t.x, t.y);
@@ -971,6 +984,7 @@ class Fight implements FightTest {
     const q = this.trainQuote(id, levels);
     if (t.level >= RULES.levelCap) return this.refuse('level', q.reason);
     if (!q.afford) return this.refuse('gold', q.reason);
+    this.undo = null;
     this.gold -= q.cost;
     t.training += q.cost; t.spent += q.cost;
     if (this.tm && t.tm) { this.tm.spend(1, q.cost, t.tm); this.tm.xp(t.tm, XS.training, q.xp); }
@@ -1012,11 +1026,119 @@ class Fight implements FightTest {
     if (!q.afford) return this.refuse('gold', q.reason);
     this.gold -= q.cost;
     if (this.tm) this.tm.spend(2, q.cost, t.tm);
+    this.undo = { kind: 'move', tower: t.id, at: this.time, refund: q.cost, c: t.c, r: t.r, pausedUntil: t.pausedUntil };
     const ev = this.emit('move', t.x, t.y);
     t.c = c; t.r = r; t.x = c + 0.5; t.y = r + 0.5;
     t.pausedUntil = this.time + MOVE.pause;
     if (ev) { ev.tower = t.id; ev.weapon = t.weapon; ev.x1 = t.x; ev.y1 = t.y; ev.amount = q.cost; }
     return { ok: true, cost: q.cost };
+  }
+
+  takeBackQuote(): TakeBackQuote {
+    const u = this.undo;
+    const t = u ? this.tw(u.tower) : null;
+    if (!u || !t) return { ok: false, kind: null, tower: -1, refund: 0, left: 0, from: null, to: null, reason: 'Nothing to take back.' };
+    const left = TAKE_BACK.seconds - (this.time - u.at);
+    const from = u.kind === 'move' ? { c: u.c, r: u.r } : null;
+    const to = { c: t.c, r: t.r };
+    const reason = this.over ? 'The run is over.' : left < -1e-9 ? `Too late: only within ${TAKE_BACK.seconds} seconds of fight time.`
+      : u.kind === 'move' && this.towerAt(u.c, u.r) ? 'A tower stands on its old pad.' : '';
+    const ok = reason === '';
+    return { ok, kind: u.kind, tower: u.tower, refund: u.refund, left: ok ? Math.max(0, left) : 0, from, to, reason };
+  }
+
+  takeBack(): Result<{ kind: 'place' | 'move'; tower: number; refund: number }> {
+    const q = this.takeBackQuote();
+    const u = this.undo;
+    const t = u ? this.tw(u.tower) : null;
+    if (!q.ok || !u || !t) return this.refuse(this.over ? 'over' : 'undo', q.reason);
+    this.undo = null;
+    if (u.kind === 'place') {
+      this.removeTower(t, u.refund, 'takeBack');
+    } else {
+      this.gold += u.refund;
+      if (this.tm) this.tm.spend(2, -u.refund, t.tm);
+      const ev = this.emit('move', t.x, t.y);
+      t.c = u.c; t.r = u.r; t.x = u.c + 0.5; t.y = u.r + 0.5;
+      t.pausedUntil = u.pausedUntil;
+      if (ev) { ev.tower = t.id; ev.weapon = t.weapon; ev.x1 = t.x; ev.y1 = t.y; ev.amount = u.refund; ev.name = 'takeBack'; }
+    }
+    return { ok: true, kind: u.kind, tower: u.tower, refund: u.refund };
+  }
+
+  /** The towers trainAll(way) trains, in order, with what each step costs: the same arithmetic as train(id, 1)
+   *  (trainQuote's price, settleXp's levels), on copies, so the quote is what then happens. */
+  private trainPlan(way: TrainAllWay): { order: number[]; costs: number[]; next: number } {
+    const rate = trainRate(this.wave);
+    const cap = RULES.levelCap;
+    const sim = this.towers.filter((t) => t.level < cap).map((t) => ({ id: t.id, level: t.level, xp: t.xp }));
+    const lower = (a: { id: number; level: number }, b: { id: number; level: number }) => a.level - b.level || a.id - b.id;
+    sim.sort(lower);
+    const order: number[] = [], costs: number[] = [];
+    let gold = this.gold, next = 0;
+    const step = (s: { level: number; xp: number }): boolean => {
+      const cost = Math.ceil(xpBetween(s.level, s.xp, s.level + 1) * rate);
+      if (cost > gold) { next = cost; return false; }
+      gold -= cost;
+      // train(): xpGain = xp + 1e-6, settled with mult 1 (settleXp)
+      const xp = xpBetween(s.level, s.xp, s.level + 1);
+      s.xp += (xp + 1e-6) * 1;
+      let lv = s.level;
+      while (lv < cap && s.xp >= RULES.xpToNext(lv)) s.xp -= RULES.xpToNext(lv++);
+      if (lv >= cap) s.xp = 0;
+      s.level = lv;
+      costs.push(cost);
+      return true;
+    };
+    if (way === 'each') {
+      for (const s of sim) { if (!step(s)) break; order.push(s.id); }
+    } else {
+      for (;;) {
+        let best: (typeof sim)[number] | null = null;
+        for (const s of sim) if (s.level < cap && (!best || lower(s, best) < 0)) best = s;
+        if (!best || !step(best)) break;
+        order.push(best.id);
+      }
+    }
+    return { order, costs, next };
+  }
+
+  trainAllQuote(way: TrainAllWay): TrainAllQuote {
+    const plan = this.trainPlan(way);
+    const steps = new Map<number, TrainAllStep>();
+    let cost = 0;
+    plan.order.forEach((id, i) => {
+      const s = steps.get(id) ?? { tower: id, levels: 0, cost: 0 };
+      s.levels++; s.cost += plan.costs[i]; cost += plan.costs[i];
+      steps.set(id, s);
+    });
+    const levels = plan.order.length;
+    const cap = RULES.levelCap;
+    const reason = levels > 0 ? '' : this.over ? 'The run is over.' : this.towers.length === 0 ? 'There are no towers.'
+      : !this.towers.some((t) => t.level < cap) ? `Every tower is at level ${cap}.`
+      : `Needs ${plan.next} gold for the next level (you have ${Math.floor(this.gold)}).`;
+    return { way, towers: steps.size, levels, cost, afford: levels > 0 && !this.over, steps: [...steps.values()], next: plan.next, reason };
+  }
+
+  trainAll(way: TrainAllWay): Result<{ towers: number; levels: number; cost: number; steps: readonly TrainAllStep[] }> {
+    if (this.over) return this.refuse('over', 'The run is over.');
+    if (way !== 'each' && way !== 'gold') return this.refuse('build', `There is no way '${String(way)}' to train every tower.`);
+    const q = this.trainAllQuote(way);
+    if (!q.afford) {
+      const code = this.towers.length === 0 ? 'tower' : !this.towers.some((t) => t.level < RULES.levelCap) ? 'level' : 'gold';
+      return this.refuse(code, q.reason);
+    }
+    const plan = this.trainPlan(way);
+    const steps = new Map<number, TrainAllStep>();
+    let cost = 0, levels = 0;
+    for (const id of plan.order) {
+      const r = this.train(id, 1);
+      if (!r.ok) break;   // never: the plan is the same arithmetic as train()
+      const s = steps.get(id) ?? { tower: id, levels: 0, cost: 0 };
+      s.levels += r.levels; s.cost += r.cost; cost += r.cost; levels += r.levels;
+      steps.set(id, s);
+    }
+    return { ok: true, towers: steps.size, levels, cost, steps: [...steps.values()] };
   }
 
   callWave(): Result<{ wave: number; bonus: number }> {

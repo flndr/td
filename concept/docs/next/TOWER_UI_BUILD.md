@@ -138,3 +138,293 @@ the game where they describe the old one.
   fight has nothing to take back.
 - Report at the end: what you built, the files, what you checked and how, what is not done, what you would ask
   the owner. Short and exact.
+
+## What the others read: HUD
+
+**Plain messages: nothing new.** Keep calling `say(text, kind?, tower?, seconds?, hint?)` and `hintOnce(...)` from
+`src/rpg/game/store.ts` exactly as today. HUD draws `toasts` on the one message line: a 'level' message with a
+`tower` is a button that selects that tower, as in the dock today.
+
+**A message with an action (Undo)**, in new `src/rpg/game/msg.tsx`:
+
+```ts
+export interface MsgAction {
+  text: string;            // "Gunner placed for 120 gold."
+  label: string;           // the button's word: "Undo"
+  act: () => void;         // runs once on the tap; the line goes at once
+  seconds?: number;        // real seconds it lives, default 5 (UNDO_SECONDS)
+  kind?: Toast['kind'];    // its colour bar, default 'gold'
+  valid?: () => boolean;   // asked about 10 times a second; false ends the line (e.g. the fight's quote says no)
+}
+export const UNDO_SECONDS = 5;
+export function sayAction(m: MsgAction): void;   // replaces any earlier action line
+export function clearAction(): void;             // the action line goes (nothing runs)
+```
+
+Example for PLACING: `sayAction({ text: \`${name} placed for ${cost} gold.\`, label: 'Undo', act: () => done(fight.<SIM's
+take back>()), valid: () => fight.<SIM's quote>().ok })`. The action line keeps its 5 seconds against routine
+news ('info', 'gold', 'wave', 'level', 'weapon'): those wait under it. A 'bad' message (a refusal or a leak) takes the
+line while it lasts; the action line comes back after it if its time and `valid()` still hold. A new `sayAction`
+replaces the old one (the fight only takes back the last thing anyway). The undo slot CARD keeps in the store is
+the record; `sayAction` is only how it is shown, so call both.
+
+**Where the line is:** the top of the stage, 4 px under the top bar, one line (two if long), 32 px tall, 44 px with
+a button; only its button takes touches. Never over the card, the dock, the drawer's own area or a tower's name.
+`MsgLine` is mounted by HUD inside `Overlays.Stage`; nobody else mounts it.
+
+**The gold sheet** (`src/rpg/game/hud.tsx`): `export const goldOpen = signal<boolean>(false)`. It closes by itself
+when a tower or enemy is selected, placing or moving starts, the skills open, the game pauses or the run ends; set
+`goldOpen.value = false` if you open something else over the dock. It trains through SIM's commands and quotes by
+the names SIM publishes here.
+
+**Asked of CARD (store.ts, game.css):** no new store field. The dock's `useMsg`/`Msg` go with the old panel;
+`.rg-top`, `.rg-chip` and the `.rg-msg` rules in `game.css` can go once nothing uses them (HUD's styles are in
+`gold.css`). `settings.liveScreens` defaults to on.
+
+## What the others read: SIM
+
+Four new members of `FightCommands` in `src/rpg/sim/contract.ts` (so on every `FightApi`; required, not optional:
+call them as `fight.takeBack()`), and their types, exported from the same file. Nothing changes when they are not
+used: the state hash, saves and every outcome stay as they are. Commands are taken between ticks like the others.
+
+**Taking back** the last placing or move:
+
+```ts
+export const TAKE_BACK = { seconds: 15 };   // src/rpg/sim/rules.ts: fight time (5 s on the screen at speed 3)
+
+export interface TakeBackQuote {
+  ok: boolean;                  // takeBack() would succeed now
+  kind: 'place' | 'move' | null;// what would be taken back (null: nothing recorded)
+  tower: number;                // its tower id, -1 with kind null
+  refund: number;               // gold that comes back: the whole price paid (a placing) or the whole fee (a move)
+  left: number;                 // seconds of FIGHT time left of the 15 (0 when ok is false)
+  from: { c: number; r: number } | null;  // a move: the pad it would go back to; a placing: null
+  to: { c: number; r: number } | null;    // where the tower stands now (a placing: its pad)
+  reason: string;               // '' when ok; else why not, in plain words
+}
+takeBackQuote(): TakeBackQuote;   // reads only
+takeBack(): Result<{ kind: 'place' | 'move'; tower: number; refund: number }>;
+```
+
+- The fight keeps ONE record: the last successful `place` or `move`. Any later `place`, `move`, `sell`, `train`,
+  `trainAll`, or any build change of THAT tower (`setBuild`, `buy`, `pickSecondary`, `respec`, `pickElement`,
+  `resetElement`) ends it, and so does `takeBack` itself (one step only, no chain). Aiming, calling a wave, pausing,
+  speed and build changes of OTHER towers do not. A loaded fight (`loadFight`) has nothing to take back.
+- More than `TAKE_BACK.seconds` of fight time since the command: refused. The interface's own 5 real seconds are
+  the interface's business; ask `takeBackQuote().ok` for `valid()`.
+- A placing taken back: the tower goes (as a sale: its effects end), `gold += price` (every gold piece, to the
+  piece), the next tower's price steps back by itself (it counts the towers). Gold and kills its shots earned stay.
+  Event: `'sell'` with `name: 'takeBack'`, `tower`, `weapon`, `x,y` = its place, `amount` = the refund.
+- A move taken back: the tower returns to its old pad, `gold += fee`, and its stand-still time goes back to what
+  it was before the move. Event: `'move'` with `name: 'takeBack'`, `x,y` = where it stood, `x1,y1` = the old pad,
+  `amount` = the fee refunded. (A plain move's `'move'` has `name: ''`.)
+- Refusals: code `'over'` (the run is over) or the new `RefuseCode` `'undo'` (nothing to take back, or too late).
+
+**Training every tower** (the sheet behind the gold):
+
+```ts
+export type TrainAllWay = 'each' | 'gold';
+//  'each': "One level each": the towers under the level cap, lowest level first (ties: the older tower, the lower
+//          id), each buys ONE level; it stops at the first tower whose level the gold cannot pay (no skipping).
+//  'gold': "As far as the gold goes": again and again the lowest tower under the cap (ties: the older) buys one
+//          level, until that next level cannot be paid or every tower is at the cap.
+//  Each step is exactly fight.train(id, 1) (its cost, its events 'train' and 'levelUp').
+
+export interface TrainAllQuote {
+  way: TrainAllWay;
+  towers: number;    // towers that would gain at least one level
+  levels: number;    // levels in all (= points in all: each level is one point on its tower)
+  cost: number;      // the gold sum, exactly what trainAll(way) then takes
+  afford: boolean;   // levels > 0
+  steps: readonly { tower: number; levels: number; cost: number }[];  // per tower, in the order first trained
+  next: number;      // the price of the step that stopped it (0 when it stopped at the cap or with no towers)
+  reason: string;    // '' when afford; else why not ("No tower under level 40.", "Needs N gold ...")
+}
+trainAllQuote(way: TrainAllWay): TrainAllQuote;   // reads only; with no command in between, trainAll(way) does
+                                                  // exactly this: the same towers, levels and cost
+trainAll(way: TrainAllWay): Result<{ towers: number; levels: number; cost: number;
+                                     steps: readonly { tower: number; levels: number; cost: number }[] }>;
+```
+
+Refusals: `'over'`, `'tower'` (no towers), `'level'` (every tower at the cap), `'gold'` (not even the first step).
+
+## What the others read: SKILLS
+
+**Hold to repeat**, in `src/rpg/ui/hold.ts` (no styles, no game imports):
+
+```ts
+export const HOLD_FIRST_MS = 420;   // press to first repeat
+export const HOLD_EVERY_MS = 170;   // between repeats
+export type HoldStep = () => boolean | void;   // one step; return false when it can do no more: the repeat stops
+export interface HoldOptions { off?: boolean } // true: press, hold and click do nothing
+export interface HoldProps { onPointerDown(e: PointerEvent): void; onClick(e: MouseEvent): void; onContextMenu(e: MouseEvent): void }
+export function useHold(step: HoldStep, opts?: HoldOptions): HoldProps;
+// use: const hold = useHold(() => trainOne(), { off: !canTrain }); <button type="button" {...hold}>...</button>
+```
+
+A short press (finger moved under 14 px) acts once when it lifts; a press held 420 ms acts then and every 170 ms
+until the finger lifts, the press is cancelled, the window loses focus, the button unmounts, or the step returns
+false. The press is captured on the button it started on and its end is heard on the window too, so a redraw under
+the finger never leaves a hold running. The click after a press is swallowed; a click with no press (keyboard)
+acts once. Do not also put `onClick` on that button. The step is read fresh at every repeat (no stale closure).
+
+**The drawer's size**, in `src/rpg/ui/drawer.ts` (plain constants, safe for the renderer and tests):
+`DRAWER_PX = 280` (its height in CSS px while open; it sits directly on top of the dock, so its top edge is at
+the dock's top minus 280) and `DRAWER_MS = 220` (the slide).
+
+**Open, closed, which tower:** the drawer is open exactly while `screensOpen.value !== null` (`store.ts`, as
+today), for the tower `screensOpen.value.tower`. `choosingHolds()` keeps pausing only when the setting says wait.
+In `src/rpg/game/screens.tsx`:
+
+```ts
+export type SkillsStart = SkillTab | 'more' | 'auto' | 'tower' | 'build' | 'element';  // SkillTab from needs.ts
+export function openScreens(tower: number, start?: SkillsStart): void;  // default 'auto' = towerNeeds(t).tab
+export function closeScreens(): void;
+export function toggleScreens(tower: number): void;   // the card's Skills button: open on 'auto', or close
+export const skillsTab: Signal<SkillTab | 'more'>;     // the tab shown now (read only, please)
+export function drawerAim(tower: number, body: () => JSX.Element): void;  // CARD's "All nine": shows `body` in
+                                                       // the drawer's frame (title "Aim", a back button); the
+                                                       // grid sets the mode and calls closeScreens()
+```
+
+Old values of `start` still work: 'tower' opens "More", 'build' is 'auto', 'element' is the Element tab.
+`openScreens` no longer cancels a tower's selection and no longer covers the board: the board, the card and the
+HUD stay live under and around it.
+
+**The drawer follows the selection.** While it is open and `selected` changes to another tower (a tap on the
+board, Next), the drawer shows that tower and opens on its `towerNeeds(t).tab`. `selected` becoming null (close,
+a tap on the ground, placing) closes it. So CARD's Next is just `selectTower(next)`, and the card's close is just
+`selectTower(null)`.
+
+**Asked of PLACING (`board.tsx`):** taps on the board must keep working while `screensOpen` is set (today lines
+49, 145, 273, 446 treat it as a full-screen cover: zoom, taps and selection are blocked). Starting to place or
+move should `closeScreens()` (or `selectTower(null)`).
+**Asked of CARD:** the Skills button calls `toggleScreens(t.id)` and reads "Close / the skills" while
+`screensOpen.value?.tower === t.id`; Next stays `selectTower(...)`. The gold frame reads `goldLane(t, ...)` from
+`needs.ts` with the lane bought last; SKILLS records that lane (screens.tsx `makeHost`) in the field CARD names.
+**Asked of HUD (`overlays.tsx`):** keep mounting `<ScreensOverlay />` in `Top` (it is now the drawer); a 'bad'
+message from the drawer still goes through `say`.
+
+## What the others read: VIEW
+
+All of it is on `BoardView` in `src/rpg/game/view.ts` (the object `createView(canvas, fight)` returns; the real
+renderer and the stand-in both have every member, so no `?.` is needed). The renderer never imports from
+`src/rpg/game` or `src/rpg/ui`: the board code passes in what it needs.
+
+```ts
+/** What a tower has to spend, as its marks show it. CARD's TowerNeeds (src/rpg/game/needs.ts) has this shape. */
+export interface MarkNeeds {
+  points: number;          // free weapon points: the gold tab "+N" above the level pill
+  choice: string | null;   // not null: a form, second weapon or synergy can be paid now: the tab shows a star, "*N"
+  elementPoints: number;   // free element points: the tab "+N" in the element's colour above the element mark
+  elementReady: boolean;   // the dashed gem, blinking slowly, where the element mark will be
+}
+export type MarksSource = (t: TowerView) => MarkNeeds;
+
+interface BoardView {
+  // ... everything it has today, plus:
+  /** The marks' source. Call once after createView: view.marks(towerNeeds). null or never called: the gold tab
+   *  from t.pointsFree only (no star, no element tab, no gem). The view asks again only when a tower's build,
+   *  sheet, level or free points change (and every half second), not every frame. */
+  marks(source: MarksSource | null): void;
+  /** Lift the board's picture so that `tower` shows above a sheet whose top edge is at client y `coverTop`
+   *  (the drawer: the dock's top minus DRAWER_PX). Lift = the tower's ground point on screen + 22 px - coverTop,
+   *  between 0 and maxPx (pass DRAWER_PX). Worked out again every frame (zoom, Next, another tower: just call
+   *  again with the new id; calling every frame with the same values is fine). It slides in 220 ms (at once with
+   *  reduced motion). liftFor(null) slides back to 0. Taps, pointAt, tileAt, towerAt, enemyAt and clientOf all
+   *  include the lift. */
+  liftFor(tower: number | null, coverTop?: number, maxPx?: number): void;
+  /** The lift now, in CSS px (0: none). */
+  lifted(): number;
+  /** Board position (tiles) to client CSS px: the inverse of pointAt (zoom, pan and lift included). A tower's
+   *  ground point is (t.x, t.y); a pad's centre is (c + 0.5, r + 0.5). For labels and bubbles over the stage. */
+  clientOf(x: number, y: number): { x: number; y: number };
+  /** CSS px per tile now (zoom included): a label "above the tower" sits about 1.3 tiles over its ground point. */
+  tilePx(): number;
+  /** Lane tiles inside a ring of `range` tiles round pad (c, r), rounded: "reaches N lane tiles". */
+  reach(c: number, r: number, range: number): number;
+}
+
+/** The placing preview: as today, plus `lane` (default true): the lane inside the ring lit in gold. The ring is
+ *  green and dashed on a free pad, red on a bad one; a bad pad never lights the lane. */
+export interface Ghost { weapon: WeaponId; c: number; r: number; ok: boolean; range: number; lane?: boolean }
+```
+
+`reach` counts the lane's real length inside the circle (the sampled lane, every 0.05 tiles), so the label and
+the lit stretch always agree. The same count as a pure function: `laneTilesIn(lane, cx, cy, r)` in
+`src/rpg/view/marks.ts` (cx, cy: the ring's centre in tiles).
+
+**The half tile at the sides:** the renderer fits the board into `cols + 1` by `rows + 1` tiles, so at 390 x 760
+the tile is 35 px (was 39) and half a tile stays free at each side; at 390 x 590 nothing changes (the height
+decides there). `fitBleed` in `board.tsx` may stay as it is. Zoomed in, the view may pan half a tile past the
+board's edge so that the outer columns' marks are never cut.
+
+**Asked of PLACING (`board.tsx`):** after `createView`: `view.marks(towerNeeds)`. In the frame loop, while the
+drawer is open: `view.liftFor(screensOpen.value.tower, dockTop - DRAWER_PX, DRAWER_PX)` (dockTop: the client y of
+the dock's or card's top edge), else `view.liftFor(null)`. For the label at a dragged tower and the Place bubble:
+`view.clientOf(c + 0.5, r + 0.5)`, `view.tilePx()` and `view.reach(c, r, range)`.
+
+## What the others read: CARD
+
+The skeleton is in. `bunx tsc --noEmit` clean; the game starts and plays as before (390 x 590, touch).
+
+**Files moved, unchanged:** `src/rpg/game/tray.tsx` (PLACING's from now on) exports `Tray`, `PlaceBar({ weapon })`,
+`MoveBar`, `DRAG_START` (9 px) and, because the bars used them, the old message helpers `useMsg()` and `Msg({ t })`
+(they go once HUD's line takes over: PLACING may drop them from the bars). `dock.tsx` imports these. The old
+`TowerPanel` sits in `src/rpg/game/card.tsx` until the card replaces it.
+
+**What a tower has to spend**, `src/rpg/game/needs.ts` (pure, reads a `TowerView` only):
+
+```ts
+export type SkillTab = 'lanes' | 'form' | 'second' | 'element';
+export interface TowerNeeds {
+  points: number;                 // free weapon points
+  choice: 'form' | 'second' | 'synergy' | null;   // payable now and not taken (ui/shape.ts readyChoice)
+  elementPoints: number;          // free element points (0 without an element)
+  elementReady: boolean;          // may take an element now, has none (ui/common.tsx elementReady)
+  element: ElementId | null;
+  elementColour: string | null;   // '#rrggbb' (ELEMENTS[el].colour), null without an element
+  laneOpen: boolean;              // a lane has a step left
+  upgradeOpen: boolean;           // the taken form has an upgrade with a step left
+  any: boolean;                   // 2.2: points > 0 || elementPoints > 0 || elementReady
+  reason: string;                 // the Skills button's line 2: 'Form ready' | 'Synergy ready' | '2nd weapon ready'
+                                  // | 'N points to spend' | 'Element ready' | 'N element points' | '' (nothing)
+  tab: SkillTab;                  // the tab the drawer opens on (2.3's order)
+}
+export function towerNeeds(t: TowerView): TowerNeeds;
+export function nextTower(f: FightView, from: number | null): number | null;
+  // the nearest OTHER tower with needs.any (straight line in tiles, ties: the older); from null: the first in
+  // build order; null when none
+export function goldLane(t: TowerView, last: NodeId | undefined): NodeId | null;
+  // the gold frame: `last` (pass run.lastLane.get(t.id)) while that lane is open, else the highest open lane
+  // (ties Power, Speed, Reach, Spread); null when every lane is full
+```
+
+VIEW: the tab "+N" is `points`, the star is `choice !== null`, the element tab is `elementPoints` in
+`elementColour`, the gem is `elementReady`.
+
+**In `src/rpg/game/store.ts`:**
+
+```ts
+// undo: the record of the one Undo on offer (HUD's sayAction shows it; call both)
+export const UNDO_MS = 5000;
+export interface UndoSlot { kind: 'place' | 'move'; tower: number; text: string; until: number }  // until: performance.now()
+export const undo: Signal<UndoSlot | null>;
+export function offerUndo(kind: 'place' | 'move', tower: number, text: string): void;  // now + 5 s, replaces any
+export function undoNow(): UndoSlot | null;   // the offer while it lasts (an expired one is cleared)
+export function clearUndo(): void;
+// run fields (Run): both saved with the run as optional fields, so old saves load
+lastLane: Map<number, NodeId>;       // tower id -> the lane it bought last (the drawer's gold frame)
+lastAim: Map<WeaponId, TargetMode>;  // weapon -> the aim chosen last in this run
+export function noteBought(tower: number, node: NodeId): void;  // sets run.lastBought, and run.lastLane when
+                                                                 // the node is a lane: SKILLS calls it on every buy
+export function noteAim(weapon: WeaponId, m: TargetMode): void;  // the card calls it
+export const aimGrid: Signal<number | null>;   // "All nine" open for this tower (CARD's)
+// targetPicker (as before) now means: the card's Aim row is showing for this tower
+```
+
+`settings.liveScreens` defaults to true; a stored value counts only once the player has chosen it with the switch
+(`setSettings({ liveScreens })` marks it), so players who never touched it get "goes on".
+
+**A new tower's aim:** the card applies `run.lastAim` itself to every tower it has not seen yet (a watcher in the
+dock, once per new tower id; no placing code needed). PLACING need not call anything.

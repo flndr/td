@@ -22,6 +22,7 @@ import { route } from './events';
 import { elIndex, ElementLayer, type EffectsQuality } from './elements';
 import { BOSS_IDS } from '../contract';
 import { ELEMENT_TINT } from './palette';
+import { blinkAlpha, fitTile, laneTilesIn, liftNeed, MarkArt, markPlan, popScale, MARK, type MarkNeeds, type MarksSource, type Rim } from './marks';
 
 /** What the view reads: the fight's read side and its events, through its own reader when the fight offers
  *  subscribe() (so the interface can read events too), else the default drainEvents(). */
@@ -39,7 +40,8 @@ export interface BoardViewOptions {
   maxDpr?: number;
 }
 
-export interface GhostSpec { weapon: WeaponId; c: number; r: number; ok: boolean; range: number }
+/** The placing preview; `lane` (default true): the lane inside the ring lit in gold (never on a bad pad). */
+export interface GhostSpec { weapon: WeaponId; c: number; r: number; ok: boolean; range: number; lane?: boolean }
 
 export interface ViewInfo { boss: string | null; bossMB: number; zones: number; elementFx: number; elementThin: number; effects: EffectsQuality; fields: number; links: number; fxByType: number[]; enemies: number; towers: number; projectiles: number; fx: number; particles: number; numbers: number; S: number; dpr: number; world: string }
 
@@ -64,6 +66,10 @@ export class TV {
   mx = 0; my = 0; mz = 0.3;
   /** Plasma: when its last muzzle flash was drawn (a Storm's fan is one flash, not five). */
   pf = -9;
+  /** The marks (2.1): what the source said and what it was asked about (asked again when any of these change),
+   *  the level and tabs seen last, and when each popped. */
+  nd: MarkNeeds | null = null; ndB: unknown = null; ndS: unknown = null; ndL = -1; ndP = -1; ndT = -9;
+  mLv = -1; mLvT = -9; mGold = -1; mGoldT = -9; mEl = -1; mElT = -9; mGem = -1; mGemT = -9;
 }
 
 class Trail {
@@ -160,7 +166,8 @@ export class View implements Cam {
     if (this.canvas.height !== H) this.canvas.height = H;
     this.W = W; this.H = H; this.dpr = dpr;
     const F = this.fight;
-    const S = Math.max(8, Math.floor(Math.min(W / F.cols, H / (F.rows + 1))));
+    // half a tile free on every side: towers in the outer columns and their marks are never cut (F13)
+    const S = fitTile(W, H, F.cols, F.rows);
     const changed = S !== this.S || !this.sp;
     this.S = S;
     this.ox = Math.round((W - F.cols * S) / 2);
@@ -174,6 +181,7 @@ export class View implements Cam {
     }
     this.boardDirty = true;
     this.buildPath = null;
+    this.lanePath = null;
     this.glowCell = Math.max(8, Math.round(S * 0.6));
     this.glowCols = Math.ceil(W / this.glowCell) + 1;
     this.glowGrid = new Float32Array(this.glowCols * (Math.ceil(H / this.glowCell) + 1));
@@ -197,7 +205,8 @@ export class View implements Cam {
     this.zoom = z;
     if (z <= 1.0005) { this.zoom = 1; this.camX = 0; this.camY = 0; return; }
     const S = this.S, F = this.fight;
-    const bx = this.ox, bw = F.cols * S, by = this.oy - 0.5 * S, bh = (F.rows + 1) * S;
+    // the board and the half tile round it: zoomed in, the outer columns' marks can still be panned into view
+    const bx = this.ox - 0.5 * S, bw = (F.cols + 1) * S, by = this.oy - 0.5 * S, bh = (F.rows + 1) * S;
     const fit = (t: number, b: number, len: number, view: number): number => {
       if (z * len <= view) return (view - z * len) / 2 - z * b;
       return Math.min(-z * b, Math.max(view - z * (b + len), t));
@@ -225,6 +234,7 @@ export class View implements Cam {
   /** Zoom to z about a client point; animated (about 0.22 s) or at once. */
   zoomAt(clientX: number, clientY: number, z: number, animate = false): void {
     this.devOf(clientX, clientY, this.dv);
+    this.dv[1] += this.liftNow * this.dpr;
     if (animate) { this.anim = { z0: this.zoom, z1: Math.max(1, Math.min(View.MAX_ZOOM, z)), ax: this.dv[0], ay: this.dv[1], t: 0, dur: 0.22 }; return; }
     this.anim = null;
     this.zoomDev(this.dv[0], this.dv[1], z);
@@ -260,8 +270,8 @@ export class View implements Cam {
     const r = this.canvas.getBoundingClientRect();
     const px = (clientX - r.left) * (this.W / Math.max(1, r.width));
     const py = (clientY - r.top) * (this.H / Math.max(1, r.height));
-    // the camera's inverse: device pixels to base pixels to tiles
-    const bx = (px - this.camX) / this.zoom, by = (py - this.camY) / this.zoom;
+    // the camera's inverse (the lift too): device pixels to base pixels to tiles
+    const bx = (px - this.camX) / this.zoom, by = (py + this.liftNow * this.dpr - this.camY) / this.zoom;
     return [(bx - this.ox) / this.S, (by - this.oy) / this.S];
   }
 
@@ -306,6 +316,55 @@ export class View implements Cam {
     return best;
   }
   ghost(g: GhostSpec | null): void { this.ghostSpec = g; }
+
+  /* ------------------------------------------------------------------ marks, lift, screen positions (TOWER_UI 2.1, 3) */
+
+  private markSrc: MarksSource | null = null;
+  private readonly markArt = new MarkArt();
+  /** The marks' source (CARD's towerNeeds); null: the gold tab from pointsFree only. */
+  marks(src: MarksSource | null): void {
+    this.markSrc = src;
+    for (const v of this.tvs.values()) { v.nd = null; v.ndB = null; }
+  }
+
+  /** The lift: the tower kept in view, the sheet's top edge (client y), the most (CSS px); the lift now (CSS px). */
+  private liftTower: number | null = null;
+  private liftTop = 0;
+  private liftMax = 0;
+  liftNow = 0;
+  liftFor(tower: number | null, coverTop = 0, maxPx = 280): void {
+    this.liftTower = tower; this.liftTop = coverTop; this.liftMax = maxPx;
+  }
+  lifted(): number { return this.liftNow; }
+  private stepLift(dt: number): void {
+    let want = 0;
+    const t = this.liftTower !== null ? this.fight.tower(this.liftTower) : null;
+    if (t) {
+      const r = this.canvas.getBoundingClientRect();
+      const k = r.height / Math.max(1, this.H);
+      const y = r.top + ((this.oy + t.y * this.S) * this.zoom + this.camY) * k;
+      want = Math.min(liftNeed(y, this.liftTop, this.liftMax), Math.max(0, r.height - 40));
+    }
+    const d = want - this.liftNow;
+    if (Math.abs(d) < 0.3 || reducedMotion()) this.liftNow = want;
+    else this.liftNow += d * (1 - Math.exp(-dt / 0.06)); // about 220 ms to settle
+  }
+
+  /** Board position (tiles) to client CSS px: the inverse of pointAt (zoom, pan, lift). */
+  clientOf(x: number, y: number): { x: number; y: number } {
+    const r = this.canvas.getBoundingClientRect();
+    const kx = r.width / Math.max(1, this.W), ky = r.height / Math.max(1, this.H);
+    const dx = (this.ox + x * this.S) * this.zoom + this.camX, dy = (this.oy + y * this.S) * this.zoom + this.camY - this.liftNow * this.dpr;
+    return { x: r.left + dx * kx, y: r.top + dy * ky };
+  }
+  /** CSS px per tile now (zoom included). */
+  tilePx(): number {
+    const w = this.canvas.getBoundingClientRect().width;
+    return (this.S * this.zoom * w) / Math.max(1, this.W);
+  }
+  /** Lane tiles inside a ring of `range` tiles round pad (c, r), rounded. */
+  reach(c: number, r: number, range: number): number { return laneTilesIn(this.fight.lane, c + 0.5, r + 0.5, range); }
+  private lanePath: Path2D | null = null;
   private marksOn = false;
   /** Light every free build pad without a ghost (choosing a weapon, moving a tower). */
   buildMarks(on: boolean): void { this.marksOn = on; }
@@ -335,6 +394,8 @@ export class View implements Cam {
     if (!v) {
       v = this.tvPool.pop() ?? new TV();
       v.id = t.id; v.ang = t.angle; v.levelT = -9; v.look = null; v.lift = 0; v.barrel = 0; v.lookS = 0; v.grow = 1; v.ks = null;
+      v.nd = null; v.ndB = null; v.ndS = null; v.ndL = -1; v.ndP = -1; v.ndT = -9;
+      v.mLv = -1; v.mLvT = -9; v.mGold = -1; v.mGoldT = -9; v.mEl = -1; v.mElT = -9; v.mGem = -1; v.mGemT = -9;
       this.tvs.set(t.id, v);
     }
     return v;
@@ -579,10 +640,14 @@ export class View implements Cam {
       const a = this.shakeA * (1 - sk / 0.22);
       shx = Math.round(Math.sin(this.now * 91) * a); shy = Math.round(Math.cos(this.now * 77) * a);
     }
-    if (shx || shy) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#060B16'; g.fillRect(0, 0, this.W, this.H); }
     if (this.anim) this.stepAnim(dt);
+    this.stepLift(dt);
+    const lift = Math.round(this.liftNow * this.dpr);
+    if (shx || shy) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#060B16'; g.fillRect(0, 0, this.W, this.H); }
+    else if (lift > 0) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#060B16'; g.fillRect(0, this.H - lift - 2, this.W, lift + 2); }
     const z = this.zoom;
-    g.setTransform(z, 0, 0, z, this.camX + shx, this.camY + shy);
+    this.shx = shx; this.shy = shy - lift;
+    g.setTransform(z, 0, 0, z, this.camX + shx, this.camY + shy - lift);
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
     // every sprite is a 1:1 blit at whole pixels from a pre-reduced sheet, and glows are smooth gradients:
     // the cheap filter is exact here ('high' would rebuild mipmaps of canvas sources on every draw)
@@ -619,7 +684,8 @@ export class View implements Cam {
     this.en.drawMarks(g);
     this.el.drawMeters(g); this.pMark(14);
     this.drawGate(g); this.pMark(15);
-    this.drawTowerHud(g, sp); this.pMark(16);
+    this.drawTowerHud(g, sp);
+    this.drawMarks(g); this.pMark(16);
     this.drawSelection(g);
     this.drawGhost(g); this.pMark(17);
     this.nums.draw(g, this, now); this.pMark(18);

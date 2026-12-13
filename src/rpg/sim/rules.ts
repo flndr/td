@@ -221,6 +221,10 @@ export const SELL = { price: 0.7, training: 0.5 };
 /** Moving a tower: a fee of this share of its PURCHASE price (phase 3: training is not counted, so a trained tower
  *  is not dear to move); it stands still for `pause` seconds. */
 export const MOVE = { fee: 0.1, pause: 1 };
+/** Taking back the last placing or move (FightCommands.takeBack): allowed for this many seconds of FIGHT time after
+ *  it (5 s on the screen at the fastest speed), while it is still the last thing bought. Not a tunable of the
+ *  balancing framework: it changes nothing in a fight that does not take back. */
+export const TAKE_BACK = { seconds: 15 };
 /** Gold to reset a tower's points (the lead: free for now). */
 export let RESPEC_COST = ECONOMY.respecCost;
 /** Weapons whose attack hits an area or a crowd: they are offered the 'thickest' targeting. */

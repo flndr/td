@@ -1,10 +1,23 @@
 // The HUD: pause, wave and its timer, the gate, gold, speed. One slim row, always in view and always live (sheets
-// open below it): pause and speed act on the first tap, whatever else is open.
+// open below it): pause and speed act on the first tap, whatever else is open. The gold is a button: its sheet
+// "Train every tower" opens over the dock with the two ways and their sums before anything is spent.
 import type { JSX } from 'preact';
-import { IcCoin, IcGate, IcPause, IcPlay, gateNum, gold, short } from './common';
-import { banner, bump, cancelPlacing, choosingHolds, gateHit, rev, run, syncPause, userPaused } from './store';
+import { signal } from '@preact/signals';
+import { useEffect } from 'preact/hooks';
+import { IcCoin, IcCross, IcGate, IcPause, IcPlay, gateNum, gold, short } from './common';
+import {
+  banner, bump, cancelPlacing, choosingHolds, done, drag, gateHit, mode, result, rev, run, say, screensOpen, selected, selectedEnemy,
+  syncPause, userPaused,
+} from './store';
+import type { TrainAllQuote, TrainAllWay } from '../sim/contract';
+import { RULES } from '../data';
 import { boardView } from './board';
 import { EnemyMark, FMark } from './foes';
+import { ui } from './sound';
+import './gold.css';
+
+/** The gold sheet "Train every tower" is open. It closes by itself when anything else takes the dock. */
+export const goldOpen = signal(false);
 
 export function setUserPause(p: boolean): void {
   const r = run;
@@ -40,10 +53,11 @@ export function Hud(): JSX.Element | null {
         <b class="rg-num"><IcGate size={15} />{gateNum(f.gate)}</b>
         <i class="rg-hud-bar"><i style={{ width: `${gatePct * 100}%` }} /></i>
       </div>
-      <div class="rg-hud-cell rg-hud-gold" aria-label={`${gold(f.gold)} gold`}>
+      <button type="button" class={`rg-hud-cell rg-hud-gold rg-goldbtn${goldOpen.value ? ' is-on' : ''}`} aria-expanded={goldOpen.value}
+        aria-label={`${gold(f.gold)} gold: ${goldOpen.value ? 'close' : 'train every tower'}`} onClick={toggleGold}>
         <b class="rg-num"><IcCoin size={15} />{f.gold >= 1e5 ? short(f.gold) : gold(f.gold)}</b>
-        <span>gold</span>
-      </div>
+        <span>gold <svg class="rg-gold-arrow" viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 3.2L5 6.8L8.5 3.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
+      </button>
       {boss && <BossLine b={boss} />}
       {b && <div class={`rg-strip is-${b.kind}`} role="status">{b.text}</div>}
       <button type="button" class="rg-icon rg-hud-btn rg-hud-speed" aria-label={`Speed ${f.speed}x, tap to change`}
@@ -99,6 +113,80 @@ function BossLine({ b }: { b: BossNow }): JSX.Element {
       {phases > 1 ? <em class="rg-boss-ph">{b.phaseName ? `${b.phaseName} · ` : ''}{(b.phase ?? 0) + 1}/{phases}</em> : named && <em>{rank.toLowerCase()}</em>}
       <i class="rg-boss-bar"><i style={{ width: `${pct * 100}%` }} />{(b.ticks ?? []).map((x) => <b key={x} style={{ left: `${x * 100}%` }} />)}</i>
       <span class="rg-num">{short(Math.ceil(b.health))}</span>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- the gold sheet: train every tower */
+
+/** What else holds the dock or the screen; the sheet closes when any of it changes after it opened. */
+const holder = (): string => {
+  const m = mode.value;
+  return `${selected.value}|${selectedEnemy.value}|${m.kind}|${drag.value ? 1 : 0}|${screensOpen.value ? 1 : 0}|${userPaused.value ? 1 : 0}|${result.value ? 1 : 0}`;
+};
+let openedOver = '';
+
+function toggleGold(): void {
+  if (goldOpen.value) { goldOpen.value = false; bump(); return; }
+  const r = run;
+  if (!r || r.fight.over) return;
+  // a weapon in the hand or a move goes: the sheet's taps are its own
+  if (mode.value.kind !== 'none' || drag.value) cancelPlacing();
+  openedOver = holder();
+  goldOpen.value = true;
+  bump();
+}
+
+/** The sheet over the dock: the gold, the two ways with their sums, one line on what happens. */
+export function GoldSheet(): JSX.Element | null {
+  void rev.value;
+  const r = run;
+  const open = goldOpen.value && !!r && !r.fight.over && holder() === openedOver;
+  useEffect(() => { if (goldOpen.value && !open) goldOpen.value = false; });
+  if (!open || !r) return null;
+  return <GoldBody />;
+}
+
+function GoldBody(): JSX.Element {
+  const f = run!.fight;
+  useEffect(() => { ui('open'); return () => ui('close'); }, []);
+  const each = f.trainAllQuote('each');
+  const far = f.trainAllQuote('gold');
+  const under = f.towers.filter((t) => t.level < RULES.levelCap).length;
+  const go = (way: TrainAllWay, q: TrainAllQuote) => {
+    if (!q.afford) { ui('deny'); say(q.reason || 'Not enough gold for a level.', 'bad'); return; }
+    const x = f.trainAll(way);
+    if (!done(x)) return;
+    ui('buy');
+    if (!x.ok) return;
+    const { towers, levels, cost } = x;
+    say(way === 'each'
+      ? `${towers === 1 ? 'One tower' : `${towers} towers`} trained one level for ${gold(cost)} gold: one point each.`
+      : `${levels} ${levels === 1 ? 'level' : 'levels'} on ${towers === 1 ? 'one tower' : `${towers} towers`} for ${gold(cost)} gold, the lowest first.`, 'gold', undefined, 3.2);
+    goldOpen.value = false;
+    bump();
+  };
+  const pts = (n: number) => `+${n} ${n === 1 ? 'point' : 'points'}`;
+  const eachLine = !each.afford ? each.reason
+    : `${each.towers < under ? `${each.towers} of ${under}` : each.towers} ${under === 1 ? 'tower' : 'towers'} · ${pts(each.levels)}`;
+  const farLine = !far.afford ? far.reason
+    : `lowest towers first · +${far.levels} ${far.levels === 1 ? 'level' : 'levels'} on ${far.towers} ${far.towers === 1 ? 'tower' : 'towers'}`;
+  const sum = (q: TrainAllQuote) => (q.afford ? q.cost : q.next);
+  return (
+    <div class="rg-goldsheet" role="dialog" aria-label="Train every tower">
+      <div class="rg-gs-h">
+        <span>Gold for all towers: <b class="rg-num">{gold(f.gold)}</b></span>
+        <button type="button" class="rg-icon" aria-label="Close" onClick={toggleGold}><IcCross size={18} /></button>
+      </div>
+      <button type="button" class={`rg-gs-b${each.afford ? ' rg-gold' : ' is-off'}`} data-snd="own" aria-disabled={!each.afford} onClick={() => go('each', each)}>
+        <span><b>Train every tower one level</b><em>{eachLine}</em></span>
+        {sum(each) > 0 && <strong class="rg-num"><IcCoin size={13} />{gold(sum(each))}</strong>}
+      </button>
+      <button type="button" class={`rg-gs-b${far.afford ? ' rg-gold' : ' is-off'}`} data-snd="own" aria-disabled={!far.afford} onClick={() => go('gold', far)}>
+        <span><b>Train as far as the gold goes</b><em>{farLine}</em></span>
+        {sum(far) > 0 && <strong class="rg-num"><IcCoin size={13} />{gold(sum(far))}</strong>}
+      </button>
+      <p class="rg-gs-hint">Nothing is spent until you tap. Each level is one point on that tower.</p>
     </div>
   );
 }

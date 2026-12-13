@@ -1,14 +1,15 @@
-// What lies over the board: the points counter at the top right (over scenery, never over the lane's entry; the
-// boss's health is in the HUD and the message line in the dock), the pause card (over the stage); the tower
-// screens, settings and the result card (over everything).
+// What lies over the board: the one message line just under the top bar and the pause card (over the stage); the
+// gold sheet (over the dock); the tower screens, settings and the result card (over everything). No points button:
+// every tower carries its own marks.
 import type { JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { IcSound, IcStar, big, clock, wname } from './common';
-import { setUserPause } from './hud';
+import { GoldSheet, setUserPause } from './hud';
+import { MsgLine } from './msg';
 import { ScreensOverlay } from './screens';
 import {
   bump, done, makeResult, newRun, records, result, rev, run, saveRun, screensOpen, waveOf, winSeen,
-  selectTower, selected, settings, settingsOpen, setSettings, toTitle, userPaused, type RunResult,
+  settings, settingsOpen, setSettings, toTitle, userPaused, type RunResult,
 } from './store';
 import { RULES } from '../data';
 import { muted, setMuted, ui } from './sound';
@@ -25,40 +26,12 @@ function useOwnTaps(): { arm: () => void; ok: (e: MouseEvent) => boolean } {
 
 /* ---------------------------------------------------------------- over the stage */
 
-/** The star with the points to spend, top right. It keeps its place and size (no shrinking under a thumb);
- *  tapping it shows the next tower with points after the selected one, in the order they were built, round
- *  and round (a tower that just spent its points drops out without skipping the one after it). */
-let lastShown = -1;
-function PointsChip(): JSX.Element | null {
-  void rev.value;
-  const r = run;
-  if (!r || r.fight.over) return null;
-  const withPts = r.fight.towers.filter((t) => t.pointsFree > 0);
-  const n = withPts.length;
-  if (n === 0) return null;
-  const pts = withPts.reduce((a, t) => a + t.pointsFree, 0);
-  return (
-    <button type="button" class="rg-chip" aria-label={`${pts} points to spend on ${n} ${n === 1 ? 'tower' : 'towers'}: show the next`} onClick={() => {
-      const all = r.fight.towers;
-      const from = all.findIndex((t) => t.id === (selected.value ?? lastShown));
-      for (let k = 1; k <= all.length; k++) {
-        const t = all[(Math.max(-1, from) + k + all.length) % all.length];
-        if (t.pointsFree > 0) { lastShown = t.id; selectTower(t.id); return; }
-      }
-    }}>
-      <IcStar size={16} /><b class="rg-num">{pts}</b><span>{pts === 1 ? 'point' : 'points'}</span>
-    </button>
-  );
-}
-
 function Stage(): JSX.Element {
   void rev.value;
   const r = run;
   return (
     <>
-      <div class="rg-top">
-        <PointsChip />
-      </div>
+      <MsgLine />
       {userPaused.value && r && !r.fight.over && !screensOpen.value && (
         <div class="rg-pause" role="dialog" aria-label="Paused">
           <div class="rg-card">
@@ -103,11 +76,14 @@ export function SettingsCard({ s, onClose }: { s: typeof settings.value; onClose
                 onClick={() => setSettings({ graphics: g })}>{g === 'high' ? 'High' : 'Low'}</button>
             ))}
           </div>
-          <p class="rg-lbl">While choosing skills</p>
-          <div class="rg-seg" role="radiogroup" aria-label="While choosing skills">
-            <button type="button" role="radio" aria-checked={!s.liveScreens} class={!s.liveScreens ? 'is-on' : ''} onClick={() => setSettings({ liveScreens: false })}>Pause the fight</button>
-            <button type="button" role="radio" aria-checked={s.liveScreens} class={s.liveScreens ? 'is-on' : ''} onClick={() => setSettings({ liveScreens: true })}>Keep it running</button>
+          <p class="rg-lbl">While you spend points</p>
+          <div class="rg-seg" role="radiogroup" aria-label="While you spend points">
+            <button type="button" role="radio" aria-checked={s.liveScreens} class={s.liveScreens ? 'is-on' : ''} onClick={() => setSettings({ liveScreens: true })}>The fight goes on</button>
+            <button type="button" role="radio" aria-checked={!s.liveScreens} class={!s.liveScreens ? 'is-on' : ''} onClick={() => setSettings({ liveScreens: false })}>The fight waits</button>
           </div>
+          <p class="rg-fine rg-set-note">{s.liveScreens
+            ? 'Enemies keep walking while a tower\'s skills are open.'
+            : 'The fight stands still while a tower\'s skills are open.'}</p>
           <p class="rg-lbl">Sound</p>
           <SoundSwitch wide />
         </div>
@@ -184,9 +160,9 @@ function advice(res: RunResult): string[] {
   const l = res.left;
   if (!l) return [];
   const out: string[] = [];
-  if (l.unspecialized > 0) out.push(`${l.unspecialized} tower${l.unspecialized === 1 ? '' : 's'} never took a form. From level ${RULES.keystoneLevel} a form (3 points, on the Build screen) changes how a tower fights.`);
-  if (l.points >= 3) out.push(`${l.points} skill points were never spent. The star at the top right jumps to the next tower with points.`);
-  if (out.length < 2 && l.gold >= 500) out.push(`${big(l.gold)} gold was left. Train turns gold into tower levels.`);
+  if (l.unspecialized > 0) out.push(`${l.unspecialized} tower${l.unspecialized === 1 ? '' : 's'} never took a form. From level ${RULES.keystoneLevel} a form (3 points: tap the tower, then Skills) changes how a tower fights.`);
+  if (l.points >= 3) out.push(`${l.points} skill points were never spent. A gold tab on a tower shows its points; Next on the tower's card goes to the next one.`);
+  if (out.length < 2 && l.gold >= 500) out.push(`${big(l.gold)} gold was left. Tap the gold at the top to train every tower at once.`);
   return out.slice(0, 2);
 }
 
@@ -244,6 +220,7 @@ function Top(): JSX.Element {
   void rev.value;
   return (
     <>
+      <GoldSheet />
       <ScreensOverlay />
       <SettingsSheet />
       <ResultCard />

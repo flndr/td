@@ -49,7 +49,10 @@ const SIZES = [
 ].map((s) => ({ ...s, tilePx: s.css * s.dpr, ppt: liveBoardPpt(s.css, s.dpr) }));
 const QUALITIES = ['bake', 'phone', 'fast'] as const;
 const FACINGS = Array.from({ length: 16 }, (_, i) => i);
+/** RENDER's default portrait size, and the size the game asks for on a phone at device scale 3 (portraitPx of
+ *  src/rpg/live/game.ts: the tower page's frame, 280 CSS px x 3 x 1.03, rounded up to 64). */
 const PORTRAIT_SIZE = 512;
+const PORTRAIT_GAME = 896;
 /** Visible amount: a pixel differs visibly when one colour channel differs by more than this (of 255). */
 const VISIBLE = 10;
 /** Outline: alpha differs by more than this (0 to 1). */
@@ -78,6 +81,8 @@ function writePage(): void {
   server: { port: ${PORT}, strictPort: true, host: '127.0.0.1', hmr: false, fs: { allow: [${JSON.stringify(ROOT)}, ${JSON.stringify(SCRATCH)}] } },
 };\n`);
   writeFileSync(join(PAGE_DIR, 'main.ts'), PAGE_MAIN.split('@ROOT@').join(ROOT));
+  writeFileSync(join(PAGE_DIR, 'detail.ts'), PAGE_DETAIL.split('@ROOT@').join(ROOT));
+  writeFileSync(join(PAGE_DIR, 'detail.html'), '<!doctype html><html><body><script type="module" src="./detail.ts"></script></body></html>\n');
 }
 async function startServer(): Promise<void> {
   writePage();
@@ -191,7 +196,12 @@ const BOARD_PLAN: [(typeof SIZES)[number], string, string[]][] = [
   ...(['phone', 'fast', 'bake'] as const).flatMap((q) => [SIZES[0], SIZES[2]].map((s) => [s, q, SAMPLE] as [(typeof SIZES)[number], string, string[]])),
 ];
 /** Portraits: "phone" (the default) for all 28, "bake" and "fast" for the sample. */
-const PORTRAIT_PLAN: [string, string[]][] = [['phone', COMBOS], ['bake', SAMPLE], ['fast', SAMPLE]];
+const PORTRAIT_PLAN: [string, string[], number][] = [['phone', COMBOS, PORTRAIT_SIZE], ['bake', SAMPLE, PORTRAIT_SIZE], ['fast', SAMPLE, PORTRAIT_SIZE], ['phone', SAMPLE, PORTRAIT_GAME]];
+/** The detail pass experiment: whole tower, one render, kit detail strength 1, 0.6, 0.35, 0 at the phone's size and
+ *  strength 1 at twice the size, each against strength 1 at 312 px a tile, all drawn at the phone's tile. */
+const DETAIL_VARIANTS = [{ tag: 'ref312', ppt: 312, detail: 1, ss: 2 }, ...[1, 0.6, 0.35, 0].map((d) => ({ tag: 'd' + d, ppt: 96, detail: d, ss: 2 })), { tag: 'x2', ppt: 192, detail: 1, ss: 2 }];
+const DETAIL_CASES: [string, number][] = [['gunner/heavy+arc', 1], ['gunner/precision+beam', 12], ['gunner/plain', 4]];
+type DetailResult = Record<string, { mean: number; signed: number; visible: number }>;
 const CAUSE_COMBOS = ['gunner/heavy+arc', 'gunner/precision+beam', 'gunner/rapid+plasma', 'gunner/plain'];
 const PHONE = SIZES[1];
 
@@ -354,7 +364,7 @@ function pointCheck(r: BoardResult) {
 
 async function main(): Promise<void> {
   mkdirSync(SCRATCH, { recursive: true });
-  const needBrowser = ['boards', 'portraits', 'causes', 'pictures'].some(want);
+  const needBrowser = ['boards', 'portraits', 'causes', 'detail', 'pictures'].some(want);
   if (needBrowser) await startServer();
   try {
     if (want('boards') || want('portraits') || want('causes')) {
@@ -371,10 +381,22 @@ async function main(): Promise<void> {
         const { b, p } = await openPage();
         try {
           if (want('causes')) for (const c of CAUSE_COMBOS) for (const v of VARIANTS) if (c === CAUSE_COMBOS[0] || !v.firstOnly) await causeOne(p, c, v);
-          if (want('portraits')) for (const [q, cs] of PORTRAIT_PLAN) for (const c of cs) await portraitOne(p, c, q, q);
+          if (want('portraits')) for (const [q, cs, size] of PORTRAIT_PLAN) for (const c of cs) await portraitOne(p, c, q, q, size);
         } finally { await b.close(); }
       };
       await Promise.all([A(), Bq()]);
+    }
+    if (want('detail')) {
+      const b = await chromium.launch({ args: GL_ARGS });
+      try {
+        const p = await b.newPage();
+        await p.goto(URL0 + 'detail.html');
+        await p.waitForFunction('window.detailReady === true', null, { timeout: 180000 });
+        for (const [combo, f] of DETAIL_CASES) {
+          await cached(`detail/${combo}.${f}`, () => p.evaluate(({ combo, f, V, t }) => (window as unknown as { DETAIL: { run(...a: unknown[]): Promise<DetailResult> } }).DETAIL.run(combo, f, t, 0, V), { combo, f, V: DETAIL_VARIANTS, t: PHONE.tilePx }));
+          console.log('  detail', combo, f);
+        }
+      } finally { await b.close(); }
     }
     if (want('pictures')) {
       const { b, p } = await openPage();
@@ -390,7 +412,7 @@ function writeLook(): void {
   const boards: BoardResult[] = [];
   for (const size of SIZES) for (const q of QUALITIES) for (const c of COMBOS) { const r = readCached<BoardResult>(`board/${c}@${size.ppt}.${q}`); if (r) boards.push(r); }
   const portraits: PortraitResult[] = [];
-  for (const q of QUALITIES) for (const c of COMBOS) { const r = readCached<PortraitResult>(`portrait/${c}@${PORTRAIT_SIZE}.${q}`); if (r) portraits.push(r); }
+  for (const size of [PORTRAIT_SIZE, PORTRAIT_GAME]) for (const q of QUALITIES) for (const c of COMBOS) { const r = readCached<PortraitResult>(`portrait/${c}@${size}.${q}`); if (r) portraits.push(r); }
   const causes: CauseResult[] = [];
   for (const c of CAUSE_COMBOS) for (const v of VARIANTS) {
     const ppt = v.ppt === 0 ? PHONE.ppt * 2 : v.ppt ?? PHONE.ppt;
@@ -415,7 +437,7 @@ function writeLook(): void {
   const muzzles = SPECS.map((s) => {
     const mine = pts.filter((x) => x.r.combo.split('/')[1].split('+')[0] === s);
     return { head: s, sets: mine.length, muzzlePx: Math.max(0, ...mine.map((x) => x.c.muzzle)), groundPx: Math.max(0, ...mine.map((x) => x.c.ground)),
-      topPx: Math.max(0, ...mine.map((x) => x.c.top)), framePx: Math.max(0, ...mine.map((x) => x.c.frame)), barrelsAgree: mine.every((x) => x.c.barrels) };
+      topPx: Math.max(0, ...mine.map((x) => x.c.top)), framePx: Math.max(0, ...mine.filter((x) => x.r.quality !== 'fast').map((x) => x.c.frame)), barrelsAgree: mine.every((x) => x.c.barrels) };
   });
   const worstMuzzle = Math.max(0, ...muzzles.map((m) => m.muzzlePx), ...muzzles.map((m) => m.groundPx));
   const shifts = rows.filter((r) => r.shiftedFacings > 0);
@@ -445,9 +467,9 @@ function writeLook(): void {
   const portraitRows = portraits.map((r) => ({ combo: r.combo.replace('gunner/', ''), quality: r.quality, size: r.size,
     mean: r2(avg(r.mean)), worst: Math.max(...r.worst), visible: pc(r.visible), inside: r2(avg(r.inside.mean)), insideSigned: r2(avg(r.inside.signed)),
     outline: r2(r.outline.meanA), outlineShare: pc(r.outline.share) }));
-  const portraitBy = QUALITIES.map((q) => { const rs = portraitRows.filter((r) => r.quality === q); return rs.length ? { quality: q, combinations: rs.length,
+  const portraitBy = [PORTRAIT_SIZE, PORTRAIT_GAME].flatMap((size) => QUALITIES.map((q) => { const rs = portraitRows.filter((r) => r.quality === q && r.size === size); return rs.length ? { size, quality: q, combinations: rs.length,
     mean: r2(avg(rs.map((r) => r.mean))), visible: r1(avg(rs.map((r) => r.visible))), inside: r2(avg(rs.map((r) => r.inside))),
-    insideSigned: r2(avg(rs.map((r) => r.insideSigned))), outline: r2(avg(rs.map((r) => r.outline))) } : null; }).filter((x) => !!x);
+    insideSigned: r2(avg(rs.map((r) => r.insideSigned))), outline: r2(avg(rs.map((r) => r.outline))) } : null; })).filter((x) => !!x);
 
   const pics = existsSync(OUT_PICS) ? readdirSync(OUT_PICS).filter((f) => f.endsWith('.webp')) : [];
   const picBytes = pics.reduce((s, f) => s + statSync(join(OUT_PICS, f)).size, 0);
@@ -457,12 +479,33 @@ function writeLook(): void {
     const ref = head.slice(5), loose = join(ROOT, '.git', ref);
     commit = existsSync(loose) ? readFileSync(loose, 'utf8').trim() : (readFileSync(join(ROOT, '.git/packed-refs'), 'utf8').split('\n').find((l) => l.endsWith(' ' + ref))?.split(' ')[0] ?? 'unknown');
   }
+  // the numbers line of each difference, made from the data (levels of 255; "visible": share of the tower's pixels
+  // differing by more than VISIBLE)
+  const S = (size: string, q: string) => bySetting.find((b) => b.size === size && b.quality === q);
+  const line = (b: ReturnType<typeof S>, name: string) => b
+    ? `${name}: mean ${b.mean}, visible ${b.visible} %, inside ${b.insideSigned >= 0 ? '+' : ''}${b.insideSigned} levels, outline ${b.outline} (${b.combinations} combinations)`
+    : `${name}: not measured`;
+  const C = (tag: string) => causeRows.find((c) => c.tag === tag);
+  const cl = (tag: string, name: string) => { const c = C(tag); return c ? `${name}: ${c.vsBaked.mean} mean, ${c.vsBaked.visible} % visible against baked` : `${name}: not measured`; };
+  const P = (size: number, q: string) => portraitBy.find((b) => b.size === size && b.quality === q);
+  const pl = (size: number, q: string) => { const b = P(size, q); return b ? `${size} px ${q}: mean ${b.mean}, visible ${b.visible} %, inside +${b.insideSigned} (${b.combinations})` : `${size} px ${q}: not measured`; };
+  const numbersFor: Record<string, string> = {
+    '@FAST@': [line(S('phone', 'fast'), 'fast'), line(S('phone', 'phone'), 'phone')].join('; ') + '. At the phone\'s tile, against baked.',
+    '@EDGES@': [line(S('phone', 'phone'), 'phone'), line(S('phone', 'bake'), 'bake'), cl('nodetail', 'bake without detail pass'), cl('x2', 'bake at 192 px a tile'), cl('at312', 'bake at 312 px a tile')].join('; ') + '.',
+    '@WEBP@': webp ? `Device 312 px set as PNG against the same encoded as WebP, at the phone's tile: mean ${webp.pngAgainstWebpAtPhoneSize.mean}, visible ${webp.pngAgainstWebpAtPhoneSize.visible} %; the WebP against the baked file: mean ${webp.webpAgainstBakedAtPhoneSize.mean}, visible ${webp.webpAgainstBakedAtPhoneSize.visible} % (${webp.combinations.length} combinations, 16 facings).` : 'not measured',
+    '@PORTRAIT@': [pl(PORTRAIT_SIZE, 'phone'), pl(PORTRAIT_SIZE, 'bake'), pl(PORTRAIT_SIZE, 'fast'), pl(PORTRAIT_GAME, 'phone')].join('; ') + '. The baked 1536 px portrait drawn down to the same size.',
+    '@SAME@': `Covered area: ${S('phone', 'phone')?.area ?? '?'} % (phone), ${S('phone', 'fast')?.area ?? '?'} % (fast); ground shadow ${S('phone', 'phone')?.shadowMass ?? '?'} % darker in total; largest shift ${Math.max(0, ...bySetting.map((b) => b.largestShift))} px in ${shifts.length} of ${rows.length} sets; muzzles and grounds within ${r2(worstMuzzle)} px.`,
+    '@PHONE@': [cl('ref', 'bake'), cl('lights0', 'bake with 20 light passes'), cl('shadow512', 'bake with 512 shadow maps'), cl('norim', 'bake without rim')].join('; ') + `. Phone against bake on all 28: ${S('phone', 'phone')?.visible ?? '?'} % against ${S('phone', 'bake')?.visible ?? '?'} % visible.`,
+    '@SIZES@': SIZES.flatMap((s) => QUALITIES.map((q) => line(S(s.name, q), `${s.tilePx} px tile ${q}`))).join('; ') + '.',
+  };
+  const differences = LOOK_TEXT.differences.map((d) => ({ ...d, numbers: numbersFor[d.numbers] ?? d.numbers }));
+
   const out = {
     title: 'Where the look differs, and what would be given up',
     made: new Date().toISOString(),
     commit,
     summary: LOOK_TEXT.summary,
-    differences: LOOK_TEXT.differences,
+    differences,
     onThePhone: LOOK_TEXT.onThePhone,
     givenUp: LOOK_TEXT.givenUp,
     muzzleCheck: {
@@ -470,13 +513,13 @@ function writeLook(): void {
         ? `Muzzle and ground points agree with the baked ones scaled to the same pixels a tile: at most ${r2(worstMuzzle)} device px apart over ${boards.length} sets (limit 0.5 px). Shots start where they did.`
         : `FAULT: muzzle or ground points are up to ${r2(worstMuzzle)} device px from the baked ones (limit 0.5 px).`,
       perHead: muzzles,
-      how: 'Each device set\'s muzzle and ground points (px at its own pixels a tile) against the baked points times ppt / 312, every facing and barrel; tops the same; frame extents around the anchor (the trimmed frame box, which also grows with the 1 px trim margin and the glow) in px.',
+      how: 'Each device set\'s muzzle and ground points (px at its own pixels a tile) against the baked points times ppt / 312, every facing and barrel; tops (the height of the picture\'s top above the anchor, rounded to whole px, glow included) the same. framePx: the largest difference of a frame\'s box around the anchor (qualities bake and phone): the box is trimmed where alpha falls below 3 of 255, so faint pixels of a cast shadow decide it; it does not move the picture (see shift) and is not a look difference. With quality fast the boxes are smaller because the cast shadows on the lower layers are missing.',
     },
     howCompared: {
       drawing: 'Baked and device-made tower drawn exactly as the game\'s board draws them (drawTowerShadow, then drawTower of src/rpg/art.ts: base, head, hardware, the one shadow, same anchor) on the board\'s dark ground #16202C, into equal canvases, at the tile size a phone draws; baked pictures reduced from 312 px a tile, device pictures from the size they were made at.',
       sizes: SIZES.map((s) => ({ size: s.name, tile: `${s.css} CSS px at device scale ${s.dpr}`, tilePx: s.tilePx, ppt: s.ppt })),
       qualities: Object.fromEntries(QUALITIES.map((q) => [q, LIVE_QUALITY[q]])),
-      portraits: `Portrait layers drawn on the same ground at ${PORTRAIT_SIZE} px: the device's own ${PORTRAIT_SIZE} px portrait against the baked 1536 px portrait drawn down with the high quality filter.`,
+      portraits: `Portrait layers drawn on the same ground at ${PORTRAIT_SIZE} px (RENDER's default) and at ${PORTRAIT_GAME} px (what the game asks for on a phone at device scale 3): the device's own portrait of that size against the baked 1536 px portrait drawn down with the high quality filter.`,
       numbers: `Differences in levels of 255 per colour channel over the pixels either picture draws (shadow included); "visible": share of those pixels where a channel differs by more than ${VISIBLE}; "inside": only pixels both pictures cover fully (alpha 0.95 and more), signed: positive = the device picture is brighter; "outline": mean alpha difference where either picture is partly transparent, and the share of those where it differs by more than ${OUTLINE}; "area": how much more (positive) or less the device tower covers, %; "shadow": mean alpha difference of the ground shadow, "shadowMass": how much darker (positive) the device shadow is in total, %; "shift": the largest offset (px) of the device picture that matches the baked outline better than none, searched to 1/8 px, and the facings with one.`,
       machine: 'Rendered in headless Chromium with software WebGL (SwiftShader), the same kind the bake runs on. No times are given: times here say nothing about a phone.',
       renderer: `RENDER's renderer version ${LIVE_RENDER_VERSION}, src/rpg/live/render.`,
@@ -486,6 +529,9 @@ function writeLook(): void {
       causes: causeRows,
       causeCombinations: CAUSE_COMBOS.map((c) => c.replace('gunner/', '')),
       webp,
+      detailStrength: DETAIL_CASES.map(([c, f]) => { const r = readCached<DetailResult>(`detail/${c}.${f}`); return r ? { combo: c.replace('gunner/', ''), facing: f,
+        against312: Object.fromEntries(Object.entries(r).map(([k, v]) => [k, { mean: r2(v.mean), signedInside: r2(v.signed), visible: pc(v.visible) }])) } : null; }).filter((x) => !!x),
+      detailStrengthHow: 'Whole tower in one render (no layers), quality as the bake, at 96 px a tile with the kit\'s detail strength d1, d0.6, d0.35, d0, and at 192 px with strength 1 (x2), each against the same render at 312 px a tile, all drawn at the phone\'s tile. Not one of RENDER\'s options: made with the kit\'s own functions to show what a scaled strength would do.',
       portraits: portraitBy,
       shiftedSets: shifts.length,
     },
@@ -503,6 +549,60 @@ function writeLook(): void {
 }
 
 // ---------------------------------------------------------------- the page (written to PAGE_DIR/main.ts)
+
+/** The detail pass experiment (written to PAGE_DIR/detail.ts): whole towers in one render, the kit's detail strength
+ *  varied, against the same tower at 312 px a tile drawn down. */
+const PAGE_DETAIL = String.raw`// Experiment: the kit's detail pass strength at small pixels a tile. Whole tower in one render (no layers), as
+// renderer.frame() does, at one facing; compared with the same render at 312 px a tile drawn down.
+import { renderTower, trimColor, yawForFacing } from '@ROOT@/src/rpg/live/render/artlib.ts';
+import { assembleTower, windowFor, preloadModules } from '@ROOT@/src/rpg/live/render/models.ts';
+import { rimLook } from '@ROOT@/src/rpg/live/render/engine.ts';
+import { loadLiveRenderer } from '@ROOT@/src/rpg/live/render/index.ts';
+
+const GROUND = '#16202C';
+async function run(id: string, facing: number, tilePx: number, ppt: number, variants: { tag: string; ppt: number; detail: number; ss: number }[]) {
+  await loadLiveRenderer({ thread: 'main' });   // makes the kit's WebGL renderer (initRenderer) as the renderer does
+  const [weapon, rest] = id.split('/'); const [spec, sec] = rest.split('+');
+  const c = { weapon, spec, secondary: sec ?? null };
+  await preloadModules(c);
+  const t = await assembleTower(c);
+  t.turn.rotation.y = yawForFacing(facing, 16);
+  t.root.updateMatrixWorld(true);
+  const pics: Record<string, ImageData> = {};
+  for (const v of variants) {
+    const win = windowFor(t.root, null, v.ppt, 1, 0.1);
+    const s = renderTower(t.root, win, v.ppt, { quality: 1, ss: v.ss, shadowSize: 1024, detail: v.detail }, null, rimLook(v.ppt));
+    const p = trimColor(s);
+    const src = document.createElement('canvas'); src.width = p.w; src.height = p.h;
+    src.getContext('2d')!.putImageData(new ImageData(p.data as Uint8ClampedArray<ArrayBuffer>, p.w, p.h), 0, 0);
+    const W = Math.ceil(tilePx * 2.6), H = Math.ceil(tilePx * 2.4), gx = Math.round(W / 2), gy = Math.round(H * 0.66);
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const x = cv.getContext('2d', { willReadFrequently: true })!;
+    x.fillStyle = GROUND; x.fillRect(0, 0, W, H);
+    const k = tilePx / v.ppt;
+    x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+    x.drawImage(src, 0, 0, p.w, p.h, gx - p.ax * k, gy - p.ay * k, p.w * k, p.h * k);
+    pics[v.tag] = x.getImageData(0, 0, W, H);
+  }
+  const ref = pics[variants[0].tag];
+  const out: Record<string, { mean: number; signed: number; visible: number }> = {};
+  for (const v of variants.slice(1)) {
+    const D = pics[v.tag]; let n = 0, sum = 0, sg = 0, vis = 0;
+    for (let i = 0; i < ref.data.length; i += 4) {
+      const touched = Math.abs(ref.data[i] - 0x16) + Math.abs(ref.data[i + 1] - 0x20) + Math.abs(ref.data[i + 2] - 0x2c) > 2;
+      if (!touched) continue;
+      n++; let big = false;
+      for (let ch = 0; ch < 3; ch++) { const d = D.data[i + ch] - ref.data[i + ch]; sum += Math.abs(d); sg += d; if (Math.abs(d) > 10) big = true; }
+      if (big) vis++;
+    }
+    out[v.tag] = { mean: sum / n / 3, signed: sg / n / 3, visible: vis / n };
+  }
+  void ppt;
+  return out;
+}
+(window as unknown as { DETAIL: unknown }).DETAIL = { run };
+(window as unknown as { detailReady: boolean }).detailReady = true;
+`;
 
 const PAGE_MAIN = String.raw`// LOOK's scratch page: renders device-made sets and compares them with the baked pictures, as the board draws them.
 // Driven by @ROOT@/scripts/live-look.ts through window.LOOK.
@@ -781,10 +881,86 @@ say('ready');
 
 interface Difference { title: string; where: string; why: string; bringBack: string; cost: string; pictures: string[]; numbers: string }
 const LOOK_TEXT: { summary: string; differences: Difference[]; onThePhone: string[]; givenUp: string[]; pictures: PicSpec[] } = {
-  summary: 'TODO',
-  differences: [],
-  onThePhone: [],
-  givenUp: [],
+  summary: 'At the phone\'s tile (31 CSS px at device scale 3, 96 px a tile made, drawn at 93) and the default quality "phone", a Gunner made on the device differs from the baked one by about 5 levels of 255 on average, and about one pixel in five of the tower differs by more than 10 levels. The outline, the ground shadow, the position and the muzzle points agree. What differs is fine detail: the light edges along the armour plates and the dark creases come out bolder, and the armour about 4 levels brighter, because the device draws the tower at the board\'s size instead of drawing it at 312 px a tile and reducing it. Quality "phone" and quality "bake" look the same on the board. Quality "fast" is clearly flatter: no glow on the light strips and no shadow of the head on the base. The muzzle points agree to 0.03 px. Nothing in the renderer is wrong.',
+  differences: [
+    {
+      title: '1. Quality "fast": the lights lose their glow and the head no longer shades the base',
+      where: 'Every tower at quality fast (meant for the "any angle" way): the orange, cyan and purple strips are thin and dull instead of glowing, the base is lighter where the head and the second weapon should shade it, and edges are slightly jagged. A third of the tower\'s pixels differ visibly from the baked picture.',
+      why: 'Fast switches off three things at once. Each switched off alone from the bake\'s settings: no glow changes 20 % of the pixels visibly and makes the inside 8.6 levels darker; no layer shadows changes 7.6 % and makes it 7.5 levels lighter (the shadow the head casts on the base is gone); 1 sample a pixel instead of 2 x 2 changes 23 % (stair steps on every edge and fine part).',
+      bringBack: 'Quality "phone" has all three. Of the three, the glow matters most for the look, then the samples, then the layer shadows.',
+      cost: 'In RENDER\'s terms: the glow is one more render of the lit parts and a blur on the processor per facing; layer shadows are one more render per layer and facing (a head goes from 2 to 3 renders a facing, hardware from 3 to 4); 2 x 2 samples fill four times the pixels and make every processor pass four times the work.',
+      pictures: ['look/fast-1x.webp', 'look/fast-4x.webp', 'look/plasma-fast-1x.webp'],
+      numbers: '@FAST@',
+    },
+    {
+      title: '2. Fine detail: edges and creases are bolder, the armour a little brighter',
+      where: 'Every tower, every size, at quality phone and bake alike: the light bevel edges along the armour plates, the seams and the dark creases are wider and stronger, so the device-made tower reads a little crisper and harder than the baked one, and about 4 levels brighter inside its outline. About 18 % of the tower\'s pixels differ by more than 10 levels, nearly all of them on such edges. At 1x on a phone this is hard to see; enlarged it is clear.',
+      why: 'The device draws the tower at the board\'s size (96 px a tile) instead of at 312 px a tile and then reducing it. The kit\'s detail pass marks edges and creases one render pixel wide, so at 96 px a tile they are more than three times as wide, measured on the tower, as in the bake; and fine parts are sampled more coarsely. Switched off one at a time: without the detail pass the brightening falls from +4.6 to +1.5 levels (but the edges the bake has are gone too, so it is no closer overall); rendering the bake\'s own settings at twice the pixels a tile (192) and drawing it down halves the difference (8.4 % of pixels instead of 18.5 %); at the bake\'s own 312 px a tile only 6 % remain, and most of those are the WebP encoding of the baked file (item 3). So the renderer itself reproduces the bake; the difference is the size it renders at.',
+      bringBack: 'Two ways, which can be combined. (a) Scale the detail pass\'s strength with the size, as RENDER already does for the rim light: about 96 / 312 = 0.35 at the phone\'s size. Tried here on whole towers in one render: the visibly different pixels against the same tower rendered at 312 px fell from 29 % to 18 % (Heavy + Arc), from 31 % to 21 % (Precision + Beam) and from 34 % to 22 % (plain). It needs the strength passed through (the kit takes a strength from 0 to 2; LiveQuality only has on or off): a change in RENDER\'s renderer, nothing under art/. (b) Render at twice the pixels a tile and reduce before keeping.',
+      cost: '(a) nothing: the same processor pass with a smaller number. (b) four times the pixels: every render and every processor pass of a set is about four times the work, and the render targets need four times the memory while a set is made; the kept pictures stay the same size if they are reduced before keeping. Rendering at the bake\'s 312 px a tile would be about ten times the pixels of 96.',
+      pictures: ['look/edges-1x.webp', 'look/edges-4x.webp', 'look/detail-4x.webp', 'look/twice-4x.webp'],
+      numbers: '@EDGES@',
+    },
+    {
+      title: '3. The colour of the light strips is cleaner on the device (the baked files lose a little)',
+      where: 'The orange, cyan and purple strips and their glow: in the baked pictures their colour bleeds a little into the dark armour beside them; the device keeps it where it belongs.',
+      why: 'The baked pictures are WebP at quality 95, which stores colour at half the resolution; the device keeps its pictures without loss. The device\'s own 312 px set, before and after encoding it exactly as the bake does, differs visibly in 6 % of the pixels at the phone\'s size, mostly on the strips. After that encoding it differs from the baked file in only 0.8 % of the pixels: this is the part of item 2 that is not the size.',
+      bringBack: 'Nothing to bring back: here the device picture is the truer one. Encoding the device pictures as WebP to match would cost processor time and make them worse.',
+      cost: 'None.',
+      pictures: ['look/webp-4x.webp'],
+      numbers: '@WEBP@',
+    },
+    {
+      title: '4. Portraits: the same fine detail difference, and fewer pixels',
+      where: 'The tower page\'s picture. The device portrait shows the same bolder edges as on the board, less strongly: at 896 px, the size the game asks for on a phone at scale 3, 4 % of its pixels differ visibly from the baked portrait drawn down to 896; at RENDER\'s default of 512 px, 8 %. The baked portrait has 1536 px; where the frame is wider than the portrait\'s own pixels the device portrait is enlarged and looks softer.',
+      why: 'Item 2 at portrait size (the detail pass is again one render pixel wide), and the portrait\'s size: 896 px is what the tower page\'s frame needs at scale 3, so at that size it is sharp enough; 512 px would be enlarged by about 1.75 on such a phone.',
+      bringBack: 'Ask for the size the frame needs (the game already does: 896 px at scale 3). Scaling the detail strength (item 2a) applies here too.',
+      cost: 'A portrait of 896 px is about three times the pixels of 512: three times the work and memory for that one picture, made once per combination.',
+      pictures: ['look/portrait.webp'],
+      numbers: '@PORTRAIT@',
+    },
+    {
+      title: '5. What is the same: outline, shadow, position, muzzles',
+      where: 'Everywhere.',
+      why: 'The outline covers the same area to within 0.5 % (fast) and 0.1 % (phone, bake); the edge of the outline differs in its softness only (mean alpha difference 0.07 at quality phone). The ground shadow is drawn from the same model with the same light and is about 2 % darker in total on the device, which cannot be seen. The device picture sits where the baked one does: at a few facings (mostly 0, 6, 7, 8 and 12) the best match lies 1/8 px to the right (at most 0.18 px at quality phone and bake, 0.35 px at fast on the small tile), which is the render window being rounded to whole pixels at a different size; it is named here and not counted as a look difference. Muzzle and ground points agree to 0.03 px. The height of the picture\'s top above the anchor (tops, used to place things above a tower) differs by up to 4 px at the small tile and 1.5 px at the phone\'s, because it is rounded to whole pixels at each size and includes the glow.',
+      bringBack: 'Nothing needed.',
+      cost: 'None.',
+      pictures: [],
+      numbers: '@SAME@',
+    },
+    {
+      title: '6. What quality "phone" saves without a visible change',
+      where: 'Quality phone against quality bake: the light set and the shadow maps.',
+      why: 'The smaller light set (20 light passes instead of the bake\'s 36) changes 0.3 % of the pixels by more than 10 levels; shadow maps of 512 instead of 1024 change 0.1 %. The rim light, scaled down by RENDER for small sizes, is as close to the baked rim as the size allows (switching it off changes 4.3 % of the pixels and moves the picture slightly further from the bake).',
+      bringBack: 'Nothing to bring back: these are free savings. Smaller shadow maps could be added to quality phone as well.',
+      cost: 'The bake\'s 36 light passes are 1.8 times the light passes of phone, for 0.3 % of the pixels.',
+      pictures: [],
+      numbers: '@PHONE@',
+    },
+    {
+      title: '7. Smaller and larger tiles',
+      where: 'A tile of 31 CSS px at scale 2 (62 device px, made at 72 px a tile) and one of 39 CSS px at scale 3 (117 device px, made at 120).',
+      why: 'The same causes; the smaller the tile, the larger the fine detail difference of item 2, because the device renders closer to the tile\'s size while the bake always reduces from 312.',
+      bringBack: 'As item 2.',
+      cost: 'As item 2.',
+      pictures: [],
+      numbers: '@SIZES@',
+    },
+  ],
+  onThePhone: [
+    'Made here with software WebGL (SwiftShader), the same kind the bake runs on, so these pictures show what the renderer\'s code produces. A phone\'s graphics chip may differ in small ways that cannot be seen here. What to look at on the phone, in section 1 enlarged three times:',
+    'Float precision: the renderer adds up its light passes in float pictures; some phone chips keep them at half precision. Look at the dark shadow side of the base and the soft glow around the strips for bands or steps.',
+    'Edges: the renderer takes its own 2 x 2 samples and does not use the chip\'s anti-aliasing, so edges should look as they do here. If edges look jagged on the phone, that is a fault to report.',
+    'The reduction of the baked pictures: Safari reduces the baked 312 px pictures to the tile with its own filter, which may be softer or harsher than the Chromium filter used here; the device pictures are drawn almost at their own size and hardly depend on it. So on the iPhone the baked tower may look a little different from these pictures, the device one should not.',
+    'The largest picture the chip allows (shown on the page under "When the device cannot render"): the board atlases here are well under 2048 px wide; a chip that allowed less would not render at all.',
+  ],
+  givenUp: [
+    'With quality "phone" (the default): nothing that can be seen at 1x on the phone except the slightly bolder edges of item 2, which scaling the detail pass (free) mostly removes and rendering at twice the size (four times the work) halves.',
+    'With quality "fast": the glow of the lights, the head\'s shadow on the base and smooth edges. On the board this is clearly a cheaper look; for the "any angle" way that may be acceptable, for the kept facings it is not worth it.',
+    'Portraits: none at the size the game asks for; a 512 px portrait would be soft on a phone at scale 3.',
+    'Nothing is lost in colour: the device pictures are free of the WebP colour bleed of the baked files.',
+    'What cannot be brought back on a device at all: nothing seen here. The bake\'s own look is reached at the bake\'s own size; the only obstacle is the work, not the device.',
+  ],
   pictures: [
     { file: 'edges-1x.webp', kind: 'board', combo: 'gunner/heavy+arc', f: 1, a: 'baked:gunner/heavy+arc', b: 'pic:heavy+arc.phone', amp: 4, z: 1, title: 'Heavy + Arc, quality phone, 1x' },
     { file: 'edges-4x.webp', kind: 'board', combo: 'gunner/heavy+arc', f: 1, a: 'baked:gunner/heavy+arc', b: 'pic:heavy+arc.phone', amp: 4, z: 4, title: 'Heavy + Arc, quality phone, enlarged 4x' },
@@ -795,7 +971,7 @@ const LOOK_TEXT: { summary: string; differences: Difference[]; onThePhone: strin
     { file: 'fast-4x.webp', kind: 'board', combo: 'gunner/heavy+arc', f: 4, a: 'baked:gunner/heavy+arc', b: 'pic:heavy+arc.fast', amp: 4, z: 4, title: 'Heavy + Arc, quality fast, enlarged 4x' },
     { file: 'beam-1x.webp', kind: 'board', combo: 'gunner/precision+beam', f: 12, a: 'baked:gunner/precision+beam', b: 'pic:precision+beam.phone', amp: 4, z: 1, title: 'Precision + Beam, quality phone, 1x' },
     { file: 'plasma-fast-1x.webp', kind: 'board', combo: 'gunner/rapid+plasma', f: 2, a: 'baked:gunner/rapid+plasma', b: 'pic:rapid+plasma.fast', amp: 4, z: 1, title: 'Rapid + Plasma, quality fast, 1x' },
-    { file: 'portrait.webp', kind: 'portrait', combo: 'gunner/heavy+arc', a: '', b: 'pp:gunner/heavy+arc.phone', amp: 4, z: 1, title: 'Portrait, Heavy + Arc, quality phone, 512 px', crop: { x: 40, y: 60, w: 420, h: 330 } },
+    { file: 'portrait.webp', kind: 'portrait', combo: 'gunner/heavy+arc', a: '', b: 'pp:gunner/heavy+arc.phone', amp: 4, z: 1, title: 'Portrait, Heavy + Arc, quality phone, 512 px', crop: { x: 30, y: 80, w: 430, h: 380 } },
   ],
 };
 

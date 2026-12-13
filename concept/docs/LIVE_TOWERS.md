@@ -64,8 +64,51 @@ it reads them back as 16-bit and writes the depth for the detail pass from the c
 
 ## Where the look differs
 
-<!-- LEAD: from LOOK's findings (src/rpg/live/page/look.json): where and why device-made pictures differ from the
-baked ones, and what each quality option changes. -->
+Compared by `bun scripts/live-look.ts` (it writes `src/rpg/live/page/look.json` and its pictures in
+`src/rpg/live/page/look/`; the page shows them in "Where the look differs"). Both towers are drawn exactly as the
+board draws them (`drawTowerShadow`, `drawTower`, same anchor, on the board's ground #16202C) at a phone's tile:
+31 CSS px at device scale 3 (93 device px, the device set made at 96 px a tile), and a smaller (62 device px, made
+at 72) and larger (117, made at 120) tile. All 28 Gunner combinations at the phone's tile in the three qualities,
+eight of them at the other two sizes; portraits at 512 and 896 px. "Visible" means a colour channel differs by
+more than 10 of 255. Made with software WebGL like the bake; no times are given.
+
+At the phone's tile, quality "phone" (the default):
+
+| | phone | bake | fast |
+|---|---|---|---|
+| mean difference (of 255) | 4.8 | 4.8 | 11.6 |
+| pixels differing visibly | 18 % | 19 % | 33 % |
+| inside the outline, device brighter by | 4.5 | 4.7 | -0.5 |
+
+Where the look differs, most visible first:
+
+1. **Quality "fast"** loses the glow of the light strips, the head's shadow on the base and smooth edges (each
+   switched off alone changes 20 %, 8 % and 23 % of the pixels visibly). "phone" has all three; their cost is one
+   more render per facing for the glow and one per layer and facing for the layer shadows, and four times the
+   pixels for 2 x 2 samples.
+2. **Fine detail.** At "phone" and "bake" alike, the bevel edges and creases are bolder and the armour about 4
+   levels brighter. Cause: the device draws at the board's size instead of reducing a 312 px picture, and the
+   kit's detail pass marks edges one render pixel wide, three times wider on the tower at 96 px a tile. Switching
+   one thing at a time: no detail pass 15 % visible, twice the pixels a tile (192) 8 %, the bake's own 312 px 6 %
+   (and of that, all but 0.8 % is the WebP encoding of the baked files). Two remedies: scale the detail strength
+   with the size, as RENDER already does for the rim (tried on whole towers: 29 % to 18 % visible, at no cost; it
+   needs a strength in `LiveQuality` instead of on or off), or render at twice the pixels a tile and reduce before
+   keeping (four times the work and render memory while a set is made).
+3. **Colour of the light strips** is cleaner on the device: the baked WebP files (quality 95) keep colour at half
+   resolution, which changes 6 % of the pixels at the phone's tile. Nothing to bring back.
+4. **Portraits**: the same edge difference, smaller: 4 % visible at 896 px (what the game asks for at scale 3),
+   8 % at RENDER's default of 512, which would be enlarged on such a phone.
+5. **The same**: outline (area within 0.1 %), ground shadow (2 % darker in total), position (at a few facings
+   the best match is 1/8 px to the right, rounding, not a look difference), muzzle and ground points (within
+   0.03 px of the baked ones scaled to the same pixels a tile, over 132 sets: shots start where they did).
+6. **"phone" against "bake"**: the smaller light set changes 0.3 % of the pixels, shadow maps of 512 would change
+   0.1 %. Free savings.
+7. **Tile size**: the smaller the tile, the larger item 2: 21 % visible at 62 device px, 18 % at 93, 15 % at 117.
+
+What a phone's graphics chip may change and this machine cannot show: half-precision float pictures (look for
+bands in the dark shadow side and the glow), and Safari's own filter when it reduces the baked 312 px pictures
+(the device pictures are drawn almost at their own size and hardly depend on it). Nothing seen here cannot be
+brought back on a device: the bake's look is reached at the bake's size; the only obstacle is the work.
 
 ## The download count
 

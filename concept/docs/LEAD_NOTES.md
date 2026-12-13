@@ -787,3 +787,54 @@ component that shows the fight's data must read `rev.value` itself, because a co
 signal is not redrawn by its parent when its props are the same object.
 
 Not tried on a real iPhone.
+
+## 2026-12-13: towers rendered on the device (prototype), and the bake stopped
+
+The owner asked for a prototype that stops baking tower pictures ahead of time: the first time a combination is
+needed, the device renders it with three.js from the models in `art/rpg/` into the same kind of pictures the
+game uses (16 facings, shadows, the portrait), keeps them and reuses them. The Gunner only, behind a switch,
+baked stays the default and the fallback. Guide: `concept/docs/LIVE_TOWERS.md`; brief:
+`concept/docs/next/LIVE_TOWERS_BUILD.md`; code: `src/rpg/live/`. Later the same day the owner said "Why are you
+still baking art? Just give me the three js Version!": the bake was stopped (77 of 117 older-gun pieces baked;
+do not restart it unless the owner asks) and a trial build with the switch on went to the playable artifact.
+
+What is where:
+
+- The game's setting "Tower pictures" (`Settings.towers`, baked by default). With it off the game loads no byte
+  of three.js. A trial build (`VITE_LIVE_DEFAULT=device`) has it on from the start, says how long each tower
+  took ("Gunner: drawn on this device in 3 s.") and waits four minutes instead of twenty seconds.
+- The comparison page (`bun run build:livetowers`, `live-towers.html`): side by side, measured on the device,
+  16 / 32 / 64 facings and any angle, the download count, what happens when the device cannot render, where the
+  look differs (`scripts/live-look.ts` writes `look.json` and its pictures), and "Copy my results".
+- An artifact version holds at most 512 files. The playable artifact has 510 with the renderer's 19 files, so
+  the trial build is made with the art manifest of the last published build (`0de62db`); a build with every
+  baked piece of today does not fit beside the renderer.
+
+**The first trial drew nothing on the owner's iPhone.** The kit's renderer added up its light passes in 32-bit
+float pictures, the device check demanded them, and iPhones cannot draw into them: everything fell back to the
+baked pictures, as designed, and the owner saw an empty "Made here". Fixed the same evening: `art/kit/engine.js`
+asks the context once and works in 16-bit float pictures where 32-bit is missing (see the guide's "iPhones"
+section). Checked here by switching the extensions off in Chromium: all pictures made, under 0.2% of drawn pixels
+differ visibly from the 32-bit run, and the 32-bit run is identical pixel for pixel to before the change, so the
+baked art is unaffected. The game flow under the same restriction: "Gunner: drawn on this device in 24 s"
+(software rendering), no errors. The lesson: a check that says "this device cannot" must be tried against the
+devices the owner uses before it ships, and the page must say its reason where the picture is missing (it now
+does, inside every empty "Made here" box).
+
+What was measured here, none of it on a phone: the code adds 237 kB once as GitHub Pages sends it and each
+Gunner combination saves 360 to 930 kB of pictures; 24 late board sets are 153 MB of decoded pictures against a
+96 MB memory limit of the store (a guess); at the phone's tile a device-made Gunner differs from the baked one in
+fine detail only (edges about three times wider, because it is drawn at the board's size), which scaling the
+detail pass by the size would mostly remove at no cost (not built: `LiveQuality.detail` is on or off).
+
+The real artifact viewer was checked with the viewer check of this session: the artifact's frame has an origin of
+its own, so the renderer's separate files, the worker and IndexedDB work there. That check has no WebGL.
+
+Verified from a clean clone at `2cf8ab4` (the prototype with the switch off, before the iPhone fix): typecheck
+clean, 2,619 tests pass, the site builds, the reference outputs identical, regression 77 of 77, stress 11 of 11,
+browser checks 21 of 21, the site's other pages clean. The iPhone fix (`8ac6cfc`) and what followed touch the
+renderer, the device check and the comparison page only; a deploy needs its exact commit verified again.
+
+Open with the owner: whether to convert the other six guns (their model code is already in the renderer's
+chunks; the trial's scope is one constant), then the enemies and bosses; and whether the verified build goes to
+the live site. Nothing of this was seen on a real iPhone by the lead.

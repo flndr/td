@@ -770,3 +770,20 @@ read" in the brief); a seventh ported the browser checks, an eighth brought the 
 - The browser checks: `scripts/checks/` (play, drag, zoom, elements, enemies, the published build, the site's
   game; `run.sh`; a guide). They drive the game with real touch events at 390 x 590, 360 x 520 and 390 x 760.
 - The proposals page's source: `concept/docs/next/tower-ui/`.
+
+### Checks of the interface commit
+
+The commit `0de62db` in a clean clone with its own install: typecheck clean; 2,540 tests pass, 4 skipped, none
+fail; the site builds; the reference outputs identical; `regress` 77 of 77 and `stress` 11 of 11; the browser
+checks of `scripts/checks/` 21 of 21 (seven checks at 390 x 590, 360 x 520 and 390 x 760); the site's other pages
+clean. On the playable artifact since 18:55 UTC. Not on the live site: that waits for the owner's "Publish".
+
+Faults the checks and the lead's own look found on the way, all fixed: a tower's tab covering the level of the
+tower above on small tiles; the marks' glow darkening towers beside the board; a label cut with an ellipsis in the
+drawer; a refusal wiped from the message line by a hint; Undo beside words that were not about it; the Undo button
+lying over the board's top rows while a weapon is in the hand (it now sits in the dock beside Done); and the
+card's Skills button keeping an old count after a level-up. That last one has a rule for all interface code: a
+component that shows the fight's data must read `rev.value` itself, because a component that reads any other
+signal is not redrawn by its parent when its props are the same object.
+
+Not tried on a real iPhone.

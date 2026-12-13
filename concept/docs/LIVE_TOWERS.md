@@ -59,8 +59,20 @@ it reads them back as 16-bit and writes the depth for the detail pass from the c
 - The 16-bit path against the 32-bit one, same machine, with the three extensions switched off in Chromium
   (`EXT_color_buffer_float`, `EXT_float_blend`, `OES_texture_float_linear`): mean difference 0.01 of 255 a channel,
   under 0.2% of the drawn pixels differ by more than 8 of 255 (pixels on the threshold of an edge or crease line).
-- Not seen on a real iPhone by the lead; the comparison page states the kind in "Cannot render" ("Float pictures
-  to draw into") and in the copied results.
+- On the owner's iPhone (13 December 2026, comparison page, section 1): the device-made tower appeared and matched
+  the baked one; one board set (16 facings, 144 px a tile, quality "phone") was "made now in 15.5 s" with Low
+  Power Mode off. With Low Power Mode on it was still being made when the owner looked. The page states the float
+  kind in "Cannot render" ("Float pictures to draw into") and in the copied results.
+
+### A worker must not wait for display frames
+
+Since the same evening: between its slices the renderer waits for the next display frame only on the page's own
+thread, and never longer than 120 ms; in a worker it takes the next task (a worker holds no frame, and a phone
+browser may hold a worker's frame callback back). `loadLiveRenderer()` with its own choice of thread watches the
+worker: one that makes no progress for 20 s on any job (30 s before its first progress), or loses its context, is
+closed and its jobs start again on the page's own thread (`LIVE_STALL_MS`, `onLiveNote` tells it in words). The
+comparison page shows the steps done, the seconds and the thread while a set is made, and keeps a log that
+"Copy my results" includes.
 
 ## Where the look differs
 

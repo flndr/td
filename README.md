@@ -136,6 +136,23 @@ and a second weapon on every other tower) to `specialist` and `hybrid`. What the
 [`concept/docs/TOWER_RPG_BALANCE.md`](concept/docs/TOWER_RPG_BALANCE.md); two written playtests are in
 `concept/docs/PLAYTEST_RPG_1.md` and `PLAYTEST_RPG_2.md`.
 
+### The balancing framework
+
+A measuring instrument on the game's own fight: scenarios, telemetry, benchmarks, findings, reports and a
+regression suite, behind one command. It measures and never changes a game number.
+
+```sh
+bun scripts/balance.ts                              # every command with one line of help
+bun scripts/balance.ts simulate gunner-vs-grunt     # one stored scenario on the game's fight
+bun scripts/balance.ts matrix tower-enemy --quick   # guns against enemies beside the design's targets
+bun scripts/balance.ts findings                     # what the results say a person should look at
+bun scripts/balance.ts report --summary             # the report: balance/out/report/summary.html
+bun scripts/balance.ts regress                      # has anything moved since the stored baselines?
+```
+
+The overview is [`concept/docs/BALANCE_LAB.md`](concept/docs/BALANCE_LAB.md); one guide per part is in
+`concept/docs/balance/`.
+
 ## How it is put together
 
 TypeScript (strict), Vite, Bun, Preact with signals for the interface, a 2D canvas for the board. No game

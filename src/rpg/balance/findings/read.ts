@@ -52,6 +52,10 @@ export function gradeOf(v: unknown): Grade | null {
   if (typeof v !== 'string') return null;
   const t = v.trim().toLowerCase();
   if (t === '++' || t === '+' || t === '~' || t === '-') return t as Grade;
+  // MATRIX's open ends: above the strong band, under the weak band
+  if (t === '>++') return '++';
+  if (t === '<-') return '-';
+  if (/concern/.test(t)) return null;
   if (/strong/.test(t)) return '++';
   if (/effective/.test(t)) return '+';
   if (/situational/.test(t)) return '~';
@@ -120,7 +124,7 @@ export function confidenceOf(js: readonly (Judged | null | undefined)[], extra?:
   const n = ns.length ? Math.min(...ns) : null;
   const level = list.find((j) => j.level !== null)?.level ?? null;
   const pct = level === null ? '' : `${Math.round(level * 1000) / 10}%`;
-  const text = basis === 'interval' ? `The ${pct} intervals of the figures clear the threshold (${n ?? 'unknown'} runs at the fewest).`
+  const text = basis === 'interval' ? `The ${pct} intervals of the figures clear the threshold${n === null ? '' : ` (${n} runs at the fewest)`}.`
     : basis === 'exact' ? 'One exact run, or every seed gave the same figure: no noise to allow for.'
     : basis === 'no-spread' ? 'The benchmark gave no interval or spread for this figure, so the noise is unknown.'
     : basis === 'verdict' ? 'The benchmark\'s own comparison is clear.'
@@ -130,7 +134,7 @@ export function confidenceOf(js: readonly (Judged | null | undefined)[], extra?:
 
 /** A build key or a row with a form, a second weapon or explicit ranks: a specialised build. */
 export function isSpecialised(row: BenchRow): boolean {
-  return /\/(spec|hyb|ranks)\//.test(row.key) || /\bel:/.test(row.key);
+  return /\/(spec|hyb|ranks)\//.test(row.key) || /\bel:/.test(row.key) || /\bform\b/.test(row.group ?? '');
 }
 
 /** The wave number of a row (the last number in its key, then its label), or null. */
@@ -140,7 +144,8 @@ export function waveOf(row: BenchRow): number | null {
 }
 
 /** Is the row a boss wave (by its key, label or group)? */
-export const isBoss = (row: BenchRow): boolean => /boss/i.test(`${row.key} ${row.label} ${row.group ?? ''}`);
+export const isBoss = (row: BenchRow): boolean =>
+  /boss/i.test(`${row.key} ${row.label} ${row.group ?? ''}`) || ['kind', 'gameKind'].some((k) => full(row.cells[k]).value === 'boss');
 
 /** Rounding for the plain sentences. */
 export function show(x: number | null | undefined, unit = ''): string {

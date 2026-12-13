@@ -300,7 +300,7 @@
   },
   {
     "id": "rg-en-boss-harvester",
-    "description": "Enemy mechanics, boss: the Harvester of wave 20 against four towers at level 20.",
+    "description": "Enemy mechanics, boss: the Harvester of wave 35 against four towers at level 20.",
     "mode": "formation",
     "tags": [
       "regress",
@@ -309,7 +309,7 @@
     "board": {
       "lane": "bends"
     },
-    "wave": 20,
+    "wave": 35,
     "towers": [
       {
         "build": "railgun/spec/mass",
@@ -331,7 +331,7 @@
     "enemies": [
       {
         "enemy": "harvester",
-        "wave": 20
+        "wave": 35
       }
     ],
     "stop": {
@@ -341,7 +341,7 @@
   },
   {
     "id": "rg-en-boss-colossus",
-    "description": "Enemy mechanics, boss phases: the Colossus (three phases) of wave 40 against six towers at level 35.",
+    "description": "Enemy mechanics, boss phases: the Colossus (three phases) of wave 70 against six towers at level 35.",
     "mode": "formation",
     "tags": [
       "regress",
@@ -350,7 +350,7 @@
     "board": {
       "lane": "bends"
     },
-    "wave": 40,
+    "wave": 70,
     "towers": [
       {
         "build": "railgun/spec/mass/el:corrosion",
@@ -380,7 +380,7 @@
     "enemies": [
       {
         "enemy": "colossus",
-        "wave": 40
+        "wave": 70
       }
     ],
     "stop": {
@@ -390,7 +390,7 @@
   },
   {
     "id": "rg-en-boss-hive",
-    "description": "Enemy mechanics, boss with offspring: the Hive of wave 30 against five towers at level 30.",
+    "description": "Enemy mechanics, boss with offspring: the Hive of wave 55 against five towers at level 30.",
     "mode": "formation",
     "tags": [
       "regress",
@@ -399,7 +399,7 @@
     "board": {
       "lane": "bends"
     },
-    "wave": 30,
+    "wave": 55,
     "towers": [
       {
         "build": "cannon/spec/cluster",
@@ -425,7 +425,7 @@
     "enemies": [
       {
         "enemy": "hive",
-        "wave": 30
+        "wave": 55
       }
     ],
     "stop": {

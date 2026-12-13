@@ -29,12 +29,16 @@ export const SEVERITIES: readonly Severity[] = ['serious', 'look', 'note'];
  *  - fact:   a fact for the owner, not a defect (two sources disagree; a section 14 limit outside the brief's value). */
 export type FindingSide = 'strong' | 'weak' | 'target' | 'fact';
 
+/** Where a figure of a finding comes from: the benchmarks' four (measured, derived, target, hypothesis), and
+ *  'game': a number of the game's own data (a threat cost, a limit), read, not measured and not a target. */
+export type FigureProvenance = Provenance | 'game';
+
 /** One observed figure, with where it comes from (a report must never pass a target off as a measurement). */
 export interface FindingFigure {
   label: string;
   value: number | string | null;
   unit?: string;
-  provenance: Provenance;
+  provenance: FigureProvenance;
   /** The interval behind it (as the benchmark gave it, or widened to the stricter level; `confidence` says which). */
   low?: number | null;
   high?: number | null;
@@ -128,6 +132,8 @@ export interface RuleRun {
   /** With many comparisons at once, how many flags luck alone would give if nothing were really there, at the
    *  level the rule used. Null when the rule makes no statistical comparison. */
   luck: { level: number; expected: number; text: string } | null;
+  /** When it ran but found nothing to read (its inputs were there without the columns it reads). */
+  note?: string;
 }
 
 /** A rule that could not run because its input was missing. */

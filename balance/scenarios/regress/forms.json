@@ -1,7 +1,7 @@
 [
   {
     "id": "rg-form-gunner-rapid",
-    "description": "Forms: a Gunner with the gatling form at level 20 against a mixed group of wave 20 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
+    "description": "Forms: a Gunner with the gatling form at level 20 against a mixed group of wave 30 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
     "mode": "formation",
     "tags": [
       "regress",
@@ -10,7 +10,7 @@
     "board": {
       "lane": "bends"
     },
-    "wave": 20,
+    "wave": 30,
     "towers": [
       {
         "build": "gunner/spec/rapid",
@@ -50,7 +50,7 @@
   },
   {
     "id": "rg-form-gunner-heavy",
-    "description": "Forms: a Gunner with the autocannon form at level 20 against a mixed group of wave 20 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
+    "description": "Forms: a Gunner with the autocannon form at level 20 against a mixed group of wave 30 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
     "mode": "formation",
     "tags": [
       "regress",
@@ -59,7 +59,7 @@
     "board": {
       "lane": "bends"
     },
-    "wave": 20,
+    "wave": 30,
     "towers": [
       {
         "build": "gunner/spec/heavy",
@@ -99,7 +99,7 @@
   },
   {
     "id": "rg-form-gunner-precision",
-    "description": "Forms: a Gunner with the sniper form at level 20 against a mixed group of wave 20 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
+    "description": "Forms: a Gunner with the sniper form at level 20 against a mixed group of wave 30 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
     "mode": "formation",
     "tags": [
       "regress",
@@ -108,7 +108,7 @@
     "board": {
       "lane": "bends"
     },
-    "wave": 20,
+    "wave": 30,
     "towers": [
       {
         "build": "gunner/spec/precision",
@@ -148,7 +148,7 @@
   },
   {
     "id": "rg-form-cannon-heavy",
-    "description": "Forms: a Cannon with the heavy artillery form at level 20 against a mixed group of wave 20 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
+    "description": "Forms: a Cannon with the heavy artillery form at level 20 against a mixed group of wave 30 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
     "mode": "formation",
     "tags": [
       "regress",
@@ -157,7 +157,7 @@
     "board": {
       "lane": "bends"
     },
-    "wave": 20,
+    "wave": 30,
     "towers": [
       {
         "build": "cannon/spec/heavy",
@@ -197,7 +197,7 @@
   },
   {
     "id": "rg-form-cannon-cluster",
-    "description": "Forms: a Cannon with the cluster cannon form at level 20 against a mixed group of wave 20 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
+    "description": "Forms: a Cannon with the cluster cannon form at level 20 against a mixed group of wave 30 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
     "mode": "formation",
     "tags": [
       "regress",
@@ -206,7 +206,7 @@
     "board": {
       "lane": "bends"
     },
-    "wave": 20,
+    "wave": 30,
     "towers": [
       {
         "build": "cannon/spec/cluster",
@@ -246,7 +246,7 @@
   },
   {
     "id": "rg-form-cannon-siege",
-    "description": "Forms: a Cannon with the siege cannon form at level 20 against a mixed group of wave 20 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
+    "description": "Forms: a Cannon with the siege cannon form at level 20 against a mixed group of wave 30 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
     "mode": "formation",
     "tags": [
       "regress",
@@ -255,7 +255,7 @@
     "board": {
       "lane": "bends"
     },
-    "wave": 20,
+    "wave": 30,
     "towers": [
       {
         "build": "cannon/spec/siege",
@@ -295,7 +295,7 @@
   },
   {
     "id": "rg-form-missile-swarm",
-    "description": "Forms: a Missile with the swarm launcher form at level 20 against a mixed group of wave 20 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
+    "description": "Forms: a Missile with the swarm launcher form at level 20 against a mixed group of wave 30 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
     "mode": "formation",
     "tags": [
       "regress",
@@ -304,7 +304,7 @@
     "board": {
       "lane": "bends"
     },
-    "wave": 20,
+    "wave": 30,
     "towers": [
       {
         "build": "missile/spec/swarm",
@@ -344,7 +344,7 @@
   },
   {
     "id": "rg-form-missile-cruise",
-    "description": "Forms: a Missile with the cruise missile form at level 20 against a mixed group of wave 20 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
+    "description": "Forms: a Missile with the cruise missile form at level 20 against a mixed group of wave 30 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
     "mode": "formation",
     "tags": [
       "regress",
@@ -353,7 +353,7 @@
     "board": {
       "lane": "bends"
     },
-    "wave": 20,
+    "wave": 30,
     "towers": [
       {
         "build": "missile/spec/cruise",
@@ -393,7 +393,7 @@
   },
   {
     "id": "rg-form-missile-seeker",
-    "description": "Forms: a Missile with the seeker battery form at level 20 against a mixed group of wave 20 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
+    "description": "Forms: a Missile with the seeker battery form at level 20 against a mixed group of wave 30 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
     "mode": "formation",
     "tags": [
       "regress",
@@ -402,7 +402,7 @@
     "board": {
       "lane": "bends"
     },
-    "wave": 20,
+    "wave": 30,
     "towers": [
       {
         "build": "missile/spec/seeker",
@@ -442,7 +442,7 @@
   },
   {
     "id": "rg-form-railgun-velocity",
-    "description": "Forms: a Railgun with the hypervelocity form at level 20 against a mixed group of wave 20 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
+    "description": "Forms: a Railgun with the hypervelocity form at level 20 against a mixed group of wave 30 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
     "mode": "formation",
     "tags": [
       "regress",
@@ -451,7 +451,7 @@
     "board": {
       "lane": "bends"
     },
-    "wave": 20,
+    "wave": 30,
     "towers": [
       {
         "build": "railgun/spec/velocity",
@@ -491,7 +491,7 @@
   },
   {
     "id": "rg-form-railgun-mass",
-    "description": "Forms: a Railgun with the mass driver form at level 20 against a mixed group of wave 20 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
+    "description": "Forms: a Railgun with the mass driver form at level 20 against a mixed group of wave 30 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
     "mode": "formation",
     "tags": [
       "regress",
@@ -500,7 +500,7 @@
     "board": {
       "lane": "bends"
     },
-    "wave": 20,
+    "wave": 30,
     "towers": [
       {
         "build": "railgun/spec/mass",
@@ -540,7 +540,7 @@
   },
   {
     "id": "rg-form-railgun-multi",
-    "description": "Forms: a Railgun with the multi rail form at level 20 against a mixed group of wave 20 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
+    "description": "Forms: a Railgun with the multi rail form at level 20 against a mixed group of wave 30 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
     "mode": "formation",
     "tags": [
       "regress",
@@ -549,7 +549,7 @@
     "board": {
       "lane": "bends"
     },
-    "wave": 20,
+    "wave": 30,
     "towers": [
       {
         "build": "railgun/spec/multi",
@@ -589,7 +589,7 @@
   },
   {
     "id": "rg-form-arc-chain",
-    "description": "Forms: a Arc with the chain lightning form at level 20 against a mixed group of wave 20 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
+    "description": "Forms: a Arc with the chain lightning form at level 20 against a mixed group of wave 30 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
     "mode": "formation",
     "tags": [
       "regress",
@@ -598,7 +598,7 @@
     "board": {
       "lane": "bends"
     },
-    "wave": 20,
+    "wave": 30,
     "towers": [
       {
         "build": "arc/spec/chain",
@@ -638,7 +638,7 @@
   },
   {
     "id": "rg-form-arc-voltage",
-    "description": "Forms: a Arc with the high voltage form at level 20 against a mixed group of wave 20 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
+    "description": "Forms: a Arc with the high voltage form at level 20 against a mixed group of wave 30 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
     "mode": "formation",
     "tags": [
       "regress",
@@ -647,7 +647,7 @@
     "board": {
       "lane": "bends"
     },
-    "wave": 20,
+    "wave": 30,
     "towers": [
       {
         "build": "arc/spec/voltage",
@@ -687,7 +687,7 @@
   },
   {
     "id": "rg-form-arc-network",
-    "description": "Forms: a Arc with the tesla network form at level 20 against a mixed group of wave 20 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
+    "description": "Forms: a Arc with the tesla network form at level 20 against a mixed group of wave 30 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
     "mode": "formation",
     "tags": [
       "regress",
@@ -696,7 +696,7 @@
     "board": {
       "lane": "bends"
     },
-    "wave": 20,
+    "wave": 30,
     "towers": [
       {
         "build": "arc/spec/network",
@@ -736,7 +736,7 @@
   },
   {
     "id": "rg-form-beam-focus",
-    "description": "Forms: a Beam with the focused laser form at level 20 against a mixed group of wave 20 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
+    "description": "Forms: a Beam with the focused laser form at level 20 against a mixed group of wave 30 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
     "mode": "formation",
     "tags": [
       "regress",
@@ -745,7 +745,7 @@
     "board": {
       "lane": "bends"
     },
-    "wave": 20,
+    "wave": 30,
     "towers": [
       {
         "build": "beam/spec/focus",
@@ -785,7 +785,7 @@
   },
   {
     "id": "rg-form-beam-sweep",
-    "description": "Forms: a Beam with the sweeping laser form at level 20 against a mixed group of wave 20 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
+    "description": "Forms: a Beam with the sweeping laser form at level 20 against a mixed group of wave 30 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
     "mode": "formation",
     "tags": [
       "regress",
@@ -794,7 +794,7 @@
     "board": {
       "lane": "bends"
     },
-    "wave": 20,
+    "wave": 30,
     "towers": [
       {
         "build": "beam/spec/sweep",
@@ -834,7 +834,7 @@
   },
   {
     "id": "rg-form-beam-pulse",
-    "description": "Forms: a Beam with the pulsed laser form at level 20 against a mixed group of wave 20 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
+    "description": "Forms: a Beam with the pulsed laser form at level 20 against a mixed group of wave 30 (Grunts, a Swarm pack, Runners, two Juggernauts) on the bending lane.",
     "mode": "formation",
     "tags": [
       "regress",
@@ -843,7 +843,7 @@
     "board": {
       "lane": "bends"
     },
-    "wave": 20,
+    "wave": 30,
     "towers": [
       {
         "build": "beam/spec/pulse",
@@ -883,7 +883,7 @@
   },
   {
     "id": "rg-syn-gunner-arc",
-    "description": "Synergies: a Gunner with Arc and their pairing's first synergy at level 25 against the same mixed group of wave 20.",
+    "description": "Synergies: a Gunner with Arc and their pairing's first synergy at level 25 against the same mixed group of wave 30.",
     "mode": "formation",
     "tags": [
       "regress",
@@ -893,7 +893,7 @@
     "board": {
       "lane": "bends"
     },
-    "wave": 20,
+    "wave": 30,
     "towers": [
       {
         "build": "gunner/hyb/arc/0",
@@ -933,7 +933,7 @@
   },
   {
     "id": "rg-syn-cannon-missile",
-    "description": "Synergies: a Cannon with Missile and their pairing's first synergy at level 25 against the same mixed group of wave 20.",
+    "description": "Synergies: a Cannon with Missile and their pairing's first synergy at level 25 against the same mixed group of wave 30.",
     "mode": "formation",
     "tags": [
       "regress",
@@ -943,7 +943,7 @@
     "board": {
       "lane": "bends"
     },
-    "wave": 20,
+    "wave": 30,
     "towers": [
       {
         "build": "cannon/hyb/missile/0",
@@ -983,7 +983,7 @@
   },
   {
     "id": "rg-syn-railgun-arc",
-    "description": "Synergies: a Railgun with Arc and their pairing's first synergy at level 25 against the same mixed group of wave 20.",
+    "description": "Synergies: a Railgun with Arc and their pairing's first synergy at level 25 against the same mixed group of wave 30.",
     "mode": "formation",
     "tags": [
       "regress",
@@ -993,7 +993,7 @@
     "board": {
       "lane": "bends"
     },
-    "wave": 20,
+    "wave": 30,
     "towers": [
       {
         "build": "railgun/hyb/arc/0",

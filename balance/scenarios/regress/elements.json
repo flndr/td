@@ -1,7 +1,7 @@
 [
   {
     "id": "rg-el-buildup-frost",
-    "description": "Elements, build-up and freeze: gunner/spec/rapid/el:frost:deep-freeze at level 20 against enemies of wave 20.",
+    "description": "Elements, build-up and freeze: gunner/spec/rapid/el:frost:deep-freeze at level 40 against enemies of wave 85 (health, and for some speed, set by hand so the mechanic has time to show).",
     "mode": "formation",
     "tags": [
       "regress",
@@ -10,18 +10,19 @@
     "board": {
       "lane": "bends"
     },
-    "wave": 20,
+    "wave": 85,
     "towers": [
       {
         "build": "gunner/spec/rapid/el:frost:deep-freeze",
-        "level": 20
+        "level": 40
       }
     ],
     "enemies": [
       {
         "enemy": "runner",
-        "count": 10,
-        "every": 0.6
+        "count": 4,
+        "every": 3,
+        "hp": 150000
       }
     ],
     "stop": {
@@ -31,7 +32,7 @@
   },
   {
     "id": "rg-el-stacks-poison",
-    "description": "Elements, stacking and damage over time: gunner/spec/rapid/el:poison:infection at level 20 against enemies of wave 20.",
+    "description": "Elements, stacking and damage over time: gunner/spec/rapid/el:poison:infection at level 40 against enemies of wave 85 (health, and for some speed, set by hand so the mechanic has time to show).",
     "mode": "formation",
     "tags": [
       "regress",
@@ -40,24 +41,26 @@
     "board": {
       "lane": "bends"
     },
-    "wave": 20,
+    "wave": 85,
     "towers": [
       {
         "build": "gunner/spec/rapid/el:poison:infection",
-        "level": 20
+        "level": 40
       }
     ],
     "enemies": [
       {
         "enemy": "juggernaut",
         "count": 3,
-        "every": 2
+        "every": 2,
+        "hp": 150000
       },
       {
         "enemy": "grunt",
         "count": 6,
         "every": 1,
-        "at": 1
+        "at": 1,
+        "hp": 40000
       }
     ],
     "stop": {
@@ -67,28 +70,29 @@
   },
   {
     "id": "rg-el-duration-fire",
-    "description": "Elements, status duration and threshold explosions: cannon/spec/heavy/el:fire:combustion at level 20 against enemies of wave 20.",
+    "description": "Elements, status duration and threshold explosions: cannon/spec/heavy/el:fire:combustion at level 40 against enemies of wave 85 (health, and for some speed, set by hand so the mechanic has time to show).",
     "mode": "formation",
     "tags": [
       "regress",
       "elements"
     ],
     "board": {
-      "lane": "bends"
+      "lane": "straight"
     },
-    "wave": 20,
+    "wave": 85,
     "towers": [
       {
         "build": "cannon/spec/heavy/el:fire:combustion",
-        "level": 20
+        "level": 40
       }
     ],
     "enemies": [
       {
         "enemy": "grunt",
-        "count": 16,
-        "every": 0.5,
-        "spread": 0.3
+        "count": 4,
+        "every": 1,
+        "hp": 400000,
+        "speed": 0.3
       }
     ],
     "stop": {
@@ -98,7 +102,7 @@
   },
   {
     "id": "rg-el-ondeath-poison",
-    "description": "Elements, on-death spreading: missile/spec/cruise/el:poison:infection at level 20 against enemies of wave 20.",
+    "description": "Elements, on-death spreading: missile/spec/cruise/el:poison:infection at level 40 against enemies of wave 85 (health, and for some speed, set by hand so the mechanic has time to show).",
     "mode": "formation",
     "tags": [
       "regress",
@@ -107,11 +111,11 @@
     "board": {
       "lane": "bends"
     },
-    "wave": 20,
+    "wave": 85,
     "towers": [
       {
         "build": "missile/spec/cruise/el:poison:infection",
-        "level": 20
+        "level": 40
       }
     ],
     "enemies": [
@@ -119,7 +123,8 @@
         "enemy": "grunt",
         "count": 20,
         "every": 0.3,
-        "spread": 0.3
+        "spread": 0.3,
+        "hp": 30000
       }
     ],
     "stop": {
@@ -129,7 +134,7 @@
   },
   {
     "id": "rg-el-threshold-electricity",
-    "description": "Elements, threshold blasts: arc/spec/chain/el:electricity:overload at level 20 against enemies of wave 20.",
+    "description": "Elements, threshold blasts: arc/spec/chain/el:electricity:overload at level 40 against enemies of wave 85 (health, and for some speed, set by hand so the mechanic has time to show).",
     "mode": "formation",
     "tags": [
       "regress",
@@ -138,11 +143,11 @@
     "board": {
       "lane": "bends"
     },
-    "wave": 20,
+    "wave": 85,
     "towers": [
       {
         "build": "arc/spec/chain/el:electricity:overload",
-        "level": 20
+        "level": 40
       }
     ],
     "enemies": [
@@ -150,7 +155,8 @@
         "enemy": "grunt",
         "count": 16,
         "every": 0.5,
-        "spread": 0.3
+        "spread": 0.3,
+        "hp": 50000
       }
     ],
     "stop": {
@@ -160,7 +166,7 @@
   },
   {
     "id": "rg-el-spread-fire",
-    "description": "Elements, spreading: gunner/spec/rapid/el:fire:wildfire at level 20 against enemies of wave 20.",
+    "description": "Elements, spreading: gunner/spec/rapid/el:fire:wildfire at level 40 against enemies of wave 85 (health, and for some speed, set by hand so the mechanic has time to show).",
     "mode": "formation",
     "tags": [
       "regress",
@@ -169,11 +175,11 @@
     "board": {
       "lane": "bends"
     },
-    "wave": 20,
+    "wave": 85,
     "towers": [
       {
         "build": "gunner/spec/rapid/el:fire:wildfire",
-        "level": 20
+        "level": 40
       }
     ],
     "enemies": [
@@ -181,7 +187,8 @@
         "enemy": "grunt",
         "count": 20,
         "every": 0.3,
-        "spread": 0.3
+        "spread": 0.3,
+        "hp": 40000
       }
     ],
     "stop": {
@@ -191,7 +198,7 @@
   },
   {
     "id": "rg-el-spread-radiation",
-    "description": "Elements, spreading over generations: beam/spec/focus/el:radiation:contagion at level 20 against enemies of wave 20.",
+    "description": "Elements, spreading over generations: beam/spec/focus/el:radiation:contagion at level 40 against enemies of wave 85 (health, and for some speed, set by hand so the mechanic has time to show).",
     "mode": "formation",
     "tags": [
       "regress",
@@ -200,11 +207,11 @@
     "board": {
       "lane": "bends"
     },
-    "wave": 20,
+    "wave": 85,
     "towers": [
       {
         "build": "beam/spec/focus/el:radiation:contagion",
-        "level": 20
+        "level": 40
       }
     ],
     "enemies": [
@@ -212,7 +219,8 @@
         "enemy": "grunt",
         "count": 20,
         "every": 0.3,
-        "spread": 0.3
+        "spread": 0.3,
+        "hp": 30000
       }
     ],
     "stop": {
@@ -222,7 +230,7 @@
   },
   {
     "id": "rg-el-zones-poison",
-    "description": "Elements, ground zones: cannon/spec/cluster/el:poison:toxic-wasteland at level 20 against enemies of wave 20.",
+    "description": "Elements, ground zones: cannon/spec/cluster/el:poison:toxic-wasteland at level 40 against enemies of wave 85 (health, and for some speed, set by hand so the mechanic has time to show).",
     "mode": "formation",
     "tags": [
       "regress",
@@ -231,11 +239,11 @@
     "board": {
       "lane": "bends"
     },
-    "wave": 20,
+    "wave": 85,
     "towers": [
       {
         "build": "cannon/spec/cluster/el:poison:toxic-wasteland",
-        "level": 20
+        "level": 40
       }
     ],
     "enemies": [
@@ -243,7 +251,8 @@
         "enemy": "grunt",
         "count": 16,
         "every": 0.5,
-        "spread": 0.3
+        "spread": 0.3,
+        "hp": 40000
       }
     ],
     "stop": {
@@ -253,7 +262,7 @@
   },
   {
     "id": "rg-el-zones-corrosion",
-    "description": "Elements, acid pools: cannon/spec/heavy/el:corrosion:acid-pools at level 20 against enemies of wave 20.",
+    "description": "Elements, acid pools: cannon/spec/heavy/el:corrosion:acid-pools at level 40 against enemies of wave 85 (health, and for some speed, set by hand so the mechanic has time to show).",
     "mode": "formation",
     "tags": [
       "regress",
@@ -262,24 +271,26 @@
     "board": {
       "lane": "bends"
     },
-    "wave": 20,
+    "wave": 85,
     "towers": [
       {
         "build": "cannon/spec/heavy/el:corrosion:acid-pools",
-        "level": 20
+        "level": 40
       }
     ],
     "enemies": [
       {
         "enemy": "bulwark",
         "count": 6,
-        "every": 1
+        "every": 1,
+        "hp": 60000
       },
       {
         "enemy": "grunt",
         "count": 8,
         "every": 0.5,
-        "spread": 0.3
+        "spread": 0.3,
+        "hp": 40000
       }
     ],
     "stop": {
@@ -289,7 +300,7 @@
   },
   {
     "id": "rg-el-gravity-pull",
-    "description": "Elements, Gravity's pull: beam/spec/sweep/el:gravity:attraction at level 20 against enemies of wave 20.",
+    "description": "Elements, Gravity's pull: beam/spec/sweep/el:gravity:attraction at level 40 against enemies of wave 85 (health, and for some speed, set by hand so the mechanic has time to show).",
     "mode": "formation",
     "tags": [
       "regress",
@@ -298,11 +309,11 @@
     "board": {
       "lane": "bends"
     },
-    "wave": 20,
+    "wave": 85,
     "towers": [
       {
         "build": "beam/spec/sweep/el:gravity:attraction",
-        "level": 20
+        "level": 40
       }
     ],
     "enemies": [
@@ -310,7 +321,8 @@
         "enemy": "grunt",
         "count": 20,
         "every": 0.4,
-        "spread": 0.3
+        "spread": 0.3,
+        "hp": 40000
       }
     ],
     "stop": {
@@ -320,7 +332,7 @@
   },
   {
     "id": "rg-el-armour-corrosion",
-    "description": "Elements, armour removal: railgun/spec/velocity/el:corrosion:armour-dissolution at level 20 against enemies of wave 20.",
+    "description": "Elements, armour removal: railgun/spec/velocity/el:corrosion:armour-dissolution at level 40 against enemies of wave 85 (health, and for some speed, set by hand so the mechanic has time to show).",
     "mode": "formation",
     "tags": [
       "regress",
@@ -329,18 +341,19 @@
     "board": {
       "lane": "bends"
     },
-    "wave": 20,
+    "wave": 85,
     "towers": [
       {
         "build": "railgun/spec/velocity/el:corrosion:armour-dissolution",
-        "level": 20
+        "level": 40
       }
     ],
     "enemies": [
       {
         "enemy": "bulwark",
         "count": 6,
-        "every": 1.5
+        "every": 1.5,
+        "hp": 80000
       }
     ],
     "stop": {
@@ -350,7 +363,7 @@
   },
   {
     "id": "rg-el-healcut-radiation",
-    "description": "Elements, healing suppression: gunner/spec/rapid/el:radiation:fallout at level 20 against enemies of wave 20.",
+    "description": "Elements, healing suppression: gunner/spec/rapid/el:radiation:fallout at level 40 against enemies of wave 85 (health, and for some speed, set by hand so the mechanic has time to show).",
     "mode": "formation",
     "tags": [
       "regress",
@@ -359,23 +372,26 @@
     "board": {
       "lane": "bends"
     },
-    "wave": 20,
+    "wave": 85,
     "towers": [
       {
         "build": "gunner/spec/rapid/el:radiation:fallout",
-        "level": 20
+        "level": 40
       }
     ],
     "enemies": [
       {
         "enemy": "medic",
         "count": 4,
-        "every": 2
+        "every": 2,
+        "hp": 30000
       },
       {
         "enemy": "grunt",
         "count": 14,
         "every": 0.5,
+        "spread": 0.3,
+        "hp": 40000,
         "at": 0.5
       }
     ],
@@ -386,7 +402,7 @@
   },
   {
     "id": "rg-el-percent-void",
-    "description": "Elements, percentage-health damage: railgun/spec/mass/el:void at level 20 against enemies of wave 20.",
+    "description": "Elements, percentage-health damage: railgun/spec/mass/el:void at level 40 against enemies of wave 85.",
     "mode": "formation",
     "tags": [
       "regress",
@@ -395,11 +411,11 @@
     "board": {
       "lane": "bends"
     },
-    "wave": 20,
+    "wave": 85,
     "towers": [
       {
         "build": "railgun/spec/mass/el:void",
-        "level": 20
+        "level": 40
       }
     ],
     "enemies": [

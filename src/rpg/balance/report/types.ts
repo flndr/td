@@ -22,7 +22,7 @@ export interface ConfigRef { id: string; hash: string }
 export interface ReportFinding {
   id: string;
   title: string;
-  /** FINDINGS' word ('high', 'medium', 'low', 'info' ...), lower case. */
+  /** FINDINGS' word ('serious', 'look', 'note'), lower case. */
   severity: string;
   /** What kind of check flagged it (FINDINGS' rule), when given. */
   rule?: string;
@@ -35,11 +35,18 @@ export interface ReportFinding {
   baseline?: string;
   seeds: number[];
   /** Observed figures, as label and text (already formatted by FINDINGS or by us). */
-  figures: { label: string; value: string; provenance?: Provenance }[];
+  figures: { label: string; value: string; provenance?: Provenance; detail?: string }[];
   /** The commands that reproduce it. */
   commands: string[];
-  /** Which benchmark (kind / id) it was read from, when given. */
+  /** Which benchmark (kind / id, table, row, column) it was read from, when given. */
   source?: string;
+  /** FINDINGS' side (strong, weak, target, fact), the brief's section, the subject, why this severity, and how sure
+   *  it is, when given. */
+  side?: string;
+  section?: string;
+  subject?: string;
+  severityReason?: string;
+  confidence?: string;
 }
 
 /** Where a bundle's inputs came from and how it was made (never hashed). */
@@ -69,7 +76,15 @@ export interface ReportBundle {
   /** The benchmark results, unchanged, ordered by kind then id. */
   results: BenchmarkResult[];
   /** FINDINGS' report, unchanged (`raw`), and the normalised list. null when no findings were given. */
-  findings: { raw: unknown; list: ReportFinding[]; source: string | null } | null;
+  findings: {
+    raw: unknown; list: ReportFinding[]; source: string | null;
+    /** FINDINGS' report hash, the rules that could not run (and why), the luck notes of rules that made many
+     *  comparisons, and findings gone since FINDINGS' own earlier report, when its report has them. */
+    hash?: string;
+    skipped: { rule: string; title: string; reason: string }[];
+    luck: string[];
+    gone: ReportFinding[];
+  } | null;
   /** Every scenario named by the results: its hash, the results that used it, and its definition when a result
    *  carried it. */
   scenarios: Record<string, { hash: string; usedBy: string[]; definition?: BalanceScenario }>;

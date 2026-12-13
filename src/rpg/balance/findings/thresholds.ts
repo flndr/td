@@ -46,9 +46,11 @@ export interface Thresholds {
   fadeTo: number;
   /** weak.dominated: differences up to this share count as equal (on top of the cells' noise). */
   dominatedTolerance: number;
-  /** wave.step: a jump in difficulty between neighbouring waves: absolute (on a share from 0 to 1) or a ratio. */
+  /** wave.step: a jump in difficulty between neighbouring waves: absolute (on a share from 0 to 1) or a ratio; and
+   *  how many waves apart two measured waves may be and still count as neighbours. */
   stepAbs: number;
   stepRatio: number;
+  stepGap: number;
   /** threat.cost: the game's threat cost against the measured one, as a ratio either way, and for 'serious'. */
   threatRatio: number;
   threatSerious: number;
@@ -79,14 +81,21 @@ export interface ColumnAliases {
   /** Share of attacks (or time) with a mechanic working; triggers counted. */
   triggerShare: string[];
   triggers: string[];
-  /** Share of an enemy's time held in place. */
+  /** Share of an enemy's time held in place, and enemies stuck at the end of a run. */
   controlShare: string[];
+  stuck: string[];
   /** Interaction value as a share of the separate gains (section 11.5). */
   interactionShare: string[];
+  /** The interaction value itself (any unit), read for growth over a scale. */
+  interaction: string[];
   /** Marginal step: gain per cost, cost, and the gain as a share of the baseline. */
   efficiency: string[];
   cost: string[];
   gainShare: string[];
+  /** What an effect adds as a difference of a share (percentage points of threat eliminated, support.counterfactual
+   *  d_threat), and the arm without it (to see a ceiling: nothing left to add). */
+  gainPoints: string[];
+  without: string[];
   /** Support given the same pads as another damage tower: the support's result relative to the damage tower. */
   opportunity: string[];
   /** Formation columns: unrealistic (dense, stacked) and realistic (campaign spacing). */
@@ -121,27 +130,32 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
   dominatedTolerance: 0.02,
   stepAbs: 0.15,
   stepRatio: 2,
+  stepGap: 1,
   threatRatio: 1.5,
   threatSerious: 2,
   columns: {
     relative: ['relative', 'rel', 'relativeEffectiveness', 'vsMedian', 'effectiveness', 'ratio'],
     intended: ['intended', 'relIntended', 'relativeIntended', 'own', 'intendedRelative'],
-    neutral: ['neutral', 'unrelated', 'relNeutral', 'relativeNeutral', 'neutralRelative', 'relUnrelated'],
-    harder: ['difficulty', 'escapedShare', 'threatEscapedShare', 'leakShare', 'escaped', 'gateLostShare'],
-    easier: ['eliminatedShare', 'threatEliminatedShare', 'eliminated', 'clearedShare'],
+    neutral: ['neutral', 'unrelated', 'relNeutral', 'relativeNeutral', 'neutralRelative', 'relUnrelated', 'grunt'],
+    harder: ['difficulty', 'escapedShare', 'threatEscapedShare', 'leakShare', 'gateLostShare'],
+    easier: ['eliminatedShare', 'threatEliminatedShare', 'clearedShare', 'share'],
     gameThreat: ['gameThreat', 'game', 'threat', 'cost', 'threatCost'],
     measuredThreat: ['measuredThreat', 'measured', 'suggested', 'suggestedThreat', 'calibrated'],
     bank: ['bank', 'unspent', 'goldBanked', 'goldUnspent', 'surplus'],
     earned: ['earned', 'goldEarned', 'income'],
     bankShare: ['bankShare', 'unspentShare', 'surplusShare'],
     lastingShare: ['lastingShare', 'persistentShare', 'dotZoneShare', 'lastingDamageShare'],
-    triggerShare: ['triggerShare', 'procShare', 'uptime', 'triggerRate', 'activeShare'],
+    triggerShare: ['triggerShare', 'procShare', 'uptime', 'triggerRate', 'activeShare', 'statusUptime'],
     triggers: ['triggers', 'procs', 'triggered'],
     controlShare: ['controlShare', 'immobileShare', 'heldShare', 'stopShare', 'frozenShare'],
+    stuck: ['stuckAtEnd', 'stuck'],
     interactionShare: ['interactionShare', 'synergyShare', 'interactionRatio', 'interactionRel'],
+    interaction: ['interaction', 'interactionValue', 'synergy', 'synergyValue'],
     efficiency: ['efficiency', 'marginal', 'gainPerCost', 'perPoint', 'perGold', 'marginalEfficiency'],
     cost: ['cost', 'points', 'stepCost', 'gold'],
     gainShare: ['gainShare', 'relativeGain', 'addedShare', 'contributionShare', 'gainRel', 'contributionRel'],
+    gainPoints: ['d_threat', 'dThreat', 'contributionThreat'],
+    without: ['threatMuted', 'without', 'muted'],
     opportunity: ['opportunity', 'vsDamageTower', 'vsOther', 'againstDamageTower'],
     dense: ['dense', 'stacked', 'packed', 'clumped'],
     realistic: ['realistic', 'campaign', 'spread', 'spaced', 'normal'],
@@ -176,6 +190,7 @@ export const THRESHOLD_NOTES: Readonly<Record<Exclude<keyof Thresholds, 'columns
   dominatedTolerance: { source: 'framework', text: 'STATS.md: set the tolerance to about the size of the noise.' },
   stepAbs: { source: 'framework', text: 'Section 15.3 gives no number for a step between waves.' },
   stepRatio: { source: 'framework', text: 'As above.' },
+  stepGap: { source: 'framework', text: 'Neighbouring waves: one apart. A benchmark that samples every fifth wave gives no neighbours.' },
   threatRatio: { source: 'framework', text: 'Section 12.2 gives no tolerance for threat calibration.' },
   threatSerious: { source: 'framework', text: 'As above.' },
 };

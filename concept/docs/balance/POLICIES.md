@@ -34,6 +34,22 @@ Two more stored sequences play as `script:<id>`: `script:tall-railgun` (three Ra
 and `script:wide-gunners` (ten Gatling Gunners on the best free tiles, points written out by hand, no training, every
 wave called early).
 
+### Plasma, the seventh gun (13 December 2026)
+
+Which policy takes Plasma, and why:
+
+- `generalist`: **yes**. "Every weapon in turn" reads the game's list of guns (`WEAPON_IDS`), so it draws Plasma into
+  its seeded order with the other six, and its second weapons come from every pairing the game has, Plasma's
+  included. (Its roster cycled over six guns by a written 6; it now cycles over the whole list.) Its games are not
+  those of before: the shuffle has seven guns to order (on seed 2 of `rg-game-generalist` the second tower is a
+  Plasma). With Plasma taken out of the list it reads, it plays exactly the games of before (same end states).
+- `specialist`, `swarm`, `heavy`, `control`, `synergy`, `economy`: **unchanged**. Each is a fixed roster of named
+  builds that its description lists (the swarm policy's area and chain forms, the heavy policy's six single-target
+  forms ...); adding Plasma would change what the policy is and every figure measured with it. None of their texts
+  says "every weapon". A policy that uses Plasma's forms on purpose would be a new policy, for the owner to ask for.
+- `reference` and the stored sequences (`balance/policies/*.json`): **unchanged**, as written ("one tower of every
+  weapon" in the reference means the six of the day it was written).
+
 ### How the seven rule-following policies work
 
 They share one loop (`adaptive.ts`), the old bots' (`scripts/rpg-bots.ts` runBot): at each decision the player either

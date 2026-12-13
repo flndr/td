@@ -18,7 +18,7 @@ export function level1(w: WeaponId): { rate: number; damage: number; salvo: numb
 const stat = (w: WeaponId, id: string): number => Number(W(w)?.base?.[id] ?? pipeline(id));
 const speedStep = (w: WeaponId): string => shapeOf(w)?.lanes.find((l) => l.lane === 'speed')?.ranks[0]?.text ?? '';
 
-/** "Seven guns, seven rhythms": the heading counts the guns of the data. */
+/** The heading counts the guns of the data. */
 export const RHYTHM_TITLE = `${countWord(GUN_COUNT, true)} guns, ${countWord(GUN_COUNT)} rhythms`;
 
 /** The guns from the fastest beat to the slowest: by the bottom of their band, a steady beam (no band) last. */

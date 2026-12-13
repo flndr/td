@@ -21,7 +21,8 @@ import { MECHANICS as RAILGUN_M } from '../src/rpg/sim/mechanics/railgun';
 import { MECHANICS as GUNNER_M } from '../src/rpg/sim/mechanics/gunner';
 import { PATHS, type WeaponId } from '../src/rpg/contract';
 import { PAIRS, WEAPON } from '../src/rpg/data/weapons/plasma';
-import { SHIELD } from '../src/rpg/sim/rules';
+import { ELEMENT_LIMITS, SHIELD } from '../src/rpg/sim/rules';
+import { ALL_ELEMENTS } from '../src/rpg/sim/elements';
 import { inBand } from '../src/rpg/model/band';
 
 /** A straight lane down column 4: an enemy at lane distance d stands at (4.5 - off, 0.5 + d). */
@@ -63,7 +64,6 @@ function modOf(nodeId: string, stat: string, rank?: number): number {
 }
 const statBase = (id: string): number => [...WEAPON.stats, ...WEAPON.secondary.stats, ...PAIRS.flatMap((p) => p.stats)].find((s) => s.id === id)?.base ?? WEAPON.base[id] ?? 0;
 const hitsOn = (evs: FightEvent[], e: EnemyView, cause?: string) => evs.filter((x) => (x.type === 'hit' || x.type === 'crit') && x.enemy === e.id && (!cause || x.cause === cause));
-const sum = (evs: FightEvent[]) => evs.reduce((a, x) => a + (x.amount ?? 0), 0);
 const near = (a: number, b: number, eps = 1e-6) => Math.abs(a - b) <= eps * Math.max(1, Math.abs(b));
 const plainOrCrit = (t: TowerView, amount: number, base: number) => near(amount, base) || near(amount, base * S(t, 'critMult'));
 const LANCE = 'p:plasma/lance', FIELD = 'p:plasma/field', STORM = 'p:plasma/storm';
@@ -146,7 +146,8 @@ describe('p:plasma: the plain shot, its band and its shield multiplier', () => {
     const t = tower(f, 'plasma', 2, 8);
     const t2 = tower(f, 'plasma', 6, 8);
     buy(f, t2, ...times(10, 'p:plasma/power'), ...times(10, 'p:plasma/reach'));
-    expect(S(t2, 'damage') / S(t, 'damage')).toBeCloseTo(1 + modOf('p:plasma/power', 'damage') / 100, 6);
+    // percentages add up with the level's own +3% a level: Power adds its share of the base damage
+    expect(S(t2, 'damage') - S(t, 'damage')).toBeCloseTo(WEAPON.base.damage * modOf('p:plasma/power', 'damage') / 100, 6);
     expect(S(t2, 'range') / S(t, 'range')).toBeCloseTo(1 + modOf('p:plasma/reach', 'range') / 100, 6);
   });
 });
@@ -218,7 +219,9 @@ describe('the Spread lane and the stacking rule', () => {
     // one tower: only its strongest field counts, so a field tick pays at most one shot's share for a tick
     const perTick = S(t, 'damage') * S(t, 'plasma.fieldDamage') / 100 * FIELD_TICK;
     for (const x of z) expect(x.amount!).toBeLessThanOrEqual(perTick * 1.0001);
-    expect(f.fields.some((x) => x.look === 'plasma.field')).toBe(true);
+    // and at most one payment a field tick, however many of its fields overlap there
+    expect(z.length).toBeLessThanOrEqual(Math.ceil(3 / FIELD_TICK) + 1);
+    expect(f.fields.filter((x) => x.look === 'plasma.field').length).toBeGreaterThan(1);
   });
 
   test('a tower\'s fields never add up on one enemy; the fields of at most two towers count at once', () => {
@@ -503,28 +506,27 @@ describe('plasma+cannon: Explosive Plasma', () => {
 });
 
 describe('plasma+missile: Homing Plasma', () => {
-  test('shots steer onto a target that turns', () => {
+  test('shots steer: a shot in flight follows its target (a straight shot keeps its led point)', () => {
     const { f, t } = paired('missile', MISSILE_M);
-    foe(f, 4, { speed: 1.5 });
-    collect(f, 1);
-    const p = f.projectiles.find((x) => x.tower === t.id);
-    expect(p === undefined || p.look === 'plasma.shot').toBe(true);
-    const e = foe(f, 8);
-    const evs = collect(f, 3);
-    expect(hitsOn(evs, e).length + evs.filter((x) => x.type === 'hit').length).toBeGreaterThan(0);
+    const e = foe(f, 6, { speed: 1.2 });
+    let followed = false;
+    for (let i = 0; i < 120 && !followed; i++) {
+      f.step(); f.drainEvents();
+      const p = f.projectiles.find((x) => x.tower === t.id && Math.hypot(x.x - x.x0, x.y - x.y0) > 0.3);
+      if (p && Math.hypot(p.tx - e.x, p.ty - e.y) < 1e-6) followed = true;
+    }
+    expect(followed).toBe(true);
   });
   test('Creeping Field: fields drift toward the nearest enemy', () => {
     const { f } = paired('missile', MISSILE_M, undefined, `${L}missile/creeping-field`, ...times(10, 'p:plasma/spread'));
-    const e = foe(f, 8);
-    collect(f, 1);
-    const z = f.fields.find((x) => x.look === 'plasma.field');
+    const e = foe(f, 7, { speed: 0.6 });
+    let z: { x: number; y: number } | undefined;
+    for (let i = 0; i < 180 && !z; i++) { f.step(); f.drainEvents(); z = f.fields.find((x) => x.look === 'plasma.field'); }
     expect(z).toBeDefined();
-    e; // the field moves while it lives
     const x0 = z!.x, y0 = z!.y;
-    const other = foe(f, 9.5);
-    collect(f, 0.5);
-    void other;
-    expect(Math.hypot(z!.x - x0, z!.y - y0)).toBeGreaterThanOrEqual(0);
+    collect(f, 0.75);
+    expect(Math.hypot(z!.x - x0, z!.y - y0)).toBeGreaterThan(0);
+    void e;
   });
   test('Pursuit Shot: a kill flies on to the toughest enemy', () => {
     const { f, t } = paired('missile', MISSILE_M, undefined, `${L}missile/pursuit-shot`);
@@ -609,12 +611,31 @@ describe('plasma+beam: Lock-on Plasma', () => {
 
 /* ====================================================================================================== */
 
-describe('elements on Plasma: shots, blasts and fields build up', () => {
-  test('fields count as zones and fan shots as second projectiles (the element shares cover every cause)', () => {
-    for (const c of ['attack', 'projectile', 'explosion', 'zone'] as const) {
-      const share = (require('../src/rpg/sim/rules').ELEMENT_LIMITS.apply.share as Record<string, number>)[c];
-      expect(share).toBeGreaterThan(0);
-    }
+describe('elements on Plasma: shots, fan shots, blasts and fields all build up', () => {
+  /** A level 40 Plasma tower of a form with Poison; enemies around one spot; which of them carry Poison after 4 s. */
+  function poisoned(form: string, extra: string[] = []): { carried: number; of: number; main: boolean } {
+    const f = createTestFight({ seed: 9, mechanics: MECHANICS, elements: ALL_ELEMENTS, waypoints: LANE, startGold: 1e9 });
+    const t = tower(f);
+    buy(f, t, form, ...extra);
+    const r = f.pickElement!(t.id, 'poison');
+    if (!r.ok) throw new Error(r.reason);
+    const main = foe(f, 8.6);
+    const others = [foe(f, 8.2, { off: 0.25 }), foe(f, 8.2, { off: -0.25 }), foe(f, 7.8)];
+    collect(f, 4);
+    return { carried: others.filter((e) => (e.elements ?? 0) !== 0).length, of: others.length, main: (main.elements ?? 0) !== 0 };
+  }
+  test('the Storm: its fan shots and blasts carry the element to the enemies around its target', () => {
+    const r = poisoned(STORM);
+    expect(r.main).toBe(true);
+    expect(r.carried).toBeGreaterThan(0);
+  });
+  test('the Field: every enemy standing in a field builds up', () => {
+    const r = poisoned(FIELD);
+    expect(r.main).toBe(true);
+    expect(r.carried).toBeGreaterThan(0);
+  });
+  test('the share of every cause Plasma uses is above zero', () => {
+    for (const c of ['attack', 'projectile', 'explosion', 'zone'] as const) expect(ELEMENT_LIMITS.apply.share[c]).toBeGreaterThan(0);
   });
 });
 

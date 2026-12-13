@@ -42,6 +42,9 @@ benchmark list, the worker; `ui/` is the page), `balance-lab.html`, `vite.balanc
   muted; pay and train), and the key the pickers write, checked by RUNNER's parser; hand-made enemy groups
   (archetype, offspring or boss, count, tier, modifiers, timing, repeats, wave, spread) or campaign waves from..to;
   when to stop. RUNNER's validator's reasons sit beside the fields. The scenario as JSON, to copy, or paste one in.
+  The weapon, form, second-weapon and synergy pickers read the game's lists (`WEAPON_IDS`, `PATHS`, `PAIRS`,
+  `src/rpg/balance/lab/core/key.ts`), so a gun the game gains (Plasma, 13 December 2026) appears in them by itself;
+  the stored Plasma examples `plasma-vs-sentinels` and `plasma-field-vs-phantoms` load from the list.
 - **Configuration.** CONFIG's 5,240 tunable numbers, by section of the owner's brief or by search, in a list that
   draws only the rows on screen. Type a candidate value; CONFIG's difference from production, CONFIG's validator's
   reasons, the candidate's id, version and description, and the file in CONFIG's format

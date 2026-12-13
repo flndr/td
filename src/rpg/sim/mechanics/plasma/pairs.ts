@@ -313,7 +313,7 @@ export const passedLock = defineMechanic<{ keep: number; at: number; x: number; 
   state: () => ({ keep: 0, at: -99, x: 0, y: 0, to: null }),
   hooks: {
     kill(ctx, hit) {
-      if (!isAttack(hit.shot) || hit.enemy !== ctx.target) return;
+      if (!isAttack(hit.shot)) return;
       const st = ctx.state;
       st.keep = ctx.tower.lock * pct(ctx.stat('plasma+beam.pass'));
       st.at = ctx.time; st.x = hit.x; st.y = hit.y;

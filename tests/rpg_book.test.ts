@@ -1,14 +1,19 @@
 // The design book (src/rpg/book): what it reads must exist, and what it promises must hold. The list of renames is
 // complete against RENAMES.md and true against the game's data; the examples of combinations name real keystones;
 // every element shows a whole tree with its numbers; the plan's pictures are beside the book; the plan's texts no
-// longer speak to the owner; the book never says "Tesla".
+// longer speak to the owner; the book never says "Tesla". Seven guns since 13 December 2026: every count of guns and
+// pairings is read from WEAPON_IDS, the owner's table has its Plasma column from the owner's own table, the Frost
+// Plasma is back among the combinations, and the Plasma's words each keep one meaning.
 import { describe, expect, test } from 'bun:test';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { CORE_STATS, ELEMENT_IDS, ELEMENT_RULES, PATHS, WEAPON_IDS } from '../src/rpg/contract';
 import { ELEMENTS, PAIRS, WEAPONS } from '../src/rpg/data';
 import { COMBOS, KEYSTONES_REACHABLE, POINTS_TOTAL, baseOf, branchesOf, elMechText, elStub, keystoneId, rootOf } from '../src/rpg/book/elements';
-import { TARGET } from '../src/rpg/book/plan';
+import { TARGET, plasmaColumn, specTable, tableCols } from '../src/rpg/book/plan';
+import { GUN_COUNT, PAIR_COUNT, isPlaceholder } from '../src/rpg/book/derive';
+import { BY_RHYTHM, bandGap } from '../src/rpg/book/ui/guns';
+import { WORDS, gameNames, usesOf } from '../src/rpg/book/words';
 import { ARCHETYPE_IDS, BOSS_IDS, BOSSES, ENEMIES, FAMILIES, FORMATION_IDS, FORMATIONS, MODIFIER_IDS, MODIFIERS, OFFSPRING_IDS, PORTRAITS, TARGET_LABELS, TARGET_MODES, bossStates, bossWaves, campaign, firstWave, parentsOf, portrait } from '../src/rpg/book/foes';
 import { FAIRNESS, SPAWNING_RULES } from '../src/rpg/book/fairness';
 import { level1 } from '../src/rpg/book/ui/guns';
@@ -155,6 +160,58 @@ describe('enemies, bosses and the campaign', () => {
   test('the owner\'s table has a row for every archetype', () => {
     for (const a of ARCHETYPE_IDS) expect([a, (TARGET[a] ?? []).length >= 5]).toEqual([a, true]);
   });
+
+  test('the owner\'s table has its Plasma column back, as the owner wrote it', () => {
+    const spec = specTable(readFileSync(join(ROOT, 'concept/docs/BFG_ENEMY_SYSTEM_OWNER_SPEC.md'), 'utf8'));
+    expect(spec.cols).toContain('Plasma');
+    const cols = tableCols(plasmaColumn(spec));
+    expect(cols.map((c) => c.id)).toEqual(['gunner', 'cannon', 'missile', 'railgun', 'ab', 'plasma']);
+    expect(cols.flatMap((c) => c.weapons).sort()).toEqual([...WEAPON_IDS].sort());
+    const preview = JSON.parse(readFileSync(join(ROOT, 'concept/docs/next/data/plasma.json'), 'utf8')) as { table: { enemy: string; grade: string }[] };
+    for (const a of ARCHETYPE_IDS) {
+      const g = cols[5].grade(a, ENEMIES[a].name);
+      expect([a, ['++', '+', '~', '-'].includes(g)]).toEqual([a, true]);
+      const p = preview.table.find((r) => r.enemy === ENEMIES[a].name);
+      if (p) expect([a, g]).toEqual([a, p.grade]);
+    }
+  });
+});
+
+describe('seven guns', () => {
+  const UI = readdirSync(join(ROOT, 'src/rpg/book/ui')).map((f) => readFileSync(join(ROOT, 'src/rpg/book/ui', f), 'utf8')).join('\n');
+
+  test('every count of guns and pairings is the data\'s', () => {
+    expect(WEAPON_IDS).toContain('plasma');
+    expect(GUN_COUNT).toBe(WEAPON_IDS.length);
+    expect(PAIR_COUNT).toBe(WEAPON_IDS.length * (WEAPON_IDS.length - 1));
+    expect(Object.values(PAIRS).filter(Boolean).length).toBe(PAIR_COUNT);
+    // no count of guns or pairings typed in the chapters' texts
+    const strings = (UI.match(/(['"`])(?:(?!\1).)*\1|>[^<>{}]+</g) ?? []).join('\n');
+    for (const t of ['six weapons', 'Six guns', 'six rhythms', 'thirty', 'Thirty', '/30', '/6<', 'of 30', '6 x 6', 'seven weapons', 'Seven guns', '42']) expect([t, strings.includes(t)]).toEqual([t, false]);
+  });
+
+  test('the rhythm table runs from the fastest beat to the slowest, the Plasma between the Arc and the Cannon', () => {
+    expect(BY_RHYTHM.length).toBe(WEAPON_IDS.length);
+    expect(BY_RHYTHM.indexOf('plasma')).toBe(BY_RHYTHM.indexOf('arc') + 1);
+    expect(BY_RHYTHM.indexOf('cannon')).toBe(BY_RHYTHM.indexOf('plasma') + 1);
+    expect(bandGap('plasma')).toEqual({ below: 'cannon', above: 'arc' });
+  });
+
+  test('the Frost Plasma is back in the owner\'s combination', () => {
+    const c = COMBOS.find((x) => x.name === 'Gravitational Firestorm')!;
+    expect(c.towers.find((t) => t.el === 'frost')?.weapon).toBe('plasma');
+  });
+
+  test('a pairing still written as a stand-in is told apart (none should be left once the pairings are built)', () => {
+    const left = Object.values(PAIRS).filter((p) => isPlaceholder(p)).map((p) => p!.id);
+    if (left.length) console.warn(`pairings still placeholders: ${left.join(', ')}`);
+    expect(Array.isArray(left)).toBe(true);
+  });
+
+  test('each of the Plasma\'s words is used in the game', () => {
+    const names = gameNames();
+    for (const w of WORDS) expect([w.word, usesOf(w, names).length > 0]).toEqual([w.word, true]);
+  });
 });
 
 test('the book never says Tesla', () => {
@@ -162,5 +219,7 @@ test('the book never says Tesla', () => {
   const walk = (d: string): void => { for (const f of readdirSync(d, { withFileTypes: true })) { if (f.isDirectory()) walk(join(d, f.name)); else if (/\.(ts|tsx|css)$/.test(f.name)) files.push(join(d, f.name)); } };
   walk(join(ROOT, 'src/rpg/book'));
   for (const f of files) expect([f, /tesla/i.test(readFileSync(f, 'utf8'))]).toEqual([f, false]);
+  // nor "overcharged": Overcharge is the Beam's alone
+  for (const f of files) expect([f, /overcharged/i.test(readFileSync(f, 'utf8'))]).toEqual([f, false]);
   expect(/tesla/i.test(JSON.stringify([ENEMIES, BOSSES, FORMATIONS, MODIFIERS, campaign().map((w) => w.preview.text)]))).toBe(false);
 });

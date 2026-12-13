@@ -150,7 +150,7 @@ export function DefencesChapter(): JSX.Element {
       <DefBlock id="def-shield" mark={DEFENCE_MARKS.shield} title="Shield">
         <p>A second bar over the health that takes damage first; armour protects the health, not the shield. Every ordinary shield comes back {num(SHIELD.delay)} s after the last hit, {pct(SHIELD.regen)} of it a second: keep the pressure on. Damage over time hurts a shield but does not reset its clock.</p>
         <p class="bk-small">Shielded: {list(shielded().map((e) => `${e.name} (${pct(e.shield)} of its health)`))}; {MODIFIERS.energized.name} gives {pct(MODIFIERS.energized.shield ?? 0)}. Against shields: {list(gunsBy('shieldMult').map((g) => `${wname(g.w)} x${num(g.v)}`))}. A tower's total stays between x{num(SHIELD_MULT.min)} and x{num(SHIELD_MULT.max)}.</p>
-        {disruptors.length ? <p class="bk-small"><b>Disrupted</b> means one thing: a shield that cannot regrow for a while. {list(disruptors.map((g) => `A ${wname(g.w)} shot that breaks a shield leaves the enemy Disrupted for ${num(g.v)} s`))}, on top of the shield's own delay and whoever hits it next, so the towers further along the lane find it bare. Some forms and pairings keep it down longer (chapter 3).</p> : null}
+        {disruptors.length ? <p class="bk-small"><b>Disrupted</b> means one thing: a shield that cannot regrow for a while. {list(disruptors.map((g) => `A ${wname(g.w)} shot that breaks a shield leaves the enemy Disrupted for ${num(g.v)} s`))}: the shield waits that long on top of its own delay, whoever hits the enemy next, so the towers further along the lane find it bare. Some forms and pairings keep it down longer (chapters 3 and 4).</p> : null}
       </DefBlock>
 
       <DefBlock id="def-repair" mark={DEFENCE_MARKS.repair} title="Repair">

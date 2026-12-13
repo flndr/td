@@ -326,6 +326,7 @@ button.bk-cell:active { transform: scale(0.97); background: var(--panel3); }
 .bk-cell.o-owner em { color: var(--gold); }
 .bk-cell.is-missing { border-style: dashed; background: transparent; color: var(--muted2); font-size: 13px; line-height: 1.25; }
 .bk-diag span { display: flex; align-items: center; justify-content: center; width: 118px; min-height: 76px; border-radius: 9px; background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.025) 0 6px, transparent 6px 12px); color: var(--muted2); }
+@media (min-width: 1100px) { .bk-cell, .bk-diag span { width: 106px; } }
 .bk-scrollhint { margin-bottom: 8px; }
 
 .bk-plist { margin: 18px 0; }

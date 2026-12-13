@@ -19,22 +19,24 @@ choose, a second weapon on top, and an element with its own tree. Then you see h
 BFG: big f***ing guns. The name is shooter players' old shorthand for the biggest gun in the game (it goes back
 to Doom). Here every tower can become one. The name is the only thing borrowed.
 
-- **Six weapons, six rhythms.** Gunner, Cannon, Missile Launcher, Railgun, Arc and Beam. A tower carries one for
-  good. Each gun fires inside its own band of shots a second, from a hose of 12 small bullets a second (Gunner)
+- **Seven weapons, seven rhythms.** Gunner, Cannon, Missile Launcher, Railgun, Arc, Beam and Plasma. A tower
+  carries one for good. Each gun fires inside its own band of shots a second, from a hose of 12 small bullets a second (Gunner)
   to one huge slug every two seconds (Railgun), whatever is bought: fire rate beyond the band becomes damage per
   shot, and the Gunner as a second weapon gives a slow gun salvos, not a faster stream. Guns differ against
-  armour (some ignore part of it) and shields (Arc and Beam double, the Railgun half), and the Railgun winds up.
+  armour (some ignore part of it) and shields (the Plasma two and a half times, Arc and Beam double, the Railgun
+  half), and the Railgun winds up. A shield the Plasma breaks is Disrupted: it cannot regrow for a while, so the
+  towers further along the lane find the enemy bare.
 - **Four lanes, the same on every tower.** Speed (fire rate), Power (damage), Reach (range) and Spread (hits
   more enemies, each weapon in its own way). Ten steps a lane, one point a step, one tap. A tower earns
   experience by fighting (gold can train it too) up to level 40, with one point per level: enough for about
   two full lanes, not for everything.
-- **Eighteen forms.** At level 12 you choose one of the weapon's three forms, and you see the tower you will
+- **Twenty-one forms.** At level 12 you choose one of the weapon's three forms, and you see the tower you will
   get before you take it: a Gunner becomes a crowd-spraying Gatling, an armour-breaking Autocannon or a
   boss-hunting Sniper. Every form states what it is best against and its price, and has three upgrades of its
   own.
 - **A second weapon adds one thing.** From level 8 any other weapon can be fitted, and its name says what it
-  adds: Rapid, Explosive, Homing, Piercing, Charged or Lock-on. That makes 30 pairings, named for what you get
-  (Homing Rounds, Explosive Slugs), each with a bar to strengthen it. At level 20 a pairing offers two
+  adds: Rapid, Explosive, Homing, Piercing, Charged, Lock-on or Plasma. That makes 42 pairings, named for what
+  you get (Homing Rounds, Explosive Slugs, Plasma Shells), each with a bar to strengthen it. At level 20 a pairing offers two
   synergies; you pick one, and it brings its own bar. The tower grows the hardware to show it.
 - **Eight elements.** From level 14, after its form, a tower may take one of Fire, Frost, Poison, Corrosion,
   Electricity, Gravity, Radiation and Void. The choice is free and gives the element's base effect: a meter of
@@ -82,8 +84,8 @@ combinations. The direction is written down in
 | https://flndr.github.io/td/rpg/ | **The game.** One page, made for a phone held upright; a run is saved on the device. |
 | https://flndr.github.io/td/lab/ | The Balance Lab: the game's own fight run in the browser, a stored test or one you build, the game's numbers against a changed copy, side by side ([`concept/docs/balance/LAB.md`](concept/docs/balance/LAB.md)). |
 | https://flndr.github.io/td/lab/report/ | The latest published balance report: the summary page of the balancing framework, a committed snapshot in [`balance/published/`](balance/published/README.md) (refresh: `bun scripts/balance.ts report --summary`, then `bun scripts/balance-publish.ts`, then commit). |
-| https://flndr.github.io/td/preview/plasma/ | The Plasma preview: a possible seventh gun and its three forms, each firing on a piece of lane. Previews are built from `src/site/preview/`; how to add one: [`concept/docs/PREVIEWS.md`](concept/docs/PREVIEWS.md). |
-| https://flndr.github.io/td/book/ | The design book: every weapon with its lanes, forms and upgrades, the 30 pairings with their synergies, the eight elements with their trees, the six guns' rhythms, the 13 enemies with their offspring, how they defend themselves, modifiers and tiers, the six bosses, the campaign's 100 waves with every wave listed, the nine targeting modes, the upgrades renamed on 12 December 2026, and what is still open. It is built from the same data the game fights with. |
+| https://flndr.github.io/td/preview/plasma/ | The Plasma preview: the seventh gun as it was proposed before the owner added it, and its three forms, each firing on a piece of lane. Previews are built from `src/site/preview/`; how to add one: [`concept/docs/PREVIEWS.md`](concept/docs/PREVIEWS.md). |
+| https://flndr.github.io/td/book/ | The design book: every weapon with its lanes, forms and upgrades, the 42 pairings with their synergies, the eight elements with their trees, the seven guns' rhythms, the 13 enemies with their offspring, how they defend themselves, modifiers and tiers, the six bosses, the campaign's 100 waves with every wave listed, the nine targeting modes, the upgrades renamed on 12 December 2026, and what is still open. It is built from the same data the game fights with. |
 
 https://flndr.github.io/td/version.txt names the commit the site was built from.
 
@@ -164,7 +166,7 @@ engine, no server: the whole game is static files.
 | Where | What |
 |---|---|
 | `src/rpg/contract.ts` | The data contract everything shares: weapons, lanes, forms, pairings, stats, a tower's build and its sheet. |
-| `src/rpg/data/` | The game's content: `rules.ts`, one file per weapon (`weapons/<weapon>.ts`) with its lanes, forms and upgrades, what it adds as a second weapon, and the five pairings it leads, one file per element (`elements/<element>.ts`) with its meter and tree, one file per enemy and boss (`enemies/<id>.ts`, the modifiers and tiers in `enemies/modifiers.ts`), and the campaign's formations and phases (`waves/index.ts`). Texts print their numbers from the stats, and a lint checks it. |
+| `src/rpg/data/` | The game's content: `rules.ts`, one file per weapon (`weapons/<weapon>.ts`) with its lanes, forms and upgrades, what it adds as a second weapon, and the six pairings it leads, one file per element (`elements/<element>.ts`) with its meter and tree, one file per enemy and boss (`enemies/<id>.ts`, the modifiers and tiers in `enemies/modifiers.ts`), and the campaign's formations and phases (`waves/index.ts`). Texts print their numbers from the stats, and a lint checks it. |
 | `src/rpg/model.ts`, `src/rpg/model/` | The rules engine: what a build is allowed to buy, the tower's sheet, and the before/after offer of every node. |
 | `src/rpg/sim/` | The fight: a combat core (deliveries, triggers, effects, events), `rules.ts` for the fight's numbers, `waves/` for the campaign's 100 waves (`campaignWave(n)`), `enemies/` for the enemies' abilities, and `mechanics/<weapon>/` for every mechanic of the forms, upgrades and pairings. Deterministic, no browser needed. |
 | `src/rpg/view/` | The board's renderer: sprites drawn down from larger sources at the device's real resolution, attacks, damage numbers, the boss. |
@@ -212,7 +214,7 @@ push, because the branch gets many work-in-progress commits.
 ## State of the project
 
 **What works:**
-- The whole game: six weapons, four lanes, 18 forms with their upgrades, 30 pairings with two synergies each,
+- The whole game: seven weapons, four lanes, 21 forms with their upgrades, 42 pairings with two synergies each,
   eight elements with their trees, 13 enemies with 4 kinds of offspring, 8 modifiers and 3 tiers, 6 bosses, a
   campaign of 100 waves with endless after it, nine targeting modes, levels and training, saving and continuing
   a run, the damage meter, copying a build.
@@ -223,6 +225,8 @@ push, because the branch gets many work-in-progress commits.
 - Balance. Nothing of the new enemies, waves, bosses and gun rhythms is tuned: the numbers are the design's, and
   the owner's table of guns against enemies is a target that has not been measured. The bot results of the
   earlier balance passes describe the game before the campaign.
+- The Plasma, the seventh gun, added on 13 December 2026: its numbers are the proposal's and not measured yet,
+  and its towers and its hardware on the other guns are still being baked.
 - Art: some of the new enemies and the bosses are still drawn with stand-ins until their own art is baked.
 - The hardware of the second weapons on the board: drawn for every weapon, rendered so far for some
   combinations.

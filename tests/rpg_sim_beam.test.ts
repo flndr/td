@@ -16,6 +16,8 @@ import { ALL_MECHANICS } from '../src/rpg/sim/mechanics';
 import { MECHANICS as BEAM } from '../src/rpg/sim/mechanics/beam';
 import { LOCK, isLock, lockBefore, pushLock, setLock } from '../src/rpg/sim/mechanics/beam/lock';
 import { BASE_TICKS } from '../src/rpg/sim/mechanics/beam/shared';
+import { MECHANICS as PLASMA_MECHS } from '../src/rpg/sim/mechanics/plasma';
+import { FIELD_TICK } from '../src/rpg/sim/mechanics/plasma/shared';
 
 /* ---------------------------------------------------------------- helpers */
 
@@ -997,5 +999,108 @@ describe('with every implementer\'s mechanics (the real registry)', () => {
     for (let k = 0; k < 60 * 60; k++) { f.step(); f.drainEvents(); }
     expect(f.stats.kills).toBeGreaterThan(20);
     expect(f.towers.filter((t) => t.weapon !== 'beam').every((t) => t.sheet.has['beam.lock'])).toBe(true);
+  });
+});
+
+/* ---------------------------------------------------------------- beam+plasma: Plasma Beam */
+// Plasma's lent fields are laid by this pairing (mechanics/beam/plasma.ts) with lendField and paid by plasma.lend
+// (the Plasma folder's, mechanics/plasma): the fights here register both.
+
+describe('beam+plasma: Plasma Beam', () => {
+  const pl = [...PLASMA_MECHS];
+  const DRIP = 'beam+plasma.drip', TRAIL = 'beam+plasma.trail';
+  const zoneHits = (evs: FightEvent[], id: number, name: string) => hitsOn(evs, id, (x) => x.type === 'hit' && x.cause === 'zone' && x.name === name);
+  const looks = (f: FightTest, look: string) => f.fields.filter((z) => z.look === look);
+  const near = (a: number, b: number, eps = 1e-6) => Math.abs(a - b) <= eps * Math.max(1, Math.abs(b));
+
+  test('the gateway: a lent field of radius plasma.lendRadius rides on the beam\'s target, plasma.lendShare of the beam\'s damage a second (without focus) to the enemies beside it', () => {
+    const { f, t } = tower('beam', 8, 'plasma', [], { extra: pl });
+    expect(t.sheet.has[DRIP]).toBe(true);
+    expect(t.sheet.has['plasma.lend']).toBe(true);
+    expect(S(t, 'plasma.lendShare')).toBe(afterGateway('beam+plasma', 'plasma.lendShare'));
+    const a = f.spawn('brute', { d: 12, hp: 1e12, speed: 0.3, armor: 0 });
+    const escort = f.spawn('mite', { d: 11.8, hp: 1e12, speed: 0.3, armor: 0 });
+    const evs = collect(f, 60 * 2);
+    expect(t.target).toBe(a.id);
+    const ride = looks(f, DRIP);
+    expect(ride.length).toBe(1);
+    expect(near(ride[0].x, a.x) && near(ride[0].y, a.y)).toBe(true);     // it travels with the target
+    expect(near(ride[0].r, units(S(t, 'plasma.lendRadius')))).toBe(true);
+    const hs = zoneHits(evs, escort.id, DRIP);
+    expect(hs.length).toBeGreaterThan(4);
+    for (const h of hs) close(h.amount, S(t, 'damage') * S(t, 'plasma.lendShare') / 100 * FIELD_TICK, 1e-6);
+    expect(hs.every((h) => h.source === 'secondary')).toBe(true);
+  });
+
+  test('the gateway: where the target dies its field lies plasma.lendTime; the next target gets its own', () => {
+    const { f, t } = tower('beam', 8, 'plasma', [], { extra: pl });
+    const a = still(f, 12.4, { hp: S(t, 'damage') * 0.6 });
+    const b = still(f, 12);
+    for (let k = 0; k < 60 * 3 && f.enemy(a.id); k++) collect(f, 1);
+    collect(f, 3);
+    expect(f.enemy(a.id)).toBe(null);
+    expect(t.target).toBe(b.id);
+    const z = looks(f, DRIP);
+    expect(z.length).toBe(2);
+    const left = z.find((x) => !near(x.x, b.x) || !near(x.y, b.y))!;
+    expect(near(left.until - left.born, S(t, 'plasma.lendTime'))).toBe(true);
+    collect(f, Math.ceil(60 * S(t, 'plasma.lendTime')) + 30);
+    expect(looks(f, DRIP).length).toBe(1);                   // only the one on b
+  });
+
+  test('the lane: riding field +plasma.lendShare', () => {
+    const t = tower('beam', 13, 'plasma', [full('x:beam+plasma/lane')]).t;
+    expect(S(t, 'plasma.lendShare')).toBe(afterGateway('beam+plasma', 'plasma.lendShare') + modOf('x:beam+plasma/lane', 'plasma.lendShare'));
+  });
+
+  test('Plasma Trail (synergy): the target drops a field every beam+plasma.trailEvery, each lying beam+plasma.trailTime; focus cap x0.75; its bar lengthens them', () => {
+    const plainCap = tower('beam', 30, 'plasma', ['x:beam+plasma/disruptor-beam']).t.sheet.stats['beam.focusMax'];
+    const { f, t } = tower('beam', 30, 'plasma', ['x:beam+plasma/plasma-trail', full('x:beam+plasma/long-trail')], { extra: pl });
+    close(S(t, 'beam.focusMax'), plainCap * modOf('x:beam+plasma/plasma-trail', 'beam.focusMax', 'mul'), 0.001);
+    expect(S(t, 'beam+plasma.trailTime')).toBe(2 + modOf('x:beam+plasma/long-trail', 'beam+plasma.trailTime'));
+    const a = f.spawn('brute', { d: 11, hp: 1e12, speed: 0.3, armor: 0 });
+    const born = new Map<number, { born: number; until: number }>();
+    for (let k = 0; k < 60 * 3; k++) { collect(f, 1); for (const z of looks(f, TRAIL)) if (!born.has(z.id)) born.set(z.id, { born: z.born, until: z.until }); }
+    expect(t.target).toBe(a.id);
+    const list = [...born.values()].sort((p, q) => p.born - q.born);
+    expect(list.length).toBeGreaterThanOrEqual(Math.floor(3 / S(t, 'beam+plasma.trailEvery')) - 2);
+    for (let k = 1; k < list.length; k++) close(list[k].born - list[k - 1].born, S(t, 'beam+plasma.trailEvery'), 0.05);
+    for (const z of list) close(z.until - z.born, S(t, 'beam+plasma.trailTime'), 1e-6);
+  });
+
+  test('Disruptor Beam (synergy): at full focus the target is Disrupted while the beam holds it, and beam+plasma.disrupt after; range x0.85; its bar adds to it', () => {
+    const base = tower('beam', 30, 'plasma', ['x:beam+plasma/plasma-trail']).t;
+    const { f, t } = tower('beam', 30, 'plasma', ['x:beam+plasma/disruptor-beam', full('x:beam+plasma/lingering-disruption')], { extra: pl });
+    close(S(t, 'range'), S(base, 'range') * modOf('x:beam+plasma/disruptor-beam', 'range', 'mul'), 1e-6);
+    expect(S(t, 'beam+plasma.disrupt')).toBe(modOf('x:beam+plasma/lingering-disruption', 'beam+plasma.disrupt'));
+    const a = f.spawn('brute', { d: 12, hp: 1e12, speed: 0, armor: 0, shield: 1e12 });
+    collect(f, 60);
+    expect(t.focus).toBeLessThan(1);
+    expect(f.enemy(a.id)!.disrupted ?? 0).toBe(0);
+    collect(f, Math.ceil(60 * S(t, 'beam.focusMax') / S(t, 'beam.focusRate')) + 10);
+    expect(t.focus).toBe(1);
+    const d = f.enemy(a.id)!.disrupted ?? 0;
+    expect(d).toBeGreaterThan(S(t, 'beam+plasma.disrupt') - 0.05);
+    expect(d).toBeLessThanOrEqual(S(t, 'beam+plasma.disrupt') + 1e-9);
+    // without the bar: Disrupted only while the beam holds it
+    const g = tower('beam', 30, 'plasma', ['x:beam+plasma/disruptor-beam'], { extra: pl });
+    const e = g.f.spawn('brute', { d: 12, hp: 1e12, speed: 0, armor: 0, shield: 1e12 });
+    collect(g.f, Math.ceil(60 * S(g.t, 'beam.focusMax') / S(g.t, 'beam.focusRate')) + 10);
+    expect(g.f.enemy(e.id)!.disrupted ?? 0).toBeGreaterThan(0);
+    expect(g.f.enemy(e.id)!.disrupted ?? 0).toBeLessThan(0.1);
+  });
+
+  test('without Plasma as its second weapon the Beam is the same gun: same sheet, same fight, whether Plasma\'s mechanics are registered or not', () => {
+    for (const secondary of [null, 'cannon'] as (WeaponId | null)[]) {
+      const a = tower('beam', 20, secondary, []);
+      const b = tower('beam', 20, secondary, [], { extra: pl });
+      expect(b.t.sheet.stats).toEqual(a.t.sheet.stats);
+      expect(Object.keys(b.t.sheet.has).some((k) => k.startsWith('plasma') || k.startsWith('beam+plasma'))).toBe(false);
+      const run = (x: Setup) => { still(x.f, 12, { hp: 3e4 }); still(x.f, 11.7); x.f.spawn('mite', { d: 11.4, hp: 1e9, speed: 0, armor: 0, shield: 600 }); return collect(x.f, 60 * 4); };
+      const ea = run(a), eb = run(b);
+      expect(eb).toEqual(ea);
+      expect(b.f.fields.length).toBe(0);
+      expect(b.f.stateHash?.()).toBe(a.f.stateHash?.());
+    }
   });
 });

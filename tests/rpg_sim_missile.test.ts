@@ -864,3 +864,169 @@ describe('p:missile: the rhythm band', () => {
     expect(after.some((x) => on(other, x))).toBe(true);
   });
 });
+
+/* ---------------------------------------------------------------- missile+plasma (PAIRS-A) */
+
+describe('missile+plasma: Plasma Missiles (with the Plasma mastery owner\'s plasma.lend, which pays the lent fields)', () => {
+  const CARPET = 'x:missile+plasma/plasma-carpet';
+  const WARHEAD = 'x:missile+plasma/disruptor-warhead';
+  const mech = () => withShared('plasma.lend');
+  const S = (t: TowerView, id: string) => t.sheet.stats[id] ?? 0;
+  const statBase = (id: string) => [...WEAPONS.plasma.secondary.stats, ...Object.values(PAIRS).flatMap((p) => p!.stats)].find((x) => x.id === id)!.base ?? 0;
+  const fieldHits = (evs: FightEvent[], e: EnemyView, name: string) => hitsOf(evs, { enemy: e.id, cause: 'zone', name });
+  const isMissileHitEv = (e: FightEvent) => (e.type === 'hit' || e.type === 'crit') && (e.cause === 'attack' || e.cause === 'repeat');
+
+  test('gateway: every impact leaves a field as wide as its blast for lendTime, lendShare of the missile a second, x2.5 to shields', () => {
+    const f = fight(mech());
+    const t = launcher(f, [], 'plasma');
+    expect(t.sheet.has['missile+plasma.impact']).toBe(true);
+    expect(t.sheet.has['plasma.lend']).toBe(true);
+    const tg = foe(f, 5);
+    const by = foe(f, 5.3);
+    const sh = f.spawn('mite', { d: 4.7 + 0.5, off: 0, hp: 1e9, speed: 0, armor: 0, shield: 1e12 });
+    const evs: FightEvent[] = [];
+    let seen = 0;
+    for (let i = 0; i < 60 * 6; i++) {
+      f.step();
+      for (const e of f.drainEvents()) evs.push({ ...e });
+      for (const z of f.fields) if (z.look === 'missile+plasma.impact') {
+        seen++;
+        expect(z.line).toBe(false);
+        expect(z.r).toBeCloseTo(units(S(t, 'missile.blast')), 9);
+        expect(z.until - z.born).toBeCloseTo(S(t, 'plasma.lendTime'), 6);
+        expect([tg, sh, by].some((e) => Math.hypot(z.x - e.x, z.y - e.y) < 0.3)).toBe(true);   // where a missile struck
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
+    expect(S(t, 'plasma.lendShare')).toBe(statBase('plasma.lendShare'));
+    const tick = dmg(t) * S(t, 'plasma.lendShare') / 100 * 0.25;
+    const fh = fieldHits(evs, by, 'missile+plasma.impact');
+    expect(fh.length).toBeGreaterThan(3);
+    for (const h of fh) expect(h.amount).toBeCloseTo(tick, 6);
+    expect(new Set(fh.map((h) => h.time)).size).toBe(fh.length);      // the strongest field only, per quarter second
+    const fs = fieldHits(evs, sh, 'missile+plasma.impact');
+    expect(fs.length).toBeGreaterThan(0);
+    for (const h of fs) expect(h.amount).toBeCloseTo(tick * S(t, 'plasma.lendShield'), 6);
+  });
+
+  test('gateway on a Seeker Battery (no blast): the field has the lent radius', () => {
+    const f = fight(mech());
+    const t = launcher(f, [SEEKER], 'plasma');
+    expect(t.sheet.has['missile.warhead']).toBeFalsy();
+    foe(f, 5);
+    let seen = 0;
+    for (let i = 0; i < 60 * 4; i++) {
+      f.step(); f.drainEvents();
+      for (const z of f.fields) if (z.look === 'missile+plasma.impact') { seen++; expect(z.r).toBeCloseTo(units(S(t, 'plasma.lendRadius')), 9); }
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+
+  test('lane: impact fields grow by its steps, read from the data', () => {
+    for (let r = 1; r <= 5; r++) {
+      const t = launcher(fight(mech()), [`x:missile+plasma/lane*${r}`], 'plasma');
+      expect(S(t, 'plasma.lendShare')).toBe(statBase('plasma.lendShare') + modAt('x:missile+plasma/lane', 'plasma.lendShare', r));
+    }
+    const f = fight(mech());
+    const t = launcher(f, ['x:missile+plasma/lane*5'], 'plasma');
+    foe(f, 5);
+    const by = foe(f, 5.3);
+    const fh = fieldHits(collect(f, 60 * 5), by, 'missile+plasma.impact');
+    expect(fh.length).toBeGreaterThan(0);
+    for (const h of fh) expect(h.amount).toBeCloseTo(dmg(t) * S(t, 'plasma.lendShare') / 100 * 0.25, 6);
+  });
+
+  test('Plasma Carpet: a salvo lays one strip that stretches to each of its missiles and lies carpetTime; its bar makes it hotter', () => {
+    const f = fight(mech());
+    const plain = launcher(fight(mech()), [], 'plasma');
+    const t = launcher(f, [CARPET, 'x:missile+plasma/carpet-heat*2'], 'plasma');
+    expect(t.sheet.has['missile+plasma.carpet']).toBe(true);
+    expect(dmg(t) / dmg(plain)).toBeCloseTo(modOf(CARPET, 'damage') * 1.1, 9);       // the bar's 2 paid steps: +10%
+    expect(S(t, 'plasma.lendShare')).toBe(statBase('plasma.lendShare') + modAt('x:missile+plasma/carpet-heat', 'plasma.lendShare', 2));
+    expect(S(t, 'missile+plasma.carpetTime')).toBe(statBase('missile+plasma.carpetTime'));
+    const tg = foe(f, 2, { speed: 1.5 });
+    const evs: FightEvent[] = [];
+    const strips = new Map<number, { len: number; life: number }>();
+    for (let i = 0; i < 60 * 5; i++) {
+      f.step();
+      for (const e of f.drainEvents()) evs.push({ ...e });
+      for (const z of f.fields) {
+        expect(z.look).not.toBe('missile+plasma.impact');
+        if (z.look !== 'missile+plasma.carpet' || f.time >= z.until) continue;
+        expect(z.line).toBe(true);
+        expect(z.r).toBeCloseTo(units(S(t, 'missile.blast')), 9);
+        strips.set(z.id, { len: Math.hypot(z.x1 - z.x, z.y1 - z.y), life: z.until - z.born });
+      }
+    }
+    const salvos = evs.filter((e) => e.type === 'fire' && e.cause === 'attack').length;
+    const missiles = evs.filter(isMissileHitEv).filter((e) => e.enemy === tg.id).length;
+    expect(strips.size).toBeGreaterThan(0);
+    expect(strips.size).toBeLessThanOrEqual(salvos);
+    expect(strips.size).toBeLessThan(missiles);
+    // the moving target: the salvo's second missile strikes further on, so the strip is stretched and lies longer
+    expect([...strips.values()].some((s) => s.len > 0.05 && s.life > S(t, 'missile+plasma.carpetTime'))).toBe(true);
+    const fh = fieldHits(evs, tg, 'missile+plasma.carpet');
+    expect(fh.length).toBeGreaterThan(0);
+    for (const h of fh) expect(h.amount).toBeCloseTo(dmg(t) * S(t, 'plasma.lendShare') / 100 * 0.25, 6);
+  });
+
+  test('Disruptor Warhead: a shield a missile breaks stays down disrupt seconds; Disrupted enemies take +disruptedDamage from this tower', () => {
+    const f = fight(mech());
+    const t = launcher(f, [WARHEAD, 'x:missile+plasma/open-wounds*5'], 'plasma');
+    expect(t.sheet.has['missile+plasma.disruptor']).toBe(true);
+    expect(S(t, 'missile+plasma.disrupt')).toBe(statBase('missile+plasma.disrupt') + modOf(WARHEAD, 'missile+plasma.disrupt'));
+    const amp = statBase('missile+plasma.disruptedDamage') + modOf(WARHEAD, 'missile+plasma.disruptedDamage') + modAt('x:missile+plasma/open-wounds', 'missile+plasma.disruptedDamage', 5);
+    expect(S(t, 'missile+plasma.disruptedDamage')).toBe(amp);
+    const e = f.spawn('mite', { d: 5.5, off: 0, hp: 1e12, speed: 0, armor: 0, shield: 1 });
+    let downAt = -1;
+    const evs: FightEvent[] = [];
+    for (let i = 0; i < 60 * 4 && downAt < 0; i++) {
+      f.step();
+      for (const ev of f.drainEvents()) { evs.push({ ...ev }); if (ev.type === 'shieldDown' && ev.enemy === e.id) downAt = ev.time; }
+    }
+    expect(downAt).toBeGreaterThan(0);
+    const broke = evs.find((ev) => isMissileHitEv(ev) && ev.enemy === e.id && ev.time === downAt);
+    expect(broke).toBeDefined();
+    f.step(); f.drainEvents();
+    expect(e.disrupted ?? 0).toBeGreaterThan(S(t, 'missile+plasma.disrupt') - 0.05);
+    expect(e.disrupted ?? 0).toBeLessThanOrEqual(S(t, 'missile+plasma.disrupt') + 1e-9);
+    // while Disrupted, every missile of this tower hits it for +amp
+    const later = collect(f, 60 * 2).filter((ev) => isMissileHitEv(ev) && ev.enemy === e.id && ev.time < downAt + S(t, 'missile+plasma.disrupt') - 0.05);
+    expect(later.length).toBeGreaterThan(0);
+    for (const h of later) expect([1, S(t, 'critMult')].some((c) => near(h.amount, dmg(t) * (1 + amp / 100) * c))).toBe(true);
+    expect(e.shield).toBe(0);
+  });
+
+  test('without Disruptor Warhead a broken shield is not Disrupted; a launcher without Plasma lays no plasma field', () => {
+    const f = fight(mech());
+    launcher(f, [], 'plasma');
+    const e = f.spawn('mite', { d: 5.5, off: 0, hp: 1e12, speed: 0, armor: 0, shield: 1 });
+    collect(f, 60 * 3);
+    expect(e.shield).toBe(0);
+    expect(e.disrupted ?? 0).toBe(0);
+    for (const sec of [undefined, 'cannon'] as const) {
+      const g = fight(sec ? ALL_MECHANICS : MECHANICS);
+      const t = launcher(g, [], sec);
+      expect(Object.keys(t.sheet.has).some((m) => m.startsWith('missile+plasma') || m.startsWith('plasma.'))).toBe(false);
+      foe(g, 5); foe(g, 5.3);
+      const evs = collect(g, 60 * 3);
+      expect(g.fields.length).toBe(0);
+      expect(evs.some((ev) => ev.name.startsWith('missile+plasma') || ev.name.startsWith('plasma.'))).toBe(false);
+    }
+  });
+
+  for (const b of [
+    { name: 'carpet', nodes: ['p:missile/spread*5', SWARM, 'x:missile+plasma/lane*5', CARPET, 'x:missile+plasma/carpet-heat*5'] },
+    { name: 'disruptor', nodes: ['p:missile/power*5', SEEKER, 'x:missile+plasma/lane*5', WARHEAD, 'x:missile+plasma/open-wounds*5'] },
+  ]) {
+    test(`${b.name}: a shielded crowd under fire for 8 s, every mechanic of every folder on`, () => {
+      const f = fight(ALL_MECHANICS);
+      const t = tower(f, 'missile', 40, { sec: 'plasma', nodes: b.nodes });
+      for (let k = 0; k < 24; k++) f.spawn('mite', { d: 2 + (k % 12) * 0.6, off: k < 12 ? -0.2 : 0.2, hp: 3000, speed: 0.3, armor: 20, shield: 500 });
+      const evs = collect(f, 60 * 8);
+      expect(t.dealt).toBeGreaterThan(0);
+      expect(evs.some((e) => (e.type === 'hit' || e.type === 'crit') && e.cause === 'zone' && e.name.startsWith('missile+plasma.'))).toBe(true);
+      expect(f.stats.dropped).toBeLessThan(200);
+    });
+  }
+});

@@ -190,7 +190,7 @@ describe('status effects', () => {
   test('the application resolver: every weapon fills its main target at about the same pace', () => {
     // a probe ability consumes what each application adds, so the meter never caps; 10 s of fire at one enemy
     const pace: Record<string, number> = {};
-    for (const w of ['gunner', 'cannon', 'missile', 'railgun', 'arc', 'beam'] as const) {
+    for (const w of ['gunner', 'cannon', 'missile', 'railgun', 'arc', 'beam', 'plasma'] as const) {
       P.consumeOnApply = true; applied = 0;
       const { f } = bench({ weapon: w, nodes: [] });
       foe(f, 7);

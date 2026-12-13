@@ -56,6 +56,8 @@ gunner-vs-grunt (micro), seed 1, config production: stopped by cleared after 9.3
 | cannon-vs-swarm | formation | a Heavy Cannon against three dense Swarm packs |
 | railguns-vs-juggernauts | formation | two Mass Driver Railguns against six Juggernauts |
 | poison-vs-carriers | formation | a Cruise Missile with Poison against a Carrier formation (Drones on death) |
+| plasma-vs-sentinels | micro | a Plasma at level 20 with no form (its points over the four lanes) against six Sentinels two seconds apart: shields at x2.5, a broken shield kept down |
+| plasma-field-vs-phantoms | formation | a Plasma Field at level 20 against twelve Phantoms: fields on the lane keep hurting a Phantom while it hides |
 | invest-gunners-wide, invest-gunner-tall | invest | 1500 gold spent on four towers, or on one trained tower |
 | wave-15-vs-defence | wave | campaign wave 15 against four towers at level 15 |
 | game-generalist-short | game | waves 1 to 10 played by the generalist policy from the starting gold |

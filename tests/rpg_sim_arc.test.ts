@@ -14,6 +14,8 @@ import { createModel } from '../src/rpg/model';
 import { BAND_KEYS } from '../src/rpg/model/band';
 import { MECHANICS as ARC } from '../src/rpg/sim/mechanics/arc';
 import { chargeOf } from '../src/rpg/sim/mechanics/arc/shared';
+import { MECHANICS as PLASMA_MECHS } from '../src/rpg/sim/mechanics/plasma';
+import { FIELD_TICK } from '../src/rpg/sim/mechanics/plasma/shared';
 
 /* ---------------------------------------------------------------- helpers */
 
@@ -894,5 +896,114 @@ describe('coverage', () => {
     expect(cov.unknown).toEqual([]);
     expect(missing).toEqual([]);
     expect(cov.unreadStats.filter((id) => id.startsWith('arc.') || id.startsWith('arc+'))).toEqual([]);
+  });
+});
+
+/* ---------------------------------------------------------------- arc+plasma: Plasma Bolts */
+// Plasma's lent fields are laid by this pairing (mechanics/arc/plasma.ts) with lendField and paid by plasma.lend
+// (the Plasma folder's, mechanics/plasma): the fights here register both.
+
+describe('arc+plasma: Plasma Bolts', () => {
+  const pl = [...PLASMA_MECHS];
+  const END = 'arc+plasma.end', CHAINED = 'arc+plasma.fieldChain';
+  const zoneHits = (evs: FightEvent[], id: number, name: string) => hits(evs).filter((h) => h.enemy === id && h.cause === 'zone' && h.name === name);
+  const syn = (key: string, more: string[] = []) => build('arc', { level: L, secondary: 'plasma', nodes: [`x:arc+plasma/${key}`, ...more], extra: pl });
+  const firstPay = (hs: FightEvent[]) => hs.filter((h) => h.time === Math.min(...hs.map((x) => x.time)));
+
+  test('gateway (arc+plasma.end): the last enemy of the chain stands in a lent field of plasma.lendShare of the hit a second, radius arc+plasma.radius + arc+plasma.radiusPerJump x jumps, for plasma.lendTime', () => {
+    const { f, t } = build('arc', { secondary: 'plasma', extra: pl });
+    const s = t.sheet.stats;
+    expect(t.sheet.has[END]).toBe(true);
+    expect(t.sheet.has['plasma.lend']).toBe(true);
+    const { target, others } = crowd(f, 12, s['arc.chainJumps']);
+    const evs = collect(f, 1);
+    const a = attackHits(evs).find((e) => e.enemy === target.id)!;
+    const z = f.fields.filter((x) => x.look === END);
+    expect(z.length).toBe(1);
+    const last = f.enemy(others[s['arc.chainJumps'] - 1].id)!;
+    expect(near(z[0].x, last.x) && near(z[0].y, last.y)).toBe(true);
+    expect(near(z[0].r, units(s['arc+plasma.radius'] + s['arc+plasma.radiusPerJump'] * s['arc.chainJumps']))).toBe(true);
+    expect(near(z[0].until - z[0].born, s['plasma.lendTime'])).toBe(true);
+    collect(f, 20, evs);
+    const hs = firstPay(zoneHits(evs, last.id, END));
+    expect(hs.length).toBe(1);
+    expect(near(hs[0].amount, a.amount * s['plasma.lendShare'] / 100 * FIELD_TICK)).toBe(true);
+    expect(hs[0].source).toBe('secondary');
+  });
+
+  test('gateway: a bolt that makes no jump leaves its field on the target itself, radius arc+plasma.radius; at most one field every plasma.lendGuard', () => {
+    const { f, t } = build('arc', { secondary: 'plasma', extra: pl });
+    const s = t.sheet.stats;
+    const target = f.spawn('brute', { d: 12.6, hp: 1e12, speed: 0, armor: 0 });
+    const born = new Map<number, number>();
+    const evs: FightEvent[] = [];
+    for (let k = 0; k < 60 * 3; k++) { collect(f, 1, evs); for (const z of f.fields) if (z.look === END && !born.has(z.id)) born.set(z.id, z.born); }
+    const bolts = attackHits(evs).filter((e) => e.enemy === target.id).length;
+    const laid = [...born.values()].sort((p, q) => p - q);
+    expect(laid.length).toBeGreaterThan(1);
+    expect(laid.length).toBeLessThan(bolts);                 // the Arc fires faster than one field every plasma.lendGuard
+    for (let k = 1; k < laid.length; k++) expect(laid[k] - laid[k - 1]).toBeGreaterThanOrEqual(s['plasma.lendGuard'] - 1e-9);
+    const z = f.fields.find((x) => x.look === END)!;
+    expect(near(z.x, f.enemy(target.id)!.x) && near(z.y, f.enemy(target.id)!.y)).toBe(true);
+    expect(near(z.r, units(s['arc+plasma.radius']))).toBe(true);
+  });
+
+  test('lane: end field +plasma.lendShare (Plasma\'s general lane)', () => {
+    const s0 = build('arc', { level: L, secondary: 'plasma' }).t.sheet.stats;
+    const s = build('arc', { level: L, secondary: 'plasma', nodes: times(5, 'x:arc+plasma/lane') }).t.sheet.stats;
+    expect(s['plasma.lendShare']).toBe(s0['plasma.lendShare'] + modOf('x:arc+plasma/lane', 5, 'plasma.lendShare'));
+  });
+
+  test('synergy Field Chain: every other enemy of the chain stands in a field of radius arc+plasma.radius at arc+plasma.chainShare of the end field; its bar raises it', () => {
+    const { f, t } = syn('field-chain', times(2, 'x:arc+plasma/strong-chain-fields'));
+    const s = t.sheet.stats;
+    expect(t.sheet.has[CHAINED]).toBe(true);
+    expect(s['arc+plasma.chainShare']).toBe(modOf('x:arc+plasma/field-chain', 1, 'arc+plasma.chainShare') + modOf('x:arc+plasma/strong-chain-fields', 2, 'arc+plasma.chainShare'));
+    const { target, others } = crowd(f, 12, s['arc.chainJumps']);
+    const evs = collect(f, 1);
+    const a = attackHits(evs).find((e) => e.enemy === target.id)!;
+    const chained = f.fields.filter((x) => x.look === CHAINED);
+    expect(chained.length).toBe(s['arc.chainJumps']);       // the first target and every enemy a jump reached but the last
+    expect(f.fields.filter((x) => x.look === END).length).toBe(1);
+    const on = [target, ...others.slice(0, s['arc.chainJumps'] - 1)];
+    for (const e of on) expect(chained.some((z) => near(z.x, f.enemy(e.id)!.x) && near(z.y, f.enemy(e.id)!.y) && near(z.r, units(s['arc+plasma.radius'])))).toBe(true);
+    collect(f, 20, evs);
+    const hs = firstPay(zoneHits(evs, target.id, CHAINED));
+    expect(hs.length).toBe(1);
+    expect(near(hs[0].amount, a.amount * s['plasma.lendShare'] / 100 * s['arc+plasma.chainShare'] / 100 * FIELD_TICK)).toBe(true);
+  });
+
+  test('synergy Disruptor Bolt: spare jumps return to the first target with arc.chainShare of the hit, keeping its shield down arc+plasma.returnDisrupt each; Rebound leaves the sheet; its bar raises it', () => {
+    const { f, t } = syn('disruptor-bolt', times(2, 'x:arc+plasma/held-disruption'));
+    const s = t.sheet.stats;
+    expect(t.sheet.has['arc.rebound']).toBeFalsy();
+    const s0 = build('arc', { level: L, secondary: 'plasma' }).t.sheet.stats;
+    expect(s['arc.chainShare']).toBe(s0['arc.chainShare'] + modOf('x:arc+plasma/disruptor-bolt', 1, 'arc.chainShare'));
+    expect(near(s['arc+plasma.returnDisrupt'], modOf('x:arc+plasma/disruptor-bolt', 1, 'arc+plasma.returnDisrupt') + modOf('x:arc+plasma/held-disruption', 2, 'arc+plasma.returnDisrupt'))).toBe(true);
+    const target = f.spawn('brute', { d: 12.6, hp: 1e12, speed: 0, armor: 0, shield: 1e12 });
+    const evs = collect(f, 1);
+    const a = attackHits(evs).find((e) => e.enemy === target.id)!;
+    const back = at(evs, a.time).filter((e) => e.type === 'hit' && e.cause === 'chain' && e.enemy === target.id);
+    expect(back.length).toBe(s['arc.chainJumps']);
+    for (const b of back) expect(near(b.amount, a.amount * s['arc.chainShare'] / 100)).toBe(true);
+    collect(f, 1);                                           // EnemyView.disrupted is brought up to date each tick
+    const d = f.enemy(target.id)!.disrupted ?? 0;
+    const want = s['arc.chainJumps'] * s['arc+plasma.returnDisrupt'];
+    expect(d).toBeGreaterThan(want - 0.1);
+    expect(d).toBeLessThanOrEqual(want + 1e-9);
+  });
+
+  test('without Plasma as its second weapon the Arc is the same gun: same sheet, same fight, whether Plasma\'s mechanics are registered or not', () => {
+    for (const secondary of [undefined, 'cannon'] as (WeaponId | undefined)[]) {
+      const a = build('arc', { level: L, secondary });
+      const b = build('arc', { level: L, secondary, extra: pl });
+      expect(b.t.sheet.stats).toEqual(a.t.sheet.stats);
+      expect(Object.keys(b.t.sheet.has).some((k) => k.startsWith('plasma') || k.startsWith('arc+plasma'))).toBe(false);
+      const run = (x: Setup) => { crowd(x.f, 12, 4, 0.35, 3e4); x.f.spawn('mite', { d: 11, hp: 1e9, speed: 0, armor: 0, shield: 400 }); return collect(x.f, 60 * 4); };
+      const ea = run(a), eb = run(b);
+      expect(eb).toEqual(ea);
+      expect(b.f.fields.length).toBe(0);
+      expect(b.f.stateHash?.()).toBe(a.f.stateHash?.());
+    }
   });
 });

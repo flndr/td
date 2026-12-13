@@ -291,6 +291,10 @@ function shortTable(r: BenchmarkResult, t: BenchTable, keys: string[], note = ''
 
 const missing = (kinds: string[]) => `<p class="missingline">Not in this summary: no result of kind ${kinds.map((k) => `<code>${esc(k)}</code>`).join(' or ')} was given.</p>`;
 
+/** A part that is open on a desktop and folded on a phone (the page's script folds it under 700 px); a section
+ *  link opens the folds of its section. Without the script it stays open. */
+const fold = (label: string, inner: string) => `<details class="fold" data-fold open><summary>${esc(label)}</summary>${inner}</details>`;
+
 /* ---------------- the page ---------------- */
 
 export interface SummaryOptions { title?: string; fullReport?: string }
@@ -325,10 +329,10 @@ export function renderSummary(b: ReportBundle, o: SummaryOptions = {}): string {
   }
   add('guns', 'Guns against enemies', guns, !!te);
   const ee = primary(b, 'matrix.element-enemy'), eeT = tableOf(ee, 'grades') ?? ee?.tables.find((t) => t.view === 'heatmap') ?? null;
-  add('elements', 'Elements against enemies', ee && eeT ? `<p class="meta">${esc(src(ee, eeT))} · ${ee.runs.toLocaleString('en-GB')} runs</p><p class="desc notes">${esc(eeT.description)}</p>${compactHeat(ee, eeT)}${compactLegend(eeT.rows.some((row) => Object.values(row.cells).some((v) => typeof cellOf(v).meets === 'boolean')))}` : missing(['matrix.element-enemy']), !!ee);
+  add('elements', 'Elements against enemies', ee && eeT ? `<p class="meta">${esc(src(ee, eeT))} · ${ee.runs.toLocaleString('en-GB')} runs</p>${fold(`Show the heat map (${eeT.rows.length} rows by ${eeT.columns.length} enemies)`, `<p class="desc notes">${esc(eeT.description)}</p>${compactHeat(ee, eeT)}${compactLegend(eeT.rows.some((row) => Object.values(row.cells).some((v) => typeof cellOf(v).meets === 'boolean')))}`)}` : missing(['matrix.element-enemy']), !!ee);
   const fo = primary(b, 'invest.forms'), foT = tableOf(fo, 'forms');
   const ks = primary(b, 'invest.keystones'), ksT = tableOf(ks, 'keystones');
-  add('forms', 'Forms and keystones', `${fo && foT ? shortTable(fo, foT, ['intended', 'lanes', 'vsPlainIntended', 'relIntended', 'relUnrelated']) : missing(['invest.forms'])}${ks && ksT ? shortTable(ks, ksT, ['intended', 'gainIntended', 'relIntended', 'relUnrelated']) : missing(['invest.keystones'])}`, !!(fo || ks));
+  add('forms', 'Forms and keystones', `${fo && foT ? fold(`Show the forms (${foT.rows.length} rows)`, shortTable(fo, foT, ['intended', 'lanes', 'vsPlainIntended', 'relIntended', 'relUnrelated'])) : missing(['invest.forms'])}${ks && ksT ? fold(`Show the keystones (${ksT.rows.length} rows)`, shortTable(ks, ksT, ['intended', 'gainIntended', 'relIntended', 'relUnrelated'])) : missing(['invest.keystones'])}`, !!(fo || ks));
 
   // (c) waves, games, threat, economy
   const wv = primary(b, 'progress.waves'), wvT = tableOf(wv, 'curve');
@@ -391,16 +395,16 @@ function findingsShort(b: ReportBundle, full: string): string {
     if (!fs.length) continue;
     const by = new Map<string, ReportFinding[]>();
     for (const f of fs) by.set(f.rule ?? 'other', [...(by.get(f.rule ?? 'other') ?? []), f]);
-    out.push(`<h3>${sevBadge(sev)} ${fs.length} finding${fs.length === 1 ? '' : 's'}</h3>`);
-    for (const [rule, xs] of [...by].sort((x, y) => y[1].length - x[1].length)) {
-      out.push(`<h4 class="rule"><b>${xs.length}</b> ${esc(title.get(rule) ?? rule)} <code class="meta">${esc(rule)}</code></h4>${xs.slice(0, PER).map((x) => findingBlock(x, 3)).join('')}${xs.length > PER ? `<p class="notes">${xs.length - PER} more of this check are in the full report.</p>` : ''}`);
-    }
+    const head = `<h3>${sevBadge(sev)} ${fs.length} finding${fs.length === 1 ? '' : 's'}</h3>`;
+    const body = [...by].sort((x, y) => y[1].length - x[1].length).map(([rule, xs]) => `<h4 class="rule"><b>${xs.length}</b> ${esc(title.get(rule) ?? rule)} <code class="meta">${esc(rule)}</code></h4>${findingBlock(xs[0], 3, 1)}${xs.length > 1 ? fold(`Show ${Math.min(PER, xs.length) - 1} more of this check`, xs.slice(1, PER).map((x) => findingBlock(x, 3, 1)).join('')) : ''}${xs.length > PER ? `<p class="notes">${xs.length - PER} more of this check are in the full report.</p>` : ''}`).join('');
+    // The serious findings are read first; the look findings fold away on a phone.
+    out.push(sev === 'serious' ? head + body : head + fold(`Show the ${fs.length} look finding${fs.length === 1 ? '' : 's'} (${by.size} check${by.size === 1 ? '' : 's'})`, body));
   }
   const notes = list.filter((f) => f.severity === 'note');
   if (notes.length) {
     const by = new Map<string, number>();
     for (const f of notes) by.set(f.rule ?? 'other', (by.get(f.rule ?? 'other') ?? 0) + 1);
-    out.push(`<h3>${sevBadge('note')} ${notes.length} notes, by check</h3><ul class="tight">${[...by].sort((x, y) => y[1] - x[1]).map(([r, k]) => `<li><b>${k}</b> ${esc(title.get(r) ?? r)} <code class="meta">${esc(r)}</code></li>`).join('')}</ul><p class="notes">Every note is in the full report (${esc(full)}).</p>`);
+    out.push(`<h3>${sevBadge('note')} ${notes.length} notes, by check</h3>${fold(`Show the counts per check (${by.size})`, `<ul class="tight">${[...by].sort((x, y) => y[1] - x[1]).map(([r, k]) => `<li><b>${k}</b> ${esc(title.get(r) ?? r)} <code class="meta">${esc(r)}</code></li>`).join('')}</ul>`)}<p class="notes">Every note is in the full report (${esc(full)}).</p>`);
   }
   if (!list.length) out.push('<p class="missingline">The findings file lists no finding.</p>');
   return out.join('');

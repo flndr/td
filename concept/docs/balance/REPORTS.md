@@ -93,14 +93,14 @@ per kind (on the report's configuration, the one with the most runs) and, in thi
    (`headlineGames`, `headlineClosest`, `headlineCounters`, `headlineForms`, `headlineLanes`, `headlineKeystones`,
    `headlineSynergy`, `headlineThreat`, `headlineGold`), never typed by hand; one whose table or columns are
    missing is left out, and the kinds not given are named in one line.
-2. The owner's table of guns against enemies (MATRIX's `owner-table`) as four compact heat maps of 6 guns by 13
-   enemies, level 20 plain first, then level 20 best form, level 40 plain, level 40 best form: the measured grade
+2. The owner's table of guns against enemies (MATRIX's `owner-table`) as four compact heat maps of 7 guns by 13
+   enemies (Arc and Beam share the owner's "Arc / Beam" column, Plasma has its own), level 20 plain first, then level 20 best form, level 40 plain, level 40 best form: the measured grade
    in bold (its colour follows it), the owner's grade as a small `◎` mark, then `✓` meets, `✓*` meets through the
    other gun of the shared Arc / Beam column, `✕▲` misses with the measurement above the owner's grade, `✕▼` below
    (with a dashed frame), `?` no verdict. The every-form table (`grades`) is named as in the full report. The
    elements against enemies follow as one compact heat map. The headline on the owner's table is computed from
    MATRIX's `verdicts` (meet, miss by one grade, by two or more, no verdict, per block and in all) and counts the
-   misses above and below the owner's grade from the owner-table: the grade is a rate relative to the six guns in
+   misses above and below the owner's grade from the owner-table: the grade is a rate relative to the seven guns in
    its block, so a miss above means the gun removes that enemy better than hoped compared with the other guns.
    A headline also names any form that does clearly better with other lanes than the game's default order
    (`invest.forms`, table `lane-orders`); the forms table shows each form's lanes.

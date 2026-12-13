@@ -374,7 +374,7 @@ function resultBlock(r: BenchmarkResult): string {
 
 /* ---------------- findings ---------------- */
 
-export function findingBlock(f: ReportFinding, maxFigures = Infinity): string {
+export function findingBlock(f: ReportFinding, maxFigures = Infinity, maxCmds = MAX_CMDS): string {
   const fields: [string, string][] = [];
   if (f.subject) fields.push(['subject', f.subject]);
   if (f.config) fields.push(['configuration', f.config]);
@@ -389,7 +389,7 @@ export function findingBlock(f: ReportFinding, maxFigures = Infinity): string {
   if (f.source) fields.push(['read from', f.source]);
   const more = f.figures.length > maxFigures ? `<li class="notes">${f.figures.length - maxFigures} more figure(s) in the full report</li>` : '';
   const figs = f.figures.length ? `<ul class="tight">${f.figures.slice(0, maxFigures).map((x) => `<li>${esc(x.label)}: <b>${esc(x.value)}</b>${x.provenance ? ` ${pvChip(x.provenance)}` : ''}${x.detail ? ` <span class="notes">${esc(x.detail)}</span>` : ''}</li>`).join('')}${more}</ul>` : '';
-  const cmds = f.commands.length ? `<p class="notes">To reproduce${f.commands.length > MAX_CMDS ? ` (the first ${MAX_CMDS} of ${f.commands.length} commands; all are in report.json)` : ''}:</p>${f.commands.slice(0, MAX_CMDS).map(cmdBlock).join('')}` : '<p class="notes">No reproduction command was given with this finding.</p>';
+  const cmds = f.commands.length ? `<p class="notes">To reproduce${f.commands.length > maxCmds ? ` (the first ${maxCmds === 1 ? 'command' : `${maxCmds} commands`} of ${f.commands.length}; all are in report.json)` : ''}:</p>${f.commands.slice(0, maxCmds).map(cmdBlock).join('')}` : '<p class="notes">No reproduction command was given with this finding.</p>';
   return `<div class="finding" data-severity="${esc(f.severity)}" data-row="${esc(`${f.title} ${f.text} ${f.rule ?? ''} ${f.subject ?? ''} ${f.scenario ?? ''} ${f.source ?? ''} ${f.side ?? ''} ${f.id}`)}">${sevBadge(f.severity)} <code class="meta">${esc(f.id)}</code><h4>${esc(f.title)}</h4>${f.text && f.text !== f.title ? `<p>${esc(f.text)}</p>` : ''}${figs}${fields.length ? `<dl>${fields.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : ''}${cmds}</div>`;
 }
 

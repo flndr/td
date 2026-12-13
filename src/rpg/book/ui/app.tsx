@@ -16,7 +16,7 @@ import { RenamesChapter } from './renames';
 import { ELEMENT_IDS, designedCount, elStub, elName } from '../elements';
 import { RENAMED_ON, RENAMES } from '../renames';
 
-/** "The seven weapons": the chapter's title counts the guns of the data. */
+/** The chapter's title counts the guns of the data. */
 const WEAPONS_TITLE = `The ${countWord(GUN_COUNT)} weapons`;
 
 interface Entry { id: string; label: string; depth: 0 | 1 | 2; note?: string }
@@ -109,7 +109,8 @@ function buildIndex(): Doc[] {
   for (const [id, m] of MECHS) {
     const owner = id.split('.')[0];
     const go = owner.includes('+') ? pairGo(owner as PairId) : () => jump((WEAPON_IDS as readonly string[]).includes(owner) ? `w-${owner}` : 'roster');
-    docs.push({ title: m.name, where: `Mechanic · ${m.from}`, body: mechText(m), go });
+    const gun = owner.split('+')[0] as WeaponId;
+    docs.push({ title: m.name, where: `Mechanic · ${m.from}`, body: mechText(m, [], (WEAPON_IDS as readonly string[]).includes(gun) ? W(gun)?.base : undefined), go });
   }
   docs.push(...elementDocs());
   for (const r of RENAMES) docs.push({ title: `${r.old} → ${r.now}`, where: `Renamed on ${RENAMED_ON}`, body: `${r.where} · ${r.why}`, go: () => jump('renamed') });

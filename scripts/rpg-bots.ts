@@ -27,7 +27,7 @@
 // element points (a pool of their own) branch by branch, each node to its last rank. The `human` policy gives every
 // other tower an element (the elements that are not stubs, in turn; `--elements=none` turns that off,
 // `--elements=<id>[,<id>]` gives only those, in turn: one element alone on the board).
-import { ELEMENT_IDS, LANES, PATHS, WEAPON_IDS, type ElementId, type LaneId, type WeaponId } from '../src/rpg/contract';
+import { ELEMENT_IDS, LANES, PATHS, type ElementId, type LaneId, type WeaponId } from '../src/rpg/contract';
 import { ELEMENTS, PAIRS, WEAPONS } from '../src/rpg/data';
 import { RULES } from '../src/rpg/data/rules';
 import { createTestFight, FIGHT_RULES, type FightTest, type MechanicImpl, type TowerView } from '../src/rpg/sim';
@@ -77,6 +77,9 @@ export interface BotPolicy {
 // first wave (src/rpg/balance/scenario/wish.ts, moved unchanged); re-exported here for the old scripts.
 export { READY_ELEMENTS, buildWish, defaultLanes, elementOrder, spendElement, spendWish, type BuildSpec, type Wish } from '../src/rpg/balance/scenario/wish';
 import { READY_ELEMENTS, buildWish, elementOrder, spendElement, spendWish, type Wish } from '../src/rpg/balance/scenario/wish';
+
+/** The six weapons the old bots play with (see secondOf). */
+const BOT_WEAPONS: readonly WeaponId[] = ['gunner', 'cannon', 'missile', 'railgun', 'arc', 'beam'];
 
 /** The board when wave `wave` was sent. */
 export interface WaveSample {
@@ -147,7 +150,9 @@ export const registry = (): readonly MechanicImpl<any>[] => REGISTRY;
 
 /** The second weapon a policy gives a primary: its own choice, or the first other weapon with a pairing. */
 const secondOf = (w: WeaponId, policy: BotPolicy, k = 0): WeaponId => {
-  const others = WEAPON_IDS.filter((o) => o !== w && PAIRS[`${w}+${o}`]);
+  // the old bots' own six weapons, by name: their runs are the lead's reference outputs and must not move when the
+  // game gains a gun (the balancing framework's policies are where a new gun is played)
+  const others = BOT_WEAPONS.filter((o) => o !== w && PAIRS[`${w}+${o}`]);
   return policy.secondary?.[w] ?? others[k % others.length];
 };
 

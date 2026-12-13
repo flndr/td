@@ -16,7 +16,8 @@ import { ST_EXPOSED, ST_LOCKED } from '../src/rpg/sim/contract';
 import { MECHANICS } from '../src/rpg/sim/mechanics/cannon';
 import { EXPLOSIVE, cannonExplosion, hitDamage } from '../src/rpg/sim/mechanics/cannon/shared';
 import type { WeaponId } from '../src/rpg/contract';
-import { PAIRS as ALL_PAIRS } from '../src/rpg/data';
+import { PAIRS as ALL_PAIRS, WEAPONS } from '../src/rpg/data';
+import { ALL_MECHANICS } from '../src/rpg/sim/mechanics';
 import { PAIRS, WEAPON } from '../src/rpg/data/weapons/cannon';
 import { TOUGH } from '../src/rpg/sim/rules';
 
@@ -937,5 +938,143 @@ describe('p:cannon: the rhythm band', () => {
     expect(attacks.length / T).toBeGreaterThanOrEqual(band.max - 0.1);
     const want = S(t, 'damage') * (S(t, 'rate') * 5) / band.max;
     for (const h of hitsOn(evs, tg, 'attack')) expect(plainOrCrit(t, h.amount, want)).toBe(true);
+  });
+});
+
+/* ====================================================================================================== */
+
+describe('cannon+plasma: Plasma Shells (with the Plasma mastery owner\'s plasma.lend, which pays the lent fields)', () => {
+  const LEND = ALL_MECHANICS.filter((m) => m.id === 'plasma.lend');
+  const CRATER = 'x:cannon+plasma/crater-field';
+  const MOLTEN = 'x:cannon+plasma/molten-core';
+  /** A base of the Cannon's data or of Plasma's lent stats (the second weapon's tree). */
+  const baseAny = (stat: string): number => [...WEAPONS.plasma.secondary.stats, ...WEAPON.stats, ...PAIRS.flatMap((p) => p.stats)].find((x) => x.id === stat)?.base ?? WEAPON.base[stat] ?? 0;
+  const setup = (...nodes: string[]) => {
+    const f = fight(LEND);
+    const t = tower(f);
+    second(f, t, 'plasma');
+    buy(f, t, ...nodes);
+    return { f, t };
+  };
+  const fieldHits = (evs: FightEvent[], e: EnemyView, name: string) => hitsOn(evs, e, 'zone').filter((h) => h.name === name);
+
+  test('gateway: every blast leaves a crater field as wide as the blast for lendTime, lendShare of the shell a second, x2.5 to shields', () => {
+    const { f, t } = setup();
+    expect(t.sheet.has['cannon+plasma.crater']).toBe(true);
+    expect(t.sheet.has['plasma.lend']).toBe(true);
+    foe(f, 8);
+    const by = foe(f, 7.7);
+    const sh = f.spawn('mite', { d: 8.2, off: 0, hp: 1e9, speed: 0, armor: 0, shield: 1e12 });
+    const r = units(S(t, 'cannon.blastRadius')) * S(t, 'cannon+plasma.width') / 100;
+    let laid = 0;
+    const evs: FightEvent[] = [];
+    for (let i = 0; i < 60 * 4; i++) {
+      f.step();
+      for (const e of f.drainEvents()) evs.push({ ...e });
+      for (const z of f.fields) if (z.look === 'cannon+plasma.crater') {
+        laid++;
+        expect(z.r).toBeCloseTo(r, 9);
+        expect(z.until - z.born).toBeCloseTo(S(t, 'plasma.lendTime'), 6);
+        // in the crater: where a shell's blast went off
+        expect(of(evs, 'explosion', 'cannon.blast').some((x) => Math.hypot(z.x - x.x, z.y - x.y) < 1e-6)).toBe(true);
+      }
+    }
+    expect(laid).toBeGreaterThan(0);
+    expect(S(t, 'cannon+plasma.width')).toBe(baseAny('cannon+plasma.width'));
+    expect(S(t, 'plasma.lendShare')).toBe(baseAny('plasma.lendShare'));
+    const tick = S(t, 'damage') * S(t, 'plasma.lendShare') / 100 * DOT_TICK;
+    const fh = fieldHits(evs, by, 'cannon+plasma.crater');
+    expect(fh.length).toBeGreaterThan(3);
+    for (const h of fh) expect(h.amount).toBeCloseTo(tick, 6);
+    // one field's damage per enemy per quarter second, however many craters overlap (the stacking rule)
+    expect(new Set(fh.map((h) => h.time)).size).toBe(fh.length);
+    // against a shield: x lendShield, whatever the Cannon's own x1
+    const fs = fieldHits(evs, sh, 'cannon+plasma.crater');
+    expect(fs.length).toBeGreaterThan(0);
+    for (const h of fs) expect(h.amount).toBeCloseTo(tick * S(t, 'plasma.lendShield'), 6);
+  });
+
+  test('lane: the crater field grows by its steps, read from the data', () => {
+    for (let r = 1; r <= 5; r++) {
+      const { t } = setup(...times(r, 'x:cannon+plasma/lane'));
+      expect(S(t, 'plasma.lendShare')).toBe(baseAny('plasma.lendShare') + modOf('x:cannon+plasma/lane', 'plasma.lendShare', r));
+    }
+    const { f, t } = setup(...times(5, 'x:cannon+plasma/lane'));
+    foe(f, 8);
+    const by = foe(f, 7.7);
+    const fh = fieldHits(collect(f, 3), by, 'cannon+plasma.crater');
+    expect(fh.length).toBeGreaterThan(0);
+    for (const h of fh) expect(h.amount).toBeCloseTo(S(t, 'damage') * S(t, 'plasma.lendShare') / 100 * DOT_TICK, 6);
+  });
+
+  test('Crater Field: craters last longer and are wider, the blast is weaker; its bar makes them hotter', () => {
+    const { f, t } = setup(CRATER, ...times(2, 'x:cannon+plasma/deep-craters'));
+    expect(S(t, 'plasma.lendTime')).toBeCloseTo(baseAny('plasma.lendTime') + modOf(CRATER, 'plasma.lendTime'), 9);
+    expect(S(t, 'cannon+plasma.width')).toBeCloseTo(baseAny('cannon+plasma.width') * (1 + modOf(CRATER, 'cannon+plasma.width') / 100), 9);
+    expect(S(t, 'cannon.blast')).toBeCloseTo(WEAPON.base['cannon.blast'] * modOf(CRATER, 'cannon.blast'), 9);
+    expect(S(t, 'plasma.lendShare')).toBe(baseAny('plasma.lendShare') + modOf('x:cannon+plasma/deep-craters', 'plasma.lendShare', 2));
+    foe(f, 8);
+    let seen = 0;
+    for (let i = 0; i < 60 * 3; i++) {
+      f.step(); f.drainEvents();
+      for (const z of f.fields) if (z.look === 'cannon+plasma.crater') {
+        seen++;
+        expect(z.r).toBeCloseTo(units(S(t, 'cannon.blastRadius')) * S(t, 'cannon+plasma.width') / 100, 9);
+        expect(z.until - z.born).toBeCloseTo(S(t, 'plasma.lendTime'), 6);
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+
+  test('Molten Core: a shell that lands on an enemy leaves its field riding on it for coreTime at coreStrength; its bar adds strength', () => {
+    const { f, t } = setup(MOLTEN, ...times(5, 'x:cannon+plasma/molten-heat'));
+    expect(t.sheet.has['cannon+plasma.molten']).toBe(true);
+    expect(S(t, 'cannon.blastRadius')).toBeCloseTo(WEAPON.base['cannon.blastRadius'] * modOf(MOLTEN, 'cannon.blastRadius'), 9);
+    expect(S(t, 'cannon+plasma.coreStrength')).toBeCloseTo(baseAny('cannon+plasma.coreStrength') + modOf('x:cannon+plasma/molten-heat', 'cannon+plasma.coreStrength', 5), 9);
+    const tg = foe(f, 7, { speed: 0.3 });
+    const evs: FightEvent[] = [];
+    let rode = 0;
+    for (let i = 0; i < 60 * 4; i++) {
+      f.step();
+      for (const e of f.drainEvents()) evs.push({ ...e });
+      for (const z of f.fields) {
+        expect(z.look).not.toBe('cannon+plasma.crater');
+        if (z.look !== 'cannon+plasma.molten' || f.time >= z.until) continue;
+        rode++;
+        expect(Math.hypot(z.x - tg.x, z.y - tg.y)).toBeLessThan(1e-6);
+        expect(z.until - z.born).toBeCloseTo(S(t, 'cannon+plasma.coreTime'), 6);
+        expect(z.r).toBeCloseTo(units(S(t, 'cannon.blastRadius')) * S(t, 'cannon+plasma.width') / 100, 9);
+      }
+    }
+    expect(rode).toBeGreaterThan(0);
+    const fh = fieldHits(evs, tg, 'cannon+plasma.molten');
+    expect(fh.length).toBeGreaterThan(3);
+    for (const h of fh) expect(h.amount).toBeCloseTo(S(t, 'damage') * S(t, 'plasma.lendShare') / 100 * S(t, 'cannon+plasma.coreStrength') * DOT_TICK, 6);
+  });
+
+  test('a Cannon without Plasma as its second weapon lays no plasma field', () => {
+    for (const sec of [null, 'gunner'] as const) {
+      const f = fight();
+      const t = tower(f);
+      if (sec) second(f, t, sec);
+      expect(Object.keys(t.sheet.has).some((m) => m.startsWith('cannon+plasma') || m.startsWith('plasma.'))).toBe(false);
+      foe(f, 8); foe(f, 7.7);
+      const evs = collect(f, 3);
+      expect(f.fields.length).toBe(0);
+      expect(evs.some((e) => e.name.startsWith('cannon+plasma') || e.name.startsWith('plasma.'))).toBe(false);
+    }
+  });
+
+  test('cannon+plasma synergy builds fight a crowd with every weapon\'s mechanics (the real registry)', () => {
+    for (const nodes of [[CLUSTER, ...times(5, 'x:cannon+plasma/lane'), CRATER, ...times(5, 'x:cannon+plasma/deep-craters')], [HEAVY, ...times(5, 'x:cannon+plasma/lane'), MOLTEN, ...times(5, 'x:cannon+plasma/molten-heat')]]) {
+      const f = createTestFight({ seed: 5, waypoints: LANE, startGold: 1e7 });
+      const t = tower(f);
+      second(f, t, 'plasma');
+      buy(f, t, ...nodes);
+      for (let k = 0; k < 12; k++) f.spawn('mite', { d: 5 + k * 0.25, hp: 2e4, speed: 0.2, off: ((k % 3) - 1) * 0.15, shield: 5e3 });
+      const evs = collect(f, 10);
+      expect(evs.some((e) => (e.type === 'hit' || e.type === 'crit') && e.cause === 'zone' && e.name.startsWith('cannon+plasma.'))).toBe(true);
+      expect(f.stats.kills).toBeGreaterThan(0);
+    }
   });
 });

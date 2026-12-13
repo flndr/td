@@ -20,6 +20,8 @@ import {
 import type { Mod, NodeDef, NodeId, StatDef, WeaponId } from '../src/rpg/contract';
 import { PAIRS, WEAPONS } from '../src/rpg/data';
 import { MECHANICS as RAILGUN } from '../src/rpg/sim/mechanics/railgun';
+import { MECHANICS as PLASMA_MECHS } from '../src/rpg/sim/mechanics/plasma';
+import { FIELD_TICK } from '../src/rpg/sim/mechanics/plasma/shared';
 import { LIMITS } from '../src/rpg/sim/rules';
 
 /* ---------------------------------------------------------------- the data (tests read balance numbers here) */
@@ -853,5 +855,132 @@ describe('registry', () => {
     collect(f, 60 * 3);
     expect(performance.now() - t0).toBeLessThan(5000);
     expect(f.stats.dealt).toBeGreaterThan(0);
+  });
+});
+
+/* ---------------------------------------------------------------- railgun+plasma: Plasma Slugs */
+// Plasma's lent fields are laid by this pairing (mechanics/railgun/plasma.ts) with lendField and paid by plasma.lend
+// (the Plasma folder's, mechanics/plasma): the fights here register both.
+
+describe('railgun+plasma: Plasma Slugs', () => {
+  const pl = PLASMA_MECHS;
+  const gate = PAIRS['railgun+plasma']!.gateway;
+  const gateMod = (stat: string, op: Mod['op'] = 'add') => gate.mods!.find((m) => m.stat === stat && m.op === op)!.value;
+  /** Field damage an enemy takes in one payment of a field of `share` % of the slug. */
+  const tick = (s: Record<string, number>, share: number) => s.damage * share / 100 * FIELD_TICK;
+  const zoneHits = (evs: FightEvent[], id: number, name: string) => plain(evs, id).filter((h) => h.cause === 'zone' && h.name === name);
+  const plasmaZones = (f: FightTest, look: string) => f.fields.filter((z) => z.look === look);
+
+  test('the gateway: slugs take shields at x1 (not x0.5); every enemy pierced stands in a lent field of plasma.lendShare of the slug a second, x plasma.lendShield to shields, for plasma.lendTime', () => {
+    const { f, t } = build('railgun', { secondary: 'plasma', extra: pl });
+    const s = t.sheet.stats;
+    expect(t.sheet.has['railgun+plasma.sheath']).toBe(true);
+    expect(t.sheet.has['plasma.lend']).toBe(true);
+    expect(s.shieldMult).toBe(baseOf('shieldMult') + gateMod('shieldMult'));
+    expect(s.shieldMult).toBe(1);
+    expect(s['plasma.lendShare']).toBe(baseOf('plasma.lendShare') + gateMod('plasma.lendShare'));
+    const col = column(f, 3, { gap: 0.75 });                 // further apart than a field's radius: a field each
+    const bare = foe(f, TX - 0.35, 10.6);                    // beside the line, inside the first two fields
+    const sh = f.spawn('mite', { d: 10.6 + 0.8, off: -0.35, hp: 1e9, speed: 0, armor: 0, shield: 1e7 });   // the other side
+    const evs = collect(f, 30);
+    const fields = plasmaZones(f, 'railgun+plasma.sheath');
+    expect(fields.length).toBe(3);
+    for (let k = 0; k < 3; k++) {
+      expect(fields.some((z) => near(z.x, col[k].x) && near(z.y, col[k].y) && near(z.r, units(s['plasma.lendRadius'])))).toBe(true);
+    }
+    const born = fields[0].born;
+    for (const z of fields) expect(near(z.until - born, s['plasma.lendTime'])).toBe(true);
+    const hb = zoneHits(evs, bare.id, 'railgun+plasma.sheath');
+    expect(hb.length).toBeGreaterThan(0);
+    for (const h of hb) expect(near(h.amount, tick(s, s['plasma.lendShare']))).toBe(true);
+    expect(hb.every((h) => h.source === 'secondary')).toBe(true);
+    // one tower's fields do not add up: the bare enemy stands in two, and takes one payment a time
+    expect(new Set(hb.map((h) => h.time)).size).toBe(hb.length);
+    const hs = zoneHits(evs, sh.id, 'railgun+plasma.sheath');
+    expect(hs.length).toBeGreaterThan(0);
+    for (const h of hs) expect(near(h.amount, tick(s, s['plasma.lendShare']) * s['plasma.lendShield'])).toBe(true);
+  });
+
+  test('the gateway: a shield takes the slug at full damage, not half', () => {
+    const { f, t } = build('railgun', { secondary: 'plasma', extra: pl });
+    const s = t.sheet.stats;
+    const e = f.spawn('mite', { d: 11.8, off: 0, hp: 1e9, speed: 0, armor: 0, shield: 1e7 });
+    const hs = anyHits(collect(f, 30), e.id).filter((h) => h.cause === 'attack');
+    expect(hs.length).toBe(1);
+    expect(near(hs[0].amount, crit(hs[0], s.damage, s))).toBe(true);
+  });
+
+  test('the gateway: a packed column is not paved field by field: every enemy pierced stands within a field\'s radius of one', () => {
+    const { f, t } = build('railgun', { secondary: 'plasma', extra: pl });
+    const r = units(t.sheet.stats['plasma.lendRadius']);
+    const col = column(f, 3, { gap: 0.3 });
+    collect(f, 5);
+    const fields = plasmaZones(f, 'railgun+plasma.sheath');
+    expect(fields.length).toBeLessThan(col.length);
+    for (const e of col) expect(fields.some((z) => Math.hypot(z.x - e.x, z.y - e.y) <= r + 1e-9)).toBe(true);
+  });
+
+  test('the lane: pierced fields +plasma.lendShare a step', () => {
+    const s = build('railgun', { level: 13, secondary: 'plasma', extra: pl, nodes: times(5, 'x:railgun+plasma/lane') }).t.sheet.stats;
+    expect(s['plasma.lendShare']).toBe(baseOf('plasma.lendShare') + gateMod('plasma.lendShare') + modOf('x:railgun+plasma/lane', 'plasma.lendShare'));
+  });
+
+  test('Plasma Wake: the slug\'s whole line holds a field of railgun+plasma.wake of the slug a second for railgun+plasma.wakeTime, x plasma.lendShield to shields; damage x0.7; its bar adds to it', () => {
+    const { f, t } = synergy('plasma', 'plasma-wake', times(5, 'x:railgun+plasma/hot-wake'), pl);
+    const s = t.sheet.stats;
+    expect(s['railgun+plasma.wake']).toBe(modOf('x:railgun+plasma/plasma-wake', 'railgun+plasma.wake') + modOf('x:railgun+plasma/hot-wake', 'railgun+plasma.wake'));
+    expect(modOf('x:railgun+plasma/plasma-wake', 'damage', 'mul')).toBe(0.7);
+    const col = column(f, 1);
+    const beyond = foe(f, TX, 9);                            // on the line, far beyond the target (the slug pierces it too)
+    const evs = collect(f, 40);
+    const wake = plasmaZones(f, 'railgun+plasma.wake');
+    expect(wake.length).toBe(1);
+    const z = wake[0];
+    expect(z.line).toBe(true);
+    expect(near(z.x, t.x) && near(z.y, t.y)).toBe(true);                         // from the tower ...
+    const R = units(s.range);
+    expect(near(Math.hypot(z.x1 - t.x, z.y1 - t.y), R, 1e-4)).toBe(true);      // ... to the end of range
+    expect(near(z.until - z.born, s['railgun+plasma.wakeTime'])).toBe(true);
+    const hb = zoneHits(evs, beyond.id, 'railgun+plasma.wake');
+    expect(hb.length).toBeGreaterThan(0);
+    for (const h of hb) expect(near(h.amount, tick(s, s['railgun+plasma.wake']))).toBe(true);
+    // on the target the stronger of its two fields counts: the wake (40 and more) over the pierced field
+    const ht = plain(evs, col[0].id).filter((h) => h.cause === 'zone');
+    expect(ht.length).toBeGreaterThan(0);
+    expect(ht.every((h) => h.name === 'railgun+plasma.wake')).toBe(true);
+  });
+
+  test('Disruptor Slug: shields take x2 from slugs and a shield a slug breaks stays down railgun+plasma.disrupt; one pierce fewer; its bar adds to it', () => {
+    const { f, t } = synergy('plasma', 'disruptor-slug', times(5, 'x:railgun+plasma/deep-disruption'), pl);
+    const s = t.sheet.stats;
+    expect(s.shieldMult).toBe((baseOf('shieldMult') + gateMod('shieldMult')) * modOf('x:railgun+plasma/disruptor-slug', 'shieldMult', 'mul'));
+    expect(s.shieldMult).toBe(2);
+    expect(s['railgun.pierce']).toBe(baseOf('railgun.pierce') - 1);
+    expect(near(s['railgun+plasma.disrupt'], modOf('x:railgun+plasma/disruptor-slug', 'railgun+plasma.disrupt') + modOf('x:railgun+plasma/deep-disruption', 'railgun+plasma.disrupt'))).toBe(true);
+    const weak = f.spawn('mite', { d: 11.8, off: 0, hp: 1e9, speed: 0, armor: 0, shield: 100 });     // broken by the first slug
+    const hard = f.spawn('mite', { d: 11.4, off: 0, hp: 1e9, speed: 0, armor: 0, shield: 1e9 });     // never broken
+    const evs = collect(f, 2);
+    const h = anyHits(evs, weak.id).filter((x) => x.cause === 'attack');
+    expect(h.length).toBe(1);
+    const w = f.enemy(weak.id)!;
+    expect(w.shield).toBe(0);
+    expect(w.disrupted ?? 0).toBeGreaterThan(s['railgun+plasma.disrupt'] - 0.1);
+    expect(w.disrupted ?? 0).toBeLessThanOrEqual(s['railgun+plasma.disrupt']);
+    expect(f.enemy(hard.id)!.disrupted ?? 0).toBe(0);
+  });
+
+  test('without Plasma as its second weapon the Railgun is the same gun: same sheet, same fight, whether Plasma\'s mechanics are registered or not', () => {
+    for (const secondary of [undefined, 'cannon'] as (WeaponId | undefined)[]) {
+      const a = build('railgun', { secondary, level: 20 });
+      const b = build('railgun', { secondary, level: 20, extra: pl });
+      expect(b.t.sheet.stats).toEqual(a.t.sheet.stats);
+      expect(b.t.sheet.stats.shieldMult).toBe(baseOf('shieldMult'));
+      expect(Object.keys(b.t.sheet.has).some((k) => k.startsWith('plasma') || k.startsWith('railgun+plasma'))).toBe(false);
+      const run = (x: Setup) => { column(x.f, 3, { gap: 0.6, hp: 2e4 }); x.f.spawn('mite', { d: 11, off: 0.3, hp: 1e9, speed: 0, armor: 0, shield: 500 }); return collect(x.f, 60 * 4); };
+      const ea = run(a), eb = run(b);
+      expect(eb).toEqual(ea);
+      expect(b.f.fields.length).toBe(0);
+      expect(b.f.stateHash?.()).toBe(a.f.stateHash?.());
+    }
   });
 });

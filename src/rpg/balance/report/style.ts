@@ -111,6 +111,11 @@ ul.tight li{margin:2px 0}
 .sev-look i{color:var(--serious)}
 .sev-medium i,.sev-major i,.sev-moderate i{color:var(--serious)}
 .sev-low i,.sev-minor i{color:var(--warn)}
+.finding,ol.heads,main p,main li,main dd,main h3,main h4{overflow-wrap:anywhere}
+main .scroll p,main .scroll li{overflow-wrap:normal}
+details.fold{margin:6px 0}details.fold>summary{cursor:pointer;font-size:14px;font-weight:600;padding:8px 10px;border:1px solid var(--axis);border-radius:8px;background:var(--page);list-style-position:inside}
+details.fold[open]>summary{margin-bottom:6px}
+nav.toc{max-width:100vw}
 .finding{border:1px solid var(--ring);border-radius:8px;padding:8px 10px;margin:8px 0}
 .finding h4{margin:4px 0;font-size:14.5px}
 .finding dl{display:grid;grid-template-columns:max-content 1fr;gap:2px 10px;font-size:13px;margin:6px 0}
@@ -181,6 +186,11 @@ for(var i=0;i<tb.length;i++)tb[i].addEventListener('click',function(){setTheme(t
 var saved=null;try{saved=localStorage.getItem('bfg-report-theme');}catch(e){}
 if(saved&&saved!=='auto'){root.setAttribute('data-theme',saved);}
 for(var i=0;i<tb.length;i++)tb[i].setAttribute('aria-pressed',String(tb[i].getAttribute('data-t')===(saved||'auto')));
+// folds: open on a desktop, folded on a phone; a section link opens the folds of its section
+if(window.matchMedia&&window.matchMedia('(max-width: 700px)').matches)d.querySelectorAll('details[data-fold]').forEach(function(x){x.open=false;});
+function openTo(id){var t=id&&d.getElementById(id);if(!t)return;t.querySelectorAll('details[data-fold]').forEach(function(x){x.open=true;});var p=t.closest&&t.closest('details[data-fold]');if(p)p.open=true;}
+d.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^="#"]');if(a)openTo(a.getAttribute('href').slice(1));});
+if(location.hash)openTo(location.hash.slice(1));
 // lazy rows: tables with many rows carry their cells as JSON; the rows are built when the table is shown
 var GL={target:'\u25CE'};
 function lzCell(col,c){var cls=[];if(c.h)cls.push('hc '+c.h);if(col.p==='target')cls.push('pt');else if(col.p==='hypothesis')cls.push('ph');if(c.m===0)cls.push('miss');if(col.t)cls.push('t');

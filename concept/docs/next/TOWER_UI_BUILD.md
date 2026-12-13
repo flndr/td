@@ -419,7 +419,6 @@ lastAim: Map<WeaponId, TargetMode>;  // weapon -> the aim chosen last in this ru
 export function noteBought(tower: number, node: NodeId): void;  // sets run.lastBought, and run.lastLane when
                                                                  // the node is a lane: SKILLS calls it on every buy
 export function noteAim(weapon: WeaponId, m: TargetMode): void;  // the card calls it
-export const aimGrid: Signal<number | null>;   // "All nine" open for this tower (CARD's)
 // targetPicker (as before) now means: the card's Aim row is showing for this tower
 ```
 

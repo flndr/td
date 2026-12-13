@@ -6,7 +6,7 @@
 // this tower over", changing or removing the element.
 import type { ComponentChildren, JSX } from 'preact';
 import type { Signal } from '@preact/signals';
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { ELEMENT_IDS, WEAPON_IDS, type ElementDef, type ElementId, type NodeDef, type NodeId, type Offer, type TowerBuild, type WeaponId } from '../contract';
 import { ELEMENTS, RULES, WEAPONS } from '../data';
 import { elementOptions, offer, secondaryOptions, treeNodes } from '../model';
@@ -198,15 +198,23 @@ function Lanes({ gold, next }: { gold: NodeId | null; next: boolean }): JSX.Elem
   const b = ui.build.value;
   const sh = shapeOf(b.weapon)!;
   const free = ui.sheet.value.pointsFree;
+  // on a narrow screen with long step texts the four rows and a two-line hint do not fit: the hint keeps its
+  // second sentence only (one line), so nothing is ever cut
+  const hint = useRef<HTMLParagraphElement>(null);
+  const [tight, setTight] = useState(false);
+  useLayoutEffect(() => {
+    const body = hint.current?.parentElement;
+    if (body && !tight && body.scrollHeight > body.clientHeight + 0.5) setTight(true);
+  });
   return (
     <>
       {sh.lanes.map((n) => (
         <Bar key={n.id} n={n} colour={LANE_COLOUR[n.lane ?? 'spread']} icon={<LaneIcon lane={n.lane ?? 'spread'} />} name={n.name} gold={gold === n.id} />
       ))}
-      <p class="sk-hint">
-        {free > 0 ? <><b>Gold frame:</b> your last pick. Tap + for one step, hold + to keep going.</>
-          : next ? <>No points left on this tower. <b>Next</b> takes you to the nearest tower with something to spend.</>
-          : 'No points left. A point comes with every level: fight, or train with gold.'}
+      <p class="sk-hint" ref={hint}>
+        {free > 0 ? tight ? 'Tap + for one step, hold + to keep going.' : <><b>Gold frame:</b> your last pick. Tap + for one step, hold + to keep going.</>
+          : next ? tight ? <>No points left. <b>Next</b> finds a tower with some.</> : <>No points left on this tower. <b>Next</b> takes you to the nearest tower with something to spend.</>
+          : tight ? 'No points left. Each level brings one.' : 'No points left. A point comes with every level: fight, or train with gold.'}
       </p>
     </>
   );

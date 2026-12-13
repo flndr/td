@@ -2,7 +2,7 @@
 // open below it): pause and speed act on the first tap, whatever else is open. The gold is a button: its sheet
 // "Train every tower" opens over the dock with the two ways and their sums before anything is spent.
 import type { JSX } from 'preact';
-import { signal } from '@preact/signals';
+import { effect, signal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
 import { IcCoin, IcCross, IcGate, IcPause, IcPlay, gateNum, gold, short } from './common';
 import {
@@ -124,7 +124,15 @@ const holder = (): string => {
   const m = mode.value;
   return `${selected.value}|${selectedEnemy.value}|${m.kind}|${drag.value ? 1 : 0}|${screensOpen.value ? 1 : 0}|${userPaused.value ? 1 : 0}|${result.value ? 1 : 0}`;
 };
-let openedOver = '';
+let lastHolder = '';
+// whatever else takes the dock or the screen closes the sheet (a tower or an enemy tapped, a weapon taken, the
+// skills, the pause card, the end of the run)
+effect(() => {
+  const h = holder();
+  if (h === lastHolder) return;
+  lastHolder = h;
+  if (goldOpen.peek()) goldOpen.value = false;
+});
 
 function toggleGold(): void {
   if (goldOpen.value) { goldOpen.value = false; bump(); return; }
@@ -132,7 +140,6 @@ function toggleGold(): void {
   if (!r || r.fight.over) return;
   // a weapon in the hand or a move goes: the sheet's taps are its own
   if (mode.value.kind !== 'none' || drag.value) cancelPlacing();
-  openedOver = holder();
   goldOpen.value = true;
   bump();
 }
@@ -141,9 +148,7 @@ function toggleGold(): void {
 export function GoldSheet(): JSX.Element | null {
   void rev.value;
   const r = run;
-  const open = goldOpen.value && !!r && !r.fight.over && holder() === openedOver;
-  useEffect(() => { if (goldOpen.value && !open) goldOpen.value = false; });
-  if (!open || !r) return null;
+  if (!goldOpen.value || !r || r.fight.over) return null;
   return <GoldBody />;
 }
 
@@ -160,9 +165,12 @@ function GoldBody(): JSX.Element {
     ui('buy');
     if (!x.ok) return;
     const { towers, levels, cost } = x;
-    say(way === 'each'
+    const text = way === 'each'
       ? `${towers === 1 ? 'One tower' : `${towers} towers`} trained one level for ${gold(cost)} gold: one point each.`
-      : `${levels} ${levels === 1 ? 'level' : 'levels'} on ${towers === 1 ? 'one tower' : `${towers} towers`} for ${gold(cost)} gold, the lowest first.`, 'gold', undefined, 3.2);
+      : `${levels} ${levels === 1 ? 'level' : 'levels'} on ${towers === 1 ? 'one tower' : `${towers} towers`} for ${gold(cost)} gold, the lowest first.`;
+    // after the fight's level-ups of this training are told (the board tells them on its next frame), so that the
+    // sum is what stays on the line
+    requestAnimationFrame(() => requestAnimationFrame(() => say(text, 'gold', undefined, 3.2)));
     goldOpen.value = false;
     bump();
   };

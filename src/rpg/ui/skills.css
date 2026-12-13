@@ -6,7 +6,7 @@
   --text: #eaf0fa; --muted: #9fabc4; --muted2: #74809b;
   --cyan: #2fe0ff; --gold: #ffc940; --good: #6fe39a; --bad: #ff8a99; --sec: #c27cff;
   position: absolute; left: 0; right: 0; bottom: calc(var(--sab, 0px) + 109px); height: 280px; z-index: 30;
-  display: flex; flex-direction: column; gap: 5px; padding: 6px;
+  display: flex; flex-direction: column; gap: 4px; padding: 5px 6px;
   color: var(--text); font-family: 'Chakra Petch', ui-rounded, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   font-size: 14px; line-height: 1.35; font-weight: 500; text-align: left;
   background: linear-gradient(180deg, #101b33, #0a1324); border-top: 1.5px solid var(--edge2);
@@ -35,10 +35,10 @@
 .sk-tab em.is-gold { color: var(--gold); } .sk-tab em.is-el { color: var(--c); } .sk-tab em.is-ok { color: var(--good); } .sk-tab em.is-sec { color: var(--sec); }
 .sk-more b { font-size: 14px; letter-spacing: 0.1em; line-height: 0.9; }
 
-.sk-body { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 4px; }
+.sk-body { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 3px; }
 
 /* one bar: lanes, upgrades, the pairing, the synergy (the Build screen's row, re-cut) */
-.sk-drawer button.sk-bar { --c: var(--good); flex: none; min-height: 44px; display: grid; grid-template-columns: 32px minmax(0, 1fr) 50px; align-items: center; gap: 6px; padding: 2px 0 2px 5px; border-radius: 10px; border: 1.5px solid var(--edge); background: linear-gradient(180deg, #131f37, #0d1729); }
+.sk-drawer button.sk-bar { --c: var(--good); flex: none; min-height: 44px; display: grid; grid-template-columns: 32px minmax(0, 1fr) 50px; align-items: center; gap: 6px; padding: 1px 0 1px 5px; border-radius: 10px; border: 1.5px solid var(--edge); background: linear-gradient(180deg, #131f37, #0d1729); }
 .sk-ic { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; color: var(--c); background: #0a1322; }
 .sk-ic svg { width: 20px; height: 20px; }
 .sk-mid { display: grid; gap: 2px; min-width: 0; }
@@ -49,7 +49,7 @@
 .sk-pips { flex: 1; min-width: 40px; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; }
 .sk-pips i { height: 5px; border-radius: 2px; background: #2a3550; }
 .sk-pips i.on { background: var(--c); box-shadow: 0 0 5px var(--c); }
-.sk-plus { height: 40px; margin-right: 2px; border-radius: 9px; display: grid; place-items: center; font-size: 22px; line-height: 1; font-weight: 700; color: #0b1018; background: var(--c); white-space: nowrap; }
+.sk-plus { height: 38px; margin-right: 2px; border-radius: 9px; display: grid; place-items: center; font-size: 22px; line-height: 1; font-weight: 700; color: #0b1018; background: var(--c); white-space: nowrap; }
 .sk-bar.is-full .sk-plus, .sk-bar.is-poor .sk-plus, .sk-br.is-full .sk-plus, .sk-br.is-poor .sk-plus { background: none; color: var(--c); border: 1.5px solid color-mix(in srgb, var(--c) 45%, transparent); font-size: 11px; letter-spacing: 0.06em; }
 .sk-bar.is-poor, .sk-br.is-poor { opacity: 0.6; }
 .sk-drawer button.sk-bar.is-gold { border-color: var(--gold); box-shadow: 0 0 10px rgba(255, 201, 64, 0.3); }
@@ -57,7 +57,7 @@
 @keyframes sk-glow { 50% { box-shadow: 0 0 12px var(--c); } }
 .sk-drawer button.sk-bar:active, .sk-drawer button.sk-br:active { filter: brightness(1.2); }
 
-.sk-hint { font-size: 11.5px; line-height: 1.3; color: var(--muted); padding: 1px 2px 0; }
+.sk-hint { font-size: 11.5px; line-height: 1.25; color: var(--muted); padding: 0 2px; }
 .sk-hint b { color: var(--gold); }
 .sk-say { font-size: 12px; line-height: 1.3; color: var(--text); min-height: 47px; padding: 0 2px; overflow: hidden; }
 .sk-say.is-short { min-height: 32px; }
@@ -112,10 +112,10 @@
 .sk-elhead { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--c); padding: 0 2px; min-height: 20px; min-width: 0; }
 .sk-elhead b { white-space: nowrap; }
 .sk-elhead span { color: var(--muted); font-size: 11.5px; margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.sk-drawer button.sk-br { flex: none; height: 56px; display: grid; grid-template-columns: minmax(0, 1fr) 50px; align-items: center; gap: 6px; padding: 0 0 0 8px; border-radius: 10px; border: 1.5px solid var(--edge); background: linear-gradient(180deg, #131f37, #0d1729); }
-.sk-br-t { display: grid; gap: 3px; min-width: 0; }
+.sk-drawer button.sk-br { flex: none; min-height: 56px; display: grid; grid-template-columns: minmax(0, 1fr) 50px; align-items: center; gap: 6px; padding: 0 0 0 8px; border-radius: 10px; border: 1.5px solid var(--edge); background: linear-gradient(180deg, #131f37, #0d1729); }
+.sk-br-t { display: grid; gap: 2px; min-width: 0; padding: 2px 0; }
 .sk-br-t b { font-size: 12.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--c); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sk-br-t em { font-style: normal; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sk-br-t em { font-style: normal; font-size: 11.5px; line-height: 1.2; color: var(--muted); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .sk-nodes { display: flex; gap: 3px; }
 .sk-nodes i { flex-basis: 0; height: 5px; border-radius: 2px; background: #2a3550; position: relative; overflow: hidden; }
 .sk-nodes i::after { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: var(--f, 0%); background: var(--c); }

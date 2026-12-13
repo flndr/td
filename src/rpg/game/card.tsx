@@ -107,9 +107,18 @@ function SkillsButton({ t }: { t: TowerView }): JSX.Element {
   return (
     <button type="button" class={`rg-btn rg-c-skl${n.any ? ' rg-gold' : ''}`} aria-expanded="false"
       aria-label={`Skills: ${n.reason || 'lanes, form, element'}`} onClick={() => toggleScreens(t.id)}>
-      <span class="rg-2l"><b>{mark}Skills</b><em>{n.reason || 'Lanes, form, element'}</em></span>
+      <span class="rg-2l"><b>{mark}Skills</b><em>{line2(n)}</em></span>
     </button>
   );
+}
+
+/** The Skills button's second line: the reason, without the number the first line already shows (a 98 px button
+ *  holds "points to spend", not "12 points to spend"). */
+function line2(n: ReturnType<typeof towerNeeds>): string {
+  if (!n.reason) return 'Lanes, form, element';
+  if (n.choice === null && n.points > 0) return 'points to spend';
+  if (n.choice === null && !n.elementReady && n.elementPoints > 0) return n.elementPoints === 1 ? 'element point' : 'element points';
+  return n.reason;
 }
 
 /** One level for gold; held, it keeps training (the hold hook of ui/hold.ts) until the finger lifts, the gold

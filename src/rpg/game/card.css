@@ -64,3 +64,4 @@
 .rg-nine-hint .rg-ic { display: inline; vertical-align: -1px; color: var(--gold); }
 /* 360 px: the Aim button keeps its word, the mark goes */
 :where(.wn) .rg-c-aimb .rg-2l b .rp-mk { display: none; }
+:where(.wn) .rg-c-top { display: none; }

@@ -74,8 +74,6 @@ export const winSeen = signal(false);
 export const wavePanel = signal<number | null>(null);
 /** The card's Aim row (row 2 turned into the three usual modes), for this tower, or null. */
 export const targetPicker = signal<number | null>(null);
-/** "All nine": the grid of nine aim modes above the card, for this tower, or null. */
-export const aimGrid = signal<number | null>(null);
 export type Mode = { kind: 'none' } | { kind: 'place'; weapon: WeaponId } | { kind: 'move'; tower: number };
 export const mode = signal<Mode>({ kind: 'none' });
 /** The tile the ghost stands on (placing or moving). */
@@ -197,7 +195,7 @@ function startWith(r: Run): void {
   run = r;
   runId.value++;
   attachSound(r.fight);
-  selected.value = null; mode.value = { kind: 'none' }; ghostTile.value = null; screensOpen.value = null; undo.value = null; aimGrid.value = null; targetPicker.value = null;
+  selected.value = null; mode.value = { kind: 'none' }; ghostTile.value = null; screensOpen.value = null; undo.value = null; targetPicker.value = null;
   userPaused.value = false; result.value = null; banner.value = null; toasts.value = [];
   screen.value = 'board';
   bump();

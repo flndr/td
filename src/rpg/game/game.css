@@ -140,17 +140,6 @@ p.rg-bar-t b { color: var(--gold); }
 .rg-xp.is-top i { background: linear-gradient(90deg, #d8900f, var(--gold)); box-shadow: 0 0 6px var(--gold); }
 .rg-2l-left { justify-items: start; text-align: left; }
 .rg-danger { color: #ffe3e7; border-color: var(--bad) !important; background: linear-gradient(180deg, #5a1a2a, #2a0d15); }
-
-/* over the stage: only the points star, at the top right over the board's scenery corner; never over the lane's
-   entry (top left) or the gate (bottom). The boss line is in the HUD, the message line in the dock. */
-.rg-top { position: absolute; top: 4px; right: 4px; z-index: 6; display: flex; justify-content: flex-end; pointer-events: none; }
-.rg-chip {
-  flex: none; pointer-events: auto; min-height: 44px; min-width: 44px; padding: 0 12px; display: inline-flex; align-items: center; gap: 5px;
-  border-radius: 22px; border: 1.5px solid #ffe08a; color: #241700; font-weight: 700; font-size: 13px;
-  background: linear-gradient(180deg, #ffe07a, #f2ad1f 60%, #d8900f); box-shadow: 0 0 16px rgba(255, 190, 50, 0.45);
-  animation: rg-pulse 1.6s ease-in-out infinite;
-}
-.rg-chip b { font-size: 16px; }
 @keyframes rg-pulse { 50% { box-shadow: 0 0 26px rgba(255, 190, 50, 0.8); } }
 @keyframes rg-in { from { transform: translateY(3px); opacity: 0; } }
 /* the message line: the text column of the dock's bar or the panel's head, for a few seconds (a bar on the left

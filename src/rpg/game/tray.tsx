@@ -139,14 +139,15 @@ export function MoveBar(): JSX.Element {
   const f = r.fight;
   const id = m.kind === 'move' ? m.tower : -1;
   const t = f.tower(id);
-  const q = t ? moveQuote(f, id, t.c, t.r) : null;
-  const poor = !!q && !q.afford;
+  // the fee is the same for every pad (a share of what the tower cost); asked at its own pad only for the number
+  const fee = t ? moveQuote(f, id, t.c, t.r)?.cost ?? null : null;
+  const poor = fee !== null && fee > f.gold;
   const cancel = () => { cancelPlacing(); if (t) selected.value = id; bump(); };
   return (
     <div class="rg-bar is-place">
       <div class="rg-bar-t">
-        <b>Move {t ? wshort(t.weapon) : ''}{q ? ` · ${gold(q.cost)} gold` : ''}</b>
-        <span class={poor || !t ? 'is-bad' : ''}>{!t ? 'The tower is gone.' : poor ? q.reason : 'Tap a lit pad: it moves at once. Its build and level stay.'}</span>
+        <b>Move {t ? wshort(t.weapon) : ''}{fee !== null ? ` · ${gold(fee)} gold` : ''}</b>
+        <span class={poor || !t ? 'is-bad' : ''}>{!t ? 'The tower is gone.' : poor ? `Moving costs ${gold(fee)} gold.` : 'Tap a lit pad: it moves at once. Its build and level stay.'}</span>
       </div>
       <button type="button" class="rg-btn rg-bar-x" onClick={cancel}>Cancel</button>
     </div>

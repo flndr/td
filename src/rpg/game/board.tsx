@@ -307,7 +307,7 @@ function placeLabel(): void {
   const p = v.clientOf(g.c + 0.5, g.r + 0.5), tile = v.tilePx();
   const half = Math.min(150, el.offsetWidth / 2 + 4);
   const x = Math.max(half, Math.min(window.innerWidth - half, p.x));
-  const y = Math.max(52, p.y - tile * 0.95);
+  const y = Math.max(52, p.y - tile * 1.3);
   el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%, -100%)`;
 }
 

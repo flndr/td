@@ -3103,7 +3103,10 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
         .num(e.protGets).num(e.protUntil).int(e.protectFrom).int(e.phase).num(e.phaseFloor).num(e.staggerUntil).int(e.cycle).num(e.cycleNext)
         .num(e.bossMul).num(e.takes).int(e.guardOf).num(e.vNow).num(e.easeFrom).num(e.bornAt).num(e.repairedAt).int(e.repTick).num(e.gold).num(e.xpWorth)
         .num(e.childXp).int(e.lastTower).num(e.flash).int(e.abN)
-        .nums(e.tKey).nums(e.tSrc).nums(e.tVal).nums(e.tUntil).nums(e.aTw).nums(e.aAt).nums(e.aDealt).nums(e.repT).nums(e.repA).nums(e.abS).nums(e.abNext);
+        .nums(e.aTw).nums(e.aAt).nums(e.aDealt).nums(e.repT).nums(e.repA).nums(e.abS).nums(e.abNext);
+      // tags by their id, not by their key (keys are numbered in the order modules load, which says nothing about the
+      // state), in an order that does not depend on the slots either
+      hashTags(H, e);
       if (e.disruptUntil >= 0) H.str('disrupted').num(e.disruptUntil);   // only an enemy Plasma touched: no other hash moves
       H.int(e.burns.length);
       for (const b of e.burns) H.int(b.tower).str(b.name).num(b.dps).num(b.until);
@@ -3253,6 +3256,21 @@ for (const d of Object.values(ELEMENTS)) if (d) for (const m of d.mechanics) ELE
 
 /** A mechanic's state into the hash: numbers, booleans, strings, arrays and plain objects (an enemy or tower it keeps
  *  by its id), a few levels deep. */
+/** An enemy's tags for the state hash: each live slot as (tag id, tower, value, until), sorted, so that neither the
+ *  tag's registration key (module load order) nor the slot it sits in changes the hash. */
+const TAG_ROWS: [string, number, number, number][] = [];
+function hashTags(H: StateHasher, e: En): void {
+  TAG_ROWS.length = 0;
+  for (let k = 0; k < MAX_TAGS; k++) {
+    const key = e.tKey[k];
+    if (key < 0) continue;
+    TAG_ROWS.push([tagDefByKey(key).id, e.tSrc[k], e.tVal[k], e.tUntil[k]]);
+  }
+  TAG_ROWS.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] - b[1] || a[3] - b[3] || a[2] - b[2]));
+  H.int(TAG_ROWS.length);
+  for (const r of TAG_ROWS) H.str(r[0]).int(r[1]).num(r[2]).num(r[3]);
+}
+
 function hashValue(H: StateHasher, v: unknown, depth: number): void {
   if (v === null || v === undefined) { H.int(-7); return; }
   switch (typeof v) {
@@ -3269,6 +3287,8 @@ function hashValue(H: StateHasher, v: unknown, depth: number): void {
   if (v instanceof Set) { H.int(v.size); for (const x of v) hashValue(H, x, depth + 1); return; }
   const o = v as Record<string, unknown>;
   if (typeof o.id === 'number' && ('alive' in o || 'weapon' in o)) { H.int(o.id as number); return; }
+  // a tag or shot-flag handle kept in a mechanic's state: its id, never its registration key or bit (load order)
+  if (typeof o.id === 'string' && ('key' in o || 'bit' in o)) { H.str(o.id); return; }
   for (const k of Object.keys(o)) { H.str(k); hashValue(H, o[k], depth + 1); }
 }
 

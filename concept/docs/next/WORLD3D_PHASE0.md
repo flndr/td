@@ -150,14 +150,22 @@ simple way behind the crowd's calls, for comparison). World: the kit's conventio
 (x, 0, y).
 
 What LATE uses, and how:
-- CROWD: `new Crowd()`, `crowd.update(fight.enemies, camera, { now, copies, viewH })` each frame after the fight's
-  step, `prepare()` with the kinds alive at the start, `thin()`, `topOf()` (a gun aims at half the drawn height),
-  `info()`. LATE keeps no list of the dying. If the crowd still draws nothing after 20 frames with enemies alive,
-  the page falls back to `foes.ts` (`?foes=simple` forces it; the button "Enemy models" switches).
+- CROWD: one `FoeLibrary` shared by two crowds, `new Crowd({ library })` (the 2D board's drawing size, 1.6) and
+  `new Crowd({ library, scale: 1 })` (true size), switched by the button "Enemy size"; `crowd.update(fight.enemies,
+  camera, { now, copies, viewH })` each frame after the fight's step, `thin()`, `topOf()` (a gun aims at half the
+  drawn height), `info()`. Before the fight runs, every id of `FOE_IDS` is built with `library.build(id)` after
+  `foeArtReady`, one a frame, with "Building the enemy models: n of m" in the read-out, so no building runs while
+  a new kind first walks in. LATE keeps no list of the dying. `foes.ts` draws them the simple way for comparison
+  (`?foes=simple`, or the button "Enemy models").
+- An enemy that reaches the gate (a `leak` event) must be gone, not sink and fade. The crowd has no call for it, so
+  LATE ages that enemy's record in `crowd.roster.recs` (`died` one second back) right after `update`, and the crowd
+  drops it on the next frame. CROWD: please add a proper call (for example `crowd.gone(id)` or `CrowdFrame.gone`)
+  and LATE switches to it.
 - HEADS: `makeTower` per tower of the fight (form from `headSpec`, second weapon from `build.secondary`, growth
   from the level), `setTurn(angle, tip)`, `muzzles()`, `near()`, `makeTowerBases()`, `makeTowerHeads()` (button
-  "Tower heads": together or one by one), `setTowerDetail()` ('far' at the overview, 'full' when zoomed in or
-  seated, the same rule as the sharpness), `addLightRig(..., { shadowHz: 15 })` with `rig.moved()` when a head moved
+  "Tower heads": together or one by one), `setTowerDetail()` (button "Tower detail": auto, that is 'far' at the
+  overview and 'full' when zoomed in or seated by the same rule as the sharpness; full; less; least),
+  `setShadowDetail()` (button "Tower shadow": boxes or full), `addLightRig(..., { shadowHz: 15 })` with `rig.moved()` when a head moved
   and `rig.update(now)` each frame. LATE does not use `aimAt`: it lays a head for each shot by the muzzle that fires
   it (that barrel's own side offset and height), so the line of the very barrel that fires runs through where the
   shot goes (measured: 0.000 degrees), see `lay()` in `guns.ts`.

@@ -8,8 +8,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import boardUrl from '../../../../public/art/rpg/world/board-dark-1nplgbcj.webp';
-import { addLightRig, nextSharp, pixelRatioFor, setTowerDetail, towerDetail } from '../../live3d/kit';
+import { addLightRig, nextSharp, pixelRatioFor, setShadowDetail, setTowerDetail, shadowDetail, towerDetail } from '../../live3d/kit';
 import { Crowd } from '../../fight3d/crowd';
+import { FOE_IDS, FoeLibrary, foeArtReady } from '../../fight3d/foe-art';
 import type { EnemyView } from '../../sim/contract';
 import { createLateFight, bodyHeight } from './fight';
 import { SimpleFoes, type FoeDrawer } from './foes';
@@ -86,14 +87,19 @@ scene.add(land);
 /* ---------------------------------------------------------------- enemies, towers, shots */
 
 const params = new URLSearchParams(location.search);
-const crowd = new Crowd();
+// two crowds on one library of poses: at the 2D board's drawing size (1.6 times the models, the crowd's default)
+// and at the models' true size, so that both can be judged beside the towers
+const library = new FoeLibrary();
+const crowds = { board: new Crowd({ library }), true: new Crowd({ library, scale: 1 }) };
+let crowd = crowds.board;
 const simple = new SimpleFoes();
 let foes: FoeDrawer = params.get('foes') === 'simple' ? simple : crowd;
-let foesChosen = params.has('foes');
-scene.add(crowd.object, simple.object);
-const kindsNow = new Set<string>();
-for (const e of F.enemies) if (e.alive) kindsNow.add(e.arch ?? e.kind);
-crowd.prepare(kindsNow);
+scene.add(crowds.board.object, crowds.true.object, simple.object);
+// every enemy model is built before the fight runs (the art's thinning waits for its WebAssembly), so that no
+// building runs while a new kind first walks in; the read-out says how far it is
+const toBuild = [...FOE_IDS];
+let built = 0, artReady = false, buildMs = 0;
+foeArtReady.then(() => { artReady = true; }, () => { artReady = true; });
 const heightOf = (e: EnemyView): number => bodyHeight(foes.topOf(e));
 const shots = new Shots();
 scene.add(shots.object);
@@ -164,9 +170,13 @@ let copies = 1, shadows = true, thin = true;
 let detailMode: 'auto' | 'full' | 'far' | 'least' = 'auto';
 let sharpMode: 'auto' | 1 | 2 | 3 = 'auto', sharp = false, ratio = pixelRatioFor(dpr, false);
 function setShadows(on: boolean): void { shadows = on; rig.sun.castShadow = on; rig.moved(); }
-function setThin(on: boolean): void { thin = on; crowd.thin(on); simple.thin(on); }
-function setFoes(f: FoeDrawer): void { foes = f; foesChosen = true; crowd.object.visible = f === crowd; simple.object.visible = f === simple; }
-setFoes(foes); foesChosen = params.has('foes');
+function setThin(on: boolean): void { thin = on; crowds.board.thin(on); crowds.true.thin(on); simple.thin(on); }
+function setFoes(f: FoeDrawer): void {
+  foes = f;
+  crowds.board.object.visible = f === crowds.board; crowds.true.object.visible = f === crowds.true; simple.object.visible = f === simple;
+}
+function setSize(trueSize: boolean): void { const was = foes === crowd; crowd = trueSize ? crowds.true : crowds.board; crowd.thin(thin); if (was) setFoes(crowd); }
+setFoes(foes);
 function resize(): void {
   const w = window.innerWidth, h = window.innerHeight;
   renderer.setPixelRatio(ratio);
@@ -204,6 +214,8 @@ function fillPanel(): void {
     row('Thinning', [['On', thin, () => setThin(true)], ['Off', !thin, () => setThin(false)]]),
     row('Tower detail', [['Auto', detailMode === 'auto', () => { detailMode = 'auto'; }], ['Full', detailMode === 'full', () => { detailMode = 'full'; }], ['Less', detailMode === 'far', () => { detailMode = 'far'; }], ['Least', detailMode === 'least', () => { detailMode = 'least'; }]]),
     row('Tower heads', [['Together', guns.instanced, () => { guns.instanced = true; }], ['One by one', !guns.instanced, () => { guns.instanced = false; }]]),
+    row('Enemy size', [['As the board', crowd === crowds.board, () => setSize(false)], ['True size', crowd === crowds.true, () => setSize(true)]]),
+    row('Tower shadow', [['Boxes', shadowDetail() === 'boxes', () => { setShadowDetail('boxes'); rig.moved(); }], ['Full', shadowDetail() === 'full', () => { setShadowDetail('full'); rig.moved(); }]]),
     row('Enemy models', [['Crowd', foes === crowd, () => setFoes(crowd)], ['Simple', foes === simple, () => setFoes(simple)]]),
   );
 }
@@ -226,6 +238,11 @@ const times: { at: number; ms: number }[] = [];
 const cost = { fight: 0, scene: 0, render: 0, n: 0 };
 let shown = { fps: 0, slowest: 0, fight: 0, scene: 0, render: 0 };
 const last = { calls: 0, triangles: 0, shadowCalls: 0, shadowTriangles: 0, plainCalls: 0, plainTriangles: 0, shadowAt: 0 };
+/** The last frame split: towers (their camera pass and, in a frame with the shadow pass, their shadow), enemies,
+ *  and the rest (ground, sky, blocks, shots). */
+let split = { withShadow: false, towers: { calls: 0, triangles: 0 }, towerShadow: { calls: 0, triangles: 0 }, enemies: { calls: 0, triangles: 0 }, rest: { calls: 0, triangles: 0 } };
+const shadowTimes: number[] = [];
+let shadowRate = 0;
 function glRenderer(): string {
   const gl = renderer.getContext();
   const ext = gl.getExtension('WEBGL_debug_renderer_info');
@@ -234,7 +251,8 @@ function glRenderer(): string {
 function info(): Record<string, unknown> {
   const c = foes.info();
   return {
-    fps: shown.fps, slowestMs: shown.slowest, calls: last.calls, triangles: last.triangles,
+    fps: shown.fps, slowestMs: shown.slowest, calls: last.calls, triangles: last.triangles, split, shadowsASecond: shadowRate, shadowDetail: shadowDetail(),
+    loading: built < toBuild.length ? `${built} of ${toBuild.length}` : null, modelsBuildMs: Math.round(buildMs), leaked, enemySize: crowd === crowds.true ? 'true' : 'board',
     callsWithShadow: last.shadowCalls, trianglesWithShadow: last.shadowTriangles, callsWithoutShadow: last.plainCalls, trianglesWithoutShadow: last.plainTriangles, towerDetail: towerDetail(),
     enemiesAlive: late.alive, enemiesDrawn: c.drawn, copies, towers: guns.guns.length, pixelRatio: ratio,
     jsMs: { fight: shown.fight, scene: shown.scene, renderCall: shown.render },
@@ -250,8 +268,10 @@ function numbersText(): string {
     'BFG late fight in 3D: the numbers',
     `Frames a second: ${shown.fps} (mean of the last second); slowest frame of the last five seconds: ${shown.slowest} ms`,
     `Draw calls: ${last.calls}, triangles: ${last.triangles} (frames with the shadow pass: ${last.shadowCalls} draw calls, ${last.shadowTriangles} triangles; without: ${last.plainCalls}, ${last.plainTriangles})`,
+    `Split of the last measured frame${split.withShadow ? ' (with the shadow pass)' : ''}: towers ${split.towers.calls} draw calls and ${split.towers.triangles} triangles, their shadow ${split.towerShadow.calls} and ${split.towerShadow.triangles}; enemies ${split.enemies.calls} and ${split.enemies.triangles}; the rest ${split.rest.calls} and ${split.rest.triangles}`,
+    `Shadow map drawn ${shadowRate} times a second (tower shadow ${shadowDetail()}); tower detail ${towerDetail()}`,
     `Enemies alive: ${late.alive}, drawn: ${i.enemiesDrawn} (${copies === 1 ? 'as fought' : copies === 2 ? 'twice' : 'three times'}), by ${i.enemies.by}: ${i.enemies.calls} draw calls, ${i.enemies.triangles} triangles`,
-    `Towers: ${guns.guns.length}, heads ${guns.instanced ? 'together' : 'one by one'}; wave ${F.wave}`,
+    `Towers: ${guns.guns.length}, heads ${guns.instanced ? 'together' : 'one by one'}; wave ${F.wave}; enemy size ${crowd === crowds.true ? 'true' : 'as the board'}; enemy models built in ${Math.round(buildMs)} ms before the fight`,
     `Pixel ratio: ${ratio} (sharpness ${sharpMode === 'auto' ? 'auto' : sharpMode + 'x'}), tower detail ${towerDetail()} (${detailMode}), shadows ${shadows ? 'on' : 'off'}, thinning ${thin ? 'on' : 'off'}, ${seat ? 'seat on ' + seat.name : 'overview'}`,
     `JavaScript per frame: fight ${shown.fight} ms, scene ${shown.scene} ms, render call ${shown.render} ms`,
     `Device: ${navigator.userAgent}`,
@@ -282,17 +302,18 @@ refresh();
 /* ---------------------------------------------------------------- every frame */
 
 const v1 = new THREE.Vector3(), eye = new THREE.Vector3(), q1 = new THREE.Quaternion(), eul = new THREE.Euler(0, 0, 0, 'YXZ');
-let prev = performance.now(), frames = 0, slow = 1;
+let prev = performance.now(), frames = 0, slow = 1, leaked = 0;
 function frame(now: number): void {
   const ms = now - prev;
   prev = now;
   const dt = Math.min(0.05, ms / 1000) * slow;
   const t0 = performance.now();
-  const events = late.step(dt);
+  // until every enemy model is built the fight waits (one model a frame, the screen says so)
+  const loading = built < toBuild.length;
+  if (loading && artReady) { const b0 = performance.now(); library.build(toBuild[built++]); buildMs += performance.now() - b0; }
+  const events = loading ? [] : late.step(dt);
   const t1 = performance.now();
   frames++;
-  // the crowd while it is a stub draws nothing: then the simple way, unless the page was told which
-  if (!foesChosen && frames === 20 && late.alive > 0 && crowd.info().drawn === 0 && foes === crowd) setFoes(simple), foesChosen = false;
   if (seat) {
     // the seat: above the head, turning with it; it looks at what the tower aims at
     const g = seat;
@@ -321,6 +342,9 @@ function frame(now: number): void {
   guns.draw();
   shots.end(dt);
   foes.update(F.enemies, camera, { now: now / 1000, copies, viewH: renderer.domElement.height });
+  // an enemy that reaches the gate is simply gone, it does not sink and fade as the dying: its record is aged past
+  // the fading so that the crowd drops it (the crowd has no call for this yet)
+  for (const ev of events) if (ev.type === 'leak' && foes === crowd) { const r = crowd.roster.recs.get(ev.enemy); if (r && r.died >= 0) { r.died = Math.max(0, r.died - 1); leaked++; } }
   if (guns.moved) rig.moved();
   const withShadow = rig.update(now) && shadows;
   const t2 = performance.now();
@@ -328,6 +352,15 @@ function frame(now: number): void {
   const t3 = performance.now();
   const ri = renderer.info.render;
   last.calls = ri.calls; last.triangles = ri.triangles;
+  if (withShadow) { shadowTimes.push(now); }
+  while (shadowTimes.length && shadowTimes[0] < now - 1000) shadowTimes.shift();
+  if (frames % 15 === 0) {
+    const tc = guns.cost(camera), ec = foes.info();
+    const towers = { calls: tc.calls, triangles: Math.round(tc.triangles) };
+    const towerShadow = withShadow ? { calls: tc.shadowCalls, triangles: Math.round(tc.shadowTriangles) } : { calls: 0, triangles: 0 };
+    const enemies = { calls: ec.calls, triangles: Math.round(ec.triangles) };
+    split = { withShadow, towers, towerShadow, enemies, rest: { calls: ri.calls - towers.calls - towerShadow.calls - enemies.calls, triangles: ri.triangles - towers.triangles - towerShadow.triangles - enemies.triangles } };
+  }
   if (withShadow) { last.shadowCalls = ri.calls; last.shadowTriangles = ri.triangles; last.shadowAt = now; } else { last.plainCalls = ri.calls; last.plainTriangles = ri.triangles; }
   cost.fight += t1 - t0; cost.scene += t2 - t1; cost.render += t3 - t2; cost.n++;
   times.push({ at: now, ms });
@@ -339,8 +372,12 @@ function frame(now: number): void {
     shown = { fps: Math.round((n1 * 1000) / Math.max(1, span)), slowest: Math.round(slowest), fight: +(cost.fight / cost.n).toFixed(2), scene: +(cost.scene / cost.n).toFixed(2), render: +(cost.render / cost.n).toFixed(2) };
     cost.fight = cost.scene = cost.render = cost.n = 0;
     const c = foes.info();
-    hud.innerHTML = `<b>${shown.fps}</b> frames a second, slowest <b>${shown.slowest}</b> ms<br>`
+    shadowRate = Math.round((shadowTimes.length * 1000) / Math.max(1, Math.min(1000, now - (times[0]?.at ?? now))));
+    const T = split.towers, S = split.towerShadow;
+    hud.innerHTML = (built < toBuild.length ? `<b>Building the enemy models: ${built} of ${toBuild.length}.</b> The fight waits.<br>` : '')
+      + `<b>${shown.fps}</b> frames a second, slowest <b>${shown.slowest}</b> ms<br>`
       + `<b>${last.calls}</b> draw calls, <b>${Math.round(last.triangles / 1000)}k</b> triangles <span class="dim">(shadow frames ${last.shadowCalls}, ${Math.round(last.shadowTriangles / 1000)}k; others ${last.plainCalls}, ${Math.round(last.plainTriangles / 1000)}k)</span><br>`
+      + `<span class="dim">towers ${T.calls + S.calls} calls ${Math.round((T.triangles + S.triangles) / 1000)}k · enemies ${split.enemies.calls} calls ${Math.round(split.enemies.triangles / 1000)}k · rest ${split.rest.calls} calls ${Math.round(split.rest.triangles / 1000)}k · shadow ${shadowRate} a second</span><br>`
       + `${late.alive} enemies${copies > 1 ? `, drawn ${copies === 2 ? 'twice' : 'three times'}: ${c.drawn}` : ''} · ${guns.guns.length} towers · wave ${F.wave} · ${ratio}x`
       + `<br><span class="dim">JavaScript ${(shown.fight + shown.scene + shown.render).toFixed(1)} ms a frame (fight ${shown.fight}) · enemies ${foes === crowd ? 'crowd' : 'simple'}</span>`;
   }
@@ -364,6 +401,8 @@ const aimStats = { fired: 0, worstAim: 0, worstMiss: 0, other: 0, worstFlying: 0
   shadows: setShadows,
   sharp: (m: 'auto' | 1 | 2 | 3) => { sharpMode = m; },
   thin: setThin,
+  size: (trueSize: boolean) => setSize(trueSize),
+  towerShadow: (d: 'boxes' | 'full') => { setShadowDetail(d); rig.moved(); },
   detail: (m: 'auto' | 'full' | 'far' | 'least') => { detailMode = m; },
   heads: (together: boolean) => { guns.instanced = together; },
   foes: (which: 'crowd' | 'simple') => setFoes(which === 'crowd' ? crowd : simple),
@@ -378,14 +417,14 @@ const aimStats = { fired: 0, worstAim: 0, worstMiss: 0, other: 0, worstFlying: 0
     const s = guns.stats;
     let worstFlying = 0, worstLeaving = 0, flying = 0, leaving = 0;
     for (const b of guns.flying()) { flying++; worstFlying = Math.max(worstFlying, b.offBarrelDegrees); if (b.leaving) { leaving++; worstLeaving = Math.max(worstLeaving, b.offBarrelDegrees); } }
-    const r = { fired: s.fired, underBarrel: s.under, worstCase: s.worstCase ?? '', worstAimDegrees: +((s.worstAim * 180) / Math.PI).toFixed(3), worstMissTiles: +s.worstMiss.toFixed(4), otherShots: s.other, flying, leaving, worstFlyingOffBarrelDegrees: worstFlying, worstLeavingOffBarrelDegrees: worstLeaving,
+    const r = { fired: s.fired, underBarrel: s.under, secondWeaponOrMechanic: s.second, worstCase: s.worstCase ?? '', worstAimDegrees: +((s.worstAim * 180) / Math.PI).toFixed(3), worstMissTiles: +s.worstMiss.toFixed(4), otherShots: s.other, flying, leaving, worstFlyingOffBarrelDegrees: worstFlying, worstLeavingOffBarrelDegrees: worstLeaving,
       seat: null as null | { tower: string; target: number; ringOffDegrees: number } };
     if (seat && seat.aim) {
       v1.copy(seat.aim).sub(camera.position).normalize();
       const look = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
       r.seat = { tower: seat.name, target: seat.view.target, ringOffDegrees: +((Math.acos(Math.max(-1, Math.min(1, v1.dot(look)))) * 180) / Math.PI).toFixed(2) };
     } else if (seat) r.seat = { tower: seat.name, target: -1, ringOffDegrees: 0 };
-    guns.stats = { fired: 0, worstAim: 0, worstMiss: 0, other: 0, under: 0 };
+    guns.stats = { fired: 0, worstAim: 0, worstMiss: 0, other: 0, under: 0, second: 0 };
     void aimStats;
     return r;
   },

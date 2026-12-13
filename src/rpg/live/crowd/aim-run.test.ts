@@ -17,7 +17,7 @@ test('the real late fight: every shot leaves its barrel on the line to where it 
     fired += guns.stats.fired;
     if (guns.stats.worstAim > 0.02) cases.push(`${(guns.stats.worstAim * 180 / Math.PI).toFixed(1)} ${guns.stats.worstCase}`);
     worst = Math.max(worst, guns.stats.worstAim);
-    guns.stats = { fired: 0, worstAim: 0, worstMiss: 0, other: 0, under: 0 };
+    guns.stats = { fired: 0, worstAim: 0, worstMiss: 0, other: 0, under: 0, second: 0 };
   }
   console.log('fired', fired, 'worst degrees', (worst * 180 / Math.PI).toFixed(3), cases.slice(0, 12));
   expect(fired).toBeGreaterThan(100);

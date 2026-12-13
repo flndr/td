@@ -40,7 +40,7 @@ interface Flight { gun: Gun | null; from: THREE.Vector3; dir: THREE.Vector3; len
 
 export const COLOURS: Record<WeaponId, number> = { gunner: 0xffb347, cannon: 0xff8a1c, missile: 0xff6a2a, railgun: 0x9fe8ff, arc: 0xb9a6ff, beam: 0x2fe4ff, plasma: 0xff4fd8 };
 const LOOK: Record<string, { body: number; thick: number }> = {
-  bullet: { body: 0.42, thick: 0.03 }, shell: { body: 0.3, thick: 0.07 }, missile: { body: 0.45, thick: 0.06 },
+  bullet: { body: 0.42, thick: 0.03 }, shell: { body: 0.32, thick: 0.05 }, missile: { body: 0.45, thick: 0.06 },
   slug: { body: 0.5, thick: 0.05 }, rocket: { body: 0.4, thick: 0.06 }, fragment: { body: 0.3, thick: 0.025 },
   bomblet: { body: 0.25, thick: 0.05 }, spark: { body: 0.3, thick: 0.025 },
 };
@@ -50,9 +50,11 @@ function nameOf(w: WeaponId, spec: string, sec: WeaponId | null): string {
   const form = PATHS[w]?.find((p) => p.id === spec);
   return `${form ? form.keystoneName + ' (' + cap(w) + ')' : cap(w)}${sec ? ' with ' + cap(sec) : ''}`;
 }
+/** The round a gun's own attack flies as (src/rpg/sim/fight.ts DELIVERY and SHOT_KIND). */
+const OWN_KIND: Partial<Record<WeaponId, string>> = { gunner: 'bullet', plasma: 'bullet', cannon: 'shell', missile: 'missile' };
 const FOLLOW_TURN = 18, FOLLOW_TIP = 8; // radians a second between shots
 
-export interface AimStats { fired: number; worstAim: number; worstMiss: number; other: number; under: number; worstCase?: string }
+export interface AimStats { fired: number; worstAim: number; worstMiss: number; other: number; under: number; second: number; worstCase?: string }
 
 export class Guns {
   readonly object = new THREE.Group();
@@ -71,7 +73,7 @@ export class Guns {
   /** Since the last read: shots measured, the worst angle (radians) between a barrel's line and the line from its
    *  muzzle to where the shot goes at the moment of firing, the worst distance (tiles) by which the barrel's line
    *  passes that point, and shots not from a tower's own barrel (a mechanic's, from a point). */
-  stats: AimStats = { fired: 0, worstAim: 0, worstMiss: 0, other: 0, under: 0 };
+  stats: AimStats = { fired: 0, worstAim: 0, worstMiss: 0, other: 0, under: 0, second: 0 };
   /** A head turned or tipped this frame (the shadow map may want drawing). */
   moved = false;
 
@@ -123,6 +125,8 @@ export class Guns {
 
   /** Sets the head so that the line through muzzle i, along the barrel, runs through P; gives the muzzle in out. */
   private laid: Gun | null = null;
+  private frustum = new THREE.Frustum();
+  private pm = new THREE.Matrix4();
   private lay(g: Gun, i: number, P: THREE.Vector3, out: THREE.Vector3): boolean {
     this.laid = g;
     let dx = P.x - g.pivot.x, dz = P.z - g.pivot.z;
@@ -235,7 +239,11 @@ export class Guns {
     if (!f) {
       const look = LOOK[p.kind] ?? LOOK.bullet;
       const g = p.tower >= 0 ? this.byId.get(p.tower) : undefined;
-      const own = !!g && Math.abs(p.x0 - g.view.x) < 0.05 && Math.abs(p.y0 - g.view.y) < 0.05;
+      const fromTower = !!g && Math.abs(p.x0 - g.view.x) < 0.05 && Math.abs(p.y0 - g.view.y) < 0.05;
+      // the gun's own round (its plain kind, no mechanic's look) is laid along the barrel; a second weapon's or a
+      // mechanic's round from the tower leaves the head from its muzzles' middle towards where it goes, without
+      // turning the head away from the gun's own target
+      const own = fromTower && p.kind === OWN_KIND[g!.weapon] && !p.look;
       f = { gun: own ? g! : null, from: new THREE.Vector3(), dir: new THREE.Vector3(), len: 0, body: look.body, thick: look.thick * Math.max(0.7, Math.min(1.4, p.size || 1)), colour: COLOURS[p.weapon] ?? 0xffffff, seen: 0, kind: p.kind, tail: 0 };
       const P = new THREE.Vector3();
       if (own) {
@@ -246,6 +254,14 @@ export class Guns {
         this.barrel(g!, f.dir);
         if (!under) this.measure(f.from, f.dir, P);
         this.shots.flash(f.from, 0.06, f.colour);
+      } else if (fromTower) {
+        const ms = g!.h.muzzles(this.muz);
+        f.from.set(0, 0, 0); for (const m of ms) f.from.add(m); if (ms.length) f.from.multiplyScalar(1 / ms.length); else f.from.set(p.x0, 0.35, p.y0);
+        const t = g!.view, e = t.target >= 0 ? this.fight.enemy(t.target) : null;
+        P.set(p.tx, e && e.alive ? this.heightOf(e) : 0.2, p.ty);
+        f.dir.copy(P).sub(f.from);
+        if (f.dir.lengthSq() < 1e-8) f.dir.set(1, 0, 0); else f.dir.normalize();
+        this.stats.second++;
       } else {
         f.from.set(p.x0, 0.25, p.y0); P.set(p.tx, 0.2, p.ty);
         f.dir.copy(P).sub(f.from);
@@ -276,6 +292,30 @@ export class Guns {
       out.push({ tower: f.gun.name, offBarrelDegrees: +((Math.acos(Math.max(-1, Math.min(1, f.dir.dot(a)))) * 180) / Math.PI).toFixed(2), leaving: f.tail <= 0.001 });
     }
     return out;
+  }
+  /** What the towers cost a frame: draw calls and triangles of the camera's pass and of the shadow pass (layer 2,
+   *  the kit's shadow meshes), counted from what is visible now. */
+  cost(camera: THREE.Camera): { calls: number; triangles: number; shadowCalls: number; shadowTriangles: number } {
+    const r = { calls: 0, triangles: 0, shadowCalls: 0, shadowTriangles: 0 };
+    this.frustum.setFromProjectionMatrix(this.pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const walk = (o: THREE.Object3D): void => {
+      if (!o.visible) return;
+      const m = o as THREE.Mesh;
+      // the camera's pass leaves out what is outside its view (the shadow pass draws its own; counted whole)
+      if (m.isMesh && o.layers.mask !== 1 << 2 && m.frustumCulled && !this.frustum.intersectsObject(m)) {
+        if (m.castShadow) { const im0 = o as THREE.InstancedMesh, g0 = m.geometry; r.shadowCalls++; r.shadowTriangles += (Math.min(g0.index ? g0.index.count : g0.attributes.position.count, g0.drawRange.count) / 3) * (im0.isInstancedMesh ? im0.count : 1); }
+        return;
+      }
+      if (m.isMesh) {
+        const im = o as THREE.InstancedMesh, n = im.isInstancedMesh ? im.count : 1;
+        const g = m.geometry, all = g.index ? g.index.count : g.attributes.position.count;
+        const tris = (Math.min(all, g.drawRange.count) / 3) * n;
+        if (n > 0) { if (o.layers.mask === 1 << 2) { r.shadowCalls++; r.shadowTriangles += tris; } else { r.calls++; r.triangles += tris; if (m.castShadow) { r.shadowCalls++; r.shadowTriangles += tris; } } }
+      }
+      for (const c of o.children) walk(c);
+    };
+    walk(this.object);
+    return r;
   }
   /** Shots of the fight in flight now. */
   count(): number { return this.flights.size; }

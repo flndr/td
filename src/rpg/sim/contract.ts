@@ -58,6 +58,7 @@ export const ST_WARN = 65536;      // about to hide (the last 0.6 s of its visib
 export const ST_PROTECTED = 131072; // inside a protection aura (EnemyView.protectGets says how much)
 export const ST_REPAIRING = 262144; // repaired (regeneration or healing) in the last 0.5 s
 export const ST_STAGGERED = 524288; // a boss between two phases (walks slower; never invulnerable)
+export const ST_DISRUPTED = 1048576; // its shield cannot regrow for a while (Plasma's Disrupted; EnemyView.disrupted says how long)
 
 export interface EnemyView {
   /** Unique for the whole fight (never reused, even when the object is). */
@@ -91,6 +92,9 @@ export interface EnemyView {
   readonly lock: number;
   /** 1 when hit, decays to 0 over 0.12 s. */
   readonly flash: number;
+  /** Disrupted (Plasma): seconds left during which its shield cannot regrow, 0 when not (ST_DISRUPTED is set while
+   *  it is above 0). Set by Ctx.disrupt; refreshed every tick. Optional so that hand-made views need not carry it. */
+  readonly disrupted?: number;
   /** Walking speed in tiles/s before slows and stuns. */
   readonly speed?: number;
   // ---- the element layer (ELEMENTS_BUILD.md; read each frame, no allocation) ----
@@ -209,6 +213,7 @@ export const TARGET_LABELS: Readonly<Record<TargetMode, string>> = {
 /** The mode a new tower starts on. */
 export const DEFAULT_TARGETING: Readonly<Record<WeaponId, TargetMode>> = {
   gunner: 'first', cannon: 'thickest', missile: 'thickest', railgun: 'strong', arc: 'first', beam: 'strong',
+  plasma: 'shielded',   // provisional (Plasma skeleton): SCREENS replaces this (the proposal: Shielded, falls back to First)
 };
 
 /** What a tower is doing, for drawing (muzzle, spin, glow). */
@@ -1431,6 +1436,10 @@ export interface Ctx<S> {
   /** Fires the tower's attack again at once (cause 'repeat'), outside its fire rate. */
   repeat(opts?: RepeatOpts): void;
   stun(e: Foe, seconds: number): void;
+  /** Disrupted: e's shield cannot regrow for `seconds` from now (the longer of this and any Disrupted it already has;
+   *  the core's shield rule waits for it on top of the shield's own delay, bosses included). Not a stun: no boss share
+   *  and no immunity. Plasma's shots call it on the hit that breaks a shield. */
+  disrupt?(e: Foe, seconds: number): void;
   slow(e: Foe, share: number, seconds: number): void;
   push(e: Foe, tiles: number): void;
   /** Damage over time: `dps` for `seconds` (cause 'dot'); one per mechanic per tower per enemy, renewed by a new

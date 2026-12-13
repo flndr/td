@@ -1,7 +1,7 @@
 {
   "id": "plasma",
   "name": "Plasma",
-  "status": "A preview for the owner. Nothing is built. Every number is proposed, not measured.",
+  "status": "A preview of a gun that is not in the game. Nothing is built.",
   "tagline": "Breaks shields and keeps them down; leaves glowing plasma on the lane.",
   "identity": "The Plasma gun cracks a shield open, keeps it from coming back, and leaves glowing plasma on the lane for whatever walks in next.",
   "identityLong": {

@@ -75,6 +75,7 @@ export const BRIEF_WEAPON_TABLE: Readonly<Record<WeaponId, readonly [Grade, Grad
   arc: ['++', '+', '-', '-', '+'],
   beam: ['-', '~', '++', '~', '++'],
   railgun: ['-', '~', '++', '++', '~'],
+  plasma: ['+', '+', '+', '~', '++'],   // provisional (Plasma skeleton): BALANCE replaces this (PLASMA_PREVIEW.md section 2)
 };
 /** The enemy that stands for each of the brief's columns when it is compared with the owner's table. */
 export const BRIEF_COLUMN_ENEMY: Readonly<Record<BriefColumn, ArchetypeId>> = {
@@ -207,7 +208,7 @@ const better = (a: Grade, b: Grade): Grade => (['++', '+', '~', '-'].indexOf(a) 
 export function sourceDifferences(): SourceDifference[] {
   const out: SourceDifference[] = [];
   // 1. the two tables of guns (owner's section 6.1, brief's section 13), on the five enemies the brief's columns name
-  const col: Record<WeaponId, number> = { gunner: 0, cannon: 1, missile: 2, arc: 3, beam: 3, railgun: 4 };
+  const col: Record<WeaponId, number> = { gunner: 0, cannon: 1, missile: 2, arc: 3, beam: 3, railgun: 4, plasma: 3 /* provisional (Plasma skeleton): BALANCE replaces this */ };
   for (const [i, c] of BRIEF_WEAPON_COLUMNS.entries()) {
     const enemy = BRIEF_COLUMN_ENEMY[c];
     for (const w of ['gunner', 'cannon', 'missile', 'railgun'] as WeaponId[]) {

@@ -243,7 +243,8 @@ const beam: Head = (v) => {
   );
 };
 
-const HEADS: Record<WeaponId, Head> = { gunner, cannon, missile, railgun, arc, beam };
+// provisional (Plasma skeleton): SCREENS replaces this (Plasma borrows the Beam's head until its own is drawn)
+const HEADS: Record<WeaponId, Head> = { gunner, cannon, missile, railgun, arc, beam, plasma: beam };
 
 /** The secondary mastery's hardware: a purple-lit module on the back of the housing, shaped by the lending weapon. */
 function Secondary({ w }: { w: WeaponId }): JSX.Element {
@@ -256,6 +257,8 @@ function Secondary({ w }: { w: WeaponId }): JSX.Element {
     railgun: <g>{[48, 56].map((x) => <rect key={x} {...S} x={x} y="46" width="5" height="26" fill="url(#rpB)" />)}{glow(<rect x="53" y="48" width="3" height="22" fill={P} />)}</g>,
     arc: <g>{[50, 60].map((x) => <g key={x}><rect {...S} x={x - 3} y="44" width="6" height="22" fill="#2a303b" />{[48, 54, 60].map((y) => <ellipse key={y} cx={x} cy={y} rx="5" ry="1.8" fill="none" stroke={P} stroke-width="1.3" />)}</g>)}{glow(<path fill="none" stroke={P} stroke-width="1.3" d="M50 42L55 38L60 42" />)}</g>,
     beam: <g><rect {...S} x="44" y="56" width="18" height="14" rx="3" fill="url(#rpM)" />{glow(<circle cx="53" cy="63" r="4.5" fill={P} />)}</g>,
+    // provisional (Plasma skeleton): SCREENS replaces this
+    plasma: <g><circle {...S} cx="54" cy="62" r="9" fill="url(#rpM)" />{glow(<circle cx="54" cy="62" r="5" fill={P} />)}</g>,
   };
   return (
     <g>

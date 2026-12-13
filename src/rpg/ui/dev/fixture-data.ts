@@ -12,9 +12,10 @@ import * as missile from '../../data/weapons/missile';
 import * as railgun from '../../data/weapons/railgun';
 import * as arc from '../../data/weapons/arc';
 import * as beam from '../../data/weapons/beam';
+import * as plasma from '../../data/weapons/plasma';   // provisional (Plasma skeleton): SCREENS replaces this
 export { RULES } from '../../data/rules';
 
-const files = { gunner, cannon, missile, railgun, arc, beam };
+const files = { gunner, cannon, missile, railgun, arc, beam, plasma };
 const REAL: Record<WeaponId, WeaponDef> = Object.fromEntries(WEAPON_IDS.map((id) => [id, files[id].WEAPON])) as Record<WeaponId, WeaponDef>;
 const REAL_PAIRS: PairDef[] = WEAPON_IDS.flatMap((id) => files[id].PAIRS as PairDef[]);
 

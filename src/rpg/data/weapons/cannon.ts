@@ -530,4 +530,30 @@ const CANNON_RAILGUN: PairDef = {
   ],
 };
 
-export const PAIRS: PairDef[] = [CANNON_BEAM, CANNON_ARC, CANNON_GUNNER, CANNON_MISSILE, CANNON_RAILGUN];
+
+/* ---------- cannon+plasma: Plasma Shells ----------
+ * PLACEHOLDER (Plasma skeleton, 13 December 2026): written by GUN only so that the data lint (every pairing present)
+ * and the tests pass. PAIRS-A replaces this whole block (its lane, synergies, bars, stats and mechanics) with the
+ * real pairing (concept/docs/next/PLASMA_PREVIEW.md section 4). Until then the gateway grants Plasma's general lent
+ * field (plasma.lend: hits leave small plasma fields) and the synergies do nothing. */
+const PLASMA_SHELLS_A = synergy('cannon+plasma', 'crater-field', 'Crater Field', 'radius', 1.5, 'Crowds', { text: 'Placeholder: not built yet' }, [], 'Placeholder');
+const PLASMA_SHELLS_B = synergy('cannon+plasma', 'molten-core', 'Molten Core', 'shield', 3.5, 'One big enemy', { text: 'Placeholder: not built yet' }, [], 'Placeholder');
+const PLASMA_SHELLS: PairDef = {
+  id: 'cannon+plasma', primary: 'cannon', secondary: 'plasma',
+  name: 'Plasma Shells',
+  text: 'Every shell leaves its crater full of plasma for a moment.',
+  role: 'Placeholder: plasma fields under the tower\'s hits.',
+  bullets: [],
+  gateway: { text: 'Hits leave a plasma field: 30% of the hit a second for 1.5 s', grants: ['plasma.lend'] },
+  stats: [],
+  mechanics: [],
+  nodes: [
+    pairLane('cannon+plasma', 'Plasma Shells', 'radius', (r) => ({ text: `Plasma fields: ${30 + 6 * r}% of the hit a second`, mods: [{ stat: 'plasma.lendShare', op: 'add', value: 6 * r }] })),
+    PLASMA_SHELLS_A,
+    PLASMA_SHELLS_B,
+    bar(PLASMA_SHELLS_A, 'crater-field-power', 'Crater Field Power', 'radius', (r) => ({ text: `Plasma fields: +${4 * r}% of the hit a second`, mods: [{ stat: 'plasma.lendShare', op: 'add', value: 4 * r }] })),
+    bar(PLASMA_SHELLS_B, 'molten-core-power', 'Molten Core Power', 'shield', (r) => ({ text: `Plasma field radius +${5 * r}%`, mods: [{ stat: 'plasma.lendRadius', op: 'pct', value: 5 * r }] })),
+  ],
+};
+
+export const PAIRS: PairDef[] = [CANNON_BEAM, CANNON_ARC, CANNON_GUNNER, CANNON_MISSILE, CANNON_RAILGUN, PLASMA_SHELLS];

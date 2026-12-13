@@ -85,7 +85,7 @@ beforeEach(() => { g.localStorage = new MemStore(); });
 describe('event to sound', () => {
   test('each weapon has its own voice; the Beam is a held hum, not voices', () => {
     const be = new Rec(), d = new Director(be);
-    const want: Record<WeaponId, SoundName | null> = { gunner: 'gun', cannon: 'cannon', missile: 'missile', railgun: 'rail', arc: 'arc', beam: null };
+    const want: Record<WeaponId, SoundName | null> = { gunner: 'gun', cannon: 'cannon', missile: 'missile', railgun: 'rail', arc: 'arc', beam: null, plasma: 'cannon' /* provisional (Plasma skeleton): EFFECTS replaces this */ };
     for (const w of WEAPON_IDS) {
       be.plays = [];
       be.t += 5;

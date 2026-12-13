@@ -668,4 +668,30 @@ const ARC_RAILGUN: PairDef = {
   ],
 };
 
-export const PAIRS: PairDef[] = [ARC_CANNON, ARC_BEAM, ARC_GUNNER, ARC_MISSILE, ARC_RAILGUN];
+
+/* ---------- arc+plasma: Plasma Bolts ----------
+ * PLACEHOLDER (Plasma skeleton, 13 December 2026): written by GUN only so that the data lint (every pairing present)
+ * and the tests pass. PAIRS-B replaces this whole block (its lane, synergies, bars, stats and mechanics) with the
+ * real pairing (concept/docs/next/PLASMA_PREVIEW.md section 4). Until then the gateway grants Plasma's general lent
+ * field (plasma.lend: hits leave small plasma fields) and the synergies do nothing. */
+const PLASMA_BOLTS_A = synergy('arc+plasma', 'field-chain', 'Field Chain', 'radius', 1.5, 'Crowds', { text: 'Placeholder: not built yet' }, [], 'Placeholder');
+const PLASMA_BOLTS_B = synergy('arc+plasma', 'disruptor-bolt', 'Disruptor Bolt', 'shield', 3.5, 'One big enemy', { text: 'Placeholder: not built yet' }, [], 'Placeholder');
+const PLASMA_BOLTS: PairDef = {
+  id: 'arc+plasma', primary: 'arc', secondary: 'plasma',
+  name: 'Plasma Bolts',
+  text: 'The last enemy of each chain is left standing in a field of plasma; longer chains, wider fields.',
+  role: 'Placeholder: plasma fields under the tower\'s hits.',
+  bullets: [],
+  gateway: { text: 'Hits leave a plasma field: 30% of the hit a second for 1.5 s', grants: ['plasma.lend'] },
+  stats: [],
+  mechanics: [],
+  nodes: [
+    pairLane('arc+plasma', 'Plasma Bolts', 'radius', (r) => ({ text: `Plasma fields: ${30 + 6 * r}% of the hit a second`, mods: [{ stat: 'plasma.lendShare', op: 'add', value: 6 * r }] })),
+    PLASMA_BOLTS_A,
+    PLASMA_BOLTS_B,
+    bar(PLASMA_BOLTS_A, 'field-chain-power', 'Field Chain Power', 'radius', (r) => ({ text: `Plasma fields: +${4 * r}% of the hit a second`, mods: [{ stat: 'plasma.lendShare', op: 'add', value: 4 * r }] })),
+    bar(PLASMA_BOLTS_B, 'disruptor-bolt-power', 'Disruptor Bolt Power', 'shield', (r) => ({ text: `Plasma field radius +${5 * r}%`, mods: [{ stat: 'plasma.lendRadius', op: 'pct', value: 5 * r }] })),
+  ],
+};
+
+export const PAIRS: PairDef[] = [ARC_CANNON, ARC_BEAM, ARC_GUNNER, ARC_MISSILE, ARC_RAILGUN, PLASMA_BOLTS];

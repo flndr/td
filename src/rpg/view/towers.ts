@@ -84,6 +84,7 @@ const GEOM: Record<WeaponId, { len: number; barrels: number; spread: number; bod
   railgun: { len: 0.8, barrels: 2, spread: 0.07, body: 0.22 },
   arc: { len: 0.42, barrels: 3, spread: 0.12, body: 0.22 },
   beam: { len: 0.6, barrels: 1, spread: 0, body: 0.24 },
+  plasma: { len: 0.48, barrels: 1, spread: 0, body: 0.26 },   // provisional (Plasma skeleton): EFFECTS replaces this
 };
 const PIVOT_H = 0.3; // head height above the ground, tiles
 
@@ -201,6 +202,11 @@ function drawHead(g: CanvasRenderingContext2D, S: number, weapon: WeaponId, a: n
       g.fillStyle = '#8CEBFF';
       g.beginPath(); g.arc(geo.len * S, off, S * 0.035, 0, TAU); g.fill();
     }
+  } else if (weapon === 'plasma') {
+    // provisional (Plasma skeleton): EFFECTS replaces this (a stand-in head until the ART agent's bake lands)
+    g.fillStyle = steel; g.strokeStyle = '#0E131B';
+    g.beginPath(); g.rect(0, -S * 0.06, geo.len * S, S * 0.12); g.fill(); g.stroke();
+    g.beginPath(); g.arc(geo.len * S, 0, S * 0.07, 0, TAU); g.fillStyle = '#ff3a8c'; g.fill();
   }
   // body
   const bw = geo.body * S;

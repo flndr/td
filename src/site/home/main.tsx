@@ -9,6 +9,8 @@
 //             an element with its own tree (counts and levels from the contract's ELEMENT_IDS and ELEMENT_RULES)
 //   run       what a run is like: the campaign, the enemies and bosses, the damage meter, copying a build (counts
 //             and boss names from the contract and src/rpg/data/enemies, the campaign's length from src/rpg/data/waves)
+//   workshop  the pages the game is made with: the Balance Lab (lab/), the latest balance report (lab/report/, its
+//             facts from balance/published/summary.json) and the previews (preview/<id>/, src/site/preview/index.ts)
 //   status    where the game stands
 import { render } from 'preact';
 import { useState } from 'preact/hooks';
@@ -29,6 +31,8 @@ import { ARCHETYPE_IDS, BOSS_IDS, ELEMENT_IDS, ELEMENT_RULES, elementPointsAt } 
 import { BOSSES } from '../../rpg/data/enemies';
 import { CAMPAIGN_WAVES } from '../../rpg/data/waves';
 import { TARGET_MODES } from '../../rpg/sim/contract';
+import { PREVIEWS } from '../preview/index';
+import REPORT from '../../../balance/published/summary.json';
 
 const ROOT = './';
 const BOOK = ROOT + 'book/';
@@ -233,6 +237,60 @@ function Run() {
   );
 }
 
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/** '2026-12-13' as '13 December 2026'. */
+const day = (iso: string | null): string => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso ?? ''); return m ? `${+m[3]} ${MONTHS[+m[2] - 1]} ${m[1]}` : ''; };
+
+function Workshop() {
+  return (
+    <section class="s-sec ws" id="workshop">
+      <div class="s-wrap">
+        <span class="s-kick">The workshop</span>
+        <h2 class="s-h2">How the game is made</h2>
+        <p class="s-lead">
+          The pages the game is built with, open for anyone to look at. They are tools, not the game: plain to look at,
+          made for reading closely, and easiest on a larger screen.
+        </p>
+        <div class="ws-grid">
+          <article class="ws-card">
+            <em>Try numbers</em>
+            <h3>Balance Lab</h3>
+            <p>
+              Runs the game's own fight in your browser, without drawing it. Pick a stored test or build one, change numbers in a
+              copy of the game's rules, and run both side by side to compare. Nothing you change reaches the game.
+            </p>
+            <a class="s-btn" href={ROOT + 'lab/'}>Open the lab</a>
+          </article>
+          <article class="ws-card">
+            <em>Measured</em>
+            <h3>Balance report</h3>
+            <p>
+              The latest summary of the measurements{REPORT.runs ? <>: {REPORT.runs.toLocaleString('en-GB')} fights of the game's own engine</> : ''}, how
+              far each kind of player got, and the findings a person should look at.{REPORT.date ? ` Made on ${day(REPORT.date)}.` : ''}
+            </p>
+            <a class="s-btn" href={ROOT + 'lab/report/'}>Read the report</a>
+          </article>
+          <article class="ws-card ws-pv">
+            <em>Before it is built</em>
+            <h3>Previews</h3>
+            <p>Ideas drawn before they go into the game: how a new gun, enemy or feature would look, fire and fit, with every number marked as a proposal.</p>
+            <ul class="ws-list">
+              {PREVIEWS.map((p) => (
+                <li key={p.id}>
+                  <a class="ws-pvl" href={`${ROOT}preview/${p.id}/`}>
+                    <span class="ws-pic"><img src={`${ROOT}preview/${p.id}/${p.picture}`} alt={p.alt} loading="lazy" decoding="async" /></span>
+                    <span class="ws-pvt"><small>{p.kicker}</small><b>{p.name}</b><span>{p.line}</span><i>{p.status}</i></span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function Status() {
   return (
     <section class="s-sec status" id="status">
@@ -261,7 +319,7 @@ function Footer() {
       <div class="s-wrap foot-in">
         <p><b>BFG</b>. Big guns, built by you. A tower defense for the browser.</p>
         <p class="foot-links">
-          <a href={GAME}>Play</a><a href={BOOK}>Design book</a>
+          <a href={GAME}>Play</a><a href={BOOK}>Design book</a><a href={ROOT + '#workshop'}>Workshop</a>
         </p>
         <p class="foot-build">This page reflects build <code>{b.commit}</code> of {b.date}.</p>
       </div>
@@ -279,6 +337,7 @@ function App() {
         <Weapons />
         <Growth />
         <Run />
+        <Workshop />
         <Status />
       </main>
       <Footer />

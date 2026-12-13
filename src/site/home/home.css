@@ -101,6 +101,31 @@
 .run-card h3 { grid-area: h; align-self: end; font-size: 19px; color: var(--s-cream); line-height: 1.2; }
 .run-card p { grid-area: p; margin-top: 6px; font-size: 14px; line-height: 1.5; color: var(--s-muted); }
 
+/* ---------- the workshop: lab, report, previews ---------- */
+.ws { background: linear-gradient(180deg, #0b1018, #0f1626 50%, #0b1018); border-top: 1px solid var(--s-hair); }
+.ws-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 22px; }
+.ws-card { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px; border-radius: var(--s-radius); border: 1px solid var(--s-hair); background: linear-gradient(180deg, #141c2b, #0f1622); }
+.ws-card > em { font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--s-cyan); }
+.ws-card h3 { font-size: 22px; color: var(--s-cream); }
+.ws-card > p { font-size: 14.5px; line-height: 1.5; color: var(--s-muted); }
+.ws-card .s-btn { margin-top: auto; }
+.ws-card > p + .s-btn { margin-top: 6px; }
+.ws-pv > em { color: var(--s-gold); }
+.ws-list { list-style: none; margin: 4px 0 0; padding: 0; width: 100%; display: grid; gap: 8px; }
+.ws-pvl { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 12px; align-items: center; min-height: 44px; padding: 8px; border-radius: 12px; border: 1px solid rgba(255, 58, 140, 0.45); background: radial-gradient(ellipse at 20% 60%, rgba(255, 58, 140, 0.14), transparent 60%), #0e1420; color: var(--s-text); text-decoration: none; }
+.ws-pvl:hover { border-color: #ff7fb4; }
+.ws-pic { display: block; aspect-ratio: 5 / 4; }
+.ws-pic img { width: 100%; height: 100%; object-fit: contain; }
+.ws-pvt { display: grid; gap: 2px; }
+.ws-pvt small { font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--s-muted2); }
+.ws-pvt b { font-size: 19px; color: var(--s-cream); line-height: 1.15; }
+.ws-pvt span { font-size: 13.5px; line-height: 1.4; color: var(--s-muted); }
+.ws-pvt i { font-style: normal; font-size: 12.5px; line-height: 1.35; color: #ff9cc6; }
+@media (min-width: 900px) {
+  .ws-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.25fr); gap: 16px; }
+  .ws-card { padding: 18px; }
+}
+
 /* ---------- status ---------- */
 .st-btns { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 

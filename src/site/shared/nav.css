@@ -107,3 +107,21 @@
 .sn-row.play { background: var(--sn-cyan); color: var(--sn-ink); }
 .sn-row small { margin-left: auto; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: none; color: var(--sn-muted); text-align: right; }
 .sn-row.play small { color: rgba(4, 18, 26, 0.75); }
+
+/* The workshop: the second group of the sheet, and the drop-down of the wide bar. */
+.sn-group { margin: 14px 4px 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.2em; text-transform: uppercase; color: var(--sn-brass); }
+.sn-rows.work .sn-row { min-height: 48px; font-size: 15px; letter-spacing: 0.06em; text-transform: none; }
+.sn-dropw { position: relative; }
+.sn-dropb { gap: 6px; border: 0; background: none; cursor: pointer; font-family: inherit; }
+.sn-dropb[aria-expanded='true'] { color: var(--sn-text); background: rgba(255, 255, 255, 0.05); }
+.sn-drop {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; min-width: 280px; list-style: none; margin: 0; padding: 6px;
+  background: #0e1420; border: 1px solid var(--sn-hair); border-top: 1.5px solid var(--sn-brass); border-radius: 12px; box-shadow: 0 14px 30px rgba(0, 0, 0, 0.5);
+}
+.sn-drop a {
+  display: flex; flex-direction: column; justify-content: center; min-height: 52px; padding: 6px 12px; border-radius: 9px;
+  color: var(--sn-text); text-decoration: none; font-weight: 700; font-size: 14px; letter-spacing: 0.04em;
+}
+.sn-drop a:hover { background: rgba(255, 255, 255, 0.06); }
+.sn-drop a[aria-current='page'] { box-shadow: inset 2px 0 0 var(--sn-brass); }
+.sn-drop small { font-size: 12px; font-weight: 600; letter-spacing: 0.02em; color: var(--sn-muted); }

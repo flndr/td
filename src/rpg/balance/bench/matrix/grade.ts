@@ -52,7 +52,9 @@ export function classify(relative: number | null, neutral: boolean, interval?: {
 }
 
 /** The owner's table column of a gun (Arc and Beam share 'arc/beam'). */
-export const gunColumn = (w: WeaponId): GunColumn => (w === 'arc' || w === 'beam' ? 'arc/beam' : w);
+export const gunColumn = (w: WeaponId): GunColumn => (w === 'arc' || w === 'beam' ? 'arc/beam'
+  : w === 'plasma' ? 'arc/beam'   // provisional (Plasma skeleton): BALANCE replaces this (the owner's Plasma column)
+  : w);
 
 /** The owner's target grade of a gun against an archetype (TARGET), or null for an enemy outside the table. */
 export function ownerTarget(w: WeaponId, enemy: string): { grade: Grade; note: string | null } | null {

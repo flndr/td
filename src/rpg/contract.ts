@@ -13,12 +13,12 @@
 
 /* ---------- weapons ---------- */
 
-export const WEAPON_IDS = ['gunner', 'cannon', 'missile', 'railgun', 'arc', 'beam'] as const;
+export const WEAPON_IDS = ['gunner', 'cannon', 'missile', 'railgun', 'arc', 'beam', 'plasma'] as const;
 export type WeaponId = (typeof WEAPON_IDS)[number];
 
 /** Candidates for later. They appear in the roster as "later" and have no data. */
 export const LATER_WEAPONS = [
-  { id: 'mortar', name: 'Mortar' }, { id: 'scattergun', name: 'Scattergun' }, { id: 'plasma', name: 'Plasma' },
+  { id: 'mortar', name: 'Mortar' }, { id: 'scattergun', name: 'Scattergun' },
   { id: 'pulse', name: 'Pulse' }, { id: 'stream', name: 'Stream' }, { id: 'drone', name: 'Drone' },
   { id: 'field', name: 'Field' }, { id: 'mine', name: 'Mine' },
 ] as const;
@@ -60,6 +60,11 @@ export const PATHS: Record<WeaponId, readonly { id: string; name: string; keysto
     { id: 'focus', name: 'Focus', keystone: 'focused-laser', keystoneName: 'Focused Laser' },
     { id: 'sweep', name: 'Sweep', keystone: 'sweeping-laser', keystoneName: 'Sweeping Laser' },
     { id: 'pulse', name: 'Pulse', keystone: 'pulsed-laser', keystoneName: 'Pulsed Laser' },
+  ],
+  plasma: [
+    { id: 'heavy', name: 'Heavy Plasma', keystone: 'lance', keystoneName: 'Plasma Lance' },
+    { id: 'containment', name: 'Containment', keystone: 'field', keystoneName: 'Plasma Field' },
+    { id: 'flurry', name: 'Flurry', keystone: 'storm', keystoneName: 'Plasma Storm' },
   ],
 };
 

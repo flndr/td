@@ -1,0 +1,10 @@
+{
+ "date": "2026-12-13",
+ "config": "production",
+ "engine": "8998390834369afd",
+ "benchmarks": 26,
+ "runs": 121770,
+ "bytes": 648705,
+ "from": "balance/out/report/summary.html",
+ "published": "2026-12-13"
+}

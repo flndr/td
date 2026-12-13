@@ -43,6 +43,7 @@ export const ELEMENT_TINT: readonly Tint[] = [
 
 export const WEAPON_TINT: Record<WeaponId, Tint> = {
   gunner: TINTS.bullet, cannon: TINTS.shell, missile: TINTS.missile, railgun: TINTS.rail, arc: TINTS.arc, beam: TINTS.beam,
+  plasma: TINTS.red,   // provisional (Plasma skeleton): EFFECTS replaces this (the glow is #ff3a8c, its own baked sprite)
 };
 
 /** Family of an effect: 'p' the primary mastery, 's' a secondary mastery, 'h' a hybrid keystone. */

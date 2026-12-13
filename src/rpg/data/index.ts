@@ -6,10 +6,11 @@ import * as missile from './weapons/missile';
 import * as railgun from './weapons/railgun';
 import * as arc from './weapons/arc';
 import * as beam from './weapons/beam';
+import * as plasma from './weapons/plasma';
 export { RULES } from './rules';
 export { ELEMENTS } from './elements';
 
-const files = { gunner, cannon, missile, railgun, arc, beam };
+const files = { gunner, cannon, missile, railgun, arc, beam, plasma };
 
 export const WEAPONS: Record<WeaponId, WeaponDef> = Object.fromEntries(WEAPON_IDS.map((id) => [id, files[id].WEAPON])) as Record<WeaponId, WeaponDef>;
 

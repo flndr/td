@@ -138,18 +138,22 @@ function siteRpg(): Plugin {
   };
 }
 
-/** Dev only: serve the game's art and fonts under /rpg/art/ and /rpg/fonts/ as the assembled site does. */
+/** Dev only: serve the game's art and fonts under /rpg/art/ and /rpg/fonts/ as the assembled site does, and the
+ *  previews' pictures under /preview/<id>/img/ (the landing page's workshop shows one of each). */
 function devArt(): Plugin {
   const root = resolve(__dirname, 'public');
+  const previews = resolve(__dirname, 'src/site/preview');
   return {
     name: 'site-dev-art',
     apply: 'serve',
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const m = /\/rpg\/((?:art|fonts)\/[^?#]+)/.exec(req.url ?? '');
-        if (!m) return next();
-        const p = normalize(join(root, decodeURIComponent(m[1])));
-        if (!p.startsWith(root) || !existsSync(p) || !statSync(p).isFile()) return next();
+        const v = /\/preview\/([\w-]+\/img\/[^?#]+)/.exec(req.url ?? '');
+        if (!m && !v) return next();
+        const base = m ? root : previews;
+        const p = normalize(join(base, decodeURIComponent(m ? m[1] : v![1])));
+        if (!p.startsWith(base) || !existsSync(p) || !statSync(p).isFile()) return next();
         res.setHeader('Content-Type', p.endsWith('.webp') ? 'image/webp' : p.endsWith('.woff2') ? 'font/woff2' : 'application/octet-stream');
         createReadStream(p).pipe(res);
       });

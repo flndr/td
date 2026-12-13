@@ -593,4 +593,30 @@ const arc: PairDef = {
   ],
 };
 
-export const PAIRS: PairDef[] = [cannon, gunner, missile, railgun, arc];
+
+/* ---------- beam+plasma: Plasma Beam ----------
+ * PLACEHOLDER (Plasma skeleton, 13 December 2026): written by GUN only so that the data lint (every pairing present)
+ * and the tests pass. PAIRS-B replaces this whole block (its lane, synergies, bars, stats and mechanics) with the
+ * real pairing (concept/docs/next/PLASMA_PREVIEW.md section 4). Until then the gateway grants Plasma's general lent
+ * field (plasma.lend: hits leave small plasma fields) and the synergies do nothing. */
+const PLASMA_BEAM_PAIR_A = synergy('beam+plasma', 'plasma-trail', 'Plasma Trail', 'radius', 1.5, 'Crowds', { text: 'Placeholder: not built yet' }, [], 'Placeholder');
+const PLASMA_BEAM_PAIR_B = synergy('beam+plasma', 'disruptor-beam', 'Disruptor Beam', 'shield', 3.5, 'One big enemy', { text: 'Placeholder: not built yet' }, [], 'Placeholder');
+const PLASMA_BEAM_PAIR: PairDef = {
+  id: 'beam+plasma', primary: 'beam', secondary: 'plasma',
+  name: 'Plasma Beam',
+  text: 'The enemy the beam burns drips plasma: a field travels with it and hurts the enemies walking beside it.',
+  role: 'Placeholder: plasma fields under the tower\'s hits.',
+  bullets: [],
+  gateway: { text: 'Hits leave a plasma field: 30% of the hit a second for 1.5 s', grants: ['plasma.lend'] },
+  stats: [],
+  mechanics: [],
+  nodes: [
+    pairLane('beam+plasma', 'Plasma Beam', 'radius', (r) => ({ text: `Plasma fields: ${30 + 6 * r}% of the hit a second`, mods: [{ stat: 'plasma.lendShare', op: 'add', value: 6 * r }] })),
+    PLASMA_BEAM_PAIR_A,
+    PLASMA_BEAM_PAIR_B,
+    bar(PLASMA_BEAM_PAIR_A, 'plasma-trail-power', 'Plasma Trail Power', 'radius', (r) => ({ text: `Plasma fields: +${4 * r}% of the hit a second`, mods: [{ stat: 'plasma.lendShare', op: 'add', value: 4 * r }] })),
+    bar(PLASMA_BEAM_PAIR_B, 'disruptor-beam-power', 'Disruptor Beam Power', 'shield', (r) => ({ text: `Plasma field radius +${5 * r}%`, mods: [{ stat: 'plasma.lendRadius', op: 'pct', value: 5 * r }] })),
+  ],
+};
+
+export const PAIRS: PairDef[] = [cannon, gunner, missile, railgun, arc, PLASMA_BEAM_PAIR];

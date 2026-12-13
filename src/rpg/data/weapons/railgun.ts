@@ -455,4 +455,30 @@ const BEAM: PairDef = {
   ],
 };
 
-export const PAIRS: PairDef[] = [ARC, MISSILE, GUNNER, CANNON, BEAM];
+
+/* ---------- railgun+plasma: Plasma Slugs ----------
+ * PLACEHOLDER (Plasma skeleton, 13 December 2026): written by GUN only so that the data lint (every pairing present)
+ * and the tests pass. PAIRS-B replaces this whole block (its lane, synergies, bars, stats and mechanics) with the
+ * real pairing (concept/docs/next/PLASMA_PREVIEW.md section 4). Until then the gateway grants Plasma's general lent
+ * field (plasma.lend: hits leave small plasma fields) and the synergies do nothing. */
+const PLASMA_SLUGS_A = synergy('railgun+plasma', 'plasma-wake', 'Plasma Wake', 'radius', 1.5, 'Crowds', { text: 'Placeholder: not built yet' }, [], 'Placeholder');
+const PLASMA_SLUGS_B = synergy('railgun+plasma', 'disruptor-slug', 'Disruptor Slug', 'shield', 3.5, 'One big enemy', { text: 'Placeholder: not built yet' }, [], 'Placeholder');
+const PLASMA_SLUGS: PairDef = {
+  id: 'railgun+plasma', primary: 'railgun', secondary: 'plasma',
+  name: 'Plasma Slugs',
+  text: 'The slug is sheathed in plasma: it hits shields at full damage instead of half, and every enemy it pierces is left standing in a small field.',
+  role: 'Placeholder: plasma fields under the tower\'s hits.',
+  bullets: [],
+  gateway: { text: 'Hits leave a plasma field: 30% of the hit a second for 1.5 s', grants: ['plasma.lend'] },
+  stats: [],
+  mechanics: [],
+  nodes: [
+    pairLane('railgun+plasma', 'Plasma Slugs', 'radius', (r) => ({ text: `Plasma fields: ${30 + 6 * r}% of the hit a second`, mods: [{ stat: 'plasma.lendShare', op: 'add', value: 6 * r }] })),
+    PLASMA_SLUGS_A,
+    PLASMA_SLUGS_B,
+    bar(PLASMA_SLUGS_A, 'plasma-wake-power', 'Plasma Wake Power', 'radius', (r) => ({ text: `Plasma fields: +${4 * r}% of the hit a second`, mods: [{ stat: 'plasma.lendShare', op: 'add', value: 4 * r }] })),
+    bar(PLASMA_SLUGS_B, 'disruptor-slug-power', 'Disruptor Slug Power', 'shield', (r) => ({ text: `Plasma field radius +${5 * r}%`, mods: [{ stat: 'plasma.lendRadius', op: 'pct', value: 5 * r }] })),
+  ],
+};
+
+export const PAIRS: PairDef[] = [ARC, MISSILE, GUNNER, CANNON, BEAM, PLASMA_SLUGS];

@@ -24,7 +24,7 @@ import {
   CAUSES, TICK,
   ST_CHARGED, ST_EXPOSED, ST_LINKED, ST_LOCKED, ST_MARKED, ST_PUSHED, ST_RESISTING, ST_SHIELDED, ST_SHREDDED, ST_SLOWED, ST_STUNNED, ST_BURNING,
   ST_ELEMENT, ST_FROZEN, ST_PULLED, type ElementZoneView,
-  ST_HIDDEN, ST_WARN, ST_PROTECTED, ST_REPAIRING, ST_STAGGERED, KIND_TO_ENEMY, DEFAULT_TARGETING, TARGET_MODES,
+  ST_HIDDEN, ST_WARN, ST_PROTECTED, ST_REPAIRING, ST_STAGGERED, ST_DISRUPTED, KIND_TO_ENEMY, DEFAULT_TARGETING, TARGET_MODES,
   type BossBarView, type SpawnOpts, type EnemyAbilityImpl,
   type Cause, type ChainEnd, type ChainSpec, type Ctx, type DamageOpts, type Delivery, type EnemyKind, type EnemyRank, type EnemyView,
   type ExplodeOpts, type FieldKind, type FieldView, type FightApi, type FightEvent, type FightEventType, type FightOptions, type FightStats, type FightTest,
@@ -81,6 +81,7 @@ function modeFor(weapon: WeaponId, mode: string | undefined): TargetMode {
 
 const DELIVERY: Record<WeaponId, Delivery> = {
   gunner: 'projectile', cannon: 'shell', missile: 'homing', railgun: 'line', arc: 'bolt', beam: 'beam',
+  plasma: 'projectile',   // straight shots that lead their target (plasma.shot sets the speed)
 };
 const SHOT_KIND: Record<Delivery, ProjectileKind | 'none'> = {
   projectile: 'bullet', shell: 'shell', homing: 'missile', line: 'none', bolt: 'none', beam: 'none',
@@ -118,6 +119,9 @@ class En implements EnemyView {
   x = 0; y = 0; hx = 0; hy = 1; r = 0.13; d = 0; walk = 0;
   hp = 0; maxHp = 0; shield = 0; maxShield = 0; armor = 0;
   status = 0; charge = 0; lock = 0; flash = 0;
+  /** Disrupted (Plasma, Ctx.disrupt): its shield cannot regrow before this fight time (-1: never disrupted); the
+   *  seconds left, for the screens. */
+  disruptUntil = -1; disrupted = 0;
   // internal
   off = 0; speed = 0; gold = 0; xpWorth = 0; xpPerHp = 0;
   stunUntil = 0; immuneUntil = 0; slow = 0; slowUntil = 0; pushed = 0; pushAt = -99;
@@ -1232,7 +1236,7 @@ class Fight implements FightTest {
     e.speed = e.baseSpeed = c.speed * GRUNT_SPEED * ws * spd;
     const laneW = Math.max(0, 0.4 - e.r);
     e.off = (this.rng.next() * 2 - 1) * laneW;
-    e.d = 0; e.walk = 0; e.status = 0; e.charge = 0; e.lock = 0; e.flash = 0;
+    e.d = 0; e.walk = 0; e.status = 0; e.charge = 0; e.lock = 0; e.flash = 0; e.disruptUntil = -1; e.disrupted = 0;
     e.stunUntil = 0; e.immuneUntil = 0; e.slow = 0; e.slowUntil = 0; e.pushed = 0; e.pushAt = -99; e.shieldAt = -99;
     e.healT = 0; e.healedAt = -99; e.lastTower = -1;
     e.hidden = 0; e.cloakNext = Infinity; e.cloakIn = Infinity; e.warnUntil = -1; e.protGets = 0; e.protUntil = -1; e.protectFrom = -1;
@@ -1441,7 +1445,7 @@ class Fight implements FightTest {
     for (const e of this.enemies) {
       if (!e.alive) continue;
       if (e.flash > 0) e.flash = Math.max(0, e.flash - fdec);
-      if (e.maxShield > 0 && e.shield < e.maxShield && time - e.shieldAt > e.shieldDelay) {
+      if (e.maxShield > 0 && e.shield < e.maxShield && time - e.shieldAt > e.shieldDelay && time >= e.disruptUntil) {
         if (e.shieldDown || e.shield <= 0) {
           e.shieldDown = false;
           const ev = this.emit('shieldUp', e.x, e.y);
@@ -1511,6 +1515,7 @@ class Fight implements FightTest {
     if (e.bossMul < 1) s |= ST_PROTECTED;   // a boss guarded by its module (the Overlord: half damage)
     if (time - e.repairedAt < 0.5) s |= ST_REPAIRING; else e.repairRate = 0;
     if (time < e.staggerUntil) s |= ST_STAGGERED | ST_WARN;
+    if (time < e.disruptUntil) { s |= ST_DISRUPTED; e.disrupted = e.disruptUntil - time; } else e.disrupted = 0;
     // the screens' numbers (EnemyView): repair a second, cloak, offspring left
     e.repair = this.rt.repairNow(e);
     if (e.abN) { e.cloakIn = this.rt.cloakIn(e); e.offspringLeft = this.rt.left(e); }
@@ -2523,6 +2528,12 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
   /* ---------------------------------------------------------------- statuses */
 
   /** Returns the seconds the stun took (0 when refused). */
+  /** Disrupted (Ctx.disrupt): the shield cannot regrow before now + seconds (the longer wins). */
+  disruptE(e: En, seconds: number, t: Tw | null): void {
+    if (!e.alive || !(seconds > 0)) return;
+    e.disruptUntil = Math.max(e.disruptUntil, this.time + seconds);
+    if (t) this.assistNote(e, t, 0, true);
+  }
   stunE(e: En, seconds: number, t: Tw | null): number {
     if (!e.alive || !(seconds > 0) || this.time < e.immuneUntil) return 0;
     const rule = STATUS_RULE[e.statusClass()];
@@ -3093,6 +3104,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
         .num(e.bossMul).num(e.takes).int(e.guardOf).num(e.vNow).num(e.easeFrom).num(e.bornAt).num(e.repairedAt).int(e.repTick).num(e.gold).num(e.xpWorth)
         .num(e.childXp).int(e.lastTower).num(e.flash).int(e.abN)
         .nums(e.tKey).nums(e.tSrc).nums(e.tVal).nums(e.tUntil).nums(e.aTw).nums(e.aAt).nums(e.aDealt).nums(e.repT).nums(e.repA).nums(e.abS).nums(e.abNext);
+      if (e.disruptUntil >= 0) H.str('disrupted').num(e.disruptUntil);   // only an enemy Plasma touched: no other hash moves
       H.int(e.burns.length);
       for (const b of e.burns) H.int(b.tower).str(b.name).num(b.dps).num(b.until);
       const st = e.el;
@@ -3471,6 +3483,7 @@ class CtxImpl implements Ctx<any> {
     this.damage(e, amount, { ...o, cause: o?.cause ?? 'chain' });
   }
   stun(e: Foe, seconds: number): void { this.f.stunE(e as En, seconds, this.t); }
+  disrupt(e: Foe, seconds: number): void { this.f.disruptE(e as En, seconds, this.t); }
   slow(e: Foe, share: number, seconds: number): void { this.f.slowE(e as En, share, seconds, this.t); }
   push(e: Foe, tiles: number): void { this.f.pushE(e as En, tiles, this.t); }
   burn(e: Foe, dps: number, seconds: number, name?: string): void { this.f.burnE(e as En, this.t, name ?? this.i.impl.id, dps, seconds, this.i.src); }

@@ -31,7 +31,7 @@ const CORE_IDS = new Set(CORE_STATS.map((s) => s.id));
  *  no weapon may redeclare them. Unlike the core stats, a base need not list them. */
 const PIPE_IDS = new Set(PIPELINE_STATS.map((s) => s.id));
 /** The slow guns (ENEMIES_BUILD.md "The six guns"): half of each Speed step is fire rate, half damage per shot. */
-export const SLOW_GUNS: readonly WeaponId[] = ['cannon', 'railgun', 'missile', 'arc'];
+export const SLOW_GUNS: readonly WeaponId[] = ['cannon', 'railgun', 'missile', 'arc', 'plasma'];
 const BANNED = /\b(ages?|perks?|items?|machines?|stone|bronze|medieval|industrial)\b/i;
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 

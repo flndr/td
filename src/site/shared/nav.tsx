@@ -8,10 +8,13 @@
 // page, "../" one level down. Every link is built from it, so the site works under any sub-path (GitHub project
 // pages).
 //
-// The site is about one game, BFG: its design book and the game are the links (siteLinks, group 'main').
+// The site is about one game, BFG: its design book and the game are the links (siteLinks, group 'main'), and
+// below them the game's workshop (group 'work'): the pages the game is made with.
 //   main: Design book (book/), Play (rpg/)
+//   work: Balance Lab (lab/), Balance report (lab/report/), every preview (preview/<id>/, src/site/preview/index.ts)
 // Phone: a slim sticky bar (name, PLAY, menu button); the menu button opens a sheet from the bottom with
-// the pages as large rows. It fits a 375 x 550 viewport. From 760 px wide: a top bar with the links inline and PLAY.
+// the pages as large rows, the workshop as a second group. It fits a 360 x 520 viewport. From 760 px wide: a top
+// bar with the links inline, a Workshop button that drops the second group down, and PLAY.
 //
 // For a page that is not a Preact site page: mountSiteNav(page, '../') puts the bar as the first element of
 // <body>. The earlier games' own builds still call it (src/lab, src/mastery, src/catalogue with VITE_SITE=1);
@@ -20,8 +23,9 @@ import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import './nav.css';
 import { ensureSiteFonts } from './fonts';
+import { PREVIEWS } from '../preview/index';
 
-export type SitePage = 'home' | 'play' | 'book' | 'notfound';
+export type SitePage = 'home' | 'play' | 'book' | 'notfound' | 'lab' | 'report' | `preview-${string}`;
 
 export interface SiteNavProps {
   /** Internal: false when the page brings its own Chakra Petch faces (mountSiteNav). */
@@ -32,7 +36,7 @@ export interface SiteNavProps {
   root: string;
 }
 
-export interface Item { id: SitePage; label: string; href: string; note: string; group: 'home' | 'main' }
+export interface Item { id: SitePage; label: string; href: string; note: string; group: 'home' | 'main' | 'work' }
 
 export function siteLinks(root: string): Item[] {
   const r = root.endsWith('/') ? root : root + '/';
@@ -41,6 +45,10 @@ export function siteLinks(root: string): Item[] {
     // the game the site is about: BFG (rpg/) and its design book (book/)
     { id: 'book', label: 'Design book', href: r + 'book/', note: 'Weapons, forms and pairings', group: 'main' },
     { id: 'play', label: 'Play', href: r + 'rpg/', note: 'The game', group: 'main' },
+    // the workshop: the pages the game is made with
+    { id: 'lab', label: 'Balance Lab', href: r + 'lab/', note: 'Run the fight, compare numbers', group: 'work' },
+    { id: 'report', label: 'Balance report', href: r + 'lab/report/', note: 'The latest measurements', group: 'work' },
+    ...PREVIEWS.map((p): Item => ({ id: `preview-${p.id}`, label: `${p.name} preview`, href: `${r}preview/${p.id}/`, note: p.kicker, group: 'work' })),
   ];
 }
 
@@ -55,13 +63,27 @@ function MenuIcon() {
 export function SiteNav({ page, root, fonts = true }: SiteNavProps) {
   if (fonts) ensureSiteFonts(root);
   const [open, setOpen] = useState(false);
+  const [drop, setDrop] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
+  const dropRef = useRef<HTMLLIElement>(null);
   const first = useRef<HTMLAnchorElement>(null);
   const items = siteLinks(root);
   const home = items.find((i) => i.group === 'home')!;
   const play = items.find((i) => i.id === 'play')!;
   const main = items.filter((i) => i.group === 'main' && i.id !== 'play');
+  const work = items.filter((i) => i.group === 'work');
 
+  // the Workshop drop-down of the wide bar: closes on Escape, on a tap elsewhere, when the bar narrows
+  useEffect(() => {
+    if (!drop) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setDrop(false); };
+    const onDown = (e: PointerEvent) => { if (!dropRef.current?.contains(e.target as Node)) setDrop(false); };
+    const onNarrow = () => { if (window.innerWidth < 760) setDrop(false); };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', onDown);
+    window.addEventListener('resize', onNarrow);
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('pointerdown', onDown); window.removeEventListener('resize', onNarrow); };
+  }, [drop]);
   useEffect(() => {
     if (!open) return;
     const prev = document.documentElement.style.overflow;
@@ -93,6 +115,16 @@ export function SiteNav({ page, root, fonts = true }: SiteNavProps) {
             {main.map((i) => (
               <li key={i.id}><a class="sn-link" href={i.href} aria-current={cur(i.id)}>{i.label}</a></li>
             ))}
+            <li ref={dropRef} class="sn-dropw">
+              <button type="button" class="sn-link sn-dropb" aria-expanded={drop} aria-controls="sn-drop" onClick={() => setDrop(!drop)}>
+                Workshop<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" focusable="false"><path d="M1.5 3.5 5 7l3.5-3.5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" /></svg>
+              </button>
+              {drop && (
+                <ul class="sn-drop" id="sn-drop">
+                  {work.map((i) => <li key={i.id}><a href={i.href} aria-current={cur(i.id)} onClick={() => setDrop(false)}>{i.label}<small>{i.note}</small></a></li>)}
+                </ul>
+              )}
+            </li>
           </ul>
           <a class="sn-play" href={play.href} aria-current={cur('play')}>Play</a>
           <button ref={btn} class="sn-menu" type="button" aria-label="Menu" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
@@ -114,6 +146,16 @@ export function SiteNav({ page, root, fonts = true }: SiteNavProps) {
               {[...main, play].map((i) => (
                 <li key={i.id}>
                   <a class={'sn-row' + (i.id === 'play' ? ' play' : '')} href={i.href} aria-current={cur(i.id)} onClick={() => setOpen(false)}>
+                    {i.label}<small>{i.note}</small>
+                  </a>
+                </li>
+              ))}
+            </ul>
+            <p class="sn-group" id="sn-work">Workshop</p>
+            <ul class="sn-rows work" aria-labelledby="sn-work">
+              {work.map((i) => (
+                <li key={i.id}>
+                  <a class="sn-row" href={i.href} aria-current={cur(i.id)} onClick={() => setOpen(false)}>
                     {i.label}<small>{i.note}</small>
                   </a>
                 </li>

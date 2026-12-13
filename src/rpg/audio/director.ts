@@ -42,6 +42,7 @@ const K = SOUNDS.length;
 /** The plain attack of each weapon (-1: the Beam is a bed, not voices). */
 const WEAPON_SOUND: Record<WeaponId, number> = {
   gunner: ID.gun, cannon: ID.cannon, missile: ID.missile, railgun: ID.rail, arc: ID.arc, beam: -1,
+  plasma: ID.cannon,   // provisional (Plasma skeleton): EFFECTS replaces this
 };
 
 /** A mechanic's own visual ('effect' events) by the words in its name; most effects have no sound of their own. */

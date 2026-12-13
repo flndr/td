@@ -284,7 +284,7 @@ describe('secondary mastery and pairing', () => {
   test('options, level gate and cost', () => {
     const low = M.newBuild('gunner', 7);
     const opts = M.secondaryOptions(low);
-    expect(opts.map((o) => o.weapon)).toEqual(['cannon', 'missile', 'railgun', 'arc', 'beam']);
+    expect(opts.map((o) => o.weapon)).toEqual(['cannon', 'missile', 'railgun', 'arc', 'beam', 'plasma']);
     const arc = opts.find((o) => o.weapon === 'arc')!;
     expect(arc.pair?.name).toBe('Conductive Ammunition');
     expect(arc.can).toBe(false);

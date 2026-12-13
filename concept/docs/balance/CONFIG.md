@@ -30,20 +30,20 @@ Code: `src/rpg/balance/config/` (types, registry, apply, hash, reference), `src/
 All are subcommands of `config` (one command file; run through RUNNER's `scripts/balance.ts`):
 
 ```
-bun scripts/balance.ts config show
-5240 tunable numbers, production snapshot 697081ed79ae5454
+bun scripts/balance.ts config show        # 6193 with the seven guns (13 December 2026; 5240 with six)
+6193 tunable numbers, production snapshot 2f2bb0047fcd69ef
 
 bun scripts/balance.ts config show weapon.gunner.base
 weapon.gunner.base.crit = 5  number [0..100]  critical hit chance at level 1 (%)
 
 bun scripts/balance.ts config snapshot --out=balance/out/production-snapshot.json
-snapshot 697081ed79ae5454: 5240 values written to .../balance/out/production-snapshot.json
+snapshot 2f2bb0047fcd69ef: 6193 values written to .../balance/out/production-snapshot.json
 
 bun scripts/balance.ts config validate example-cheaper-towers
-ok: 'example-cheaper-towers' version 1 (an example), 2 change(s), hash 88dd196064709ec3 (production 697081ed79ae5454)
+ok: 'example-cheaper-towers' version 1 (an example), 2 change(s), hash 3a19b4199943ac8a (production 2f2bb0047fcd69ef)
 
 bun scripts/balance.ts config diff example-cheaper-towers production
-example-cheaper-towers (88dd196064709ec3) against production (697081ed79ae5454): 2 number(s) differ
+example-cheaper-towers (3a19b4199943ac8a) against production (2f2bb0047fcd69ef): 2 number(s) differ
 
 bun scripts/balance.ts config targets
 bun scripts/balance.ts config reference --wave=30 --level=20

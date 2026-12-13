@@ -5,7 +5,7 @@
 import { WEAPON_IDS } from '../contract';
 import { createTestFight, type EnemyKind, type FightEvent, type FightTest } from '../sim';
 import { examples } from '../ui/examples';
-import { Director, type Backend } from './director';
+import { BED_FIELD, BED_GATLING, BED_HUM, Director, type Backend } from './director';
 import { Graph } from './engine';
 import { createSound, type UiSound } from './index';
 import { dB, loudness, measure, peakOf } from './measure';
@@ -185,7 +185,7 @@ async function measureAll(volume = 0.7, raw = false): Promise<Row[]> {
     const g = new Graph(ctx, { raw });
     g.setVolume(volume);
     g.renderAll();
-    if (d.loop) g.bed(d.name === 'beamHum' ? 0 : 1, 1, 1, 0);
+    if (d.loop) g.bed(d.name === 'beamHum' ? BED_HUM : d.name === 'plasmaHum' ? BED_FIELD : BED_GATLING, 1, 1, 0);
     else g.play(id, 0, 0.5, 1, 1, 0, 0); // after 0.5 s: the compressors settle their make-up gain at the start of a render
     const buf = await ctx.startRendering();
     const x = buf.getChannelData(0).subarray(sr * 0.5);

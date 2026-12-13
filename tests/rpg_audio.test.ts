@@ -4,10 +4,10 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { WEAPON_IDS, type WeaponId } from '../src/rpg/contract';
 import { createSound } from '../src/rpg/audio';
-import { BED_GATLING, BED_HUM, Director, GLOBAL_VOICES, type Backend } from '../src/rpg/audio/director';
+import { BED_FIELD, BED_GATLING, BED_HUM, Director, GLOBAL_VOICES, type Backend } from '../src/rpg/audio/director';
 import { loudness, peakOf, dB } from '../src/rpg/audio/measure';
 import { PREFS_KEY } from '../src/rpg/audio/prefs';
-import { ID, RAIL_WHINE_SECONDS, renderSound, SOUND_NAMES, SOUNDS, type SoundName } from '../src/rpg/audio/recipes';
+import { ID, RAIL_WHINE_SECONDS, renderSound, SHARES, SOUND_NAMES, SOUNDS, type SoundName } from '../src/rpg/audio/recipes';
 import { createTestFight, type EventReader, type FightApi, type FightEvent, type FightTest, type FightView } from '../src/rpg/sim';
 import { examples } from '../src/rpg/ui/examples';
 
@@ -18,7 +18,7 @@ interface Play { id: number; name: SoundName; when: number; gain: number; rate: 
 class Rec implements Backend {
   t = 10;
   plays: Play[] = [];
-  beds = [{ level: 0, rate: 1 }, { level: 0, rate: 1 }];
+  beds = [{ level: 0, rate: 1 }, { level: 0, rate: 1 }, { level: 0, rate: 1 }];
   ducks = 0;
   /** Seconds each voice sounds (default: the sound's real length). */
   len: (id: number) => number = (id) => LEN[id];
@@ -85,7 +85,7 @@ beforeEach(() => { g.localStorage = new MemStore(); });
 describe('event to sound', () => {
   test('each weapon has its own voice; the Beam is a held hum, not voices', () => {
     const be = new Rec(), d = new Director(be);
-    const want: Record<WeaponId, SoundName | null> = { gunner: 'gun', cannon: 'cannon', missile: 'missile', railgun: 'rail', arc: 'arc', beam: null, plasma: 'cannon' /* provisional (Plasma skeleton): EFFECTS replaces this */ };
+    const want: Record<WeaponId, SoundName | null> = { gunner: 'gun', cannon: 'cannon', missile: 'missile', railgun: 'rail', arc: 'arc', beam: null, plasma: 'plasma' };
     for (const w of WEAPON_IDS) {
       be.plays = [];
       be.t += 5;
@@ -99,6 +99,65 @@ describe('event to sound', () => {
     expect(be.count('beamOn')).toBe(1);
     run(d, be, 1, () => [], VIEW);
     expect(be.beds[BED_HUM].level).toBe(0);
+  });
+
+  test('Plasma: the plain shot and each form have their own voice; a fan of five is one voice; a field hums', () => {
+    const be = new Rec(), d = new Director(be);
+    const looks: [string, SoundName][] = [['plasma.shot', 'plasma'], ['plasma.lance', 'plasmaLance'], ['plasma.orb', 'plasmaOrb'], ['plasma.fanShot', 'plasmaFan']];
+    for (const [name, want] of looks) {
+      be.plays = []; be.t += 5;
+      run(d, be, 1, () => [fire('plasma', { name })]);
+      expect(be.plays.map((p) => p.name)).toEqual([want]);
+    }
+    // a Storm's fan: five shots of one tower in one frame are one voice, at the level of one
+    be.plays = []; be.t += 5;
+    run(d, be, 1, () => [0, 1, 2, 3, 4].map(() => fire('plasma', { name: 'plasma.fanShot', tower: 3 })));
+    expect(be.plays.map((p) => p.name)).toEqual(['plasmaFan']);
+    expect(be.plays[0].gain).toBeLessThan(1.2);
+    // a gun with Plasma as its second weapon: its plasma launch sounds like Plasma
+    be.plays = []; be.t += 5;
+    run(d, be, 1, () => [fire('gunner', { name: 'gunner+plasma.round', cause: 'projectile' })]);
+    expect(be.plays.map((p) => p.name)).toEqual(['plasma']);
+    // the Storm's small blasts are pops, not a shell's bang; a shield broken by a plasma shot: the Disrupted cue
+    be.plays = []; be.t += 5;
+    run(d, be, 1, () => [ev('explosion', { r: 0.4, name: 'plasma.fanShot', weapon: 'plasma' }), ev('effect', { name: 'plasma.lance', enemy: 4, weapon: 'plasma' })]);
+    expect(be.plays.map((p) => p.name).sort()).toEqual(['disrupt', 'plasmaPop']);
+    // plasma fields on the board: one held hum, louder with more fields (never a wall), silent when they are gone
+    const fields = (n: number) => ({ cols: 10, links: [], fields: Array.from({ length: n }, (_, i) => ({ look: i % 2 ? 'plasma.field' : 'plasma.lend', x: i })), enemy: () => null }) as unknown as FightView;
+    run(d, be, 60, () => [], fields(1));
+    const one = be.beds[BED_FIELD].level;
+    expect(one).toBeGreaterThan(0.5);
+    run(d, be, 60, () => [], fields(30));
+    expect(be.beds[BED_FIELD].level).toBeGreaterThan(one);
+    expect(be.beds[BED_FIELD].level).toBeLessThanOrEqual(1.3);
+    run(d, be, 120, () => [], { cols: 10, links: [], fields: [{ look: 'cannon.crater', x: 2 }], enemy: () => null } as unknown as FightView);
+    expect(be.beds[BED_FIELD].level).toBe(0);
+  });
+
+  test('Plasma: twelve towers of mixed forms do not make a wall of noise', () => {
+    const be = new Rec(), d = new Director(be);
+    const looks = ['plasma.shot', 'plasma.lance', 'plasma.orb', 'plasma.fanShot'];
+    // 12 towers, each firing about twice a second for 10 s (the Storms' fans with their five blasts each)
+    run(d, be, 600, (i) => {
+      const out: FightEvent[] = [];
+      for (let t = 0; t < 12; t++) {
+        if ((i + t * 5) % 30 !== 0) continue;
+        const name = looks[t % 4];
+        if (name === 'plasma.fanShot') for (let k = 0; k < 5; k++) { out.push(fire('plasma', { name, tower: t, x: t })); out.push(ev('explosion', { r: 0.4, name, weapon: 'plasma', tower: t })); }
+        else out.push(fire('plasma', { name, tower: t, x: t }));
+      }
+      return out;
+    });
+    const plasma = be.plays.filter((p) => p.name.startsWith('plasma'));
+    const shots = plasma.filter((p) => p.name !== 'plasmaPop');
+    // 240 shots and 150 blasts asked for: the four shots share one bucket (SHARES: 9 a second), the pops are a detail
+    expect(shots.length).toBeLessThanOrEqual(Math.ceil(SHARES[0].rate * 10 + SHARES[0].burst));
+    expect(plasma.length).toBeLessThan(150);
+    for (const name of ['plasma', 'plasmaLance', 'plasmaOrb', 'plasmaFan', 'plasmaPop'] as SoundName[]) {
+      const def = SOUNDS[ID[name]];
+      expect(be.count(name)).toBeGreaterThan(0);
+      expect(be.count(name)).toBeLessThanOrEqual(Math.ceil(def.rate * 10 + def.burst));
+    }
   });
 
   test('explosions are sized by radius; missiles have their own rounder blast', () => {
@@ -398,7 +457,7 @@ describe('levels (rendered buffers, measured)', () => {
   });
 
   test('weapons within 3 dB of each other; explosions above them; the interface below', () => {
-    const shots = ['gun', 'cannon', 'missile', 'rail', 'arc', 'discharge'].map((n) => L[n]);
+    const shots = ['gun', 'cannon', 'missile', 'rail', 'arc', 'discharge', 'plasma', 'plasmaLance', 'plasmaOrb', 'plasmaFan'].map((n) => L[n]);
     expect(Math.max(...shots) - Math.min(...shots)).toBeLessThan(3);
     for (const n of ['blastS', 'blastM', 'blastL', 'missileBlast', 'bigKill', 'leak', 'boss', 'champion']) expect(L[n]).toBeGreaterThan(Math.max(...shots) + 2);
     for (const n of ['tap', 'open', 'close', 'place', 'sell', 'buy', 'keystone', 'secondary', 'deny']) expect(L[n]).toBeLessThan(Math.min(...shots) - 3);

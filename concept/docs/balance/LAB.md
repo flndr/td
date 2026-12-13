@@ -45,7 +45,7 @@ benchmark list, the worker; `ui/` is the page), `balance-lab.html`, `vite.balanc
   The weapon, form, second-weapon and synergy pickers read the game's lists (`WEAPON_IDS`, `PATHS`, `PAIRS`,
   `src/rpg/balance/lab/core/key.ts`), so a gun the game gains (Plasma, 13 December 2026) appears in them by itself;
   the stored Plasma examples `plasma-vs-sentinels` and `plasma-field-vs-phantoms` load from the list.
-- **Configuration.** CONFIG's 5,240 tunable numbers, by section of the owner's brief or by search, in a list that
+- **Configuration.** CONFIG's 6,193 tunable numbers, by section of the owner's brief or by search, in a list that
   draws only the rows on screen. Type a candidate value; CONFIG's difference from production, CONFIG's validator's
   reasons, the candidate's id, version and description, and the file in CONFIG's format
   (`balance/configs/<id>.json`) to copy. A configuration file can be loaded (CONFIG's `parseConfig`).

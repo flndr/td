@@ -65,6 +65,12 @@ export const COMPOSITIONS: readonly Composition[] = [
   },
 ];
 
+/** A stored composition at another wave (id `<id>-w<wave>`). */
+function atWave(id: string, wave: number): Composition {
+  const c = COMPOSITIONS.find((x) => x.id === id)!;
+  return { ...c, id: `${id}-w${wave}`, label: `${c.label}, wave ${wave}`, wave };
+}
+
 /** The id of a composition reference. */
 export const compId = (ref: CompositionRef): string => (typeof ref === 'string' ? ref : ref.id);
 
@@ -80,7 +86,7 @@ export function composition(ref: CompositionRef): Composition {
  *  so the cases differ by the element only). */
 export const PARTNERS: readonly DefenceTower[] = [T('railgun/spec/velocity'), T('cannon/spec/heavy')];
 
-/** The four support elements of 11.1 to 11.4, each on the same carrier (a Chain Lightning Arc: its bolts jump to
+/** The four support elements of 11.1 to 11.4 (and Plasma's Disrupted, a weapon mechanic), each on the same carrier (a Chain Lightning Arc: its bolts jump to
  *  several enemies, so its element reaches a group, and it fills meters to full before its targets die) so that the
  *  cases differ by the element only. */
 export const SUPPORT_CASES: readonly SupportCase[] = [
@@ -88,6 +94,15 @@ export const SUPPORT_CASES: readonly SupportCase[] = [
   { id: 'gravity', label: 'Gravity (Attraction)', element: 'gravity', support: T('arc/spec/chain/el:gravity:attraction'), mute: ['element'], partners: [...PARTNERS], compositions: ['crowd', 'mixed'] },
   { id: 'corrosion', label: 'Corrosion (Armour Dissolution)', element: 'corrosion', support: T('arc/spec/chain/el:corrosion:armour-dissolution'), mute: ['element'], partners: [...PARTNERS], compositions: ['armoured', 'mixed'] },
   { id: 'radiation', label: 'Radiation (Contagion)', element: 'radiation', support: T('arc/spec/chain/el:radiation:contagion'), mute: ['element'], partners: [...PARTNERS], compositions: ['support', 'mixed'] },
+  // Plasma (13 December 2026): not an element but the gun's own Disrupted (a shield its shot breaks cannot regrow
+  // for plasma.disrupt seconds, whoever hits it next). A plain Plasma with no Spread (so it lays no field) among the
+  // same partners against shields. The mute switches off the whole plasma.shot mechanic: Disrupted, and with it the
+  // shot's own speed (the muted shot flies at the core's projectile speed) and its look. A case about a weapon
+  // mechanic: no element.
+  // Its enemies are the stored Sentinels-and-Grunts and mixed compositions at wave 55 instead of 100 (the defence still under pressure: about half the shielded threat eliminated): at wave 100 a Sentinel's shield
+  // (32081) takes a level-24 Plasma about 16 hits, the partners break it first, and the Plasma breaks none (the
+  // same runs with plasma.disrupt 0 gave identical end states). Measured 2026-12-13.
+  { id: 'plasma-disrupted', label: 'Plasma (Disrupted keeps shields down)', element: null, support: T('plasma/ranks/root+speed@8+power@8+reach@7'), mute: ['plasma.shot'], partners: [...PARTNERS], compositions: [atWave('shielded', 55), atWave('mixed', 55)] },
 ];
 
 export function supportCase(id: string): SupportCase {

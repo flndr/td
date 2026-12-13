@@ -84,7 +84,7 @@ const GEOM: Record<WeaponId, { len: number; barrels: number; spread: number; bod
   railgun: { len: 0.8, barrels: 2, spread: 0.07, body: 0.22 },
   arc: { len: 0.42, barrels: 3, spread: 0.12, body: 0.22 },
   beam: { len: 0.6, barrels: 1, spread: 0, body: 0.24 },
-  plasma: { len: 0.48, barrels: 1, spread: 0, body: 0.26 },   // provisional (Plasma skeleton): EFFECTS replaces this
+  plasma: { len: 0.48, barrels: 1, spread: 0, body: 0.26 },
 };
 const PIVOT_H = 0.3; // head height above the ground, tiles
 
@@ -203,10 +203,18 @@ function drawHead(g: CanvasRenderingContext2D, S: number, weapon: WeaponId, a: n
       g.beginPath(); g.arc(geo.len * S, off, S * 0.035, 0, TAU); g.fill();
     }
   } else if (weapon === 'plasma') {
-    // provisional (Plasma skeleton): EFFECTS replaces this (a stand-in head until the ART agent's bake lands)
+    // a short thick projector: three rose containment coils on the barrel and a glowing emitter at its mouth
+    const L = geo.len * S;
     g.fillStyle = steel; g.strokeStyle = '#0E131B';
-    g.beginPath(); g.rect(0, -S * 0.06, geo.len * S, S * 0.12); g.fill(); g.stroke();
-    g.beginPath(); g.arc(geo.len * S, 0, S * 0.07, 0, TAU); g.fillStyle = '#ff3a8c'; g.fill();
+    g.beginPath(); g.rect(0, -S * 0.075, L, S * 0.15); g.fill(); g.stroke();
+    for (let k = 0; k < 3; k++) {
+      const x = L * (0.38 + k * 0.17);
+      g.fillStyle = '#1A1F2A'; g.fillRect(x - S * 0.03, -S * 0.1, S * 0.06, S * 0.2);
+      g.fillStyle = '#FF3A8C'; g.fillRect(x - S * 0.014, -S * 0.095, S * 0.028, S * 0.19);
+    }
+    g.beginPath(); g.ellipse(L, 0, S * 0.035, S * 0.1, 0, 0, TAU); g.fillStyle = '#2A1420'; g.fill(); g.stroke();
+    g.beginPath(); g.arc(L, 0, S * 0.06, 0, TAU); g.fillStyle = '#FF3A8C'; g.fill();
+    g.beginPath(); g.arc(L, 0, S * 0.028, 0, TAU); g.fillStyle = '#FFF1F7'; g.fill();
   }
   // body
   const bw = geo.body * S;

@@ -3,7 +3,7 @@
   "id": "example-cheaper-towers",
   "version": 1,
   "description": "AN EXAMPLE of the format, not a proposal: 300 starting gold instead of 250, and each further tower 20% dearer instead of 25%. Never applied unless asked for by name.",
-  "basedOn": "33b046f7bf03af2e",
+  "basedOn": "2f2bb0047fcd69ef",
   "example": true,
   "set": [
     { "path": "sim.economy.startGold", "value": 300 },

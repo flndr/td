@@ -16,7 +16,7 @@
 // frame; a frame without any of these enemies runs one cheap scan and draws nothing.
 import { BOSS_IDS, MODIFIER_IDS } from '../contract';
 import {
-  ST_HIDDEN, ST_PROTECTED, ST_REPAIRING, ST_STAGGERED, ST_WARN,
+  ST_DISRUPTED, ST_HIDDEN, ST_PROTECTED, ST_REPAIRING, ST_STAGGERED, ST_WARN,
   type EnemyView, type FightEvent,
 } from '../sim';
 import { ARCHETYPE_MARKS, MODIFIER_MARKS, TIER_MARKS, markSvg } from '../art/enemy-marks';
@@ -27,6 +27,8 @@ import { put } from './sprites';
 import type { UnitGfx, View } from './view';
 
 const TAU = Math.PI * 2;
+/** Disrupted (Plasma): a shield that cannot regrow for a while is drawn as a broken rose ring (TINTS.plasma). */
+const DISRUPT = TINTS.plasma.main;
 const SHIELD_FILL = '#5CB8FF', SHIELD_RIM = '#BDEBFF', REPAIR = '#5CF08A', REPAIR_CORE = '#E8FFEE', PROTECT = '#FF5A4A', CLOAK = '#DCE8F4';
 const BOSS = new Set<string>(BOSS_IDS);
 
@@ -83,6 +85,8 @@ export class EnemyLayer {
   private bornAt = new Map<number, number>();
   private warnAt = new Map<number, number>();
   private cloakLen = new Map<number, number>();
+  /** Disrupted: the longest time left seen in the current disruption (the drain arc's full length). */
+  private disLen = new Map<number, number>();
   /** A Broodmother's last laying (the egg's slide down the chute), a Guardian's last reduced hit (its halo flashes),
    *  a Leviathan's casings: how many it had and when the last one fell. */
   private layAt = new Map<number, number>();
@@ -136,7 +140,7 @@ export class EnemyLayer {
 
   private sweepMaps(): void {
     const by = this.v.enemyById, now = this.v.now;
-    for (const m of [this.downAt, this.warnAt, this.cloakLen, this.layAt, this.haloAt, this.casings]) for (const id of m.keys()) if (!by.has(id)) m.delete(id);
+    for (const m of [this.downAt, this.warnAt, this.cloakLen, this.layAt, this.haloAt, this.casings, this.disLen]) for (const id of m.keys()) if (!by.has(id)) m.delete(id);
     for (const [id, t] of this.bornAt) if (!by.has(id) || now - t > 1) this.bornAt.delete(id);
   }
 
@@ -523,7 +527,8 @@ export class EnemyLayer {
    *  one faint stroke (no dashes, no lattice). */
   private shields(g: CanvasRenderingContext2D): void {
     const v = this.v, S = v.S, es = v.fight.enemies, now = v.now;
-    for (let pass = 0; pass < 3; pass++) {
+    const flick = (Math.floor(now * 8) & 1) === 0;
+    for (let pass = 0; pass < 5; pass++) {
       g.beginPath();
       let any = 0;
       for (let i = 0; i < es.length; i++) {
@@ -534,10 +539,16 @@ export class EnemyLayer {
         const H = v.hitH(e) * 2 * S, R = Math.max(0.22, e.r * 1.2) * S * v.unitGrow(e);
         const big = !!e.arch && BOSS.has(e.arch);
         const rx = big ? Math.max(R * 2, S * 0.95) : R * 1.05, ry = big ? rx * 0.8 : H * 0.62, cy = big ? Y - ry * 0.55 : Y - H * 0.48;
+        const dis = q <= 0 && this.isDisrupted(e);
         // a hexagonal dome (the shield's own mark is a hexagon): far cheaper than a curve for dozens of them
         if (pass === 0 && q > 0) { poly(g, X, cy, rx, ry, 6, Math.PI / 6); any++; }
-        else if (pass === 1 && q <= 0 && !big) { poly(g, X, cy, rx, ry, 6, Math.PI / 6); any++; }
-        else if (pass === 2 && q < 0.999 && !big) {
+        else if (pass === 1 && q <= 0 && !big && !dis) { poly(g, X, cy, rx, ry, 6, Math.PI / 6); any++; }
+        else if (pass === 3 && dis) { this.brokenRing(g, e, X, cy, rx, ry, now); any++; }
+        else if (pass === 4 && dis) {
+          const a0 = -Math.PI / 2;
+          g.moveTo(X, Y - R * 0.6); g.ellipse(X, Y, R * 1.05, R * 0.6, 0, a0, a0 + this.disLeft(e) * TAU); any++;
+        }
+        else if (pass === 2 && q < 0.999 && !big && !dis) {
           const d = this.downAt.get(e.id);
           const fr = q > 0 ? q : d !== undefined ? clamp01((now - d) / 1) : 0;
           if (fr <= 0) continue;
@@ -550,9 +561,55 @@ export class EnemyLayer {
         g.globalAlpha = 0.14; g.fillStyle = SHIELD_FILL; g.fill();
         g.globalAlpha = 0.6; g.strokeStyle = SHIELD_RIM; g.lineWidth = Math.max(1.2, S * 0.018); g.stroke();
       } else if (pass === 1) { g.globalAlpha = 0.3; g.strokeStyle = SHIELD_RIM; g.lineWidth = Math.max(1, S * 0.012); g.stroke(); }
-      else { g.globalAlpha = 0.85; g.strokeStyle = SHIELD_RIM; g.lineWidth = Math.max(1.4, S * 0.022); g.stroke(); }
+      else if (pass === 2) { g.globalAlpha = 0.85; g.strokeStyle = SHIELD_RIM; g.lineWidth = Math.max(1.4, S * 0.022); g.stroke(); }
+      else if (pass === 3) { g.globalAlpha = flick ? 0.9 : 0.45; g.strokeStyle = DISRUPT; g.lineWidth = Math.max(1.5, S * 0.024); g.stroke(); }
+      else {
+        g.globalAlpha = 0.85; g.strokeStyle = DISRUPT; g.lineWidth = Math.max(1.4, S * 0.022);
+        this.dash[0] = S * 0.04; this.dash[1] = S * 0.03; g.setLineDash(this.dash); g.stroke(); g.setLineDash(EMPTY);
+      }
     }
     g.globalAlpha = 1;
+  }
+
+  /* ---------------------------------------------------------------- Disrupted (Plasma) */
+
+  /** Its shield is Disrupted: down, and kept from regrowing (EnemyView.disrupted seconds left, ST_DISRUPTED). */
+  private isDisrupted(e: EnemyView): boolean {
+    if (!(e.status & ST_DISRUPTED) || !((e.disrupted ?? 0) > 0)) {
+      if (this.disLen.size && this.disLen.has(e.id)) this.disLen.delete(e.id);
+      return false;
+    }
+    return true;
+  }
+  /** 0..1 of the disruption left (its full length learned from the countdown: it jumps up when renewed). */
+  private disLeft(e: EnemyView): number {
+    const left = e.disrupted ?? 0;
+    let L = this.disLen.get(e.id);
+    if (L === undefined || left > L + 0.05) { L = left; this.disLen.set(e.id, L); }
+    return L > 0 ? clamp01(left / L) : 0;
+  }
+  /** The broken ring where the shield was: seven short arcs, slowly turning (appended to the current path). */
+  private brokenRing(g: CanvasRenderingContext2D, e: EnemyView, X: number, cy: number, rx: number, ry: number, now: number): void {
+    const n = 7, a00 = 0.15 + now * 0.4 + hash(e.id) * TAU, span = (TAU / n) * 0.55;
+    for (let k = 0; k < n; k++) {
+      const a0 = a00 + (k / n) * TAU;
+      g.moveTo(X + Math.cos(a0) * rx, cy + Math.sin(a0) * ry);
+      g.ellipse(X, cy, rx, ry, 0, a0, a0 + span);
+    }
+  }
+  /** One Disrupted mark: the broken rose ring flickering four times a second, and at the feet the time it stays down
+   *  as a draining dashed arc (no text on the board: the enemy card shows the seconds). */
+  private disrupted(g: CanvasRenderingContext2D, e: EnemyView, X: number, Y: number, cy: number, rx: number, ry: number, R: number): void {
+    const S = this.v.S, now = this.v.now;
+    const on = (Math.floor(now * 8) & 1) === 0;
+    g.globalCompositeOperation = 'lighter';
+    g.globalAlpha = on ? 0.95 : 0.45; g.strokeStyle = DISRUPT; g.lineWidth = Math.max(1.6, S * 0.028);
+    g.beginPath(); this.brokenRing(g, e, X, cy, rx, ry, now); g.stroke();
+    g.globalCompositeOperation = 'source-over';
+    g.globalAlpha = 0.9; g.lineWidth = Math.max(1.5, S * 0.026);
+    this.dash[0] = S * 0.04; this.dash[1] = S * 0.03; g.setLineDash(this.dash);
+    g.beginPath(); g.ellipse(X, Y, R * 1.05, R * 0.6, 0, -Math.PI / 2, -Math.PI / 2 + this.disLeft(e) * TAU); g.stroke();
+    g.setLineDash(EMPTY);
   }
 
   /** Many repaired enemies at once: their climbing rings in one stroke and their plus marks in another. */
@@ -590,6 +647,7 @@ export class EnemyLayer {
     const rx = big ? Math.max(R * 2, S * 0.95) : R * 1.05, ry = big ? rx * 0.8 : H * 0.62, cy = big ? Y - ry * 0.55 : Y - H * 0.48;
     const q = e.shield / e.maxShield;
     const many = v.crowd > 120;
+    if (q <= 0 && this.isDisrupted(e)) { this.disrupted(g, e, X, Y, cy, rx, ry, R); g.globalAlpha = 1; return; }
     if (q > 0) {
       g.globalCompositeOperation = 'lighter';
       g.globalAlpha = (many ? 0.12 : 0.18) * (0.4 + 0.6 * q); g.fillStyle = SHIELD_FILL;

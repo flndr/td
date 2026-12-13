@@ -80,6 +80,15 @@ it; no keystone (a build key buys its branch in order, and a keystone needs abou
   (Contagion), each on a Chain Lightning Arc (its bolts reach a group, and it fills element meters before its targets
   die), beside the same two damage towers: a Hypervelocity Railgun and a Heavy Artillery Cannon. The cases differ by
   the element only.
+- **Plasma's Disrupted** (`--case=plasma-disrupted`, 13 December 2026): not an element but the gun's own mechanic (a
+  shield its shot breaks cannot regrow for 2 s, whoever hits it next). A Plasma with no form and no Spread lane
+  (`plasma/ranks/root+speed@8+power@8+reach@7`, so it lays no field) beside the same two damage towers, against the
+  Sentinels-and-Grunts mix and the mixed one at **wave 55** (`shielded-w55`, `mixed-w55`): at wave 100 a Sentinel's
+  shield (32081) takes a level-24 Plasma about 16 hits, the partners break it first, and the same runs with Disrupted
+  switched off gave identical end states. The mute switches off the whole `plasma.shot` mechanic: Disrupted, and with it
+  the shot's own speed (the muted shot flies at the core's projectile speed) and its look, so the contribution is that
+  of the shot mechanic, not of Disrupted alone. A case without an element: its status uptime and element damage read
+  0 by construction (and FINDINGS flags "status uptime at 0%" on it: read that as no element, not as a defect).
 - **Enemy mixes** (`--enemies`): `crowd` (Swarm packs and Grunts), `fast` (Runners and Grunts), `armoured` (Bulwarks and
   Grunts), `support` (Medics, Revenants and Grunts), `shielded` (Sentinels and Grunts), `mixed`. Hand-made groups at
   wave 100's scale, chosen so that the stored defences let some enemies through: a defence that kills everything long

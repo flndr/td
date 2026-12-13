@@ -4,7 +4,7 @@
 import type { FightEvent } from '../sim';
 import {
   FX_BLAST, FX_BOLT, FX_BUILD, FX_DISCHARGE, FX_FLASH, FX_IMPACT, FX_LEVEL, FX_LINE, FX_MARK, FX_PLACE, FX_RAIL,
-  FX_RING, FX_SCORCH, FX_SELL, FX_SPIKE, FX_STRIKE, FX_STUN, P_COIN, P_DEBRIS, P_DUST, P_EMBER,
+  FX_PLASMA, FX_RING, FX_SCORCH, FX_SELL, FX_SPIKE, FX_STRIKE, FX_STUN, P_COIN, P_DEBRIS, P_DUST, P_EMBER, PL_HIT, PL_PUFF, PL_SHARDS,
 } from './fx';
 import { N_INFO } from './numbers';
 import { styleOf, TINTS, type Style, type Tint } from './palette';
@@ -28,6 +28,8 @@ const LOOKS: Record<string, Look> = {
   'beam+cannon.criticalPressure': 'blast', 'cannon+beam.meltdown': 'blast', 'arc+cannon.demolition': 'blast',
   'railgun.wake': 'rail', 'railgun+cannon.detonate': 'blast', 'railgun+arc.spine': 'bolt', 'railgun+arc.groundFault': 'bolt',
   'arc+railgun.lance': 'rail', 'arc+railgun.lanceChain': 'rail', 'cannon+beam.lance': 'line', 'beam+arc.pulseArcs': 'bolt',
+  'plasma.shieldBlast': 'ring', 'plasma+cannon.detonation': 'blast', 'plasma+cannon.explode': 'blast', 'plasma+arc.capacitor': 'discharge',
+  'plasma+arc.live': 'discharge', 'plasma+gunner.hammer': 'ring', 'plasma+railgun.breach': 'ring',
 };
 
 export function route(v: View, ev: FightEvent): void {
@@ -68,6 +70,7 @@ export function route(v: View, ev: FightEvent): void {
       if (c === 'attack' || c === 'repeat' || c === 'projectile') {
         v.impacts++;
         const w = st.w;
+        if (w === 'plasma') { plasmaHit(v, ev, t ? t.weapon : null, spec, h, sc); return; }
         if (t && t.weapon === 'cannon' && c === 'attack' && !ev.name) {
           // the shell's own burst where it lands
           const it = v.fx.add(FX_BLAST, now, 0.4, ev.x, ev.y, 0, st.tint); it.r = 0.42 * sc;
@@ -137,6 +140,7 @@ export function route(v: View, ev: FightEvent): void {
     case 'explosion': {
       const t = ev.tower >= 0 ? v.fight.tower(ev.tower) : null;
       const st = styleOf(ev.name, t ? t.weapon : ev.weapon ?? 'cannon', ev.source);
+      if (ev.name.startsWith('plasma.')) return plasmaBlast(v, ev, st);
       blast(v, st, ev.x, ev.y, Math.max(0.3, ev.r));
       const tv = t && st.fam === 'p' ? v.tvs.get(t.id) : undefined;
       if (tv && (tv.spec === 'heavy' || tv.spec === 'cruise' || tv.spec === 'siege') && (t!.weapon === 'cannon' || t!.weapon === 'missile')) {
@@ -350,6 +354,15 @@ function fire(v: View, ev: FightEvent): void {
       return;
     }
     case 'railgun': flash(v, true, tint, 0.1, 0.3 * pw); return;
+    case 'plasma': {
+      // a rose flash at the muzzle: small for the plain shot, heavy for the Lance, wide for the Storm's fan (one flash
+      // for the five shots), soft for the orb's lob
+      const n = ev.name, big = n === 'plasma.lance' || spec === 'heavy', fan = n === 'plasma.fanShot' || spec === 'flurry';
+      if (tv) { if (now - tv.pf < 0.05) return; tv.pf = now; }
+      if (lots && !big && t!.shots % 2) return;
+      flash(v, true, tint, big ? 0.14 : fan ? 0.09 : 0.08, (big ? 0.42 : fan ? 0.5 : spec === 'containment' ? 0.32 : 0.24) * pw);
+      return;
+    }
     case 'beam': {
       if (spec === 'pulse') {
         // Pulsed Laser: no steady beam, one heavy pulse a second: a thick bright bolt of light to the target
@@ -369,6 +382,12 @@ function land(v: View, ev: FightEvent): void {
   const t = ev.tower >= 0 ? v.fight.tower(ev.tower) : null;
   const weapon = t ? t.weapon : ev.weapon ?? 'cannon';
   const st = styleOf(ev.name, weapon, ev.source);
+  if (st.w === 'plasma') {
+    // an orb (or a shot) that came down on the ground: a rose flash; the field it leaves draws its own splash
+    const it = v.fx.add(FX_PLASMA, v.now, 0.18, ev.x, ev.y, 0.06, st.tint); it.n = PL_HIT; it.r = 0.3;
+    v.sparks(v.el.lvl === 2 ? 4 : 2, st.tint, ev.x, ev.y, 0.08, 2.2, 0, Math.PI, 0.25);
+    return;
+  }
   const small = ev.name.includes('bomblet') || ev.name.includes('rocket') || ev.name.includes('pod');
   const r = small ? 0.3 : weapon === 'cannon' ? 0.5 : 0.38;
   const it = v.fx.add(FX_BLAST, v.now, 0.45, ev.x, ev.y, 0, st.tint); it.r = r;
@@ -376,6 +395,33 @@ function land(v: View, ev: FightEvent): void {
   v.sparks(small ? 4 : 7, st.tint, ev.x, ev.y, 0.1, 2.6, 0, Math.PI, 0.3);
   v.smoke(small ? 1 : 2, ev.x, ev.y, 0.1, r, true);
   if (!small && v.fx.counts[FX_SCORCH] < (v.low ? 0 : 6)) { const s = v.fx.add(FX_SCORCH, v.now, 1.6, ev.x, ev.y, 0, st.tint); s.r = r * 0.6; }
+}
+
+/** A plasma shot's hit: a small rose flash 0.3 tile across (0.15 s); the Lance's bright flash 0.6 tile across with a
+ *  thin ring widening to 1 tile; a Storm shot's flash is small (its blast is the puff). */
+function plasmaHit(v: View, ev: FightEvent, weapon: FightEvent['weapon'], spec: string, h: number, sc: number): void {
+  const st = styleOf(ev.name, weapon, ev.source);
+  const n = ev.name, big = n === 'plasma.lance' || (spec === 'heavy' && st.fam === 'p'), fan = n === 'plasma.fanShot' || (spec === 'flurry' && st.fam === 'p');
+  const k = Math.min(1.5, Math.sqrt(sc));
+  const it = v.fx.add(FX_PLASMA, v.now, big ? 0.25 : fan ? 0.1 : 0.15, ev.x, ev.y, h, st.tint);
+  it.n = PL_HIT; it.big = big; it.r = (big ? 0.34 : fan ? 0.1 : 0.17) * k;
+  if (!fan) v.sparks(big ? 6 : 2, st.tint, ev.x, ev.y, h, big ? 3 : 2.2, 0, Math.PI, big ? 0.3 : 0.18);
+}
+
+/** Plasma's own blasts: the Storm's small blasts (a rose puff 0.12 s and three or four sparks) and Shield Blast (the
+ *  shards burst outward as a rose ring 2 tiles across); any other plasma blast as a puff of its size. */
+function plasmaBlast(v: View, ev: FightEvent, st: Style): void {
+  const now = v.now, r = Math.max(0.2, ev.r);
+  if (ev.name === 'plasma.shieldBlast') {
+    const g = v.fx.add(FX_RING, now, 0.3, ev.x, ev.y, 0, st.tint); g.r = r; g.big = true; g.tint2 = st.tint;
+    const it = v.fx.add(FX_PLASMA, now, 0.2, ev.x, ev.y, 0.3, st.tint); it.n = PL_HIT; it.r = 0.4;
+    v.sparks(10, st.tint, ev.x, ev.y, 0.3, 3.5, 0, Math.PI, 0.3);
+    return;
+  }
+  const many = v.fx.counts[FX_PLASMA];
+  if (many > 60) return; // a swarm under several Storms: the shots' own flashes carry it
+  const it = v.fx.add(FX_PLASMA, now, 0.12, ev.x, ev.y, 0.2, st.tint); it.n = PL_PUFF; it.r = r;
+  if (many < 30) v.sparks(v.el.lvl === 2 ? 3 + (v.rnd() < 0.5 ? 1 : 0) : 1, st.tint, ev.x, ev.y, 0.2, 2.4, 0, Math.PI, 0.3);
 }
 
 function flash(v: View, on: boolean, tint: Tint, life: number, r: number): void {
@@ -399,6 +445,15 @@ function effect(v: View, ev: FightEvent): void {
   const st = styleOf(ev.name, t ? t.weapon : ev.weapon, ev.source);
   const e = ev.enemy >= 0 ? v.enemyById.get(ev.enemy) : undefined;
   const h = e ? v.hitH(e) : 0.2;
+  if ((ev.name === 'plasma.shot' || ev.name === 'plasma.lance') && ev.enemy >= 0) {
+    // a shield broken by a plasma shot: its ring cracks into shards (6, the Lance's 8) thrown out and fading in 0.3 s;
+    // the enemy then carries the Disrupted mark (./enemies.ts)
+    const x = e ? e.x : ev.x, y = e ? e.y : ev.y;
+    const R = e ? Math.max(0.22, e.r * 1.2) * v.unitGrow(e) : 0.3;
+    const it = v.fx.add(FX_PLASMA, now, 0.3, x, y, h * 0.96, st.tint);
+    it.n = PL_SHARDS; it.big = ev.name === 'plasma.lance'; it.r = R * 1.05; it.w = Math.max(0.2, h * 1.24);
+    return;
+  }
   const isLine = (ev.x1 !== 0 || ev.y1 !== 0) && (Math.abs(ev.x1 - ev.x) + Math.abs(ev.y1 - ev.y) > 0.05);
   let look = LOOKS[ev.name];
   if (!look) {

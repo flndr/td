@@ -44,6 +44,8 @@ export interface GhostSpec { weapon: WeaponId; c: number; r: number; ok: boolean
 export interface ViewInfo { boss: string | null; bossMB: number; zones: number; elementFx: number; elementThin: number; effects: EffectsQuality; fields: number; links: number; fxByType: number[]; enemies: number; towers: number; projectiles: number; fx: number; particles: number; numbers: number; S: number; dpr: number; world: string }
 
 const TAU = Math.PI * 2;
+/** A plasma field's layers' strength: the disc, the glow inside the rim, the swirl, the rim, the rim's core line. */
+const PLASMA_ALPHA = [0.3, 0.2, 0.45, 0.95, 0.5] as const;
 const BOSS_SET = new Set<string>(BOSS_IDS);
 
 /** Per tower drawing state. */
@@ -60,6 +62,8 @@ export class TV {
   el = -1;
   /** Muzzle of the current barrel: ground offset (tiles) and height (tiles). */
   mx = 0; my = 0; mz = 0.3;
+  /** Plasma: when its last muzzle flash was drawn (a Storm's fan is one flash, not five). */
+  pf = -9;
 }
 
 class Trail {
@@ -318,7 +322,7 @@ export class View implements Cam {
       boss: this.bossLoaded, bossMB: this.bossLoaded ? Math.round(artOf(this.bossLoaded).bytes / 1e5) / 10 : 0,
       zones: this.fight.elementZones?.length ?? 0, elementFx: this.el.effects, elementThin: this.el.thin, effects: this.el.quality,
       fields: this.fight.fields.length, links: this.fight.links.length,
-      fxByType: Array.from(this.fx.counts.slice(0, 19)),
+      fxByType: Array.from(this.fx.counts.slice(0, 20)),
       enemies: this.fight.enemies.length, towers: this.fight.towers.length, projectiles: this.fight.projectiles.length,
       fx: this.fx.count, particles: this.parts.n, numbers: this.nums.count, S: this.S, dpr: this.dpr, world: WORLD.id,
     };
@@ -665,14 +669,26 @@ export class View implements Cam {
     return a * b;
   }
 
+  /** Plasma fields on the board this frame (circles), for the glow at the feet of the enemies standing in them. */
+  private plasmaF: FieldView[] = [];
+  /** Enemies standing in a plasma field: the frame they were seen in one (its ticks would keep them flashed white). */
+  private plasmaLit = new Map<number, number>();
+  private plasmaT: Tint[] = [];
+
   private drawFieldsGround(g: CanvasRenderingContext2D, sp: Sprites): void {
     const S = this.S, now = this.now;
+    const pf = this.plasmaF, pt = this.plasmaT;
+    let np = 0;
     for (const f of this.fight.fields) {
       const st = styleOf(f.look, this.weaponOf(f.tower), f.source);
       const fade = this.fieldFade(f);
       if (fade <= 0) continue;
       const tint = st.tint;
       const X = this.ox + f.x * S, Y = this.oy + f.y * S;
+      if (!f.line && f.kind === 'field' && (st.w === 'plasma' || f.look.startsWith('plasma'))) {
+        if (np < 64) { pf[np] = f; pt[np] = tint; np++; }
+        continue; // drawn below, all plasma fields together
+      }
       if (f.line) {
         const X1 = this.ox + f.x1 * S, Y1 = this.oy + f.y1 * S;
         g.globalCompositeOperation = 'lighter';
@@ -710,7 +726,103 @@ export class View implements Cam {
       g.beginPath(); g.arc(X, Y, R * 0.92, 0, TAU); g.stroke();
       g.globalCompositeOperation = 'source-over';
     }
+    if (np) this.drawPlasmaFields(g, sp, np);
     g.globalAlpha = 1;
+  }
+
+  /** Plasma fields lying on the lane: a deep rose disc with a soft glow inside a bright rim, a slow swirl (once every
+   *  2 s), sparks bubbling up; a quick splash ring out to the edge when it lands; the rim flickers in its last half
+   *  second. Under the units, so an enemy standing in one stays readable; overlapping fields keep each its own rim. Then
+   *  a glow at the feet of every enemy standing in one. Drawn in batches (one path per layer and colour for every
+   *  steady field; a field fading in or out, or flickering, on its own): circles are the costly part of a frame. */
+  private drawPlasmaFields(g: CanvasRenderingContext2D, sp: Sprites, np: number): void {
+    const S = this.S, t = this.fight.time, lvl = this.el.lvl;
+    const pf = this.plasmaF, pt = this.plasmaT, st = this.plasmaSt;
+    const blinkOff = (Math.floor(t * 8) & 1) === 1;
+    for (let i = 0; i < np; i++) { const f = pf[i]; st[i] = this.fieldFade(f) >= 0.999 && f.until - t >= 0.5 ? 1 : 0; }
+    // layers: 0 the disc (normal blend), then additive: 1 the glow inside the rim, 2 the swirl, 3 the rim, 4 its core line
+    // in reduced effects, or with many fields, the glow inside the rim and the rim's core line go (each is a full circle)
+    const lean = lvl === 0 || np > 10;
+    for (let L = 0; L < 5; L++) {
+      if (lean && (L === 1 || L === 4)) continue;
+      g.globalCompositeOperation = L === 0 ? 'source-over' : 'lighter';
+      g.lineWidth = L === 1 ? S * 0.16 : L === 2 ? Math.max(1.2, S * 0.026) : L === 3 ? Math.max(1.5, S * 0.032) : Math.max(1, S * 0.012);
+      for (let i = 0; i < np; i++) {
+        const T = pt[i];
+        let seen = false;
+        for (let j = 0; j < i; j++) if (pt[j] === T) { seen = true; break; }
+        if (seen) continue;
+        // the steady fields of this colour: one path
+        g.beginPath();
+        let any = false;
+        for (let j = i; j < np; j++) if (pt[j] === T && st[j]) { this.plasmaLayer(g, L, pf[j], t); any = true; }
+        if (any) this.plasmaInk(g, L, T, PLASMA_ALPHA[L]);
+      }
+      // the others one by one, with their own fade (and the rim's warning flicker)
+      for (let i = 0; i < np; i++) {
+        if (st[i]) continue;
+        const f = pf[i], warn = L >= 3 && f.until - t < 0.5 && blinkOff ? 0.3 : 1;
+        g.beginPath(); this.plasmaLayer(g, L, f, t);
+        this.plasmaInk(g, L, pt[i], PLASMA_ALPHA[L] * this.fieldFade(f) * warn);
+      }
+    }
+    // the splash where one landed (0.15 s) and small sparks bubbling up (full effects, not too many fields)
+    const sparks = lvl === 2 && np <= 16 ? (np <= 6 ? 5 : 3) : 0;
+    for (let i = 0; i < np; i++) {
+      const f = pf[i], tint = pt[i], fade = this.fieldFade(f);
+      const X = this.ox + f.x * S, Y = this.oy + f.y * S, R = f.r * S, age = t - f.born;
+      if (age >= 0 && age < 0.15) {
+        const q = age / 0.15;
+        g.globalAlpha = 1 - q; g.strokeStyle = tint.core; g.lineWidth = Math.max(2, S * 0.04);
+        g.beginPath(); g.arc(X, Y, R * (0.2 + 0.8 * q), 0, TAU); g.stroke();
+        gput(g, this, sp.glow[tint.g], X, Y, R * 0.8 * (1 - q));
+      }
+      for (let k = 0; k < sparks; k++) {
+        const ph = (age * 1.3 + k * 0.37 + f.id * 0.13) % 1, an = f.id * 3.1 + k * 1.7, rr = R * (0.2 + 0.7 * ((k * 0.61) % 1));
+        g.globalAlpha = fade * (1 - ph);
+        gput(g, this, sp.glow[tint.g], X + Math.cos(an) * rr, Y + Math.sin(an) * rr * 0.9 - ph * S * 0.35, S * 0.06 * (1 - ph));
+      }
+    }
+    // the enemies standing in a field glow at their feet (one path)
+    let lit = 0;
+    g.beginPath();
+    for (const e of this.fight.enemies) {
+      if (!e.alive || lit >= 60) continue;
+      for (let i = 0; i < np; i++) {
+        const f = pf[i], dx = e.x - f.x, dy = e.y - f.y;
+        if (dx * dx + dy * dy > f.r * f.r) continue;
+        const X = this.ox + e.x * S, Y = this.oy + e.y * S;
+        g.moveTo(X + S * 0.26, Y); g.ellipse(X, Y, S * 0.26, S * 0.11, 0, 0, TAU);
+        this.plasmaLit.set(e.id, this.frame);
+        lit++;
+        break;
+      }
+    }
+    if (lit) { g.globalAlpha = 0.38; g.fillStyle = pt[0].main; g.fill(); }
+    g.globalCompositeOperation = 'source-over';
+    g.globalAlpha = 1;
+  }
+  private plasmaSt = new Uint8Array(64);
+
+  /** Appends one layer of one plasma field to the current path (see drawPlasmaFields). */
+  private plasmaLayer(g: CanvasRenderingContext2D, L: number, f: FieldView, t: number): void {
+    const S = this.S, X = this.ox + f.x * S, Y = this.oy + f.y * S, R = f.r * S;
+    if (L === 2) {
+      // the swirl: arcs turning once every 2 s (three on a big field, one on a small one)
+      const big = f.r >= 0.6, a0 = f.id * 2.39 + (t - f.born) * Math.PI, arcs = big ? (this.el.lvl === 0 ? 2 : 3) : 1;
+      for (let k = 0; k < arcs; k++) {
+        const rr = R * (big ? 0.35 + k * 0.2 : 0.55), b0 = a0 + k * 2.1;
+        g.moveTo(X + Math.cos(b0) * rr, Y + Math.sin(b0) * rr); g.arc(X, Y, rr, b0, b0 + 1.6);
+      }
+      return;
+    }
+    const r = L === 1 ? Math.max(1, R - S * 0.1) : L === 4 ? Math.max(1, R - S * 0.02) : R;
+    g.moveTo(X + r, Y); g.arc(X, Y, r, 0, TAU);
+  }
+  private plasmaInk(g: CanvasRenderingContext2D, L: number, T: Tint, a: number): void {
+    g.globalAlpha = a;
+    if (L === 0) { g.fillStyle = T.deep; g.fill(); return; }
+    g.strokeStyle = L === 4 ? T.core : T.main; g.stroke();
   }
 
   private drawFieldsAir(g: CanvasRenderingContext2D, sp: Sprites): void {
@@ -1059,7 +1171,7 @@ export class View implements Cam {
     if (e.status & ST_FROZEN) this.el.frozen(g, e, X, Y, u.spr.white ? u.spr.white[idx] : null);
     else if (e.flash > 0.05 && u.spr.white && !this.low && this.crowd < 120) {
       // a beam hits every tick: keep big targets readable under a constant flash
-      g.globalAlpha = e.flash * (e.rank === 'boss' || e.rank === 'champion' ? 0.28 : 0.5);
+      g.globalAlpha = e.flash * (e.rank === 'boss' || e.rank === 'champion' ? 0.28 : 0.5) * (this.plasmaLit.get(e.id) === this.frame ? 0.45 : 1);
       blit(g, u.spr.white[idx], X, Y);
       g.globalAlpha = 1;
     }
@@ -1170,6 +1282,11 @@ export class View implements Cam {
       let x = p.x, y = p.y, z = 0.22;
       if (p.kind === 'shell' || p.kind === 'bomblet') {
         z = p.z;
+        if (z === 0 && p.look === 'plasma.orb') {
+          // the orb flies as an aimed shot on the ground: its lob (peak 0.6 tile) is drawn here, its shadow below it
+          const L = Math.hypot(p.tx - p.x0, p.ty - p.y0), u = L > 0.01 ? Math.min(1, Math.hypot(p.x - p.x0, p.y - p.y0) / L) : 1;
+          z = 2.4 * u * (1 - u) + 0.1;
+        }
         if (v) { const f = Math.max(0, 1 - p.t * 3); x += v.mx * f; y += v.my * f; z += v.mz * f; }
       } else if (v) {
         const d = Math.hypot(p.x - p.x0, p.y - p.y0);
@@ -1178,7 +1295,10 @@ export class View implements Cam {
       }
       const X = this.ox + x * S, Y = this.oy + (y - z) * S;
       const ca = Math.cos(p.angle), sa = Math.sin(p.angle);
-      switch (p.kind) {
+      // Plasma: its own round shots, the Lance's heavy shot, the lobbed orb, the Storm's small shots (a second
+      // weapon's plasma round in purple, its shape kept)
+      if (st.w === 'plasma' || (p.weapon === 'plasma' && (p.kind === 'bullet' || p.kind === 'shell'))) this.drawPlasmaShot(g, sp, p, X, Y, st.fam === 'p' ? tint : st.tint, st.fam === 'p', pz);
+      else switch (p.kind) {
         case 'bullet': case 'fragment': case 'slug': {
           // Gatling: long hot streams; Autocannon: fat glowing rounds; Sniper: a white-gold dart
           const travelled = Math.hypot(p.x - p.x0, p.y - p.y0);
@@ -1228,6 +1348,65 @@ export class View implements Cam {
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
     this.sweepTrails();
+  }
+
+  /** A plasma shot (additive pass). Flat shots that met nobody fade over the last fifth of their reach. */
+  private drawPlasmaShot(g: CanvasRenderingContext2D, sp: Sprites, p: ProjectileView, X: number, Y: number, tint: Tint, own: boolean, pz: number): void {
+    const S = this.S, look = p.look;
+    const orb = p.kind === 'shell' || look === 'plasma.orb';
+    const fade = orb || p.t <= 0.8 ? 1 : Math.max(0, (1 - p.t) / 0.2);
+    if (fade <= 0.01) return;
+    const ca = Math.cos(p.angle), sa = Math.sin(p.angle);
+    const flown = Math.hypot(p.x - p.x0, p.y - p.y0);
+    if (orb) {
+      // a ball 0.3 tile across, white core in a rose glow, pulsing between 80% and 100% three times a second
+      const k = Math.min(1.25, pz);
+      const pulse = 0.8 + 0.2 * (0.5 + 0.5 * Math.sin((this.now + p.id * 0.37) * TAU * 3));
+      g.globalAlpha = pulse; gput(g, this, sp.halo[tint.g], X, Y, S * 0.5 * k * pulse);
+      gput(g, this, sp.glow[tint.g], X, Y, S * 0.34 * k);
+      g.fillStyle = tint.main; g.beginPath(); g.arc(X, Y, S * 0.11 * k, 0, TAU); g.fill();
+      g.fillStyle = tint.core; g.beginPath(); g.arc(X, Y, S * 0.065 * k, 0, TAU); g.fill();
+      return;
+    }
+    if (look === 'plasma.lance') {
+      // the heavy shot: an elongated bolt 0.45 x 0.22 tile (white-hot core, rose edge, deep halo) and a trail of
+      // 0.8 tile that thins out behind it (0.3 tile in reduced effects)
+      const k = Math.min(1.3, pz);
+      const tl = Math.min(flown, this.el.lvl === 0 ? 0.3 : 0.8) * S;
+      const tx = X - ca * tl, ty = Y - sa * tl;
+      g.globalAlpha = 0.32 * fade; g.strokeStyle = tint.deep; g.lineWidth = S * 0.2 * k;
+      g.beginPath(); g.moveTo(X, Y); g.lineTo(tx, ty); g.stroke();
+      g.globalAlpha = 0.55 * fade; g.strokeStyle = tint.main; g.lineWidth = S * 0.1 * k;
+      g.beginPath(); g.moveTo(X, Y); g.lineTo(X - ca * tl * 0.55, Y - sa * tl * 0.55); g.stroke();
+      g.globalAlpha = 0.6 * fade; g.strokeStyle = tint.core; g.lineWidth = Math.max(1, S * 0.035 * k);
+      g.beginPath(); g.moveTo(X, Y); g.lineTo(X - ca * tl * 0.25, Y - sa * tl * 0.25); g.stroke();
+      g.globalAlpha = 0.85 * fade; gput(g, this, sp.halo[tint.g], X, Y, S * 0.42 * k);
+      const h = S * 0.125 * k;
+      g.globalAlpha = 0.95 * fade; g.strokeStyle = tint.main; g.lineWidth = S * 0.2 * k;
+      g.beginPath(); g.moveTo(X - ca * h, Y - sa * h); g.lineTo(X + ca * h, Y + sa * h); g.stroke();
+      g.globalAlpha = fade; g.strokeStyle = tint.core; g.lineWidth = S * 0.085 * k;
+      g.beginPath(); g.moveTo(X - ca * h * 0.8, Y - sa * h * 0.8); g.lineTo(X + ca * h * 1.15, Y + sa * h * 1.15); g.stroke();
+      return;
+    }
+    if (look === 'plasma.fanShot') {
+      // the Storm's small shots: 0.1 tile, a lighter pink with a white core and a short tail 0.15 tile
+      const t2 = own ? TINTS.plasmaLight : tint;
+      const tl = Math.min(flown, 0.15) * S;
+      g.globalAlpha = 0.85 * fade; g.strokeStyle = t2.main; g.lineWidth = S * 0.06;
+      g.beginPath(); g.moveTo(X, Y); g.lineTo(X - ca * tl, Y - sa * tl); g.stroke();
+      g.globalAlpha = fade; gput(g, this, sp.glow[t2.g], X, Y, S * 0.2);
+      g.fillStyle = t2.core; g.beginPath(); g.arc(X, Y, S * 0.03, 0, TAU); g.fill();
+      return;
+    }
+    // the plain shot: round, 0.18 tile across (a white core 0.08 tile across), a short tail 0.3 tile
+    const k = Math.min(1.4, pz);
+    const tl = Math.min(flown, 0.3) * S * k;
+    g.globalAlpha = 0.35 * fade; g.strokeStyle = tint.deep; g.lineWidth = S * 0.15 * k;
+    g.beginPath(); g.moveTo(X, Y); g.lineTo(X - ca * tl, Y - sa * tl); g.stroke();
+    g.globalAlpha = 0.75 * fade; g.strokeStyle = tint.main; g.lineWidth = S * 0.08 * k;
+    g.beginPath(); g.moveTo(X, Y); g.lineTo(X - ca * tl * 0.6, Y - sa * tl * 0.6); g.stroke();
+    g.globalAlpha = fade; gput(g, this, sp.glow[tint.g], X, Y, S * 0.22 * k);
+    g.fillStyle = tint.core; g.beginPath(); g.arc(X, Y, S * 0.04 * k, 0, TAU); g.fill();
   }
 
   private drawMissile(g: CanvasRenderingContext2D, sp: Sprites, p: ProjectileView, x: number, y: number, z: number, X: number, Y: number, tint: Tint, size: number): void {
@@ -1457,6 +1636,7 @@ export class View implements Cam {
         }
       }
     }
+    if (this.frame % 120 === 0 && this.plasmaLit.size > 300) this.plasmaLit.clear();
     if (this.frame % 120 === 0 && this.hpLag.size > 600) {
       for (const id of this.hpLag.keys()) if (!this.enemyById.has(id)) this.hpLag.delete(id);
     }
@@ -1506,8 +1686,10 @@ export class View implements Cam {
         }
         g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
       }
+      // Plasma: its muzzle glows rose; the Lance gathers its heavy shot there (its charge is the progress to the next)
+      if (t.weapon === 'plasma') this.plasmaMuzzle(g, sp, t, v, gx, gy);
       // a stored charge: a ring round the base filling up
-      if (t.charge > 0.01) {
+      else if (t.charge > 0.01) {
         const R = S * 0.5;
         g.globalAlpha = 0.5; g.strokeStyle = '#10202C'; g.lineWidth = Math.max(2, S * 0.04);
         g.beginPath(); g.arc(gx, gy, R, 0, TAU); g.stroke();
@@ -1548,6 +1730,32 @@ export class View implements Cam {
         g.fillStyle = '#FFD45A'; g.beginPath(); g.arc(px, py, pr, 0, TAU); g.fill();
       }
     }
+  }
+
+  /** A Plasma tower's muzzle: a faint rose glow breathing (not in reduced effects nor on a crowded board), and the
+   *  Lance's gathering glow that swells over the last quarter second before each heavy shot. */
+  private plasmaMuzzle(g: CanvasRenderingContext2D, sp: Sprites, t: TowerView, v: TV, gx: number, gy: number): void {
+    const L = v.look;
+    if (!L) return;
+    const ms = L.muzzles[v.f];
+    if (!ms.length) return;
+    const S = this.S, m = ms[v.barrel % ms.length], mx = gx + m[0], my = gy + m[1];
+    const tint = TINTS.plasma;
+    g.globalCompositeOperation = 'lighter';
+    if (v.spec === 'heavy' && t.charge > 0) {
+      const rate = Math.max(0.2, t.sheet.stats.rate ?? 0.9);
+      const win = Math.min(0.6, 0.25 * rate); // a quarter second, as a share of the time between shots
+      const q = Math.min(1, Math.max(0, (t.charge - (1 - win)) / win));
+      if (q > 0) {
+        g.globalAlpha = 0.6 + 0.4 * q; gput(g, this, sp.halo[tint.g], mx, my, S * (0.15 + 0.35 * q) * v.grow);
+        g.globalAlpha = 0.95; gput(g, this, sp.glow[tint.g], mx, my, S * (0.08 + 0.26 * q) * v.grow);
+      }
+    }
+    if (this.el.lvl > 0 && this.fight.towers.length <= 20) {
+      g.globalAlpha = 0.3 + 0.12 * Math.sin(this.now * 3 + t.id);
+      gput(g, this, sp.glow[tint.g], mx, my, S * 0.1 * v.grow);
+    }
+    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
   }
 
   private drawSelection(g: CanvasRenderingContext2D): void {

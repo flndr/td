@@ -2,7 +2,7 @@
 // board from clipping) and the realtime engine around one AudioContext (made in a touch, resumed when it is
 // suspended or interrupted, suspended while the page is hidden). The graph also runs in an OfflineAudioContext
 // for measuring (the dev page).
-import { BED_GATLING, BED_HUM, type Backend } from './director';
+import { BED_FIELD, BED_GATLING, BED_HUM, type Backend } from './director';
 import { ID, renderRate, renderSound, SOUNDS } from './recipes';
 
 /** Stereo positions are snapped to five fixed panners per bus (no panner node per voice). */
@@ -68,7 +68,7 @@ export class Graph implements Backend {
     const outs = [...this.wPans, ...this.ePans, this.ui];
     this.pool = outs.map((o) => Array.from({ length: POOL }, () => { const g = ctx.createGain(); g.connect(o); return g; }));
     this.poolEnd = outs.map(() => new Float64Array(POOL));
-    this.beds = [0, 1].map(() => {
+    this.beds = [BED_HUM, BED_GATLING, BED_FIELD].map(() => {
       const gain = ctx.createGain(); gain.gain.value = 0;
       const pan = this.panner(0, this.weapon);
       gain.connect(pan);
@@ -144,7 +144,7 @@ export class Graph implements Backend {
   bed(which: number, level: number, rate: number, pan: number): void {
     const b = this.beds[which];
     if (!b) return;
-    const id = which === BED_HUM ? ID.beamHum : ID.gatling;
+    const id = which === BED_HUM ? ID.beamHum : which === BED_FIELD ? ID.plasmaHum : ID.gatling;
     const t = this.clock();
     if (level > 0.001 && !b.src) {
       const buf = this.buffers[id][0];

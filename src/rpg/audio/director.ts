@@ -10,7 +10,7 @@
 import type { WeaponId } from '../contract';
 import type { BuildSource, FightEvent, FightView } from '../sim/contract';
 import { Rng } from './dsp';
-import { ID, RAIL_WHINE_SECONDS, SOUNDS, type SoundName } from './recipes';
+import { ID, RAIL_WHINE_SECONDS, SHARES, SOUNDS, type SoundName } from './recipes';
 
 /** What the director needs from the audio side. */
 export interface Backend {
@@ -21,7 +21,7 @@ export interface Backend {
   /** Starts a voice at `when` (audio clock), `offset` seconds into the buffer; returns how long it sounds, 0 when it
    *  did not start. pan -1..1. */
   play(id: number, variant: number, when: number, gain: number, rate: number, pan: number, offset: number): number;
-  /** A held bed: BED_HUM (the Beam) or BED_GATLING. level 0 = silent. */
+  /** A held bed: BED_HUM (the Beam), BED_GATLING or BED_FIELD (plasma fields). level 0 = silent. */
   bed(which: number, level: number, rate: number, pan: number): void;
   /** Pulls the fight's sounds down by `depth` (0..1) for `hold` seconds (the gate alarm must be heard). */
   duck(depth: number, hold: number): void;
@@ -29,6 +29,8 @@ export interface Backend {
 
 export const BED_HUM = 0;
 export const BED_GATLING = 1;
+/** The plasma fields' hum (Plasma): follows how many plasma fields lie on the board. */
+export const BED_FIELD = 2;
 
 /** Most voices sounding at once over all sounds (interface sounds and priority sounds are not held back by it). */
 export const GLOBAL_VOICES = 32;
@@ -42,11 +44,17 @@ const K = SOUNDS.length;
 /** The plain attack of each weapon (-1: the Beam is a bed, not voices). */
 const WEAPON_SOUND: Record<WeaponId, number> = {
   gunner: ID.gun, cannon: ID.cannon, missile: ID.missile, railgun: ID.rail, arc: ID.arc, beam: -1,
-  plasma: ID.cannon,   // provisional (Plasma skeleton): EFFECTS replaces this
+  plasma: ID.plasma,
 };
+
+/** Plasma's shots by their look (the fire event's name): each form has its own voice. */
+const PLASMA_LOOK = new Map<string, number>([
+  ['plasma.shot', ID.plasma], ['plasma.lance', ID.plasmaLance], ['plasma.orb', ID.plasmaOrb], ['plasma.fanShot', ID.plasmaFan],
+]);
 
 /** A mechanic's own visual ('effect' events) by the words in its name; most effects have no sound of their own. */
 const EFFECT_WORDS: readonly (readonly [RegExp, SoundName])[] = [
+  [/^plasma\.(shot|lance)$/, 'disrupt'], // a shield broken by a plasma shot (Disrupted)
   [/thunder|storm|returnStroke|orbital|strike/i, 'thunder'],
   [/meltdown|demolition|detonate|criticalPressure/i, 'blastM'],
   [/spark|discharge|overload|capacitor|groundFault|spine/i, 'discharge'],
@@ -69,6 +77,9 @@ export class Director {
   private readonly refill = new Float64Array(K);
   private readonly lastStart = new Float64Array(K).fill(-1e9);
   private readonly lastVariant = new Int8Array(K).fill(-1);
+  // the families' shared buckets (SoundDef.share)
+  private readonly shareTokens = new Float64Array(SHARES.length);
+  private readonly shareRefill = new Float64Array(SHARES.length);
   // voice budget: end times of the voices of each sound, and of all
   private readonly kindOff = new Int32Array(K + 1);
   private readonly kindEnds: Float64Array;
@@ -90,6 +101,10 @@ export class Director {
   private gunRate = 0;
   private gunPan = 0;
   private buzz = 0;
+  // a Storm's fan: its five shots are one voice (the fan's sound has the five zips in it)
+  private fanTower = -2;
+  // plasma fields: the hum's level, smoothed
+  private fieldLevel = 0;
   // beams: how many, and when the last one was seen
   private beams = 0;
   private beamsOff = -1e9;
@@ -116,6 +131,7 @@ export class Director {
     this.be = be;
     let off = 0;
     for (let i = 0; i < K; i++) { this.kindOff[i] = off; off += SOUNDS[i].voices; this.tokens[i] = SOUNDS[i].burst; }
+    for (let i = 0; i < SHARES.length; i++) this.shareTokens[i] = SHARES[i].burst;
     this.kindOff[K] = off;
     this.kindEnds = new Float64Array(off);
     this.resetFrame();
@@ -127,6 +143,8 @@ export class Director {
     this.railId.fill(-1); this.bigIds.fill(-1); this.over = false; this.lastFrame = -1;
     this.be.bed(BED_HUM, 0, 1, 0);
     this.be.bed(BED_GATLING, 0, 1, 0);
+    this.be.bed(BED_FIELD, 0, 1, 0);
+    this.fieldLevel = 0;
     this.resetFrame();
   }
 
@@ -136,7 +154,7 @@ export class Director {
     const dt = this.lastFrame < 0 ? 1 / 60 : Math.min(0.25, Math.max(0.001, now - this.lastFrame));
     this.lastFrame = now;
     if (view) this.cols = view.cols > 0 ? view.cols : 10;
-    this.chainTower = -2;
+    this.chainTower = -2; this.fanTower = -2;
     for (let i = 0; i < events.length; i++) this.event(events[i], view);
     this.holds(view, dt);
     this.rails(now);
@@ -196,14 +214,16 @@ export class Director {
     const w = ev.weapon;
     if (!w) return;
     const c = ev.cause;
-    const id = c === 'attack' || c === 'repeat' || !ev.name ? WEAPON_SOUND[w] : this.lookSound(ev.name, w);
+    const pl = ev.name.charCodeAt(0) === 112 /* p */ ? PLASMA_LOOK.get(ev.name) : undefined;
+    if (pl === ID.plasmaFan) { if (ev.tower === this.fanTower) return; this.fanTower = ev.tower; }
+    const id = pl !== undefined ? pl : c === 'attack' || c === 'repeat' || !ev.name ? WEAPON_SOUND[w] : this.lookSound(ev.name, w);
     if (w === 'gunner' && (c === 'attack' || c === 'repeat')) { this.gunShots++; this.gunSumX += ev.x; }
     if (w === 'railgun' && c === 'attack') this.railFire(ev.tower, ev.x);
     if (id < 0) return;
     // the build's colour: a keystone's shot is a touch lower and heavier, a secondary's launch a touch softer
     const src: BuildSource | null | undefined = ev.source;
     const rate = src === 'keystone' ? 0.93 : 1;
-    const gain = src === 'keystone' ? 1.12 : src === 'secondary' || (c !== 'attack' && c !== 'repeat') ? 0.75 : 1;
+    const gain = src === 'keystone' ? 1.12 : src === 'secondary' || (pl === undefined && c !== 'attack' && c !== 'repeat') ? 0.75 : 1;
     this.gather(id, ev.x, 1, rate, gain);
   }
 
@@ -212,6 +232,7 @@ export class Director {
     const n = ev.name;
     let id: number;
     if (n.charCodeAt(0) === 109 /* m */ && n.startsWith('missile')) id = ID.missileBlast;
+    else if (n === 'plasma.fanShot') id = ID.plasmaPop; // a Storm shot's small blast: a pop, not a shell's bang
     else id = r < 0.9 ? ID.blastS : r < 1.7 ? ID.blastM : ID.blastL;
     this.gather(id, ev.x, r, 1, ev.source === 'keystone' ? 1.1 : 1);
   }
@@ -293,6 +314,18 @@ export class Director {
     this.beams = n;
     if (n === 0) this.be.bed(BED_HUM, 0, 1, 0);
     else this.be.bed(BED_HUM, Math.min(1.5, 0.8 + 0.3 * Math.log2(n)), 0.94 + 0.12 * Math.min(1, power / n), this.pan(sx / n));
+    // plasma fields: one held hum whatever their number (a little louder with more, never a wall)
+    let nf = 0, fx = 0;
+    const fields = view && !this.over ? view.fields : null;
+    if (fields) for (let i = 0; i < fields.length; i++) {
+      const f = fields[i];
+      if (f.look.charCodeAt(0) !== 112 /* p */ || !f.look.startsWith('plasma')) continue;
+      nf++; fx += f.x;
+    }
+    const want = nf === 0 ? 0 : Math.min(1.3, 0.65 + 0.22 * Math.log2(nf));
+    this.fieldLevel += (want - this.fieldLevel) * (1 - Math.exp(-dt / 0.25));
+    if (this.fieldLevel < 0.02 && want === 0) { this.fieldLevel = 0; this.be.bed(BED_FIELD, 0, 1, 0); }
+    else this.be.bed(BED_FIELD, this.fieldLevel, 0.97 + 0.06 * Math.min(1, nf / 12), nf > 0 ? this.pan(fx / nf) : 0);
   }
 
   private railFire(tower: number, x: number): void {
@@ -385,6 +418,15 @@ export class Director {
     if (tk > d.burst) tk = d.burst;
     this.tokens[id] = tk; this.refill[id] = now;
     if (tk < 1 || when - this.lastStart[id] < d.gap) { st.limited[id] += n; return false; }
+    // its family's shared bucket
+    const sh = d.share ?? -1;
+    let stk = 0;
+    if (sh >= 0) {
+      stk = this.shareTokens[sh] + (now - this.shareRefill[sh]) * SHARES[sh].rate;
+      if (stk > SHARES[sh].burst) stk = SHARES[sh].burst;
+      this.shareTokens[sh] = stk; this.shareRefill[sh] = now;
+      if (stk < 1) { st.limited[id] += n; return false; }
+    }
     // this sound's own voices
     const o0 = this.kindOff[id], o1 = this.kindOff[id + 1];
     let slot = -1;
@@ -413,6 +455,7 @@ export class Director {
     const len = this.be.play(id, v, when, gain, rate, pan, offset);
     if (len <= 0) return false;
     this.tokens[id] = tk - 1;
+    if (sh >= 0) this.shareTokens[sh] = stk - 1;
     this.lastStart[id] = when;
     const end = when + (len < VOICE_BUSY ? len : VOICE_BUSY);
     this.kindEnds[slot] = end;

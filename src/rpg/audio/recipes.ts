@@ -20,6 +20,9 @@ export interface SoundDef {
   readonly gap: number;
   /** Most voices of this sound at once. */
   readonly voices: number;
+  /** A family of sounds sharing one more token bucket (an index into SHARES): the family together sounds no more
+   *  often than its own rate, so a board full of one gun's forms is not a wall of noise. */
+  readonly share?: number;
   /** Plays even when the global voice budget is full (rare, important sounds). */
   readonly priority?: boolean;
   /** Detail that gives way first: plays only while the global budget is less than MINOR_SHARE full. */
@@ -178,6 +181,102 @@ function beamOn(sr: number, r: Rng): Float32Array {
   tone(o, sr, { f0: 95, f1: 60, glide: 0.04, a: 0.001, tau: 0.06, amp: 0.6 });
   drive(o, 1.5);
   return o;
+}
+
+/* ---------------------------------------------------------------- Plasma */
+
+/** The plain plasma shot: a round, wet "thoom-zip" (a sine falling through the middle, an FM sizzle round it), softer
+ *  at the front than a bullet and longer in the body: a medium shot of energy, about two a second. */
+function plasmaShot(sr: number, r: Rng, v: number): Float32Array {
+  const o = buffer(sr, 0.45);
+  const k = 1 + (v - 1) * 0.06;
+  tone(o, sr, { f0: 720 * k, f1: 150, glide: 0.035, fm: { ratio: 1.5, index: 2.2, tau: 0.05 }, a: 0.002, tau: 0.08, amp: 0.8 });
+  tone(o, sr, { f0: 96 * k, f1: 60, glide: 0.05, a: 0.002, tau: 0.08, amp: 0.7 });
+  noise(o, sr, r, { type: 'bp', f0: 2100 * k, f1: 900, glide: 0.06, q: 1.4, a: 0.001, tau: 0.05, amp: 0.7 });
+  noise(o, sr, r, { type: 'hp', f0: 4200, crackle: 0.35, a: 0.004, tau: 0.09, amp: 0.22 });
+  drive(o, 1.8);
+  return o;
+}
+
+/** The Lance's heavy shot: a short rising gather swallowed by a deep, saturated discharge and a long sizzling tail. */
+function plasmaLance(sr: number, r: Rng, v: number): Float32Array {
+  const o = buffer(sr, 1.1);
+  const k = 1 + (v - 1) * 0.05;
+  tone(o, sr, { f0: 300 * k, f1: 1300 * k, a: 0.05, tau: 0.02, dur: 0.06, amp: 0.25 });
+  tone(o, sr, { at: 0.03, f0: 1500 * k, f1: 170, glide: 0.05, fm: { ratio: 1.41, index: 3, tau: 0.08 }, a: 0.002, tau: 0.14, amp: 0.85 });
+  tone(o, sr, { at: 0.03, f0: 78 * k, f1: 36, glide: 0.08, a: 0.002, tau: 0.22, amp: 1.0 });
+  tone(o, sr, { at: 0.03, f0: 156 * k, f1: 70, glide: 0.08, wave: 'saw', lp: 1200, lp1: 300, a: 0.003, tau: 0.2, amp: 0.3 });
+  noise(o, sr, r, { at: 0.03, type: 'bp', f0: 2600, f1: 700, glide: 0.12, q: 1.0, a: 0.001, tau: 0.12, amp: 0.9 });
+  noise(o, sr, r, { at: 0.05, type: 'hp', f0: 3800, crackle: 0.5, a: 0.02, tau: 0.3, amp: 0.25 });
+  drive(o, 2.4);
+  return o;
+}
+
+/** The Field's orb: a soft upward "bloop" as it is lobbed, a little sizzle on it. */
+function plasmaOrb(sr: number, r: Rng, v: number): Float32Array {
+  const o = buffer(sr, 0.6);
+  const k = 1 + (v - 1) * 0.07;
+  tone(o, sr, { f0: 170 * k, f1: 520 * k, glide: 0.07, fm: { ratio: 2, index: 1.4, tau: 0.12 }, a: 0.006, tau: 0.13, amp: 0.85 });
+  tone(o, sr, { f0: 70 * k, f1: 48, glide: 0.04, a: 0.002, tau: 0.07, amp: 0.7 });
+  noise(o, sr, r, { type: 'lp', f0: 900, a: 0.002, tau: 0.04, amp: 0.5 });
+  noise(o, sr, r, { at: 0.04, type: 'bp', f0: 3000, q: 1.2, crackle: 0.4, a: 0.02, tau: 0.12, amp: 0.25 });
+  drive(o, 1.6);
+  return o;
+}
+
+/** The Storm's fan: five small zips a few milliseconds apart, a quick crackle rather than one shot. */
+function plasmaFan(sr: number, r: Rng, v: number): Float32Array {
+  const o = buffer(sr, 0.3);
+  const k = 1 + (v - 1.5) * 0.06;
+  for (let i = 0; i < 5; i++) {
+    const at = i * 0.011 + r.range(0, 0.004), f = (1300 + i * 140) * k;
+    tone(o, sr, { at, f0: f, f1: f * 0.3, glide: 0.02, fm: { ratio: 1.5, index: 1.2, tau: 0.02 }, a: 0.0008, tau: 0.03, amp: 0.45 });
+    noise(o, sr, r, { at, type: 'bp', f0: 2600 * k, q: 1.1, a: 0.0004, tau: 0.012, amp: 0.45 });
+  }
+  tone(o, sr, { f0: 120 * k, f1: 70, glide: 0.03, a: 0.002, tau: 0.05, amp: 0.55 });
+  noise(o, sr, r, { type: 'hp', f0: 4500, crackle: 0.6, a: 0.002, tau: 0.06, amp: 0.25 });
+  drive(o, 1.9);
+  return o;
+}
+
+/** A Storm shot's small blast: a soft wet pop (detail: it gives way first when the board is loud). */
+function plasmaPop(sr: number, r: Rng, v: number): Float32Array {
+  const o = buffer(sr, 0.2);
+  tone(o, sr, { f0: 420 + v * 40, f1: 120, glide: 0.015, a: 0.001, tau: 0.03, amp: 0.7 });
+  noise(o, sr, r, { type: 'bp', f0: 1500, q: 0.9, a: 0.0006, tau: 0.02, amp: 0.6 });
+  drive(o, 1.4);
+  return o;
+}
+
+/** Disrupted: a shield cracking open under a plasma shot: a glassy break and a falling zip. */
+function disrupt(sr: number, r: Rng, v: number): Float32Array {
+  const o = buffer(sr, 0.45);
+  const k = 1 + (v - 0.5) * 0.04;
+  for (const [f, a] of [[2960, 0.35], [4180, 0.25], [5530, 0.15], [1870, 0.25]] as const) tone(o, sr, { f0: f * k, a: 0.0005, tau: 0.07, amp: a });
+  noise(o, sr, r, { type: 'hp', f0: 5000, crackle: 0.7, a: 0.0002, tau: 0.03, amp: 0.6 });
+  tone(o, sr, { at: 0.02, f0: 1100 * k, f1: 240, glide: 0.06, wave: 'saw', lp: 3000, a: 0.001, tau: 0.09, amp: 0.25 });
+  drive(o, 1.4);
+  return o;
+}
+
+/** Two seconds of the plasma fields' held hum: a low pulsing throb (2 Hz, a field breathing) with a fizz over it.
+ *  Every partial and the tremolo are whole multiples of 0.5 Hz (the loop is seamless); the fizz is cross-faded. */
+function plasmaHum(sr: number, r: Rng): Float32Array {
+  const L = Math.round(sr * 2), pre = Math.round(sr * 0.25), X = Math.round(sr * 0.25);
+  const o = new Float32Array(L + pre);
+  tone(o, sr, { f0: 73.5, wave: 'saw', lp: 700, amp: 0.25, a: 0, trem: { rate: 2, depth: 0.5 } });
+  tone(o, sr, { f0: 147, amp: 0.22, a: 0, trem: { rate: 2, depth: 0.35 } });
+  tone(o, sr, { f0: 220.5, amp: 0.06, a: 0, trem: { rate: 1, depth: 0.6 } });
+  const out = o.slice(pre);
+  const nz = new Float32Array(L + X);
+  noise(nz, sr, r, { type: 'bp', f0: 2800, q: 1.4, amp: 0.1, crackle: 0.35, a: 0 });
+  for (let i = 0; i < L; i++) {
+    let s = nz[i];
+    if (i < X) { const w = i / X; s = nz[i] * Math.sqrt(w) + nz[L + i] * Math.sqrt(1 - w); }
+    out[i] += s * (0.55 + 0.45 * Math.sin(2 * Math.PI * 2 * (i / sr)));
+  }
+  drive(out, 1.3);
+  return out;
 }
 
 /* ---------------------------------------------------------------- the run */
@@ -396,6 +495,12 @@ function uiDeny(sr: number): Float32Array {
 
 /* ---------------------------------------------------------------- the table */
 
+/** Shared token buckets of sound families (SoundDef.share): plays per second and burst, over all its sounds. */
+export const SHARES: readonly { readonly name: string; readonly rate: number; readonly burst: number }[] = [
+  { name: 'plasma', rate: 9, burst: 4 },   // Plasma's four shots: twelve towers of mixed forms stay about nine voices a second
+];
+const PLASMA_SHARE = 0;
+
 const W = (d: Omit<Def, 'bus'>): Def => ({ ...d, bus: 'weapon' });
 const E = (d: Omit<Def, 'bus'>): Def => ({ ...d, bus: 'event' });
 const U = (d: Omit<Def, 'bus' | 'rate' | 'voices'> & Partial<Pick<Def, 'rate' | 'voices'>>): Def => ({ rate: 12, voices: 3, ...d, bus: 'ui' });
@@ -412,6 +517,14 @@ const DEFS = {
   chainTick: W({ name: 'chainTick', minor: true, variants: 1, target: -26, rate: 14, burst: 6, gap: 0.022, voices: 6, pitch: 0.4, level: 1.0, render: (sr, r) => chainTick(sr, r) }),
   discharge: W({ name: 'discharge', variants: 2, target: -20, rate: 5, burst: 2, gap: 0.08, voices: 3, pitch: 1.5, level: 1.0, render: discharge }),
   beamHum: W({ name: 'beamHum', variants: 1, target: -24, rate: 0, gap: 0, voices: 1, loop: true, render: (sr, r) => beamHum(sr, r) }),
+  // Plasma: four shots in the family of the weapons (about -20 each), the fields' hum under the Beam's, two details
+  plasma: W({ name: 'plasma', share: PLASMA_SHARE, variants: 3, target: -20, rate: 6, burst: 3, gap: 0.06, voices: 4, pitch: 1.0, level: 1.0, render: plasmaShot }),
+  plasmaLance: W({ name: 'plasmaLance', share: PLASMA_SHARE, variants: 3, target: -20, rate: 3, burst: 2, gap: 0.1, voices: 3, pitch: 0.8, level: 1.0, render: plasmaLance }),
+  plasmaOrb: W({ name: 'plasmaOrb', share: PLASMA_SHARE, variants: 3, target: -20, rate: 3, burst: 2, gap: 0.1, voices: 3, pitch: 1.0, level: 1.0, render: plasmaOrb }),
+  plasmaFan: W({ name: 'plasmaFan', share: PLASMA_SHARE, variants: 4, target: -20, rate: 6, burst: 3, gap: 0.06, voices: 4, pitch: 1.2, level: 1.0, render: plasmaFan }),
+  plasmaPop: W({ name: 'plasmaPop', minor: true, variants: 2, target: -27, rate: 4, burst: 2, gap: 0.05, voices: 3, pitch: 1.5, level: 1.5, render: plasmaPop }),
+  plasmaHum: W({ name: 'plasmaHum', variants: 1, target: -26, rate: 0, gap: 0, voices: 1, loop: true, render: (sr, r) => plasmaHum(sr, r) }),
+  disrupt: E({ name: 'disrupt', minor: true, variants: 2, target: -23, rate: 3, burst: 2, gap: 0.12, voices: 2, pitch: 0.8, level: 1.0, render: disrupt }),
   beamOn: W({ name: 'beamOn', minor: true, variants: 1, target: -24, rate: 3, burst: 2, gap: 0.15, voices: 2, pitch: 1.0, level: 1.0, render: (sr, r) => beamOn(sr, r) }),
   // the run: explosions above the shots, alarms above everything
   blastS: E({ name: 'blastS', variants: 2, target: -17, rate: 7, burst: 3, gap: 0.06, voices: 4, pitch: 1.2, level: 1.0, render: explosion(0) }),

@@ -186,7 +186,8 @@ shift a vertex by float32 noise (1e-8 tile) and occasionally mark a piece change
 - `render.js`: `render()` = the kit's `renderSprite` plus a glow pass (bloom) for emissive parts; `renderTower()` =
   render() with the towers' dark-board look (`TOWER_LOOK`, see the end of this section).
 - `R.noShadow(mesh)`: lights, emitters and glow strips cast no shadow. Palette colours also include
-  `R.LIGHT.arcWhite` (white-blue of electric arcs), `lensRim` / `lensCore` (the Beam's hot lens) and
+  `R.LIGHT.arcWhite` (white-blue of electric arcs), `lensRim` / `lensCore` (the Beam's hot lens), `plasma` (hot
+  rose-pink #ff3a8c, the Plasma gun's own cell, coils and muzzles; its hardware on other guns stays purple) and
   `R.mats().accent` (painted orange warhead metal: a shaded colour, not a light).
 - `R.barrelFrame(b)` / `R.barrelKind(b)`: build barrel hardware in a barrel hard point's own frame (section 8a).
 
@@ -236,7 +237,9 @@ a BOARD_VERSION and PORTRAIT_VERSION bump. `lab.js looks` renders whole towers w
      ONLY from these, so one secondary module fits every head of every weapon. Run `lab.js hpcheck`.
    Build from `art/rpg/parts.js` first (section 6): a part you write that another head could use goes into
    parts.js too (prove with `lab.js fingerprint` that moving it changed nothing).
-2. List it in `WEAPON_MODULES` in `art/rpg/tower.js`.
+2. List it in `WEAPON_MODULES` in `art/rpg/tower.js`. The head keys must be the contract's PATHS ids (Plasma:
+   `heavy`, `containment`, `flurry`, not its keystones `lance`, `field`, `storm`): `towerBoardArt` looks heads up by
+   PATHS id, so a head keyed by a keystone is never found.
 3. Iterate with `lab.js shot` / `lineup` at facings 1 (east-south-east, like the portrait), 4 (toward the
    camera) and 12 (away), and `lab.js hwgrid` with an existing secondary; then `bun art/rpg/queue.ts --weapons
    <id>` bakes its heads, the hardware of every secondary on them and the portraits; make the owner pictures
@@ -246,10 +249,15 @@ Silhouette rules: each weapon must be recognisable at k = 0.5 by its weapon geom
 Cannon one fat short barrel with a big muzzle ring; Missile Launcher a box of 2 x 3 missile tubes with
 orange-tipped missiles; Railgun a long open rail assembly with glowing cyan coils between the rails; Arc
 insulator stacks and emitter prongs, never a coil with a ball on top; Beam a lens emitter with a focusing
-barrel). Each specialization must change the silhouette (barrel count, length, bulk, an added drum or box),
+barrel; Plasma a caged glowing containment cell feeding coil-wound barrels, in rose-pink). Each specialization must change the silhouette (barrel count, length, bulk, an added drum or box),
 not only details. Barrels may reach 0.55 to 0.68 tiles from the pivot before SCALE (0.7 to 0.98 tile after):
 longer than that and the tower covers its neighbours. Keep the base (do not model your own): it is the shared
 family piece.
+
+**Previews before a gun is adopted: `art/rpg/next/preview.js`.** It renders a gun or hardware that is not registered
+yet (no cache, no manifest: pictures to a scratch folder) as the game would show it: `look` (the portrait), `board` (16
+facings), `sheet`, `shot`, `hpcheck`. It was made for Plasma and its pictures feed the site's preview page; for a
+future gun, point its two imports at the new modules, show the owner, then register as above.
 
 ## 8a. Hard points (the contract between heads and secondary hardware)
 

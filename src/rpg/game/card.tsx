@@ -135,9 +135,7 @@ function TrainButton({ t }: { t: TowerView }): JSX.Element {
     if (tw.level >= RULES.levelCap) { say(`${wshort(tw.weapon)} is at the top level.`, 'info'); return false; }
     const q = r.fight.trainQuote(id, 1);
     if (!q.afford) { say(q.reason || 'Not enough gold.', 'bad'); bump(); return false; }
-    const lv = tw.level;
     if (!done(r.fight.train(id, 1))) return false;
-    say(`${wshort(tw.weapon)} trained to level ${lv + 1}: +1 point`, 'level', id, 1.6);
     return (r.fight.tower(id)?.level ?? RULES.levelCap) < RULES.levelCap && r.fight.trainQuote(id, 1).afford;
   };
   const hold = useHold(step);
@@ -163,7 +161,7 @@ function MaxButton({ t }: { t: TowerView }): JSX.Element {
         if (!ok) { say(qm.levels === 1 ? 'Gold for one level only: use Train +1.' : qm.reason || 'Not enough gold.', 'bad'); return; }
         const lv = t.level;
         const x = f.train(t.id, 'max');
-        if (done(x) && x.ok) say(`${wshort(t.weapon)} trained to level ${lv + x.levels}: +${x.levels} points`, 'level', t.id, 2);
+        if (done(x) && x.ok) say(`${wshort(t.weapon)} trained to level ${lv + x.levels}: +${x.levels} ${x.levels === 1 ? 'point' : 'points'}`, 'info', t.id, 2.4);
       }}>
       <span class="rg-2l"><em>{ok ? `Max +${qm.levels}` : 'Max'}</em><b>{top ? 'top' : ok ? <><IcCoin size={11} />{short(qm.cost)}</> : 'no gold'}</b></span>
     </button>

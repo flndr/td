@@ -5,7 +5,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import type { FightEvent } from '../sim';
 import type { WeaponId } from '../contract';
-import { ELEMENT_RULES, RANGE_UNITS_PER_TILE, elementPointsAt } from '../contract';
+import { RANGE_UNITS_PER_TILE } from '../contract';
 import { EnemyDetails, dropEnemy } from './enemy';
 import { newBuild, sheet } from '../model';
 import { Dock } from './dock';
@@ -635,10 +635,7 @@ function handle(evs: readonly FightEvent[]): void {
       hintOnce('level', `${wname(t.weapon)} reached level ${lv} by fighting: +1 point, shown on the tower. Tap it, then Skills.`, 'level', id, 5);
       continue;
     }
-    // an element point comes at every even level from 14 (the element's own pool); at 14 a tower with a form can take one
-    const elNew = elementPointsAt(lv) > elementPointsAt(lv - 1) && !!t.sheet.spec;
-    const elText = !elNew ? '' : t.build.element ? ' · +1 element point' : lv === ELEMENT_RULES.level ? ' · choose an element' : '';
-    say(`${wname(t.weapon)} reached level ${lv}${pts > 0 ? ` · ${pts} ${pts === 1 ? 'point' : 'points'} to spend` : ''}${elText}`, 'level', id, elText ? 4 : 3);
+    // a routine level-up says nothing: the tower's own tab pops (the weapon points, the element points, 'element ready')
   }
 }
 

@@ -137,3 +137,236 @@ Every number on the page is measured or counted, and says which. Nothing is esti
 - If a permission is refused to you, say what was refused; do not work around it and do not ask the lead to do it.
 - Report at the end, to the lead: what you built, the files, what you checked and how, what is not done, what
   differs from this brief and why, and what you would ask the owner. Short and exact.
+
+## What the others read: KEEP
+
+One module, `src/rpg/live/keep/index.ts` (no three.js, no art modules: safe for the main bundle and the page).
+The store is generic in the set's data `D` (RENDER's board set or portrait data, without its pictures); the
+pictures travel beside the data so the store can count them and keep them as blobs. RENDER's `LiveBoardSet` and
+`LivePortraitSet` already are a `MadeSet` (data + pictures with images), so no adapter is needed:
+`keep.getOrMake(boardKey(combo, { ppt, facings, quality: liveQuality(q), version: LIVE_RENDER_VERSION }),
+() => renderer.board(combo, { ppt, facings, quality: q }).done)`. KEEP imports nothing from RENDER.
+(Updated after RENDER published: `boardKey`, `portraitKey`, `KeptSet.images`, `KeptSet.bytes` added.)
+
+```ts
+import { openKeep, keepId, type Keep, type KeepKey, type KeepPicture, type MadeSet, type KeptSet,
+  type KeepSummary, type KeepOptions } from './live/keep';
+
+interface KeepKey {
+  weapon: string;                 // 'gunner'
+  spec: string;                   // 'plain' | 'rapid' | 'heavy' | 'precision'
+  secondary: string | null;       // null or 'cannon' | 'missile' | 'railgun' | 'arc' | 'beam' | 'plasma'
+  kind: 'board' | 'portrait';
+  ppt: number;                    // board: pixels a tile; portrait: the portrait's size in px
+  facings: number;                // board: 16, 32 or 64; portrait: 1
+  quality: Record<string, string | number | boolean>;  // RENDER's quality options; key order does not matter
+  version: string | number;       // RENDER's renderer version: bump it when the pictures change
+}
+function keepId(key: KeepKey): string;   // the stable string the store files a set under
+/** Keys as RENDER makes sets: quality is the full LiveQuality (liveQuality(...)), version LIVE_RENDER_VERSION. */
+function boardKey(combo: LiveCombo, o: { ppt: number; facings: number; quality: object; version: string | number }): KeepKey;
+function portraitKey(combo: LiveCombo, o: { size: number; quality: object; version: string | number }): KeepKey; // facings 1
+
+/** A picture as handed to the store: a drawable image, a blob, or both (the store makes the missing one). */
+interface KeepPicture { name: string; width: number; height: number; image?: CanvasImageSource; blob?: Blob }
+/** What the caller's make function returns. D must survive structured cloning (plain data, no functions). */
+interface MadeSet<D> { data: D; pictures: KeepPicture[] }
+/** What the store gives back: every picture decoded and drawable. */
+interface KeptSet<D> {
+  id: string; key: KeepKey; data: D;
+  pictures: { name: string; width: number; height: number; image: CanvasImageSource }[];
+  picture(name: string): CanvasImageSource | null;
+  images: Record<string, CanvasImageSource>;   // the same by name: the `images` argument of drawTower etc.
+  bytes: number;                       // decoded bytes of its pictures (w x h x 4 each)
+  from: 'made' | 'memory' | 'store';   // where this answer came from (made now, this visit's memory, the browser's store)
+}
+
+interface KeepOptions {
+  name?: string;                  // IndexedDB database name, default 'bfg-live-towers'
+  version?: string | number;      // the current renderer version: sets of any other version are dropped on open
+  memoryBytes?: number;           // limit for decoded pictures in memory (w x h x 4 each), default 96 MB
+  storeBytes?: number;            // limit for blobs in the browser's store, default 192 MB
+  indexedDB?: IDBFactory | null;  // default globalThis.indexedDB; null = memory only
+  openTimeoutMs?: number;         // an open that never answers (some frames) counts as no store, default 2000
+  codec?: KeepCodec; now?: () => number;   // for tests only: blob encode/decode, the clock
+}
+function openKeep<D>(options?: KeepOptions): Promise<Keep<D>>;   // never rejects: without a store it is a memory store
+
+interface Keep<D> {
+  readonly mode: 'store' | 'memory';   // 'memory' when the browser gives no usable IndexedDB, or it failed
+  readonly why: string | null;         // in plain words, why it is a memory store (null in 'store' mode)
+  peek(key: KeepKey): KeptSet<D> | null;                 // memory only, at once
+  get(key: KeepKey): Promise<KeptSet<D> | null>;         // memory, then the browser's store; never makes
+  getOrMake(key: KeepKey, make: () => Promise<MadeSet<D>>): Promise<KeptSet<D>>;
+      // memory, then the store, then make(); two callers asking for the same key at once share one make().
+      // If make() rejects, every waiting caller gets that rejection and nothing is kept. A caller that
+      // waited for another's make gets the same `from` ('made'); summary().counts.shared counts them.
+  pin(key: KeepKey): () => void;       // a set on the board: never dropped from memory while pinned; call the
+                                       // returned function to release (pins count; releasing twice is harmless)
+  setLimits(limits: { memoryBytes?: number; storeBytes?: number }): void;  // drops least recently used at once
+  clear(): Promise<void>;              // memory and the store, every version (pinned sets stay in memory)
+  clearOlder(version: string | number): Promise<number>; // drop every set whose key.version differs; returns count
+  summary(): KeepSummary;
+  flushed(): Promise<void>;            // resolves when writes to the browser's store have finished (tests, page)
+  close(): void;
+}
+
+interface KeepSummary {
+  mode: 'store' | 'memory'; why: string | null;
+  memory: { sets: number; pictures: number; bytes: number; limit: number; pinnedSets: number; pinnedBytes: number };
+  store: { sets: number; blobBytes: number; dataBytes: number; limit: number } | null;  // null without a store
+  counts: { made: number; fromMemory: number; fromStore: number; shared: number; dropped: number; writeErrors: number };
+}
+```
+
+Counting: memory bytes are exact for what the store holds decoded, `width x height x 4` for each picture; store
+blob bytes are the exact sum of `Blob.size` of what was written; data bytes are the UTF-8 length of the data as
+JSON (the browser's own bookkeeping on disk is not visible to a page). Writes to the browser's store happen after
+the set is returned, so they never hold up the caller. Pictures given only as images are encoded to PNG for the
+store (lossless, alpha kept); pictures read from the store are decoded with `createImageBitmap`.
+
+## What the others read: RENDER
+
+Two kinds of file. `src/rpg/live/render/index.ts` is the small typed entry: types, constants, the device check and
+`loadLiveRenderer()`. It imports no three.js and no art module (safe for the main bundle and the page; it pulls in
+nothing but itself). Everything heavy (three.js, `art/kit`, `art/rpg`) sits behind ONE `import('./engine')` inside
+`loadLiveRenderer()`, so Vite makes it a chunk of its own; the weapon and second-weapon models are further
+`import()`s inside that chunk (one small chunk each, fetched when a combination needs it). Nothing else may import
+`src/rpg/live/render/engine.ts` or anything it imports statically.
+
+```ts
+import { liveRenderSupport, loadLiveRenderer, liveCovers, liveBoardPpt, LIVE_SCOPE, LIVE_QUALITY, LIVE_RENDER_VERSION,
+  liveQuality, liveQualityKey, pictureToBlob, LiveRenderError,
+  type LiveCombo, type LiveQuality, type LiveQualityName, type LiveRenderer, type LiveJob, type LiveProgress,
+  type LiveBoardOptions, type LiveBoardSet, type LiveBoardData, type LivePortraitOptions, type LivePortraitSet,
+  type LivePortraitData, type LiveFrameOptions, type LiveFrame, type LivePicture, type LiveSupport } from './live/render';
+
+const LIVE_RENDER_VERSION: number;             // bump when the pictures change (KEEP's KeepKey.version)
+
+/** The one list of what the device may render: today the Gunner's four heads and six second weapons. */
+const LIVE_SCOPE: Record<string, { specs: readonly string[]; secondaries: readonly string[] }>;
+function liveCovers(weapon: string, spec: string | null, secondary: string | null): boolean;
+interface LiveCombo { weapon: string; spec: string; secondary: string | null }   // spec: 'plain' or a PATHS id
+
+/** Can this device render at all? Synchronous, a few ms the first time (makes a throwaway WebGL2 context, checks
+ *  float render targets, releases it), then cached. Does not load the chunk. */
+interface LiveSupport { ok: boolean; why: string | null; webgl2: boolean; floatTargets: boolean; maxTexture: number }
+function liveRenderSupport(): LiveSupport;
+
+/** Loads the chunk and makes the renderer (one per page; a second call gives the same one).
+ *  Rejects with LiveRenderError ('unsupported' | 'failed') when the device cannot. */
+function loadLiveRenderer(): Promise<LiveRenderer>;
+
+class LiveRenderError extends Error { code: 'unsupported' | 'lost' | 'cancelled' | 'closed' | 'failed' }
+
+/** Quality. Each option with what it costs (GPU = scene draws, CPU = per-pixel work on the main thread). */
+interface LiveQuality {
+  samples: 1 | 2 | 3;      // samples a pixel per axis (bake: 2, i.e. 2 x 2). GPU fill and all CPU passes scale with samples^2
+  lights: 0 | 1;           // light set of the kit: 0 = 20 shadowed light passes, 1 = 36 (the bake's). GPU time ~ passes
+  glow: boolean;           // halo of the light strips: one more render of the lit parts + a CPU blur (bake: on)
+  layerShadows: boolean;   // shadows an upper layer casts on the layers below: one more render per layer and facing (bake: on)
+  rim: boolean;            // the cool rim light of TOWER_LOOK: CPU only, cheap (bake: on)
+  detail: boolean;         // the kit's edge/crease pass: CPU only (bake: on)
+  shadowMap: 512 | 1024;   // shadow map size of every light pass (bake: 1024)
+}
+type LiveQualityName = 'bake' | 'phone' | 'fast';
+const LIVE_QUALITY: Record<LiveQualityName, LiveQuality>;  // bake = as the bake; phone = the default; fast = least
+function liveQuality(q?: LiveQualityName | Partial<LiveQuality>): LiveQuality;   // fills from 'phone'
+function liveQualityKey(q: LiveQuality): Record<string, string | number | boolean>; // for KeepKey.quality
+
+/** Pixels a tile the game should ask for: the tile's device pixels at this zoom, rounded UP to a step of 12
+ *  (60, 72, ... 120 on a phone; 39 CSS px x DPR 3 = 117 -> 120). Zooming in to 2x doubles it (a second set at
+ *  2 x ppt, asked for when the zoom settles; until it is there draw the 1x set scaled up). Never 312. */
+function liveBoardPpt(tileCssPx: number, dpr: number, zoom?: number): number;
+
+interface LiveRenderer {
+  readonly state: 'ready' | 'lost' | 'closed';
+  /** Called once when the WebGL context is lost (the system took it back) with the reason in plain words. Every
+   *  running and queued job then rejects with code 'lost'; the renderer stays 'lost' for the rest of the visit. */
+  onLost(cb: (why: string) => void): () => void;
+  /** The board set of a combination. Jobs run one at a time, in order (board, portrait, frame share one queue). */
+  board(combo: LiveCombo, o: LiveBoardOptions): LiveJob<LiveBoardSet>;
+  portrait(combo: LiveCombo, o?: LivePortraitOptions): LiveJob<LivePortraitSet>;
+  /** One picture of the whole tower (base, head, hardware in one render, no layers) at any angle, with its
+   *  shadow, as fast as it can be done: synchronous, NOT sliced (it is one render). For the "any angle" way. */
+  frame(combo: LiveCombo, o: LiveFrameOptions): Promise<LiveFrame>;
+  /** Frees the models, geometries and cached render targets it can; the context stays (next render is quick). */
+  free(): void;
+  /** free() and gives the WebGL context back. The renderer is 'closed' after it (a new one needs a reload). */
+  close(): void;
+}
+
+interface LiveBoardOptions {
+  ppt: number;               // pixels a tile (liveBoardPpt); the frames, anchors and points are in these pixels
+  facings: 16 | 32 | 64;     // index 0 = east, clockwise on screen, as today
+  quality?: LiveQualityName | Partial<LiveQuality>;   // default 'phone'
+  budgetMs?: number;         // longest the main thread is held per slice, default 8
+  pace?: 'frame' | 'now';    // 'frame' (default): at most one slice per display frame, run just after it;
+                             // 'now': slice after slice with only a macrotask between them (measurements)
+  signal?: AbortSignal;      // same as job.cancel()
+}
+interface LiveJob<T> {
+  readonly done: Promise<T>;          // rejects with LiveRenderError ('cancelled', 'lost', 'closed', 'failed')
+  readonly progress: LiveProgress;    // live numbers, also after the end
+  onProgress(cb: (p: LiveProgress) => void): () => void;
+  cancel(): void;                     // stops at the next step boundary; nothing of the job is kept
+}
+interface LiveProgress {
+  steps: number; done: number;        // steps of work (one render or one CPU pass each); facings = done / perFacing
+  slices: number;                     // how many times it took the main thread
+  busyMs: number; elapsedMs: number;  // time on the main thread / from start to end (queue wait excluded)
+  longestSliceMs: number;             // the longest hold of the main thread
+  overBudget: number;                 // slices longer than budgetMs (a single step that cannot be split)
+  firstSliceMs: number;               // includes shader compilation on the first job of a visit
+}
+
+/** The board set: KEEP's MadeSet shape (data + pictures). data is plain (structured-clonable); the strings in
+ *  base.image, head.image, head.shadowImage, hardware.image, hardware.shadowImage name entries of pictures. */
+interface LiveBoardSet { data: LiveBoardData; pictures: LivePicture[]; images: Record<string, LivePicture['image']> }
+interface LiveBoardData {
+  combo: LiveCombo; ppt: number; facings: number; shadowScale: 2; quality: LiveQuality; version: number;
+  base: RpgBoardBase;              // src/rpg/art/types.ts; frame + shadow in one picture (as baked)
+  head: RpgBoardHead;              // frames[f], shadows[f], muzzles[f][barrel], grounds[f][barrel], top, tops[f]
+  hardware: RpgBoardHardware | null;
+  ms: LiveProgress;                // measured while it was made
+}
+interface LivePicture { name: string; width: number; height: number; image: HTMLCanvasElement | ImageBitmap }
+function pictureToBlob(p: LivePicture, type?: string): Promise<Blob>;   // PNG by default
+
+interface LivePortraitOptions {
+  size?: number;                   // canvas px, default 512 (the bake's 1536 is far too much memory for a phone)
+  quality?: LiveQualityName | Partial<LiveQuality>; budgetMs?: number; pace?: 'frame' | 'now'; signal?: AbortSignal;
+}
+interface LivePortraitSet { data: LivePortraitData; pictures: LivePicture[] }   // pictures: base, head[, hardware]
+interface LivePortraitData {
+  combo: LiveCombo; size: number; quality: LiveQuality; version: number;
+  layers: string[];                // picture names, back to front, all size x size and registered (as PortraitLayers)
+  boxes: { x: number; y: number; w: number; h: number }[];   // per layer, shadow excluded (as RpgImage.box)
+  box: { x: number; y: number; w: number; h: number };       // their union (as PortraitLayers.box)
+  ms: LiveProgress;
+}
+
+interface LiveFrameOptions {
+  ppt: number; angle: number;      // angle: radians on screen, 0 = east, clockwise (towerFacing's sense, not rounded)
+  quality?: LiveQualityName | Partial<LiveQuality>;  // 'fast' is the sensible choice here
+}
+interface LiveFrame {
+  ppt: number; shadowScale: 2;
+  picture: LivePicture; frame: Frame;          // the whole tower, anchored at the tile centre
+  shadow: LivePicture; shadowFrame: Frame;     // the whole tower's shadow, half size
+  muzzles: Offset[]; grounds: Offset[];        // px at ppt from the anchor
+  ms: number;                                  // measured, main thread
+}
+```
+
+Drawing a set: exactly the baked rules with `k = tilePx / data.ppt` (1 when the set was made for this tile size):
+`drawTower` and `drawTowerShadow` of `src/rpg/art.ts` work unchanged when given a `TowerBoardArt` built from
+`data` (`ppt: data.ppt`, `shadowScale: 2`) and `set.images` as their `images` argument; for 32 or 64 facings the
+facing index is `round(angle / 2pi * facings) mod facings`, and `art.ts`'s `% 16` must then be the set's count.
+Muzzles and grounds are in the set's pixels (`ppt`), not 312: multiply by `312 / ppt` to compare with the baked
+ones. `RpgBoardHead.bytes` etc. hold the decoded bytes of that picture (`w x h x 4`), not file bytes.
+
+What cannot be split (said plainly): each step is one whole render, and a render cannot be interrupted. The
+first render of a visit also compiles the shaders (tens to hundreds of ms on a phone, one slice). A set at 16
+facings is about 3 renders a facing for a head and 4 for hardware, plus the base; the budget decides how many steps
+fit a slice, but a step longer than the budget is still done in one go and counted in `overBudget`.

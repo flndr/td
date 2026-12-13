@@ -4,7 +4,8 @@
 // whole device pixel: sharp, cheap, and identical every frame.
 import type { Frame } from '../../art/manifest';
 
-export type Src = HTMLImageElement | HTMLCanvasElement;
+/** A drawable picture: a loaded image, a canvas, or a decoded bitmap (pictures made on the device, src/rpg/live/). */
+export type Src = HTMLImageElement | HTMLCanvasElement | ImageBitmap;
 
 /** Loads images once per URL; get() returns null until decoded. */
 export class Images {

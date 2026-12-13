@@ -13,6 +13,7 @@ import {
 } from './store';
 import { RULES } from '../data';
 import { muted, setMuted, ui } from './sound';
+import { liveOff, settingNote } from '../live';
 
 /* ---------------------------------------------------------------- a guard against the ghost click */
 
@@ -84,6 +85,12 @@ export function SettingsCard({ s, onClose }: { s: typeof settings.value; onClose
           <p class="rg-fine rg-set-note">{s.liveScreens
             ? 'Enemies keep walking while a tower\'s skills are open.'
             : 'The fight stands still while a tower\'s skills are open.'}</p>
+          <p class="rg-lbl">Tower pictures</p>
+          <div class="rg-seg" role="radiogroup" aria-label="Tower pictures">
+            <button type="button" role="radio" aria-checked={s.towers === 'baked'} class={s.towers === 'baked' ? 'is-on' : ''} onClick={() => setSettings({ towers: 'baked' })}>Baked</button>
+            <button type="button" role="radio" aria-checked={s.towers === 'device'} class={s.towers === 'device' ? 'is-on' : ''} onClick={() => setSettings({ towers: 'device' })}>Made on this device (trial: the Gunner)</button>
+          </div>
+          <p class="rg-fine rg-set-note">{settingNote(s.towers, liveOff.value)}</p>
           <p class="rg-lbl">Sound</p>
           <SoundSwitch wide />
         </div>

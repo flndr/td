@@ -2,9 +2,10 @@
 // own stand-in: a gunmetal turret on an armoured plinth, one silhouette per weapon, varied by specialization
 // (the index of its PATHS entry), with purple-lit hardware once a secondary mastery is fitted.
 import type { JSX } from 'preact';
-import { useState } from 'preact/hooks';
-import { RPG_ART, towerPortrait } from '../art';
+import { useEffect, useState } from 'preact/hooks';
+import { RPG_ART, headSpec, towerPortrait } from '../art';
 import { PATHS, type WeaponId } from '../contract';
+import { askPortrait, liveRev } from '../live';
 
 interface Props {
   weapon: WeaponId; spec: string | null; secondary: WeaponId | null; class?: string; label?: string;
@@ -42,14 +43,25 @@ function place(w: number, h: number, box: Box, ring: Box | undefined, R: number)
 
 export function Portrait({ weapon, spec, secondary, class: cls = '', label, frame = 0.78 }: Props): JSX.Element {
   const [broken, setBroken] = useState(false);
+  // the trial of pictures made on the device (src/rpg/live/): read here, so that this portrait is drawn again when
+  // its device-made picture is ready (or the trial ends), whatever its parent does; and asked for when it shows
+  void liveRev.value;
+  useEffect(() => {
+    const s = headSpec(weapon, spec);
+    if (s) askPortrait(weapon, s, secondary);
+  }, [weapon, spec, secondary]);
   let art: ReturnType<typeof towerPortrait> = null;
   try { art = towerPortrait(weapon, spec, secondary); } catch { art = null; }
   if (art && art.layers.length && !broken) {
     const fake = art.layers.every((l) => FAKE[l]) ? union(art.layers.map((l) => FAKE[l]!)) : undefined;
     const box = art.box ?? fake;
     const baseImg = RPG_ART.portrait.base;
-    const ring = baseImg?.box ?? (baseImg ? FAKE[baseImg.image] : undefined);
-    const imgs = art.layers.map((src) => <img key={src} src={src} alt="" draggable={false} decoding="async" onError={() => setBroken(true)} />);
+    const ring = art.ring ?? baseImg?.box ?? (baseImg ? FAKE[baseImg.image] : undefined);
+    // device-made layers (blob: URLs) were decoded before they were offered: drawn in the same frame, no blank one
+    const imgs = art.layers.map((src) => {
+      const dev = src.startsWith('blob:');
+      return <img key={src} src={src} alt="" draggable={false} decoding={dev ? 'sync' : 'async'} onError={dev ? undefined : () => setBroken(true)} />;
+    });
     if (box) {
       const p = place(art.w, art.h, box, ring, frame);
       return (

@@ -1,9 +1,11 @@
 // Tower graphics: the baked layers of src/rpg/art.ts reduced once per tile size, or, while a combination has no
 // art (or its images are still loading), a clean stand-in drawn with vectors in the same scheme (gunmetal base,
 // the weapon's silhouette turning in 16 facings, orange and cyan lights, purple for a secondary).
-import { towerBoardArt, type TowerBoardArt } from '../art';
+import { headSpec, towerBoardArt, towerBoardArtBaked, type TowerBoardArt } from '../art';
 import type { WeaponId } from '../contract';
-import { makeCanvas, Sheet, type Images, type PF } from './atlas';
+import { askBoard, onLiveChange } from '../live';
+import { pptServes } from '../live/game';
+import { makeCanvas, Sheet, type Images, type PF, type Src } from './atlas';
 
 const TAU = Math.PI * 2;
 
@@ -22,38 +24,84 @@ export interface TowerLook {
   tops: number[];
 }
 
+interface Entry { look: TowerLook | null; art: TowerBoardArt | null; S: number; weapon: WeaponId; spec: string | null; secondary: WeaponId | null }
+
 /** Resolves art for (weapon, spec, secondary) with the fallbacks: the head without hardware, the plain head,
- *  then the stand-in. Builds reduced sheets when the images are in. */
+ *  then the stand-in. Builds reduced sheets when the images are in.
+ *  The trial of pictures made on the device (src/rpg/live/, the Gunner only): a look is kept per combination AND
+ *  tile size, and when a device-made set becomes ready (or the trial ends and the baked one is back) the look
+ *  object the board holds is filled anew in place, in one go between two frames: same anchor (every frame is
+ *  anchored at the tile centre), same size on the screen (both are reduced to the same tile), the muzzles of the
+ *  set in use. */
 export class TowerArt {
-  private looks = new Map<string, { look: TowerLook | null; art: TowerBoardArt | null; S: number }>();
+  private looks = new Map<string, Entry>();
   private stand = new Map<string, TowerLook>();
-  constructor(private images: Images) {}
+  private retry: ReturnType<typeof setTimeout> | null = null;
+  constructor(private images: Images) {
+    onLiveChange(this, () => this.refresh());
+  }
 
   reset(): void { this.looks.clear(); this.stand.clear(); }
 
   get(weapon: WeaponId, spec: string | null, secondary: WeaponId | null, S: number): TowerLook {
-    const key = weapon + '/' + (spec ?? 'plain') + '+' + (secondary ?? '');
+    const key = weapon + '/' + (spec ?? 'plain') + '+' + (secondary ?? '') + '@' + S;
     let e = this.looks.get(key);
-    if (!e || e.S !== S) {
-      let art: TowerBoardArt | null = null;
-      try {
-        art = towerBoardArt(weapon, spec, secondary) ?? towerBoardArt(weapon, 'plain', secondary) ?? null;
-      } catch { art = null; }
-      e = { look: null, art, S };
+    if (!e) {
+      // the trial asks for its set here (the tower placed, or first seen at this size); nothing when it is off
+      const s = headSpec(weapon, spec);
+      if (s) askBoard(weapon, s, secondary, S);
+      e = { look: null, art: this.resolve(weapon, spec, secondary, S), S, weapon, spec, secondary };
       this.looks.set(key, e);
     }
     if (!e.look && e.art) e.look = this.build(e.art, S);
     return e.look ?? this.standIn(weapon, secondary, S);
   }
 
+  /** The art for a combination at a tile size: the device-made set while it is ready and serves this size, else
+   *  the baked one (src/rpg/art.ts decides between them). */
+  private resolve(weapon: WeaponId, spec: string | null, secondary: WeaponId | null, S: number): TowerBoardArt | null {
+    try {
+      const a = towerBoardArt(weapon, spec, secondary);
+      if (a && a.sources && !pptServes(a.ppt, S)) {
+        // a device-made set that does not fit this tile (made before a resize): the baked one until a fitting one is in
+        return towerBoardArtBaked(weapon, spec, secondary) ?? towerBoardArtBaked(weapon, 'plain', secondary);
+      }
+      return a ?? towerBoardArt(weapon, 'plain', secondary) ?? null;
+    } catch { return null; }
+  }
+
+  /** The trial's sets changed (one became ready, or the trial ended): every look whose art changed is built
+   *  again and filled into the same object. A look whose new pictures are not loaded yet keeps what it shows
+   *  and is tried again shortly (never blank). */
+  private refresh(): void {
+    if (this.retry) { clearTimeout(this.retry); this.retry = null; }
+    let waiting = false;
+    for (const e of this.looks.values()) {
+      const art = this.resolve(e.weapon, e.spec, e.secondary, e.S);
+      if (art === e.art) continue;
+      if (!art) { e.art = null; continue; }
+      const look = this.build(art, e.S);
+      if (!look) {
+        // baked images still loading: ask for them and come back
+        if (art.images.some((u) => !art.sources?.[u] && !this.images.failed(u))) waiting = true;
+        else e.art = art;
+        continue;
+      }
+      e.art = art;
+      if (e.look) Object.assign(e.look, look); else e.look = look;
+    }
+    if (waiting) this.retry = setTimeout(() => { this.retry = null; this.refresh(); }, 150);
+  }
+
   private build(art: TowerBoardArt, S: number): TowerLook | null {
-    const imgs = art.images.map((u) => this.images.get(u));
+    const pic = (u: string): Src | null => (art.sources?.[u] as Src | undefined) ?? this.images.get(u);
+    const imgs = art.images.map(pic);
     if (imgs.some((i) => !i)) {
       // a failed image: stay on the stand-in for good
       return null;
     }
     const k = S / art.ppt;
-    const get = (u: string) => this.images.get(u)!;
+    const get = (u: string) => pic(u)!;
     const base = new Sheet(get(art.base.image), [art.base.frame], k).frames[0];
     const heads = new Sheet(get(art.head.image), art.head.frames, k).frames;
     const hw = art.hardware ? new Sheet(get(art.hardware.image), art.hardware.frames, k).frames : null;

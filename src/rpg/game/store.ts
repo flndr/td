@@ -9,11 +9,14 @@ import type { NodeId, WeaponId } from '../contract';
 import type { TargetMode } from '../sim';
 import { WEAPONS, RULES } from '../data';
 import { attachSound, ui } from './sound';
+import { connectLive } from '../live';
 
 /* ---------------------------------------------------------------- settings */
 
-/** effects: the element effects' quality on the board ('reduced' is cheaper to draw), apart from the fight. */
-export interface Settings { graphics: 'high' | 'low'; liveScreens: boolean; effects: 'full' | 'reduced' }
+/** effects: the element effects' quality on the board ('reduced' is cheaper to draw), apart from the fight.
+ *  towers: where the tower pictures come from: 'baked' (the default: the pictures made ahead of time) or 'device'
+ *  (the trial: the Gunner's pictures made on this device, src/rpg/live/; every other tower stays baked). */
+export interface Settings { graphics: 'high' | 'low'; liveScreens: boolean; effects: 'full' | 'reduced'; towers: 'baked' | 'device' }
 const SETTINGS_KEY = 'td-rpggame-settings-v1';
 // v2 since the lanes rebuild (concept/docs/TOWER_RPG_LANES.md): a run saved with the old trees is discarded
 // (its key is removed on start, never read)
@@ -25,18 +28,25 @@ try { for (const k of OLD_RUN_KEYS) localStorage.removeItem(k); } catch { /* no 
 // never touched the switch: the stored value counts only once the player chose it (`liveChosen`), because every
 // earlier save of the settings wrote the old default (false) with them.
 const LIVE_CHOSEN = 'liveChosen';
-function loadSettings(): Settings {
-  const d: Settings = { graphics: 'high', liveScreens: true, effects: 'full' };
+/** The settings from their stored text (null: none stored). Anything missing or unknown keeps its default, so
+ *  settings stored before a setting existed load with its default ("Baked" for the tower pictures). */
+export function parseSettings(raw: string | null): Settings {
+  const d: Settings = { graphics: 'high', liveScreens: true, effects: 'full', towers: 'baked' };
   try {
-    const raw = localStorage.getItem(SETTINGS_KEY);
     if (raw) {
       const s = JSON.parse(raw) as Partial<Settings>;
       if (s.graphics === 'low' || s.graphics === 'high') d.graphics = s.graphics;
       if (typeof s.liveScreens === 'boolean' && (s as Record<string, unknown>)[LIVE_CHOSEN] === true) d.liveScreens = s.liveScreens;
       if (s.effects === 'full' || s.effects === 'reduced') d.effects = s.effects;
+      if (s.towers === 'baked' || s.towers === 'device') d.towers = s.towers;
     }
   } catch { /* defaults */ }
   return d;
+}
+function loadSettings(): Settings {
+  let raw: string | null = null;
+  try { raw = localStorage.getItem(SETTINGS_KEY); } catch { /* no storage */ }
+  return parseSettings(raw);
 }
 export const settings = signal<Settings>(loadSettings());
 let liveChosen = (() => { try { return (JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as Record<string, unknown>)[LIVE_CHOSEN] === true; } catch { return false; } })();
@@ -405,3 +415,15 @@ export function done(r: Result): boolean {
   if (!r.ok) { ui('deny'); say(r.reason, 'bad'); return false; }
   return true;
 }
+
+/* ---------------------------------------------------------------- the setting "Tower pictures" */
+
+// The trial of tower pictures made on the device (src/rpg/live/): the setting turns it on and off, its one message
+// goes to the message line, and it watches the board's towers for a new form or second weapon. With "Baked"
+// (the default) it does nothing and loads nothing.
+connectLive({
+  setting: settings,
+  say: (text) => say(text, 'bad', undefined, 7),
+  tick: rev,
+  towers: () => run?.fight.towers ?? [],
+});

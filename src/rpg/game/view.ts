@@ -4,9 +4,12 @@
 import type { FightApi, TowerView } from '../sim';
 import type { WeaponId } from '../contract';
 import { RANGE_UNITS_PER_TILE } from '../contract';
+import { laneTilesIn, type MarkNeeds, type MarksSource } from '../view/marks';
 
-/** range in tiles */
-export interface Ghost { weapon: WeaponId; c: number; r: number; ok: boolean; range: number }
+export type { MarkNeeds, MarksSource };
+
+/** The placing preview. range in tiles; `lane` (default true): the lane inside the ring lit in gold. */
+export interface Ghost { weapon: WeaponId; c: number; r: number; ok: boolean; range: number; lane?: boolean }
 
 export interface BoardView {
   draw(realSeconds: number): void;
@@ -33,6 +36,20 @@ export interface BoardView {
   zoomBy?(factor: number, clientX: number, clientY: number): void;
   panBy?(dx: number, dy: number): void;
   resetZoom?(animate?: boolean): void;
+  /** The marks' source: view.marks(towerNeeds) once after createView. null: the gold tab from pointsFree only. */
+  marks(source: MarksSource | null): void;
+  /** Lift the board's picture so that `tower` shows above a sheet whose top edge is at client y `coverTop`
+   *  (lift = its ground point + 22 px - coverTop, 0..maxPx); worked out every frame, slides in about 220 ms.
+   *  null: back to 0. Taps and clientOf include the lift. */
+  liftFor(tower: number | null, coverTop?: number, maxPx?: number): void;
+  /** The lift now in CSS px. */
+  lifted(): number;
+  /** Board position (tiles) to client CSS px: the inverse of pointAt. A tower: (t.x, t.y); a pad (c + 0.5, r + 0.5). */
+  clientOf(x: number, y: number): { x: number; y: number };
+  /** CSS px per tile now (zoom included). */
+  tilePx(): number;
+  /** Lane tiles inside a ring of `range` tiles round pad (c, r), rounded: "reaches N lane tiles". */
+  reach(c: number, r: number, range: number): number;
 }
 
 type Create = (canvas: HTMLCanvasElement, fight: FightApi, opts?: unknown) => BoardView;
@@ -71,6 +88,8 @@ function standIn(canvas: HTMLCanvasElement, fight: FightApi): BoardView {
   const reader = fight.subscribe();
   let sel: number | null = null;
   let gh: Ghost | null = null;
+  let src: MarksSource | null = null;
+  let lift = 0;
   let tile = 30, ox = 0, oy = 0, dpr = 1, q: 'high' | 'low' = 'high';
   const flashes: { x: number; y: number; t: number; text: string; color: string }[] = [];
 
@@ -142,7 +161,7 @@ function standIn(canvas: HTMLCanvasElement, fight: FightApi): BoardView {
       ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(t.angle) * tile * 0.45, y + Math.sin(t.angle) * tile * 0.45); ctx.stroke();
       ctx.fillStyle = '#0a0f1a'; ctx.font = `700 ${Math.round(tile * 0.32)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(String(t.level), x, y + 1);
-      if (t.pointsFree > 0) {
+      if ((src ? src(t).points : t.pointsFree) > 0) {
         ctx.fillStyle = '#ffc940'; ctx.beginPath(); ctx.arc(x + tile * 0.34, y - tile * 0.34, tile * 0.16, 0, Math.PI * 2); ctx.fill();
       }
       if (t.id === sel) { ctx.strokeStyle = '#2fe0ff'; ctx.lineWidth = 2; ctx.strokeRect(x - tile * 0.48, y - tile * 0.48, tile * 0.96, tile * 0.96); }
@@ -174,8 +193,17 @@ function standIn(canvas: HTMLCanvasElement, fight: FightApi): BoardView {
     const b = canvas.getBoundingClientRect();
     return { x: (cx - b.left - ox) / tile, y: (cy - b.top - oy) / tile };
   };
+  const clientOf = (x: number, y: number) => {
+    const b = canvas.getBoundingClientRect();
+    return { x: b.left + ox + x * tile, y: b.top + oy + y * tile - lift };
+  };
   return {
-    draw, resize, tileAt, pointAt,
+    draw, resize, tileAt, pointAt, clientOf,
+    marks: (s) => { src = s; },
+    liftFor: () => { lift = 0; }, // the stand-in never lifts
+    lifted: () => lift,
+    tilePx: () => tile,
+    reach: (c, r, range) => laneTilesIn(fight.lane, c + 0.5, r + 0.5, range),
     towerAt: (cx, cy) => { const t = tileAt(cx, cy); return t ? fight.towerAt(t.c, t.r) : null; },
     select: (id) => { sel = id; },
     ghost: (g) => { gh = g; },

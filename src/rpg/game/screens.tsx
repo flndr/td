@@ -1,43 +1,105 @@
-// The tower screens (the tower page and the Build screen: src/rpg/ui/host.tsx), full screen over the board, for
-// one tower, with the game's host: every purchase goes through the fight's own commands.
+// The tower's skills in a fight: the DRAWER above the tower's card (concept/docs/next/TOWER_UI.md 2.3 and 3), for
+// the selected tower, with the game's host: every purchase goes through the fight's own commands. The fight goes on
+// while it is open unless the setting says wait (store.ts choosingHolds). It follows the selection: another tower
+// selected (a tap, Next) shows that tower on the tab that has something to do; no tower selected closes it.
+// Behind "More": the full tower page (every stat, the damage meter, Copy build), full screen as before.
 import type { JSX } from 'preact';
+import { effect, signal, untracked } from '@preact/signals';
 import { useMemo } from 'preact/hooks';
 import type { NodeId, TowerBuild } from '../contract';
 import { RULES } from '../data';
 import { elementChangeBlocked, node as nodeDef } from '../model';
 import { wname } from './common';
 import { ui } from './sound';
-import { bump, cancelPlacing, markSpent, run, rev, saveRun, screensOpen, selected, syncPause } from './store';
+import { goldLane, nextTower, towerNeeds, type SkillTab } from './needs';
+import { bump, cancelPlacing, markSpent, noteBought, run, rev, saveRun, screensOpen, selected, syncPause } from './store';
 import { TowerScreens, type CopySource, type TowerHost } from '../ui/host';
+import { Skills, type SkillsTab } from '../ui/skills';
 
 export type { TowerHost };
 
-/** Opens the screens for a tower; pauses the fight unless the setting keeps it live. Placing ends. */
-export function openScreens(tower: number, start: 'tower' | 'build' | 'element' = 'tower'): void {
+/** Where the drawer opens: a tab, "More", or 'auto' (the tab with something to do: towerNeeds(t).tab). The old
+ *  values still work: 'tower' is More, 'build' is auto, 'element' is the Element tab. */
+export type SkillsStart = SkillTab | 'more' | 'auto' | 'tower' | 'build' | 'element';
+
+/** The tab the drawer shows now (read only outside this file). */
+export const skillsTab = signal<SkillsTab>('lanes');
+/** The full tower page behind "More" (full screen), for this tower, or null. */
+const fullPage = signal<number | null>(null);
+/** CARD's "All nine": a body shown in the drawer's frame instead of the tabs, for this tower. */
+const aimBody = signal<{ tower: number; body: () => JSX.Element } | null>(null);
+
+function autoTab(tower: number): SkillTab {
+  const t = run?.fight.tower(tower);
+  return t ? towerNeeds(t).tab : 'lanes';
+}
+function tabOf(tower: number, start: SkillsStart): SkillsTab {
+  if (start === 'tower' || start === 'more') return 'more';
+  if (start === 'auto' || start === 'build') return autoTab(tower);
+  return start;
+}
+
+/** Opens the drawer for a tower on a tab (default: the one with something to do). Placing ends; the tower is
+ *  selected; the fight waits only when the setting says so. */
+export function openScreens(tower: number, start: SkillsStart = 'auto'): void {
   const r = run;
-  if (!r) return;
+  if (!r || !r.fight.tower(tower)) return;
   cancelPlacing();
-  screensOpen.value = { tower, start };
-  ui('open');
+  aimBody.value = null;
+  skillsTab.value = tabOf(tower, start);
+  const was = screensOpen.value;
+  screensOpen.value = { tower, start: 'build' };
+  if (selected.value !== tower) selected.value = tower;
+  if (!was) ui('open');
   syncPause();
   bump();
 }
+/** Closes the drawer (and the full page behind More); the tower stays selected. */
 export function closeScreens(): void {
-  const r = run;
-  const s = screensOpen.value;
+  const was = screensOpen.value;
   screensOpen.value = null;
-  ui('close');
+  fullPage.value = null;
+  aimBody.value = null;
+  if (was) ui('close');
   syncPause();
-  if (s && r?.fight.tower(s.tower)) selected.value = s.tower;
   bump();
 }
+/** The card's Skills button: opens the drawer on what is ready, or closes it when it is open for this tower. */
+export function toggleScreens(tower: number): void {
+  if (screensOpen.value?.tower === tower && !aimBody.value) closeScreens();
+  else openScreens(tower, 'auto');
+}
+/** Shows `body` in the drawer's frame (title "Aim", a back button) for this tower: the card's "All nine". The
+ *  body sets the mode and calls closeScreens(). */
+export function drawerAim(tower: number, body: () => JSX.Element): void {
+  if (!run?.fight.tower(tower)) return;
+  if (screensOpen.value?.tower !== tower) openScreens(tower, 'auto');
+  aimBody.value = { tower, body };
+  bump();
+}
+
+// the drawer follows the selection
+effect(() => {
+  const s = selected.value;
+  untracked(() => {
+    const o = screensOpen.value;
+    if (!o) return;
+    if (s === null) { closeScreens(); return; }
+    if (s !== o.tower) {
+      aimBody.value = null;
+      fullPage.value = null;
+      skillsTab.value = autoTab(s);
+      screensOpen.value = { tower: s, start: 'build' };
+    }
+  });
+});
 
 /** A form or a synergy (its own sound). */
 export function isKeystone(id: NodeId): boolean { const k = nodeDef(id)?.kind; return k === 'keystone' || k === 'hybridKeystone'; }
 
 const res = (r: { ok: boolean; reason?: string }): string | null => (r.ok ? null : r.reason ?? 'Not possible now.');
 
-export function makeHost(id: number): TowerHost {
+export function makeHost(id: number, onClose: () => void = closeScreens): TowerHost {
   const r = run!;
   const f = r.fight;
   let last: TowerBuild = f.tower(id)!.build;
@@ -46,7 +108,7 @@ export function makeHost(id: number): TowerHost {
     xp: () => { void rev.value; const t = f.tower(id); return t && t.xpNext > 0 ? { now: Math.floor(t.xp), next: t.xpNext } : null; },
     buy: (node) => {
       const x = f.buy(id, node); bump();
-      if (x.ok) { r.lastBought.set(id, node); markSpent(); ui(isKeystone(node) ? 'keystone' : 'buy'); } else ui('deny');
+      if (x.ok) { noteBought(id, node); markSpent(); ui(isKeystone(node) ? 'keystone' : 'buy'); } else ui('deny');
       return res(x);
     },
     // several ranks of one node: the fight's buy once per rank, stopping at the first refusal (what could be
@@ -60,7 +122,7 @@ export function makeHost(id: number): TowerHost {
       }
       bump();
       if (got === 0) { ui('deny'); return why ?? 'Not possible now.'; }
-      r.lastBought.set(id, node); markSpent(); ui(isKeystone(node) ? 'keystone' : 'buy');
+      noteBought(id, node); markSpent(); ui(isKeystone(node) ? 'keystone' : 'buy');
       return null;
     },
     // gold buys levels through the fight's own train command; read during render (rev), fresh each time
@@ -85,7 +147,7 @@ export function makeHost(id: number): TowerHost {
       };
     },
     pickSecondary: (s) => { const x = f.pickSecondary(id, s); bump(); ui(x.ok ? 'secondary' : 'deny'); return res(x); },
-    reset: () => { const x = f.respec(id); bump(); if (x.ok) r.lastBought.delete(id); return res(x); },
+    reset: () => { const x = f.respec(id); bump(); if (x.ok) { r.lastBought.delete(id); r.lastLane.delete(id); } return res(x); },
     setLevel: null,
     // the player's other towers of this weapon, to copy a build from (src/rpg/ui/copy.ts plans it, the commands
     // above carry it out)
@@ -106,7 +168,7 @@ export function makeHost(id: number): TowerHost {
       waveRunning: () => { void rev.value; return !!f.waveRunning; },
     },
     name: () => { const t = f.tower(id); return t ? `${wname(t.weapon)}${t.sheet.spec ? ' · ' + t.sheet.spec.keystoneName : ''}` : 'Tower'; },
-    onClose: closeScreens,
+    onClose,
   };
 }
 
@@ -125,15 +187,29 @@ export function copySources(id: number): CopySource[] {
     .map(({ t, label }) => ({ key: t.id, label, build: t.build }));
 }
 
+/** The drawer (mounted by overlays.tsx in Top), and the full page behind More when it is open. */
 export function ScreensOverlay(): JSX.Element | null {
   const s = screensOpen.value;
   const r = run;
-  // one host per opened tower: the screens keep their state while it stays the same object
-  const host = useMemo(() => (s && r ? makeHost(s.tower) : null), [s?.tower, r]);
-  if (!s || !r || !host) return null;
+  const id = s && r?.fight.tower(s.tower) ? s.tower : null;
+  // one host per tower: the drawer keeps its state while it stays the same object
+  const host = useMemo(() => (id !== null && r ? makeHost(id) : null), [id, r]);
+  const page = fullPage.value;
+  const pageHost = useMemo(() => (page !== null && r?.fight.tower(page) ? makeHost(page, () => { fullPage.value = null; bump(); }) : null), [page, r]);
+  if (!r || id === null || !host) return null;
+  const a = aimBody.value && aimBody.value.tower === id ? aimBody.value : null;
   return (
-    <div class="rg-screens" role="dialog" aria-label="Tower">
-      <TowerScreens host={host} start={s.start} />
-    </div>
+    <>
+      <Skills key={id} host={host} tab={skillsTab}
+        goldLane={() => { void rev.value; const t = r.fight.tower(id); return t ? goldLane(t, r.lastLane.get(id)) : null; }}
+        hasNext={() => { void rev.value; return nextTower(r.fight, id) !== null; }}
+        onFull={() => { fullPage.value = id; bump(); }}
+        aim={a ? { title: 'Aim', body: a.body, back: () => { aimBody.value = null; bump(); } } : null} />
+      {pageHost && (
+        <div class="rg-screens" role="dialog" aria-label="Tower">
+          <TowerScreens host={pageHost} start="tower" />
+        </div>
+      )}
+    </>
   );
 }

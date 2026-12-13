@@ -3,8 +3,8 @@
 // of placing and moving live in tray.tsx (PLACING's). Messages are not drawn here: they have their own line under
 // the top bar (HUD's msg.tsx).
 import type { JSX } from 'preact';
-import { useEffect } from 'preact/hooks';
 import { gold } from './common';
+import { useEffect } from 'preact/hooks';
 import { EnemyCard } from './enemy';
 import { adoptLastAim } from './target';
 import { WavePanel, WaveText } from './waves';
@@ -65,6 +65,3 @@ function WaveBar(): JSX.Element {
     </div>
   );
 }
-
-/* ---------------------------------------------------------------- the tower panel */
-

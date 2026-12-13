@@ -3,8 +3,9 @@
 //   each animation frame: fight.frame(dt); view.draw(dt);   (draw drains the fight's events itself, once)
 import type { WeaponId } from '../contract';
 import { View, type BoardViewOptions, type Fight, type GhostSpec, type ViewInfo } from './view';
+import type { MarkNeeds, MarksSource } from './marks';
 
-export type { BoardViewOptions, Fight, GhostSpec, ViewInfo };
+export type { BoardViewOptions, Fight, GhostSpec, MarkNeeds, MarksSource, ViewInfo };
 
 export interface BoardView {
   /** Once per animation frame, AFTER the fight has stepped. Drains the fight's events (exactly once). */
@@ -18,8 +19,21 @@ export interface BoardView {
   towerAt(clientX: number, clientY: number): number | null;
   /** Range ring, targeting line, the tower lifted out a little. */
   select(towerId: number | null): void;
-  /** The placement preview. */
-  ghost(g: { weapon: WeaponId; c: number; r: number; ok: boolean; range: number } | null): void;
+  /** The placement preview; `lane` (default true): the lane inside the ring lit in gold. */
+  ghost(g: { weapon: WeaponId; c: number; r: number; ok: boolean; range: number; lane?: boolean } | null): void;
+  /** The marks' source (CARD's towerNeeds); null: the gold tab from pointsFree only. */
+  marks(source: MarksSource | null): void;
+  /** Lift the picture so that `tower` shows above a sheet whose top edge is at client y coverTop (at most maxPx);
+   *  null: back to 0. Slides in about 220 ms; worked out again every frame. */
+  liftFor(tower: number | null, coverTop?: number, maxPx?: number): void;
+  /** The lift now in CSS px. */
+  lifted(): number;
+  /** Board position (tiles) to client CSS px: the inverse of pointAt (zoom, pan, lift). */
+  clientOf(x: number, y: number): { x: number; y: number };
+  /** CSS px per tile now (zoom included). */
+  tilePx(): number;
+  /** Lane tiles inside a ring of `range` tiles round pad (c, r), rounded. */
+  reach(c: number, r: number, range: number): number;
   /** Light every free build pad without a ghost (choosing a weapon, moving a tower); a ghost lights them too. */
   buildMarks(on: boolean): void;
   quality(level: 'high' | 'low'): void;
@@ -63,6 +77,12 @@ export function createBoardView(canvas: HTMLCanvasElement, fight: Fight, opts?: 
     select: (id) => v.select(id),
     ghost: (g) => v.ghost(g),
     buildMarks: (on) => v.buildMarks(on),
+    marks: (src) => v.marks(src),
+    liftFor: (t, top, max) => v.liftFor(t, top, max),
+    lifted: () => v.lifted(),
+    clientOf: (x, y) => v.clientOf(x, y),
+    tilePx: () => v.tilePx(),
+    reach: (c, r, range) => v.reach(c, r, range),
     quality: (q) => v.quality(q),
     effects: (q) => v.el.setQuality(q),
     tapEnemy: (id) => { v.el.tapped = id ?? -1; },

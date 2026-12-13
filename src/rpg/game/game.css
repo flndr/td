@@ -135,54 +135,10 @@ p.rg-bar-t b { color: var(--gold); }
 .rg-wpn-n { font-size: 11.5px; font-weight: 700; line-height: 1.15; max-width: 100%; white-space: nowrap; }
 .rg-wpn-c { font-size: 11px; font-weight: 700; color: var(--gold); line-height: 1.15; min-height: 12px; }
 
-/* tower panel: the head (name, numbers, level, close) and one row of actions; the most used first (points, Train,
-   Target), Move and Sell last, Sell behind a gap and a confirmation. The row scrolls sideways when it must. */
-.rg-panel { display: grid; gap: 4px; }
-.rg-p-head { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto 44px; align-items: center; gap: 5px; min-height: 44px; }
-.rg-p-pic { width: 40px; }
-.rg-p-name { display: grid; min-width: 0; line-height: 1.2; }
-.rg-p-name > b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rg-p-name > b span { font-size: 11.5px; color: var(--cyan); font-weight: 600; }
-.rg-p-nums { display: block; font-style: normal; font-size: 11.5px; line-height: 1.25; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rg-p-nums b { font-size: 11.5px; color: var(--gold); }
-.rg-p-lv { display: grid; justify-items: end; gap: 3px; width: 64px; }
-.rg-p-lv span { font-size: 12px; color: var(--muted); font-weight: 700; white-space: nowrap; }
-.rg-p-lv b { font-size: 17px; color: var(--text); }
 .rg-xp { display: block; width: 100%; height: 6px; border-radius: 3px; background: #091120; border: 1px solid var(--edge); overflow: hidden; }
 .rg-xp i { display: block; height: 100%; background: linear-gradient(90deg, #128fb0, var(--cyan)); box-shadow: 0 0 6px var(--cyan); }
-.rg-p-top { font-style: normal; font-size: 11px; color: var(--gold); text-transform: uppercase; letter-spacing: 0.06em; }
 .rg-xp.is-top i { background: linear-gradient(90deg, #d8900f, var(--gold)); box-shadow: 0 0 6px var(--gold); }
-.rg-p-row { display: flex; gap: 4px; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-.rg-p-row::-webkit-scrollbar { display: none; }
-.rg-p-row > .rg-btn { flex: none; min-height: 48px; }
-.rg-p-pts { min-width: 96px; font-size: 14px; padding: 0 10px; }
-.rg-p-pts > span { white-space: nowrap; }
-.rg-act { min-width: 70px; padding: 0 6px; gap: 3px; }
-.rg-act-train { min-width: 112px; }
-/* the last copied build of this weapon, again in one tap (what it buys on the button) */
-.rg-p-copy { width: 132px; padding: 0 8px; }
-.rg-p-copy .rg-2l em { color: #4a3300; }
-.rg-p-copy .rg-2l b { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 116px; }
-.rg-act-max { min-width: 118px; }
-/* the four lanes while the tower has points: one tap, one step (the Build screen's colours) */
-.rg-p-pts .rg-2l em { color: #4a3300; opacity: 1; }
-.rg-p-lane { --c: #6fe39a; flex: none; width: 52px; padding: 0; display: grid; justify-items: center; align-content: center; gap: 1px; color: var(--c); border-color: color-mix(in srgb, var(--c) 55%, transparent) !important; background: linear-gradient(180deg, rgba(24, 37, 62, 0.9), rgba(12, 20, 36, 0.95)); }
-.rg-p-lane b { font-size: 13px; line-height: 1; color: var(--text); }
-.rg-p-lane.ln-speed { --c: #ffd23f; } .rg-p-lane.ln-power { --c: #ff7a4d; } .rg-p-lane.ln-reach { --c: #29e0ff; } .rg-p-lane.ln-spread { --c: #6fe39a; }
-.rg-p-lane.is-full { opacity: 0.55; border-style: dashed !important; }
-.rg-p-lane.is-full b { font-size: 10.5px; letter-spacing: 0.06em; color: var(--c); }
-.rg-p-lane.is-poor { opacity: 0.5; }
-.rg-p-gap { flex: none; width: 14px; }
-.rg-act-sell { border-style: dashed !important; }
 .rg-2l-left { justify-items: start; text-align: left; }
-:where(.wn) .rg-act > .rg-ic { display: none; }
-:where(.wn) .rg-p-range { display: none; }
-/* selling: the row turns into a question; Keep sits where Sell was (a second tap by accident keeps the tower) */
-.rg-p-confirm { display: flex; align-items: center; gap: 6px; min-height: 48px; }
-.rg-p-confirm p { flex: 1; min-width: 0; display: grid; line-height: 1.2; }
-.rg-p-confirm p b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rg-p-confirm p span { font-size: 11.5px; color: var(--muted); }
-.rg-p-confirm .rg-btn { min-height: 48px; min-width: 72px; }
 .rg-danger { color: #ffe3e7; border-color: var(--bad) !important; background: linear-gradient(180deg, #5a1a2a, #2a0d15); }
 
 /* over the stage: only the points star, at the top right over the board's scenery corner; never over the lane's
@@ -325,13 +281,6 @@ button.rg-msg { min-height: 44px; border-radius: 0 10px 10px 0; border: 1.5px so
 .rg-chain .rg-h3 span { margin-left: 6px; font-size: 11.5px; letter-spacing: 0.02em; text-transform: none; font-weight: 500; color: var(--muted); }
 .rg-sheet-foot .rg-btn { padding: 0 10px; }
 
-/* the sideways action row: fade and chevron on each side that has more */
-.rg-p-wrap { position: relative; min-width: 0; }
-.rg-p-more { position: absolute; top: 0; bottom: 1px; width: 34px; display: none; align-items: center; pointer-events: none; color: var(--text); z-index: 1; }
-.rg-p-more.is-r { right: 0; justify-content: flex-end; background: linear-gradient(90deg, rgba(8, 16, 32, 0), #081020 75%); }
-.rg-p-more.is-l { left: 0; justify-content: flex-start; background: linear-gradient(270deg, rgba(8, 16, 32, 0), #081020 75%); }
-.rg-p-more.is-l .rg-ic { transform: scaleX(-1); }
-.rg-p-wrap.more-r .rg-p-more.is-r, .rg-p-wrap.more-l .rg-p-more.is-l { display: flex; }
 .rg-2l b .rg-ic { display: inline-block; vertical-align: -1px; margin-right: 2px; }
 
 /* a sheet leaves the HUD uncovered and live (pause and speed act on the first tap) */
@@ -344,11 +293,6 @@ button.rg-msg { min-height: 44px; border-radius: 0 10px 10px 0; border: 1.5px so
 @keyframes rg-swap { from { opacity: 0.2; transform: translateX(14px); } }
 .rg-sheet-done { flex: none; min-width: 78px; }
 
-/* the first-point prompt above the tray */
-.rg-bar-prompt { flex: 1; min-width: 0; height: 44px; justify-content: flex-start; gap: 8px; padding: 0 10px; color: var(--gold); border-color: var(--gold) !important; background: linear-gradient(180deg, #2a2210, #171207); animation: rg-pulse 1.6s ease-in-out infinite; }
-.rg-bar-prompt .rg-2l { flex: 1; }
-.rg-bar-prompt .rg-2l b { color: var(--text); font-size: 13.5px; }
-.rg-bar-prompt .rg-2l em { color: var(--gold); opacity: 1; }
 
 /* title: the best wave and the last runs */
 .rg-records { width: min(100%, 320px); display: grid; gap: 4px; }
@@ -360,16 +304,6 @@ button.rg-msg { min-height: 44px; border-radius: 0 10px 10px 0; border: 1.5px so
 
 /* ---------- the element layer on the board's dock (ui/emark.tsx gives the marks; --c is the element's colour) ---------- */
 .rg-root .rp-mk { flex: none; display: inline-block; vertical-align: middle; }
-/* the tower panel: the element's mark after the form's name, and its button (lit while element points wait) */
-.rg-p-elm { display: inline-flex; margin-left: 4px; vertical-align: -2px; color: var(--c); }
-.rg-p-el { --c: #d6dde8; min-width: 84px; padding: 0 9px; color: var(--text); border-color: color-mix(in srgb, var(--c) 65%, transparent) !important; }
-.rg-p-el .rg-2l b { display: inline-flex; align-items: center; gap: 4px; }
-.rg-p-el .rp-mk { color: var(--c); }
-.rg-p-el .rg-2l em { color: var(--c); opacity: 1; }
-.rg-p-el.is-lit { color: #0b1018; border-color: var(--c) !important; background: linear-gradient(180deg, color-mix(in srgb, var(--c) 72%, #fff), var(--c)); box-shadow: 0 0 14px color-mix(in srgb, var(--c) 40%, transparent); }
-.rg-p-el.is-lit .rp-mk, .rg-p-el.is-lit .rg-2l em { color: #0b1018; }
-.rg-p-el.is-ready { color: #10182a; border-color: #ffffff !important; background: linear-gradient(180deg, #ffffff, #c9d3e3); box-shadow: 0 0 14px rgba(214, 221, 232, 0.35); }
-.rg-p-el.is-ready .rp-mk, .rg-p-el.is-ready .rg-2l em { color: #10182a; }
 
 /* a tapped enemy: its card in the dock, like a tower's panel */
 .rg-en { display: grid; grid-template-columns: minmax(0, 1fr) 44px; column-gap: 4px; align-items: start; height: 100%; }
@@ -472,19 +406,6 @@ button.rg-msg { min-height: 44px; border-radius: 0 10px 10px 0; border: 1.5px so
 .rg-wp-g.is-new { border-color: var(--gold); } .rg-wp-g.is-new > em { color: var(--gold); }
 .rg-wp-mods { display: inline-flex; gap: 1px; color: var(--t-elite); }
 
-/* targeting: the panel turns into two rows, Order and Hunt */
-.rg-act-tg .rp-mk { color: var(--cyan); }
-.rg-tg { display: grid; gap: 4px; }
-.rg-tg-row { display: grid; grid-template-columns: 52px repeat(4, minmax(0, 1fr)); gap: 4px; }
-.rg-tg-row.is-5 { grid-template-columns: 52px repeat(5, minmax(0, 1fr)); }
-.rg-tg-lbl { display: grid; align-content: center; justify-items: start; padding-left: 2px; font-size: 11px; line-height: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted2); }
-.rg-tg-lbl small { font-size: 11px; letter-spacing: 0; text-transform: none; font-weight: 500; }
-.rg-tg-b { position: relative; min-height: 48px; min-width: 0; padding: 2px 1px; display: grid !important; justify-items: center; align-content: center; gap: 1px; }
-.rg-tg-b .rp-mk { color: var(--cyan); }
-.rg-tg-b > b { font-size: 11px; line-height: 13px; font-weight: 700; white-space: nowrap; letter-spacing: -0.01em; }
-.rg-tg-b.is-on { border-color: var(--cyan) !important; background: linear-gradient(180deg, #13415a, #0b2639); box-shadow: 0 0 12px rgba(47, 224, 255, 0.25); }
-.rg-tg-b.is-on::before { content: ''; position: absolute; left: 4px; top: 4px; width: 7px; height: 4px; border-left: 2px solid var(--cyan); border-bottom: 2px solid var(--cyan); transform: rotate(-45deg); }
-.rg-tg-def { position: absolute; right: 3px; top: 2px; color: var(--gold); line-height: 0; }
 
 /* the enemy card: its mark, tier, modifiers, defences */
 .rg-en-mk { flex: none; display: inline-flex; align-self: center; color: #ff9a8a; }

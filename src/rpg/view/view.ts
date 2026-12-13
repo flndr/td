@@ -3,7 +3,8 @@
 // at the feet; ground statuses; element blasts and implosions; standing sprites sorted by ground y (front scenery,
 // towers, enemies: frozen ones iced, pulled ones leaning); overhead statuses; pull streaks; smoke; projectiles;
 // standing lines; air effects (element spreads, jumps, freezes, flares, a field's lightning); sparks; bars and element
-// meter lines and marks; tower badges (level, element); selection and ghost; numbers; screen warnings.
+// meter lines and marks; tower hud (spin, charge, pips); the marks of TOWER_UI 2.1 (level pill, element mark, tabs,
+// gem) in screen space at CSS px sizes; selection and ghost; numbers; screen warnings.
 // The element layer is ./elements.ts (its own quality, 'full' or 'reduced', and automatic thinning).
 import { RANGE_UNITS_PER_TILE, type WeaponId } from '../contract';
 import {
@@ -962,14 +963,35 @@ export class View implements Cam {
     const gh = this.ghostSpec;
     if (gh) {
       const x = gh.c + 0.5, y = gh.r + 0.5;
-      this.rangeRing(g, x, y, gh.range, gh.ok ? '#5CE8FF' : '#FF4A4A', 1);
+      this.rangeRing(g, x, y, gh.range, gh.ok ? '#6FE39A' : '#FF4A4A', 1);
+      // the lane inside the ring lit in gold (what "reaches N lane tiles" counts)
+      if (gh.ok && gh.lane !== false) this.litLane(g, x, y, gh.range);
       // the tile
-      g.globalAlpha = 0.3; g.fillStyle = gh.ok ? '#3FD6FF' : '#FF3A3A';
+      g.globalAlpha = 0.3; g.fillStyle = gh.ok ? '#6FE39A' : '#FF3A3A';
       g.fillRect(this.ox + gh.c * S + 1, this.oy + gh.r * S + 1, S - 2, S - 2);
       g.globalAlpha = 0.9; g.strokeStyle = gh.ok ? '#9FF2FF' : '#FF6A6A'; g.lineWidth = Math.max(1.5, S * 0.025);
       g.strokeRect(this.ox + gh.c * S + 1.5, this.oy + gh.r * S + 1.5, S - 3, S - 3);
       g.globalAlpha = 1;
     }
+  }
+
+  /** The lane's stretch inside a circle (tiles) stroked in gold: the whole lane, clipped to the circle. */
+  private litLane(g: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+    const S = this.S, L = this.fight.lane;
+    if (!this.lanePath) {
+      const p = new Path2D();
+      for (let i = 0; i < L.px.length; i += 2) { const X = this.ox + L.px[i] * S, Y = this.oy + L.py[i] * S; if (i === 0) p.moveTo(X, Y); else p.lineTo(X, Y); }
+      const n = L.px.length - 1;
+      if (n > 0) p.lineTo(this.ox + L.px[n] * S, this.oy + L.py[n] * S);
+      this.lanePath = p;
+    }
+    g.save();
+    g.beginPath(); g.arc(this.ox + x * S, this.oy + y * S, r * S, 0, TAU); g.clip();
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    g.globalAlpha = 0.35; g.strokeStyle = '#FFB13A'; g.lineWidth = S * 0.3; g.stroke(this.lanePath);
+    g.globalAlpha = 0.9; g.strokeStyle = '#FFD45A'; g.lineWidth = Math.max(3, S * 0.16); g.stroke(this.lanePath);
+    g.restore();
+    g.globalAlpha = 1;
   }
 
   private rangeRing(g: CanvasRenderingContext2D, x: number, y: number, r: number, col: string, a: number): void {
@@ -1724,12 +1746,8 @@ export class View implements Cam {
   }
   private isFront(id: number): boolean { for (let i = 0; i < 6; i++) if (this.frontId[i] === id) return true; return false; }
 
-  private badgeFont = '';
-  private badgeS = 0;
-
   private drawTowerHud(g: CanvasRenderingContext2D, sp: Sprites): void {
     const S = this.S, now = this.now;
-    if (this.badgeS !== S) { this.badgeS = S; this.badgeFont = `700 ${Math.max(11, Math.round(S * 0.22))}px 'Chakra Petch', ui-rounded, system-ui, sans-serif`; }
     for (const t of this.fight.towers) {
       const v = this.tvs.get(t.id);
       if (!v || !v.look) continue;
@@ -1773,29 +1791,54 @@ export class View implements Cam {
           g.fillStyle = i < t.pips ? '#FFD45A' : '#3A4452'; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
         }
       }
-      // level badge: a readable pill at the base's front right; rim cyan, purple with a secondary, gold with a hybrid keystone
-      const bh = Math.max(14, Math.round(S * 0.27));
-      const lv = LEVEL_TEXT[t.level] ?? String(t.level);
-      const bw = Math.round(bh * 0.55 + lv.length * bh * 0.5);
-      const bx = Math.round(gx + S * 0.3 * v.grow), by = Math.round(gy + S * 0.3);
-      const rim = t.sheet.synergy ? '#FFD45A' : t.build.secondary ? '#C27CFF' : '#5CE8FF';
-      g.fillStyle = '#04070D'; pill(g, bx - bw / 2 - 1.5, by - bh / 2 - 1.5, bw + 3, bh + 3); g.fill();
-      g.fillStyle = t.sheet.spec || t.sheet.synergy ? '#1C2E48' : '#132136'; pill(g, bx - bw / 2, by - bh / 2, bw, bh); g.fill();
-      g.strokeStyle = rim; g.lineWidth = Math.max(1.5, Math.round(S * 0.022));
-      pill(g, bx - bw / 2, by - bh / 2, bw, bh); g.stroke();
-      g.font = this.badgeFont; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#F2FAFF';
-      g.fillText(lv, bx, by + 1);
-      // its element: a badge with the element's mark at the base's front left
-      if (v.el >= 0) this.el.drawTowerBadge(g, t, gx, gy, v.grow);
-      if (t.pointsFree > 0) {
-        const px = bx + bw / 2, py = by - bh / 2, pr = Math.max(3.5, S * 0.06);
-        const pul = 0.5 + 0.5 * Math.sin(now * 5 + t.id);
-        g.globalAlpha = 0.6 * pul; g.strokeStyle = '#FFD45A'; g.lineWidth = Math.max(1.5, S * 0.018);
-        g.beginPath(); g.arc(px, py, pr * (1.4 + pul * 0.6), 0, TAU); g.stroke();
-        g.globalAlpha = 1; g.fillStyle = '#2A1A00'; g.beginPath(); g.arc(px, py, pr + 1.5, 0, TAU); g.fill();
-        g.fillStyle = '#FFD45A'; g.beginPath(); g.arc(px, py, pr, 0, TAU); g.fill();
-      }
     }
+  }
+
+  /** The screen offset of this frame's transform (shake, and the lift as a negative y), device px. */
+  private shx = 0;
+  private shy = 0;
+
+  /** The marks of 2.1, in one pass after every tower, in screen space at CSS px sizes (the same at every zoom):
+   *  the level pill (front right), the element mark (front left), the gold tab for weapon points (a star when a
+   *  choice can be paid), the element tab, the dashed "element ready" gem; a new tab and a level-up pop once. */
+  private drawMarks(g: CanvasRenderingContext2D): void {
+    const S = this.S, z = this.zoom, k = this.dpr, now = this.now, art = this.markArt, src = this.markSrc;
+    const calm = reducedMotion();
+    art.begin(k);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    const cx = this.camX + this.shx, cy = this.camY + this.shy;
+    const tabUp = MARK.tabGap * k, W = this.W, H = this.H, pad = 40 * k;
+    for (const t of this.fight.towers) {
+      const v = this.tvs.get(t.id);
+      if (!v || !v.look) continue;
+      // the source is asked again only when the tower changed (or every half second)
+      if (src && (v.ndB !== t.build || v.ndS !== t.sheet || v.ndL !== t.level || v.ndP !== t.pointsFree || now - v.ndT > 0.5 || !v.nd)) {
+        try { v.nd = src(t); } catch { v.nd = null; }
+        v.ndB = t.build; v.ndS = t.sheet; v.ndL = t.level; v.ndP = t.pointsFree; v.ndT = now;
+      }
+      const plan = markPlan(src ? v.nd : null, t.pointsFree, v.el >= 0);
+      // pops: the first sight of a tower only records what it shows
+      if (v.mLv >= 0 && t.level > v.mLv) v.mLvT = now;
+      if (v.mGold === 0 && plan.gold > 0) v.mGoldT = now;
+      if (v.mEl === 0 && plan.el > 0) v.mElT = now;
+      if (v.mGem === 0 && plan.gem) v.mGemT = now;
+      v.mLv = t.level; v.mGold = plan.gold; v.mEl = plan.el; v.mGem = plan.gem ? 1 : 0;
+      const gx = this.ox + t.x * S, gy = this.oy + t.y * S - v.lift * S * 0.08;
+      const px = (gx + S * 0.3 * v.grow) * z + cx, ex = (gx - S * 0.3 * v.grow) * z + cx, my = (gy + S * 0.3) * z + cy;
+      if (px < -pad || ex > W + pad || my < -pad || my > H + pad) continue;
+      const ps = calm ? 1 : popScale(now - v.mLvT);
+      const rim: Rim = t.sheet.synergy ? 2 : t.build.secondary ? 1 : 0;
+      art.put(g, art.pill(LEVEL_TEXT[t.level] ?? String(t.level), rim, !!(t.sheet.spec || t.sheet.synergy)), px, my, ps);
+      if (v.el >= 0) art.put(g, art.element(v.el), ex, my);
+      else if (plan.gem) {
+        g.globalAlpha = calm ? 1 : blinkAlpha(now + t.id * 0.17);
+        art.put(g, art.gem(), ex, my, calm ? 1 : popScale(now - v.mGemT));
+        g.globalAlpha = 1;
+      }
+      if (plan.gold > 0) art.put(g, art.tab(plan.gold, plan.star, -1), px, my - tabUp + MARK.tabPointer * k, calm ? 1 : popScale(now - v.mGoldT));
+      if (plan.el > 0) art.put(g, art.tab(plan.el, false, v.el), ex, my - tabUp + MARK.tabPointer * k, calm ? 1 : popScale(now - v.mElT));
+    }
+    g.setTransform(z, 0, 0, z, cx, cy);
   }
 
   /** A Plasma tower's muzzle: a faint rose glow breathing (not in reduced effects nor on a crowded board), and the
@@ -1914,6 +1957,13 @@ export class View implements Cam {
   }
 }
 
+let rmq: MediaQueryList | null | undefined;
+/** The player asked for less motion (no pops, no blink, the lift at once). */
+function reducedMotion(): boolean {
+  if (rmq === undefined) rmq = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+  return !!rmq && rmq.matches;
+}
+
 const LEVEL_TEXT: string[] = Array.from({ length: 101 }, (_, i) => String(i));
 
 function facing(dx: number, dy: number, n: number): number {
@@ -1923,11 +1973,5 @@ function facing(dx: number, dy: number, n: number): number {
 
 function line(g: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number): void {
   g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
-}
-
-function pill(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
-  const r = h / 2;
-  g.beginPath(); g.moveTo(x + r, y); g.lineTo(x + w - r, y); g.arc(x + w - r, y + r, r, -Math.PI / 2, Math.PI / 2);
-  g.lineTo(x + r, y + h); g.arc(x + r, y + r, r, Math.PI / 2, Math.PI * 1.5); g.closePath();
 }
 

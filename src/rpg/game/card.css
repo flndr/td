@@ -1,0 +1,63 @@
+/* The tower's card in the dock (TOWER_UI.md section 3): the dock's own height (109 px + safe area), row 1 46 px,
+   row 2 48 px. Sizes from the mock-up (concept/docs/next/tower-ui/src/proto.css, .p-c1, .p-c2, .p-aimrow). */
+.rg-card { display: grid; grid-template-rows: 46px 48px; gap: 4px; min-width: 0; }
+
+/* row 1: picture | name block | Next | close */
+.rg-c1 { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto 44px; align-items: center; gap: 5px; height: 46px; min-width: 0; }
+.rg-c-pic { width: 44px; height: 44px; border-radius: 9px; border: 1.5px solid var(--edge) !important; background: #0b1424; overflow: hidden; display: grid; place-items: center; padding: 0; }
+.rg-c-art { width: 42px; height: 42px; }
+.rg-c-name { display: grid; min-width: 0; height: 44px; align-content: center; line-height: 1.2; padding: 0; text-align: left; }
+.rg-c-name > b { display: block; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rg-c-name > b > span { font-size: 12px; color: var(--cyan); font-weight: 600; }
+.rg-c-elm { display: inline-block; margin-left: 4px; vertical-align: -2px; color: var(--c); }
+.rg-c-elm .rp-mk { display: inline-block; }
+.rg-c-name > em { font-style: normal; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; display: flex; align-items: center; gap: 3px; }
+.rg-c-name > em b { color: var(--gold); font-size: 11.5px; }
+.rg-c-name > em b.rg-c-lv { color: var(--text); font-size: 12px; }
+.rg-c-top { font-size: 11px; color: var(--gold); text-transform: uppercase; letter-spacing: 0.06em; margin-left: 2px; }
+.rg-c-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted2); display: inline-block; flex: none; }
+.rg-c-dot.is-on { background: var(--good); box-shadow: 0 0 6px var(--good); }
+.rg-c-xp { display: block; height: 3px; border-radius: 2px; background: #0a1324; margin-top: 2px; overflow: hidden; }
+.rg-c-xp > i { display: block; height: 100%; background: linear-gradient(90deg, #128fb0, var(--cyan)); }
+.rg-c-xp.is-top > i { background: linear-gradient(90deg, #d8900f, var(--gold)); }
+.rg-c-next { min-width: 58px; padding: 0 7px; gap: 3px; color: var(--gold); border-color: var(--gold-d) !important; font-size: 12px; }
+
+/* row 2: Skills 98 px | Train +1 | Max | Aim | Move | Sell */
+.rg-c2 { display: grid; grid-template-columns: 98px repeat(5, minmax(0, 1fr)); gap: 4px; height: 48px; min-width: 0; }
+:where(.wn) .rg-c2 { grid-template-columns: 90px repeat(5, minmax(0, 1fr)); }
+.rg-c2 .rg-btn, .rg-c-aim .rg-btn { min-height: 48px; height: 48px; padding: 0 2px; min-width: 0; gap: 0; }
+.rg-c-b .rg-2l b { font-size: 12.5px; display: inline-flex; align-items: center; gap: 2px; }
+.rg-c-b .rg-2l em { display: inline-flex; align-items: center; gap: 2px; }
+.rg-c-b .rg-2l b .rg-ic, .rg-c-b .rg-2l b .rp-mk { margin: 0; flex: none; }
+.rg-c-sell { border-style: dashed !important; }
+.rg-c-skl .rg-2l b { font-size: 13.5px; display: inline-flex; align-items: center; gap: 2px; }
+.rg-c-skl .rg-2l em { font-size: 11px; }
+.rg-c-skl.rg-gold .rg-2l em { color: #4a3300; opacity: 1; }
+.rg-c-gem { display: inline-flex; color: var(--c); }
+.rg-gold .rg-c-gem { color: #241700; }
+.rg-btn.is-on { border-color: var(--cyan) !important; background: linear-gradient(180deg, #13415a, #0b2639); }
+
+/* Aim: back 44 | the three usual modes | All nine 64 */
+.rg-c-aim { display: grid; grid-template-columns: 44px repeat(3, minmax(0, 1fr)) 64px; gap: 4px; height: 48px; min-width: 0; }
+.rg-c-back { padding: 0 !important; }
+.rg-c-mode { gap: 2px; }
+.rg-c-mode b { font-size: 12px; }
+
+/* Sell in place */
+.rg-c-confirm { display: flex; align-items: center; gap: 6px; height: 48px; min-width: 0; }
+.rg-c-confirm p { flex: 1; min-width: 0; display: grid; line-height: 1.2; }
+.rg-c-confirm p b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rg-c-confirm p span { font-size: 11.5px; color: var(--muted); }
+.rg-c-confirm .rg-btn { min-height: 48px; min-width: 70px; }
+
+/* All nine: the grid, the switch, the hint */
+.rg-nine-wrap { display: grid; gap: 6px; }
+.rg-nine { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.rg-nine-b { position: relative; min-height: 46px; height: 46px; padding: 0 4px; gap: 5px; font-size: 12.5px; min-width: 0; }
+.rg-nine-b b { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rg-nine-fav { position: absolute; top: 3px; right: 4px; color: var(--gold); display: flex; }
+.rg-nine-also { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 12.5px; color: var(--text); padding: 0 4px; text-align: left; }
+.rg-nine-check { width: 22px; height: 22px; border-radius: 6px; border: 1.5px solid var(--edge2); display: grid; place-items: center; color: #0b1018; flex: none; }
+.rg-nine-also.is-on .rg-nine-check { background: var(--cyan); border-color: var(--cyan); }
+.rg-nine-hint { font-size: 11.5px; color: var(--muted); line-height: 1.3; }
+.rg-nine-hint .rg-ic { display: inline; vertical-align: -1px; color: var(--gold); }

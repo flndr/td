@@ -3,7 +3,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { signal } from '@preact/signals';
-import type { FightApi, FightEvent, Result } from '../sim';
+import type { FightEvent } from '../sim';
 import type { WeaponId } from '../contract';
 import { ELEMENT_RULES, RANGE_UNITS_PER_TILE, elementPointsAt } from '../contract';
 import { EnemyDetails, dropEnemy } from './enemy';
@@ -19,6 +19,9 @@ import {
   pruneToasts, result, rev, run, saveRun, say, screensOpen, selectTower, selected, settings, settingsOpen, toasts, userPaused, enemyDetails, selectedEnemy,
 } from './store';
 import { sayAction } from './msg';
+import { closeScreens } from './screens';
+import { towerNeeds } from './needs';
+import { DRAWER_PX } from '../ui/drawer';
 import { Portrait } from '../ui/portrait';
 import { createView, towerIdOf, type BoardView } from './view';
 
@@ -45,9 +48,20 @@ export const zoomedIn = signal(false);
 /** Zoom of a double-tap in. */
 const TAP_ZOOM = 1.6;
 
-/** No gestures on the board while a sheet, the settings, the pause card or the result is up. */
+/** No gestures on the board while the settings, the pause card or the result is up (the skills' drawer leaves
+ *  the board live above it). */
 function zoomBlocked(): boolean {
-  return !!screensOpen.value || settingsOpen.value || userPaused.value || !!result.value;
+  return settingsOpen.value || userPaused.value || !!result.value;
+}
+
+/** While the skills' drawer is open, the board's picture lifts so that the drawer's tower shows above it (at most
+ *  the drawer's height); closed, it slides back. The drawer sits on the dock: its top is the dock's top minus
+ *  DRAWER_PX. */
+function liftUnderDrawer(v: BoardView): void {
+  const s = screensOpen.value;
+  if (!s) { v.liftFor(null); return; }
+  const dockTop = document.querySelector('.rg-dock')?.getBoundingClientRect().top ?? window.innerHeight;
+  v.liftFor(s.tower, dockTop - DRAWER_PX, DRAWER_PX);
 }
 
 let edgeArmed = 0;
@@ -81,27 +95,20 @@ function edgeScroll(v: BoardView, stage: HTMLElement, dt: number): boolean {
 
 type Tile = { c: number; r: number };
 
-/** The fight's take back (SIM's command and its quote), when the fight has it. */
-function takeBack(f: FightApi): { ok: () => boolean; run: () => Result } | null {
-  const x = f as FightApi & { takeBackQuote?: () => { ok: boolean }; takeBack?: () => Result };
-  if (!x.takeBack || !x.takeBackQuote) return null;
-  return { ok: () => !!x.takeBackQuote?.().ok, run: () => x.takeBack!() };
-}
-
 /** Offers Undo for what was just done (the store's slot is the record, the message line shows it). */
 function offerTakeBack(kind: 'place' | 'move', tower: number, text: string): void {
   const r = run;
-  const tb = r ? takeBack(r.fight) : null;
-  offerUndo(kind, tower, text);
-  if (!r || !tb) { say(text, 'gold'); return; }
+  if (!r) return;
   const f = r.fight;
+  offerUndo(kind, tower, text);
   sayAction({
     text, label: 'Undo',
-    valid: () => run?.fight === f && tb.ok(),
+    // the fight's own rule (the last thing bought, 15 s of fight time) and the 5 real seconds of the line
+    valid: () => run?.fight === f && f.takeBackQuote().ok,
     act: () => {
       clearUndo();
       if (run?.fight !== f) return;
-      const res = tb.run();
+      const res = f.takeBack();
       if (!done(res)) return;
       if (selected.value === tower && kind === 'place') selected.value = null;
       ui('deny');
@@ -185,15 +192,6 @@ function moveTo(id: number, c: number, rr: number): boolean {
   return true;
 }
 
-/** Starts moving the selected tower: the free pads light, the bar says the fee. */
-export function beginMove(id: number): void {
-  const r = run;
-  if (!r || !moveCommand(r.fight) || !r.fight.tower(id)) return;
-  mode.value = { kind: 'move', tower: id };
-  ghostTile.value = null;
-  bump();
-}
-
 /* ---------------------------------------------------------------- dragging a tower onto the board
  * A weapon is dragged from the tray (tray.tsx): the tower follows the finger and stands where the finger lets go.
  * A finger hides what is under it, so the tower is shown DRAG_LIFT pixels above the finger; a mouse pointer hides
@@ -233,7 +231,7 @@ function sameTile(a: Tile | null, b: Tile | null): boolean {
 /** Starts dragging a weapon from the tray. False (with the reason said) when a tower cannot be placed now. */
 export function beginDrag(w: WeaponId, x: number, y: number, touch: boolean): boolean {
   const r = run;
-  if (!r || r.fight.over || screensOpen.value) return false;
+  if (!r || r.fight.over) return false;
   if (mode.value.kind === 'move') { say('Finish moving first: tap a lit pad, or Cancel.', 'info'); return false; }
   const q = r.fight.placeQuote();
   if (!q.ok || !q.afford) { say(q.reason, 'bad'); ui('deny'); return false; }
@@ -241,6 +239,7 @@ export function beginDrag(w: WeaponId, x: number, y: number, touch: boolean): bo
   // the board's bottom pads lie within the lift above the tray: while the finger is over the tray the tower is
   // still "in the hand", not on those pads
   const home = document.querySelector('.rg-tray')?.getBoundingClientRect().top ?? Infinity;
+  if (screensOpen.value) closeScreens();
   selected.value = null;
   // the weapon's line from a tap before goes: the label at the tower says what matters now
   if (toasts.value.some((t) => t.kind === 'weapon')) toasts.value = toasts.value.filter((t) => t.kind !== 'weapon');
@@ -297,41 +296,18 @@ function DragChip(): JSX.Element | null {
   );
 }
 
-/** Lane tiles a weapon at a pad reaches (the length of lane inside its ring, rounded). */
-function laneTilesAt(w: WeaponId, c: number, rr: number): number {
-  const r = run;
-  if (!r) return 0;
-  const L = r.fight.lane, R = rangeOf(w) / RANGE_UNITS_PER_TILE, n = L.px.length;
-  let len = 0;
-  for (let i = 1; i < n; i++) {
-    const mx = (L.px[i] + L.px[i - 1]) / 2, my = (L.py[i] + L.py[i - 1]) / 2;
-    if (Math.hypot(mx - c - 0.5, my - rr - 0.5) <= R) len += Math.hypot(L.px[i] - L.px[i - 1], L.py[i] - L.py[i - 1]);
-  }
-  return Math.round(len);
-}
-
-/** A point of the board (tiles) on the screen (client px), and the size of a tile there. */
-function boardToScreen(x: number, y: number): { x: number; y: number; tile: number } | null {
-  const v = boardView;
-  if (!v) return null;
-  // pointAt is the screen to board map of the camera (a scale and a shift): two points give its inverse
-  const a = v.pointAt(0, 0), b = v.pointAt(100, 100);
-  const kx = (b.x - a.x) / 100, ky = (b.y - a.y) / 100;
-  if (!(kx > 0) || !(ky > 0)) return null;
-  return { x: (x - a.x) / kx, y: (y - a.y) / ky, tile: 1 / kx };
-}
-
 /** The label over a dragged tower at its pad, and "Not here" off a pad. Placed every frame by the board's loop. */
 let labelEl: HTMLDivElement | null = null;
 function placeLabel(): void {
   const el = labelEl, d = drag.value, g = ghostTile.value;
   if (!el) return;
   if (!d || !g) return;
-  const p = boardToScreen(g.c + 0.5, g.r + 0.5);
-  if (!p) return;
+  const v = boardView;
+  if (!v) return;
+  const p = v.clientOf(g.c + 0.5, g.r + 0.5), tile = v.tilePx();
   const half = Math.min(150, el.offsetWidth / 2 + 4);
   const x = Math.max(half, Math.min(window.innerWidth - half, p.x));
-  const y = Math.max(52, p.y - p.tile * 0.95);
+  const y = Math.max(52, p.y - tile * 0.95);
   el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%, -100%)`;
 }
 
@@ -341,7 +317,7 @@ function DragLabel(): JSX.Element | null {
   if (!d || !r) return null;
   if (g) {
     const q = r.fight.placeQuote();
-    const n = laneTilesAt(d.weapon, g.c, g.r);
+    const n = boardView?.reach(g.c, g.r, rangeOf(d.weapon) / RANGE_UNITS_PER_TILE) ?? 0;
     return (
       <div class="rg-plabel" ref={(e) => { labelEl = e; placeLabel(); }} aria-live="polite">
         {wshort(d.weapon)} · <b>{gold(q.cost)}</b> gold · reaches <b>{n}</b> lane {n === 1 ? 'tile' : 'tiles'}
@@ -377,6 +353,8 @@ export function Board(): JSX.Element {
     if (!canvas || !wrap || !r0) return;
     const view = createView(canvas, r0.fight);
     boardView = view;
+    // the marks on every tower: what it has to spend (CARD's needs.ts, the same function the card reads)
+    view.marks(towerNeeds);
     view.quality(settings.value.graphics);
     view.effects?.(settings.value.effects);
     zoomedIn.value = false;
@@ -398,6 +376,8 @@ export function Board(): JSX.Element {
       const sel = selected.value;
       view.select(sel !== null && f.tower(sel) ? sel : null);
       view.ghost(ghost());
+      // the skills' drawer lies over the lower board: the selected tower slides up above it, and back when it closes
+      liftUnderDrawer(view);
       // a weapon in the hand, a tower dragged or moved: the free pads are lit (no ghost until a drag is at a pad)
       view.buildMarks?.(drag.value !== null || mode.value.kind !== 'none');
       if (settings.value.graphics !== quality) { quality = settings.value.graphics; view.quality(quality); }
@@ -417,9 +397,10 @@ export function Board(): JSX.Element {
     const onHide = () => { if (document.visibilityState === 'hidden') saveRun(); };
     // a desktop window: Escape steps back (sheet, placing, selection), Space pauses
     const onKey = (e: KeyboardEvent) => {
-      if (screensOpen.value || result.value) return;
+      if (result.value) return;
       if (e.key === 'Escape') {
-        if (mode.value.kind !== 'none') cancelPlacing();
+        if (screensOpen.value) closeScreens();
+        else if (mode.value.kind !== 'none') cancelPlacing();
         else selected.value = null;
         bump();
       } else if (e.key === ' ' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); setUserPause(!userPaused.value); }
@@ -538,7 +519,7 @@ function ghost() {
   if (m.kind === 'place') {
     const q = f.placeQuote();
     const ok = f.buildable(g.c, g.r) && !f.towerAt(g.c, g.r) && q.ok && q.afford;
-    return { weapon: m.weapon, c: g.c, r: g.r, ok, range: rangeOf(m.weapon) / RANGE_UNITS_PER_TILE };
+    return { weapon: m.weapon, c: g.c, r: g.r, ok, range: rangeOf(m.weapon) / RANGE_UNITS_PER_TILE, lane: true };
   }
   const t = f.tower(m.tower);
   if (!t) return null;
@@ -551,7 +532,7 @@ function ghost() {
  *  frame got round to handling them. */
 function tap(x: number, y: number, mouse: boolean, when = performance.now()): void {
   const r = run, v = boardView;
-  if (!r || !v || r.fight.over || screensOpen.value) return;
+  if (!r || !v || r.fight.over) return;
   const m = mode.value;
   if (m.kind !== 'none') {
     // a weapon in the hand: a tap on a tower selects that tower and ends placing (no need to press Done first)

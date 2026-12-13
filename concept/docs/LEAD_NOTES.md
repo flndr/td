@@ -715,3 +715,58 @@ the book, the three workshop pages at 390 and 360 px, the removed pages answerin
 - Seen and not resolved: Crowd targeting is not offered on Plasma though Field and Storm are area forms; the limit
   of eight zones a tower drops some pairing fields; the Balance Lab opened as a file cannot start its worker (over
   http it works).
+
+## 2026-12-13: the tower interface rebuilt (direction A), the references remade
+
+**What the owner said.** On the proposals: "I like your interface proposals and I would like to go with your
+recommendations." Later the same day: "Do the fixes, remake the regression and stress references."
+
+### What was built (brief: `concept/docs/next/TOWER_UI_BUILD.md`; design: `concept/docs/next/TOWER_UI.md`)
+
+Six agents, each on its own files, each publishing the names the others call before building ("What the others
+read" in the brief); a seventh ported the browser checks, an eighth brought the landing page up to it.
+
+- **The card** (`src/rpg/game/card.tsx`, `target.tsx`, `needs.ts`, `store.ts`). A tap on a tower turns the dock into
+  its card at the dock's own height, so the board never moves: picture, name, level, damage a second, firing or
+  waiting, Next, close; under it six buttons always in the same places: Skills, Train +1 (repeats while held), Max,
+  Aim, Move, Sell. Aim shows the weapon's three usual modes and "All nine" with a switch to set every tower of that
+  weapon; a new tower starts on the mode picked last for its weapon.
+- **The skills drawer** (`src/rpg/ui/skills.tsx`, `hold.ts`, `src/rpg/game/screens.tsx`). Above the card, 280 px,
+  never scrolling, the fight goes on: Lanes, Form, 2nd weapon, Element and More. It opens on what is ready and
+  stays open from tower to tower. The old full-screen Build screen is gone; the tower's full page (every stat, the
+  damage meter, Copy build, Start over, changing an element) is behind More.
+- **The marks on towers** (`src/rpg/view/marks.ts`, `view.ts`). A level pill with an 11 px number, a gold tab "+N"
+  for points with a star when a form, second weapon or synergy can be paid, a tab in the element's colour for
+  element points, a dashed gem for "element ready". No points button, no total. On small tiles the stack shrinks
+  to fit one row. The board lifts so that a tower under the drawer shows above it. On tall phones half a tile of
+  margin at the sides keeps the outer columns whole (tiles 39 px to 35 px at 390 x 760).
+- **Placing** (`src/rpg/game/board.tsx`, `tray.tsx`). Seven weapons in one row. A tap puts a weapon in the hand; a
+  tap on a lit pad places at once, with Undo for 5 seconds; the weapon stays in the hand. A drag shows the lane it
+  would cover lit in gold, a label "Weapon, price, reaches N lane tiles", and a zone over the tray to cancel. A
+  move acts at once, with Undo.
+- **The fight's side** (`src/rpg/sim/fight.ts`, `contract.ts`, `rules.ts`: `TAKE_BACK`). `takeBack` and
+  `takeBackQuote` (the last placing or move, while it is the last thing bought and at most 15 seconds of fight time
+  have passed: everything paid comes back, the price steps back); `trainAll` and `trainAllQuote` ('each': one
+  level on every tower, lowest first; 'gold': the lowest tower again and again while the gold lasts). 18 tests.
+  The reference outputs are identical; nothing else moved.
+- **The top bar** (`src/rpg/game/hud.tsx`, `msg.tsx`, `overlays.tsx`). The gold is a button; its sheet trains every
+  tower in the two ways, with the sums shown first. One message line under the top bar. The setting "While you
+  spend points" defaults to "The fight goes on", also for players who never touched the old switch.
+
+### The lead's rulings (the owner may overrule any)
+
+- The usual aim modes for Plasma are Shielded, First, Strongest: the fight offers Crowd only to the Cannon, the
+  Missile Launcher and the Arc, and no fight rule was changed. In the grid of nine, Crowd stays visible but dimmed
+  for the others.
+- Taking back: the last tower placed or moved, while nothing else was bought since.
+- "Train every tower one level" trains as many as the gold pays, lowest first, and says "9 of 29 towers".
+- A routine level-up says nothing any more: the tab on the tower pops. Refusals, placed and moved with Undo, the
+  first-time hints, wave and boss news still speak.
+- "More" is a fifth tab. An element's keystone keeps its look-first step.
+- No preview while a finger slides over the board with a weapon in the hand.
+
+### Kept in the repository this time
+
+- The browser checks: `scripts/checks/` (play, drag, zoom, elements, enemies, the published build, the site's
+  game; `run.sh`; a guide). They drive the game with real touch events at 390 x 590, 360 x 520 and 390 x 760.
+- The proposals page's source: `concept/docs/next/tower-ui/`.

@@ -3,7 +3,7 @@
 // with an action (Undo) comes from `sayAction` here and keeps its seconds against routine news.
 import type { JSX } from 'preact';
 import { signal } from '@preact/signals';
-import { rev, selectTower, toasts, type Toast } from './store';
+import { mode, rev, runId, selectTower, toasts, type Toast } from './store';
 import './gold.css';
 
 /** How long a message with Undo stays, in real seconds (the lead's ruling: 5). */
@@ -24,69 +24,110 @@ export interface MsgAction {
   valid?: () => boolean;
 }
 
-interface Live { id: number; m: MsgAction; at: number; until: number; /** the plain message on the line when it came */ toast: number }
+interface Live { id: number; m: MsgAction; until: number }
 const action = signal<Live | null>(null);
 let actionId = 0;
 
-/** Shows a message with a button for a few seconds; replaces any earlier one. */
+/** Shows a message with a button for a few seconds; replaces any earlier one. The one way to raise an action. */
 export function sayAction(m: MsgAction): void {
-  const now = performance.now();
-  action.value = { id: ++actionId, m, at: now, until: now + (m.seconds ?? UNDO_SECONDS) * 1000, toast: toasts.value[0]?.id ?? 0 };
+  action.value = { id: ++actionId, m, until: performance.now() + (m.seconds ?? UNDO_SECONDS) * 1000 };
 }
-/** The action line goes (nothing runs). */
+/** The action goes (nothing runs). */
 export function clearAction(): void { action.value = null; }
 
-function liveAction(now: number): Live | null {
+/** The live action as the place bar (tray.tsx) reads it while a weapon is in the hand. */
+export interface LiveAction {
+  id: number;
+  /** Its own words ("Gunner placed for 100 gold."). */
+  text: string;
+  /** The button's word ("Undo"). */
+  label: string;
+  kind: Toast['kind'];
+  /** Ends the action and runs it (once). */
+  act: () => void;
+}
+/** The action while it lives (its seconds left and its `valid()` true), else null. Read it inside a render that
+ *  follows `rev` (the board bumps it about ten times a second). */
+export function liveAction(): LiveAction | null {
   const a = action.value;
   if (!a) return null;
-  let ok = a.until > now;
+  let ok = a.until > performance.now();
   if (ok && a.m.valid) { try { ok = a.m.valid(); } catch { ok = false; } }
   if (!ok) { queueMicrotask(() => { if (action.value === a) action.value = null; }); return null; }
-  return a;
+  return {
+    id: a.id, text: a.m.text, label: a.m.label, kind: a.m.kind ?? 'gold',
+    act: () => { if (action.value !== a) return; action.value = null; a.m.act(); },
+  };
 }
+/** True while a weapon is in the hand: the action then lives in the place bar of the dock, never over the board
+ *  (a tap meant for a lit pad under the line must not land on Undo). */
+export const actionInDock = (): boolean => mode.value.kind === 'place';
 
+/* ---------------------------------------------------------------- plain messages, with a refusal's minimum time */
+
+/** A refusal keeps the line at least this long against any newer message that is not itself a refusal. */
+export const REFUSAL_MIN_MS = 1600;
 /** A plain level-up needs no words: the tower's own tab pops. The first-time hint about levels stays. */
 const shown = (t: Toast): boolean => !(t.kind === 'level' && !t.hint);
 
-/** The line itself (mounted once, by the stage's overlays). Only its buttons take touches: the board under it
- *  stays playable. */
-export function MsgLine(): JSX.Element | null {
-  void rev.value;
-  const now = performance.now();
+let seen = 0;
+let heldRun = -1;
+let bad: { t: Toast; hold: number } | null = null;
+let plain: { t: Toast; from: number; to: number } | null = null;
+
+/** Takes in the store's newest message once (copies: the store keeps only one), then says what shows now. */
+function plainNow(now: number): Toast | null {
+  // a new run: what was held goes with the old one
+  if (runId.value !== heldRun) { heldRun = runId.value; bad = null; plain = null; }
   const t0 = toasts.value[0];
-  const t = t0 && t0.until > now && shown(t0) ? t0 : null;
-  const a = liveAction(now);
-  if (a) {
-    // the button stays while the action holds; a newer plain message takes the words beside it at once
-    const newer = t && t.id !== a.toast ? t : null;
-    const kind = newer ? newer.kind : a.m.kind ?? 'gold';
-    return (
-      <div class="rg-line" role="status" aria-live="polite">
-        <div class={`rg-line-in is-${kind} has-act`}>
-          <span key={newer ? `t${newer.id}` : `a${a.id}`} class="rg-line-t">{newer ? newer.text : a.m.text}</span>
-          <button type="button" class="rg-btn rg-line-act" onClick={() => { if (action.value === a) action.value = null; a.m.act(); }}>
-            {a.m.label}
-          </button>
-        </div>
-      </div>
-    );
+  if (t0 && t0.id !== seen) {
+    seen = t0.id;
+    if (shown(t0) && t0.until > now) {
+      if (t0.kind === 'bad') { bad = { t: t0, hold: now + REFUSAL_MIN_MS }; plain = null; }
+      else if (bad && now < bad.hold) plain = { t: t0, from: bad.hold, to: bad.hold + (t0.until - now) };
+      else { bad = null; plain = { t: t0, from: now, to: t0.until }; }
+    }
   }
-  if (!t) return null;
+  if (bad && now < bad.hold) return bad.t;
+  if (plain && now >= plain.from && now < plain.to) { bad = null; return plain.t; }
+  if (bad && now < bad.t.until) return bad.t;
+  return null;
+}
+
+/* ---------------------------------------------------------------- the line */
+
+function Plain({ t }: { t: Toast }): JSX.Element {
   if (t.kind === 'level' && t.tower !== undefined && t.tower >= 0) {
     // a hint about one tower: its own small button shows that tower; the words take no touches
     const id = t.tower;
     return (
-      <div class="rg-line" role="status" aria-live="polite">
-        <div key={t.id} class="rg-line-in is-level has-act">
-          <span class="rg-line-t">{t.text}</span>
-          <button type="button" class="rg-btn rg-line-act" aria-label="Show this tower" onClick={() => selectTower(id)}>Show</button>
-        </div>
+      <div key={t.id} class="rg-line-in is-level has-act">
+        <span class="rg-line-t">{t.text}</span>
+        <button type="button" class="rg-btn rg-line-act" aria-label="Show this tower" onClick={() => selectTower(id)}>Show</button>
       </div>
     );
   }
+  return <div key={t.id} class={`rg-line-in is-${t.kind}`}><span class="rg-line-t">{t.text}</span></div>;
+}
+
+/** The line itself (mounted once, by the stage's overlays): the action with its own words and button (unless a
+ *  weapon is in the hand: then it is in the place bar), and under it the newest plain message. Only buttons take
+ *  touches: the board under the line stays playable. */
+export function MsgLine(): JSX.Element | null {
+  void rev.value;
+  const now = performance.now();
+  const t = plainNow(now);
+  const a = actionInDock() ? null : liveAction();
+  if (!a && !t) return null;
   return (
     <div class="rg-line" role="status" aria-live="polite">
-      <div key={t.id} class={`rg-line-in is-${t.kind}`}><span class="rg-line-t">{t.text}</span></div>
+      {a && (
+        <div key={`a${a.id}`} class={`rg-line-in is-${a.kind} has-act`}>
+          <span class="rg-line-t">{a.text}</span>
+          <button type="button" class="rg-btn rg-line-act" onClick={a.act}>{a.label}</button>
+        </div>
+      )}
+      {t && <Plain t={t} />}
     </div>
   );
 }

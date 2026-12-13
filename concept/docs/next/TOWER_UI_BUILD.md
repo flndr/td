@@ -160,12 +160,21 @@ export interface MsgAction {
 export const UNDO_SECONDS = 5;
 export function sayAction(m: MsgAction): void;   // replaces any earlier action line
 export function clearAction(): void;             // the action line goes (nothing runs)
+// read side, for the place bar (tray.tsx); sayAction stays the one way to raise an action
+export interface LiveAction { id: number; text: string; label: string; kind: Toast['kind']; act: () => void }
+export function liveAction(): LiveAction | null;  // while its seconds last and valid() holds; act() ends it and runs it once
+export function actionInDock(): boolean;          // true while a weapon is in the hand (mode 'place')
+export const REFUSAL_MIN_MS = 1600;
 ```
 
 Example for PLACING: `sayAction({ text: \`${name} placed for ${cost} gold.\`, label: 'Undo', act: () => done(fight.<SIM's
 take back>()), valid: () => fight.<SIM's quote>().ok })`. The action line keeps its 5 seconds against routine
-news: while it lives its button stays on the line, and any newer plain message takes the words beside it at once
-(e.g. "Not here: use a lit pad." with Undo still there while `valid()` holds). A new `sayAction`
+news: it keeps its own words for as long as its button lives, and a newer plain message shows as its own slim pill
+directly under it (two pills at most, for at most 5 seconds), then alone. While a weapon is in the hand the action
+is not on the line at all: the place bar in the dock shows its words and Undo left of Done (nothing to tap by
+mistake over the board's top rows). A refusal ('bad') keeps the line at least `REFUSAL_MIN_MS` against any newer
+message that is not a refusal; that newer one shows after it, with its full time; a newer refusal replaces it at
+once. A new `sayAction`
 replaces the old one (the fight only takes back the last thing anyway). The undo slot CARD keeps in the store is
 the record; `sayAction` is only how it is shown, so call both.
 

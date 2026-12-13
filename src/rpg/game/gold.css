@@ -37,7 +37,7 @@
 
 /* the one message line: the top of the stage, just under the top bar. Its body takes no touches (the board under
    it stays playable); only a button on it does. A plain message is a slim pill; one with a button is 44 px. */
-.rg-line { position: absolute; left: 8px; right: 8px; top: 4px; z-index: 7; display: flex; justify-content: center; pointer-events: none; }
+.rg-line { position: absolute; left: 8px; right: 8px; top: 4px; z-index: 7; display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; }
 .rg-line, .rg-line * { pointer-events: none; }
 .rg-line-in {
   display: flex; align-items: center; gap: 8px; max-width: 100%; min-height: 28px; padding: 4px 10px; border-radius: 14px;

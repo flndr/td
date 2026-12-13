@@ -148,7 +148,8 @@ export function chooseWeapon(w: WeaponId): void {
   mode.value = { kind: 'place', weapon: w };
   ghostTile.value = null;
   // what the weapon does, in the data's words, on the message line for a moment (the bar keeps the price)
-  say(`${wshort(w)}: ${wline(w)}`, 'weapon', undefined, 3.5);
+  // what the weapon is, once a run for each weapon: said every time it would lie over the board's top rows again and again
+  if (run && !run.hints.has(`weapon:${w}`)) { run.hints.add(`weapon:${w}`); say(`${wshort(w)}: ${wline(w)}`, 'weapon', undefined, 3.5); }
   bump();
 }
 

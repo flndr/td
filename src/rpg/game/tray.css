@@ -26,3 +26,7 @@
 }
 .rg-plabel b { color: var(--gold); }
 .rg-plabel.is-bad { border-color: var(--bad); color: #ffd0d6; }
+
+/* HUD: the last placing's Undo in the place bar while a weapon is in the hand (left of Done, 44 px at least) */
+.rg-bar-undo { flex: none; min-width: 64px; min-height: 44px; padding: 0 10px; color: var(--gold); font-weight: 700; }
+.rg-bar.has-undo .rg-bar-t b { color: var(--gold); }

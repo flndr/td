@@ -11,6 +11,7 @@ import { gold, wname, wshort } from './common';
 import {
   bump, cancelPlacing, drag, ghostTile, mode, moveQuote, rev, run, selectTower, selected, toasts, type Toast,
 } from './store';
+import { liveAction } from './msg';
 import './tray.css';
 
 /* ---------------------------------------------------------------- the message line (the dock's, until it goes) */
@@ -123,6 +124,18 @@ export function PlaceBar({ weapon }: { weapon: WeaponId }): JSX.Element {
     );
   }
   const ok = q.ok && q.afford;
+  // the last placing's Undo lives here while a weapon is in the hand (never over the board, where a tap meant for
+  // a lit pad could land on it): its own words, the button left of Done
+  const a = liveAction();
+  if (a) {
+    return (
+      <div class="rg-bar is-place has-undo">
+        <div class="rg-bar-t"><b>{a.text}</b><span class={ok ? '' : 'is-bad'}>{ok ? `Next ${wshort(weapon)}: ${gold(q.cost)} gold. Tap a lit pad.` : q.reason}</span></div>
+        <button type="button" class="rg-btn rg-bar-undo" onClick={a.act}>{a.label}</button>
+        <button type="button" class="rg-btn rg-bar-x" onClick={() => { cancelPlacing(); bump(); }}>Done</button>
+      </div>
+    );
+  }
   return (
     <div class="rg-bar is-place">
       <div class="rg-bar-t">{head}<span class={ok ? '' : 'is-bad'}>{ok ? 'Tap a lit pad: it stands at once. Undo follows.' : q.reason}</span></div>

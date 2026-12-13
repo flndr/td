@@ -149,7 +149,8 @@ tr.chg-clear td{background:var(--wash)}
 ol.heads{margin:6px 0;padding-left:22px}ol.heads li{margin:0 0 10px}ol.heads li p{margin:0}ol.heads li .meta{margin-top:2px}
 table.g.heat.compact td.hc{min-width:38px;max-width:46px;width:42px;padding:3px 2px;line-height:1.15}
 table.compact td.hc b{font-size:13px}
-table.compact td.hc .tg{font-size:10px}
+table.compact td.hc .tg,table.compact td.hc .st{display:block;font-size:10px;white-space:nowrap}
+table.compact td.hc .st{font-weight:700}
 table.compact th{vertical-align:bottom;padding:4px 2px}
 table.compact th .vl{writing-mode:vertical-rl;transform:rotate(180deg);font-size:11.5px;font-weight:500;white-space:nowrap;max-height:96px;overflow:hidden;text-overflow:ellipsis}
 table.g.compact td:first-child{font-size:12px;padding:3px 6px;min-width:92px;max-width:128px}
@@ -185,12 +186,12 @@ var GL={target:'\u25CE'};
 function lzCell(col,c){var cls=[];if(c.h)cls.push('hc '+c.h);if(col.p==='target')cls.push('pt');else if(col.p==='hypothesis')cls.push('ph');if(c.m===0)cls.push('miss');if(col.t)cls.push('t');
  var s=c.v===null?'<span class="v" title="no value">\u2014</span>':'<span class="v">'+(col.g?'<span class="gl" aria-hidden="true">'+col.g+'</span>':'')+esc(c.v)+'</span>';
  if(c.i)s+='<span class="iv">'+esc(c.i)+'</span>';if(c.b&&c.b!==c.v)s+='<span class="bd">'+esc(c.b)+'</span>';
- if(c.t!==undefined)s+='<span class="tg">'+GL.target+' '+esc(c.t)+(c.m===1?'<span class="mk" title="meets the target"> \u2713</span>':c.m===0?'<span class="mk" title="does not meet the target"> \u2715</span>':'')+'</span>';
+ if(c.t!==undefined)s+='<span class="tg">'+GL.target+' '+esc(c.t)+(c.m===2?'<span class="mk" title="meets through the other gun of the shared column"> \u2713*</span>':c.m===1?'<span class="mk" title="meets the target"> \u2713</span>':c.m===0?'<span class="mk" title="does not meet the target"> \u2715</span>':'')+'</span>';
  else if(c.m===0)s+='<span class="tg"><span class="mk">\u2715</span> misses</span>';
  if(c.r)s+='<span class="bd">'+esc(c.r)+'</span>';if(!c.h&&c.o&&c.v===null)s+='<span class="bd">'+esc(c.o)+'</span>';
  return {cls:cls.join(' '),html:s};}
 function lzAria(row,col,c){var b=[row+', '+col.l,(c.v===null?'no value':c.v)+' ('+col.p+')'];if(c.i)b.push('interval '+c.i);var m=[];if(c.n!==undefined)m.push(c.n+' runs');if(c.d!==undefined)m.push('sd '+c.d);if(m.length)b.push(m.join(', '));
- if(c.b)b.push('band '+c.b);if(c.t!==undefined)b.push('target '+c.t+(c.m===1?', met':c.m===0?', not met':''));else if(c.m===0)b.push('does not meet its target');if(c.r)b.push('STATS: '+c.r);if(c.o)b.push(String(c.o).replace(/;/g,','));return b.join('; ');}
+ if(c.b)b.push('band '+c.b);if(c.t!==undefined)b.push('target '+c.t+(c.m===2?', met through the other gun':c.m===1?', met':c.m===0?', not met':''));else if(c.m===0)b.push('does not meet its target');if(c.r)b.push('STATS: '+c.r);if(c.o)b.push(String(c.o).replace(/;/g,','));return b.join('; ');}
 function build(tb){if(!tb||!tb.getAttribute('data-lazy'))return;var el2=d.getElementById(tb.getAttribute('data-lazy'));tb.removeAttribute('data-lazy');if(!el2)return;
  var data=JSON.parse(el2.textContent),out=[];
  data.rows.forEach(function(r){var h='<tr data-row="'+esc(r[0]+' '+r[1]+' '+r[2])+'"><td class="t"><span>'+esc(r[0])+'</span>'+(r[1]?'<span class="grp">'+esc(r[1])+'</span>':'')+'</td>';

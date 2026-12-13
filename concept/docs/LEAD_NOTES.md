@@ -501,3 +501,89 @@ found"). Checked after, on the live host: the same site check, the game placing 
 
 Still true: nothing is balanced (no balance passes unless the owner asks), not tried on a real iPhone. A small
 finding left alone: the chips in the Build row ("Armour", "Gunner" ...) are 10.5 px text.
+
+## 2026-12-13: the balancing framework, two defects it found, and the Plasma preview
+
+**What the owner asked.** A brief from the owner's other agent (`concept/docs/BFG_BALANCE_FRAMEWORK_OWNER_SPEC.md`): a
+reusable balancing and simulation framework on the game's own engine, with no fixed balance values. And, the same
+day: "we can add a plasma gun or not. Make me an artifact how this will look like. Also including the variations."
+
+**Standing rules that held.** No balance passes: nothing was tuned. The framework measures; findings go to the
+owner. The live site was not touched (it serves `d97fefb`); going live needs the owner's "Publish" every time.
+
+### The framework (overview: `concept/docs/BALANCE_LAB.md`; guides: `concept/docs/balance/`)
+
+Built in three waves by thirteen agents to the lead's brief `concept/docs/next/BALANCE_BUILD.md`: telemetry inside
+the fight, about 5,240 numbers reachable as versioned configurations, scenarios and a runner with a cache and
+parallel batches, statistics, eight player policies, the benchmarks (guns and elements against enemies; equal
+investment, forms, keystones; support and synergy; waves, full games, threat, economy), 24 findings rules, reports
+(a summary page, the full report, CSV, JSON), a regression suite of 66 scenarios with baselines, a stress benchmark,
+and the Balance Lab page. One command: `bun scripts/balance.ts`.
+
+The three rules of the build: no game number changes; one combat engine (every run is the game's fight); the same
+scenario, configuration and seed give the same result to the bit. Reference outputs of the game made before the work
+stayed identical through every engine and data edit of the framework (hooks that change nothing, literals moved into
+tunable objects with the same values).
+
+### Two defects the measurements found, both fixed with tests (commit 2084ac1)
+
+- **A Beam on Strongest, its default mode, never built focus.** Its own damage made the equal enemy beside its target
+  the "stronger" one, so it switched four times a second and focus reset each time (two equal standing enemies: 58
+  switches in 20 s, 2,327 damage a second instead of 11,117). The owner's enemy specification, section 7: "Target
+  switching should account for attack charge-up, projectile travel time and sustained-focus mechanics." Now a tower
+  that builds focus or Lock keeps a valid target: on Strongest only an enemy stronger than the target at full
+  strength takes over; on Shielded it is kept while its shield is up.
+- **Element build-up was divided by the fire rate bought, not the rate fired.** A gun above its rhythm band (a Gatling:
+  30 shots a second fired) built 30 a second where every text says 40.
+
+Both change outcomes for Beams on Strongest or Shielded and for element towers above their band; nothing else moved.
+They are in the repository, not on the live site.
+
+### What was measured (production numbers, the fixed engine; facts, not advice)
+
+- **Full games:** 40 of 40 won (eight policies, five seeds). Lowest gate 54.3.
+- **Waves:** 91 of 100 waves held by every board with nothing escaping. All gate lost falls on boss waves (wave 70
+  about 20 on average, wave 40 about 19, wave 100 about 18); boss waves average about half of their threat
+  eliminated, every other kind 99.8 to 100%.
+- **Economy:** the economy policy ends with about 43,000 gold unspent (60% of what it earned); the specialist holds
+  many towers' worth of gold from wave 65. Earliest second weapon wave 6, form wave 7, element wave 10, first element
+  keystone wave 56.
+- **The six guns against the owner's table** (plain and best form, levels 20 and 40; graded on the rate at which a gun
+  removes threat, relative to the six guns): of 312 cells 100 meet the owner's grade, 83 are one grade off, 82 two or
+  more, 47 have no verdict. A first grading on the share of threat eliminated was thrown away: where every gun
+  clears the test stream every gun looks the same.
+- **Forms:** 17 of 18 clearly beat their plain gun in the situation their chip names; the exception is the Missile
+  Launcher's Cruise Missile, which eliminates nothing in the armour situation. The Cannon's three forms sit near the
+  top everywhere. The game's default lane order hurts one form, the Beam's Focused Laser (Spread first).
+- **Keystones:** 5 of 24 clearly beat their element's root alone in the intended situation, 19 show no clear
+  difference (three situations are already cleared by the carrier), 9 paths are dominated by a sibling branch.
+- **Support and synergy:** the largest synergy is Gravity with swarm missiles (+59 points of threat eliminated against
+  a mixed group); two Frost towers interfere against fast enemies (-22); Corrosion's shred removes much armour but
+  moves the outcome little; no enemy was ever held longer than 6.7 s.
+- **Threat:** measured costs are far from the game's for most heavy and support enemies and depend strongly on the
+  defence (Bulwark: game 3.5, median of eight defences about 20, range 0.7 to 192).
+- **Limits:** the game's own values exceed three of the brief's starting hypotheses (spread depth 4 against 3, spread
+  share 80% against 50 to 70%, vulnerability cap +100% against +50%). Facts, not defects.
+
+Things seen and not resolved: Frost on a Gatling measuring clearly lower than the Gatling alone in 5 of 13 columns of
+the element matrix (a time-window artefact or real: not diagnosed); the Sniper measuring 22,400 damage a second
+against a sheet figure of 8,229; `ELEMENTS_BUILD.md` says Fire's explosion share is 0.35 where the data has 0.2; two
+sources for one number (enemy data and the wave data's archetypes: equal today); a Heavy Artillery Cannon placed
+right beside the lane never fires (its dead zone) and the player is not told.
+
+### The Plasma preview (not in the game)
+
+A possible seventh gun, shown to the owner as an artifact: the tower and three forms (Plasma Lance, Plasma Field,
+Plasma Storm) modelled in the game's art pipeline (`art/rpg/weapons/plasma.js`, `art/rpg/secondary/plasma.js`,
+`art/rpg/next/preview.js`; not registered for baking), the proposal in `concept/docs/next/PLASMA_PREVIEW.md` and
+`concept/docs/next/data/plasma.json`, the page's build script in `concept/docs/next/plasma-preview-build.ts.txt`.
+Waiting for the owner's word: "add Plasma" or "leave it". Adding it is about the work of one gun (twelve new pairings
+are the biggest part) and about 2.75 hours of baking.
+
+### Where things are
+
+- Artifacts (private): "BFG – Plasma gun preview", "BFG – Balance Lab", "BFG – balance report" (the summary page).
+- Results of the last full run: `balance/out/` (not in git); a summary in `balance/history/`; baselines in
+  `balance/baselines/`.
+- After any change to the game: `bun scripts/balance.ts regress`; when the change was intended,
+  `regress --update --reason="..."`.

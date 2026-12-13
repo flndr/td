@@ -5,7 +5,7 @@
 // files; the Balance Lab page can call renderReport itself.
 import type { BenchCell, BenchColumn, BenchmarkResult, BenchTable, Provenance } from '../bench/types';
 import { findingCounts, severityRank } from './bundle';
-import { cellOf, fmtNumber, intervalText, isMeasuredColumn, numberOf, PROVENANCE_TEXT, PROVENANCES, valueText } from './cells';
+import { cellOf, fmtNumber, gradeStanding, intervalText, isMeasuredColumn, numberOf, PROVENANCE_TEXT, PROVENANCES, valueText } from './cells';
 import { CSS, JS } from './style';
 import type { BundleComparison, CellChange, ReportBundle, ReportFinding } from './types';
 
@@ -145,7 +145,7 @@ function ariaFor(rowLabel: string, col: BenchColumn, c: BenchCell): string {
   if (typeof c.sd === 'number') more.push(`sd ${fmtNumber(c.sd, u)}`);
   if (more.length) bits.push(more.join(', '));
   if (c.band) bits.push(`band ${c.band}`);
-  if (c.target !== undefined && c.target !== null) bits.push(`target ${String(c.target)}${c.meets === true ? ', met' : c.meets === false ? ', not met' : ''}`);
+  if (c.target !== undefined && c.target !== null) bits.push(`target ${String(c.target)}${c.meets === true ? (gradeStanding(c) === 'via' ? ', met through the other gun' : ', met') : c.meets === false ? ', not met' : ''}`);
   else if (c.meets === false) bits.push('does not meet its target');
   if (c.verdict) bits.push(`STATS: ${c.verdict.replace(/-/g, ' ')}`);
   if (c.note) bits.push(c.note.replace(/;/g, ','));
@@ -164,7 +164,7 @@ function cellInner(col: BenchColumn, c: BenchCell, compact: boolean): string {
   if (iv) s += `<span class="iv">${esc(iv)}</span>`;
   if (c.band && c.band !== c.value) s += `<span class="bd">${esc(c.band)}</span>`;
   if (c.target !== undefined && c.target !== null) {
-    const mk = c.meets === true ? '<span class="mk" title="meets the target"> ✓</span>' : c.meets === false ? '<span class="mk" title="does not meet the target"> ✕</span>' : '';
+    const mk = c.meets === true ? (gradeStanding(c) === 'via' ? '<span class="mk" title="meets through the other gun of the shared column"> ✓*</span>' : '<span class="mk" title="meets the target"> ✓</span>') : c.meets === false ? '<span class="mk" title="does not meet the target"> ✕</span>' : '';
     s += `<span class="tg">${GLYPH.target} ${esc(c.target)}${mk}</span>`;
   } else if (c.meets === false) s += '<span class="tg"><span class="mk">✕</span> misses</span>';
   if (c.verdict) s += `<span class="bd">${esc(c.verdict.replace(/-/g, ' '))}</span>`;
@@ -233,7 +233,7 @@ function lazyCell(col: BenchColumn, c: BenchCell, heatClass: string | null): Rec
   if (typeof c.sd === 'number') o.d = fmtNumber(c.sd, u);
   if (c.band) o.b = c.band;
   if (c.target !== undefined && c.target !== null) o.t = String(c.target);
-  if (typeof c.meets === 'boolean') o.m = c.meets ? 1 : 0;
+  if (typeof c.meets === 'boolean') o.m = c.meets ? (gradeStanding(c) === 'via' ? 2 : 1) : 0;
   if (c.verdict) o.r = c.verdict.replace(/-/g, ' ');
   if (c.note) o.o = c.note;
   if (heatClass) o.h = heatClass;
@@ -489,7 +489,7 @@ function summarySection(b: ReportBundle): string {
 function legendSection(): string {
   const prov = PROVENANCES.map((p) => `<dt>${pvChip(p)}</dt><dd>${esc(PROVENANCE_TEXT[p])}. ${p === 'measured' ? 'A number with no mark in a cell is measured.' : `In a cell it carries the mark ${GLYPH[p]}${p === 'target' ? '; a target of a measured cell sits on its own line under the measurement' : ''}${p === 'hypothesis' || p === 'target' ? ', set in italics' : ''}.`}</dd>`).join('');
   return `<dl class="legend">${prov}
-<dt>✓ and ✕</dt><dd>The measurement meets (✓) or does not meet (✕) the target beside it. A cell that does not meet its target also has a dashed frame.</dd>
+<dt>✓ and ✕</dt><dd>The measurement meets (✓) or does not meet (✕) the target beside it; ✓* meets through the other gun of a shared column (the owner's Arc / Beam). A cell that does not meet its target also has a dashed frame.</dd>
 <dt>12.1 to 14.0</dt><dd>The small line under a value is its confidence interval (STATS): the range the true value probably lies in, given the seeds run.</dd>
 <dt>Colours</dt><dd>Heat maps colour only measured or derived values; the scale is printed under each map. Colour never carries meaning alone: the value, the band and the marks are written in every cell.</dd>
 <dt>Sorting and filtering</dt><dd>Click a column heading to sort; type in a filter box to keep matching rows. Hover or tab to a cell for all its details.</dd></dl>`;

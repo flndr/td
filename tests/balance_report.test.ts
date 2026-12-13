@@ -8,7 +8,7 @@ import type { BenchCell, BenchmarkResult } from '../src/rpg/balance/bench/types'
 import {
   bundleCsv, compareBundles, compareHistory, csvField, historyEntry, makeBundle, readBundle, renderComparison, renderReport, sampleOf,
   telemetryFiles, judgeCells, type ReportBundle, SECTIONS, REPORT_SCHEMA, renderSummary, headlines, primary,
-  headlineGames, headlineClosest, headlineCounters, headlineForms, headlineKeystones, headlineSynergy, headlineThreat, headlineGold,
+  headlineGames, headlineClosest, headlineCounters, headlineLanes, gradeStanding, headlineForms, headlineKeystones, headlineSynergy, headlineThreat, headlineGold,
 } from '../src/rpg/balance/report';
 import { exampleFindings, exampleResults, exampleTowerEnemy } from '../src/rpg/balance/report/fixtures';
 import { runScenario } from '../src/rpg/balance/run';
@@ -243,14 +243,28 @@ describe('the summary', () => {
 
   test('every headline is computed from its table, and is left out when its input is missing', () => {
     const empty = bundleOf([], null);
-    for (const f of [headlineGames, headlineClosest, headlineCounters, headlineForms, headlineKeystones, headlineSynergy, headlineThreat, headlineGold]) expect(f(empty)).toBeNull();
+    for (const f of [headlineGames, headlineClosest, headlineCounters, headlineLanes, headlineForms, headlineKeystones, headlineSynergy, headlineThreat, headlineGold]) expect(f(empty)).toBeNull();
     expect(headlines(empty)).toEqual([]);
     expect(headlineGames(one(res('progress.game', 'policies', [col('games'), col('won'), col('reached')], [['generalist', { games: 5, won: 5, reached: m(100) }], ['heavy', { games: 5, won: 3, reached: m(80) }]])))!.text)
       .toBe('The 2 player policies won 8 of 10 full games (the furthest reached wave 100); not every game was won by heavy 3 of 5.');
     expect(headlineClosest(one(res('progress.game', 'closest', [col('kind', 'derived'), col('lost')], [['w40', { kind: 'boss', lost: m(18.8, { n: 40 }) }], ['w70', { kind: 'boss', lost: m(20.3, { n: 40 }) }]])))!.text)
       .toBe('The campaign comes closest to being lost at w70 (boss): 20.3 gate lost on average over 40 games (interval 19.3 to 21.3).');
-    expect(headlineCounters(one(res('matrix.tower-enemy', 'grades', [col('grunt', 'derived', 'x'), col('bulwark', 'derived', 'x')], [['gunner', { grunt: { value: 1, band: '+', target: '+', meets: true }, bulwark: { value: 0.5, band: '-', target: '++', meets: false } }], ['cannon', { grunt: { value: 1, band: '+', target: '++', meets: false }, bulwark: { value: null, target: '++' } }]])))!.text)
-      .toBe('Against the owner\'s table of guns against enemies, 1 of 4 graded cells meet the target grade and 2 miss it (1 without a measured grade); the most misses are against the grunt (1 of 2).');
+    const te = res('matrix.tower-enemy', 'verdicts', [col('cells', 'derived'), col('meets', 'derived'), col('missByOne', 'derived'), col('missByTwo', 'derived'), col('noVerdict', 'derived')],
+      [['20|plain', { cells: 78, meets: 27, missByOne: 19, missByTwo: 16, noVerdict: 16 }], ['40|plain', { cells: 78, meets: 17, missByOne: 22, missByTwo: 23, noVerdict: 16 }]]);
+    te.tables.push({ id: 'owner-table', title: 'o', description: 'd', rowLabel: 'gun', columns: [col('grunt', 'derived', 'x'), col('swarm', 'derived', 'x')], rows: [
+      { key: 'g', label: 'Gunner', group: 'level 20 plain', cells: { grunt: { value: 0.4, band: '-', target: '+', meets: false }, swarm: { value: 2, band: '>++', target: '+', meets: false } } },
+      { key: 'b', label: 'Beam', group: 'level 20 plain', cells: { grunt: { value: 0.3, band: '<-', target: '++', meets: true }, swarm: { value: 1, band: '~', target: '++', meets: null } } }] });
+    expect(headlineCounters(one(te))!.text).toBe('Against the owner\'s table of guns against enemies, 44 of 156 cells meet the owner\'s grade, 41 miss by one grade, 39 by two or more and 32 have no verdict; the block that meets most is 20|plain (27 of 78), least 40|plain (17 of 78). Of the misses, 1 are measured above the owner\'s grade and 1 below it; 1 of the cells that meet do so through the other gun of the shared Arc / Beam column. The measured grade is a rate relative to the six guns in the same block, so a miss above means the gun removes that enemy better than hoped compared with the other guns, a miss below worse.');
+    const lanes = res('invest.forms', 'lane-orders', [col('laneOrder'), col('lanes'), col('vsGameOrder', 'derived'), col('vsGameOrderAll', 'derived')], [
+      ['beam-focus-game', { laneOrder: 'game default', lanes: 'spread > power', vsGameOrder: { value: null }, vsGameOrderAll: { value: null } }],
+      ['beam-focus-purpose', { laneOrder: 'purpose', lanes: 'power > speed', vsGameOrder: { value: 0, verdict: 'no-clear-difference' }, vsGameOrderAll: { value: 0.079, low: 0.069, high: 0.089, verdict: 'clearly-higher' } }]]);
+    lanes.tables[0].rows[0].label = 'Beam Focused Laser (game default)';
+    lanes.tables[0].rows[1].label = 'Beam Focused Laser (purpose)';
+    expect(headlineLanes(one(lanes))!.text).toBe('One form does clearly better with other lanes than the game\'s default order: the Beam Focused Laser with the lanes power > speed instead of the game\'s spread > power: a clearly larger share of threat over all situations (+0.079, interval 0.069 to 0.089); no clear difference in its intended situations.');
+    expect(gradeStanding({ value: 1, band: '>++', target: '++', meets: true })).toBe('meets');
+    expect(gradeStanding({ value: 1, band: '<-', target: '++', meets: true })).toBe('via');
+    expect(gradeStanding({ value: 1, band: '+', target: '~', meets: false })).toBe('above');
+    expect(gradeStanding({ value: 1, band: '+', target: '++', meets: null })).toBe('none');
     expect(headlineForms(one(res('invest.forms', 'forms', [col('vsPlainIntended', 'derived'), col('relUnrelated', 'derived', 'x')], [['Beam Focused', { vsPlainIntended: m(0, { verdict: 'no-clear-difference' }), relUnrelated: 0.1 }], ['Cannon Heavy', { vsPlainIntended: m(0.8, { verdict: 'clearly-higher' }), relUnrelated: 1.67 }]])))!.text)
       .toBe('Of 2 forms, 1 shows no clear gain over its gun with no form in its intended situation (Beam Focused); the strongest outside its intended situations is Cannon Heavy at 1.67x the median form.');
     expect(headlineKeystones(one(res('invest.keystones', 'keystones', [col('gainIntended', 'derived')], [['A', { gainIntended: m(0.2, { verdict: 'clearly-higher' }) }], ['B', { gainIntended: m(0, { verdict: 'no-clear-difference' }) }]])))!.text)

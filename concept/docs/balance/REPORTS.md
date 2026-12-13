@@ -88,13 +88,22 @@ It writes `compare-<baseline>-<candidate>.html` and `.json`.
 document of about 0.6 MB (13 December 2026, from 47 results), read top to bottom on a phone. It shows one result
 per kind (on the report's configuration, the one with the most runs) and, in this order:
 
-1. **What was found**: up to eight headline sentences, each with its number, its provenance and the result and
+1. **What was found**: up to nine headline sentences, each with its number, its provenance and the result and
    table it comes from. Each is computed by a small pure function in `src/rpg/balance/report/summary.ts`
-   (`headlineGames`, `headlineClosest`, `headlineCounters`, `headlineForms`, `headlineKeystones`,
+   (`headlineGames`, `headlineClosest`, `headlineCounters`, `headlineForms`, `headlineLanes`, `headlineKeystones`,
    `headlineSynergy`, `headlineThreat`, `headlineGold`), never typed by hand; one whose table or columns are
    missing is left out, and the kinds not given are named in one line.
-2. The guns against enemies and the elements against enemies as compact heat maps: the measured band in the cell
-   (its colour follows it), the target as a small `◎` mark, `✕` and a dashed frame where they disagree.
+2. The owner's table of guns against enemies (MATRIX's `owner-table`) as four compact heat maps of 6 guns by 13
+   enemies, level 20 plain first, then level 20 best form, level 40 plain, level 40 best form: the measured grade
+   in bold (its colour follows it), the owner's grade as a small `◎` mark, then `✓` meets, `✓*` meets through the
+   other gun of the shared Arc / Beam column, `✕▲` misses with the measurement above the owner's grade, `✕▼` below
+   (with a dashed frame), `?` no verdict. The every-form table (`grades`) is named as in the full report. The
+   elements against enemies follow as one compact heat map. The headline on the owner's table is computed from
+   MATRIX's `verdicts` (meet, miss by one grade, by two or more, no verdict, per block and in all) and counts the
+   misses above and below the owner's grade from the owner-table: the grade is a rate relative to the six guns in
+   its block, so a miss above means the gun removes that enemy better than hoped compared with the other guns.
+   A headline also names any form that does clearly better with other lanes than the game's default order
+   (`invest.forms`, table `lane-orders`); the forms table shows each form's lanes.
 3. Forms and keystones in their short form; the wave difficulty curve over the waves with boss waves marked; the
    policies; the threat (the game's cost, the brief's hypothesis, the measurement with its range); the gold in hand
    in one chart and the unlock waves; the support contributions and the synergy interactions.
@@ -179,7 +188,7 @@ and (folded) the command that made it and the commands that run its numbers agai
 | `◎` target | what the design hopes for; in a heat map it sits on its own line under the measurement; italics in tables |
 | `◇` hypothesis | a starting guess from the owner's brief; italics |
 | `□` game | the game's own number today (a threat cost, a price, a limit, read from its data): neither measured nor a target |
-| `✓` and `✕` | the measurement meets, or does not meet, the target beside it; a heat cell that misses also has a dashed frame |
+| `✓` and `✕` | the measurement meets, or does not meet, the target beside it; a heat cell that misses also has a dashed frame; `✓*` meets through the other gun of a shared column |
 | `12.1 to 14.0` | the small line under a value: its confidence interval |
 
 Every column heading carries its provenance chip (a heat map whose columns all share one says it once, in the corner).

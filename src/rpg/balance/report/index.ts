@@ -4,9 +4,9 @@
 // (src/rpg/balance/commands/report.ts, compare-configs.ts) read and write the files.
 export * from './types';
 export { makeBundle, readBundle, bundleHash, checkBenchmark, normaliseFindings, normaliseFinding, readFindings, findingCounts, severityRank, SEVERITY_ORDER, type BundleInput } from './bundle';
-export { cellOf, numberOf, valueText, intervalText, fmtNumber, PROVENANCES, PROVENANCE_TEXT, isMeasuredColumn } from './cells';
+export { cellOf, numberOf, valueText, intervalText, fmtNumber, gradeRank, gradeStanding, PROVENANCES, PROVENANCE_TEXT, isMeasuredColumn } from './cells';
 export { bundleCsv, tableCsv, findingsCsv, telemetryFiles, csvField, csvLine, flatten, fileSafe, type TextFile } from './csv';
 export { compareBundles, compareResults, judgeCells, matchKey, sampleOf, type CompareOptions } from './compare';
 export { historyEntry, historyText, historyFileName, historyLines, compareHistory } from './history';
 export { renderReport, renderComparison, esc, GLYPH, SECTIONS, type RenderOptions, type SectionSpec } from './html';
-export { renderSummary, headlines, primary, project, compactHeat, headlineGames, headlineClosest, headlineCounters, headlineForms, headlineKeystones, headlineSynergy, headlineThreat, headlineGold, type Headline, type SummaryOptions } from './summary';
+export { renderSummary, headlines, primary, project, compactHeat, headlineGames, headlineClosest, headlineCounters, headlineForms, headlineLanes, ownerBlocks, compactLegend, headlineKeystones, headlineSynergy, headlineThreat, headlineGold, type Headline, type SummaryOptions } from './summary';

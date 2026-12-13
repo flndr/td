@@ -5,7 +5,7 @@
 // scenario definitions: those are "in the full report". Browser-safe.
 import type { BenchCell, BenchColumn, BenchmarkResult, BenchTable, Provenance } from '../bench/types';
 import { findingCounts, severityRank } from './bundle';
-import { cellOf, fmtNumber, intervalText, numberOf, valueText } from './cells';
+import { cellOf, fmtNumber, gradeStanding, intervalText, numberOf, valueText } from './cells';
 import {
   cmdBlock, curveView, esc, findingBlock, GLYPH, GRADE_CLASS, gridTable, nextId, page, pvChip, resetIds, section, sevBadge, SEV_TEXT, tile,
 } from './html';
@@ -87,34 +87,65 @@ export function headlineClosest(b: ReportBundle): Headline | null {
   return { id: 'closest', provenance: 'measured', source: src(w, wt), text: `The wave that costs the most gate is ${row.label}: ${n(v)} gate lost on average over its defences.` };
 }
 
-/** How many graded cells of a matrix meet the target, and against which column most miss. */
-function countsOf(t: BenchTable): { meet: number; miss: number; none: number; worst: [string, number, number] | null } {
-  let meet = 0, miss = 0, none = 0;
-  const per = new Map<string, [number, number]>();
-  for (const row of t.rows) for (const c of t.columns) {
-    const cell = cellOf(row.cells[c.key]);
-    if (cell.target === undefined || cell.target === null) continue;
-    const p = per.get(c.label) ?? [0, 0];
-    if (cell.meets === true) meet++;
-    else if (cell.meets === false) { miss++; p[0]++; } else none++;
-    p[1]++;
-    per.set(c.label, p);
-  }
-  const worst = [...per].sort((a, b) => b[1][0] - a[1][0])[0];
-  return { meet, miss, none, worst: worst && worst[1][0] > 0 ? [worst[0], worst[1][0], worst[1][1]] : null };
+/** The blocks of the owner-table in reading order: level 20 before 40, plain before best form. */
+export function ownerBlocks(t: BenchTable): { name: string; rows: BenchTable['rows'] }[] {
+  const names: string[] = [];
+  for (const row of t.rows) { const g = row.group ?? ''; if (!names.includes(g)) names.push(g); }
+  const level = (g: string) => Number(/(\d+)/.exec(g)?.[1] ?? 0);
+  names.sort((x, y) => level(x) - level(y) || (/plain/.test(y) ? 1 : 0) - (/plain/.test(x) ? 1 : 0) || (x < y ? -1 : 1));
+  return names.map((name) => ({ name, rows: t.rows.filter((row) => (row.group ?? '') === name) }));
 }
 
-/** The owner's table of guns against enemies: graded cells that meet and miss the target (matrix.tower-enemy). */
+/** The owner's table of guns against enemies: meet, miss by one grade, by two or more and no verdict, per block
+ *  and in all (matrix.tower-enemy, table verdicts), and the misses by direction (table owner-table). */
 export function headlineCounters(b: ReportBundle): Headline | null {
   const r = primary(b, 'matrix.tower-enemy');
-  const t = tableOf(r, 'grades') ?? r?.tables.find((x) => x.view === 'heatmap') ?? null;
-  if (!r || !t) return null;
-  const k = countsOf(t);
-  if (!k.meet && !k.miss) return null;
+  const v = tableOf(r, 'verdicts');
+  if (!r || !hasCols(v, ['cells', 'meets'])) return null;
+  const sum = (k: string) => v.rows.reduce((a, row) => a + (numberOf(row.cells[k]) ?? 0), 0);
+  const cells = sum('cells'), meets = sum('meets');
+  if (!cells) return null;
+  const one = hasCols(v, ['missByOne']) ? sum('missByOne') : null, two = hasCols(v, ['missByTwo']) ? sum('missByTwo') : null;
+  const none = hasCols(v, ['noVerdict']) ? sum('noVerdict') : null;
+  const misses = hasCols(v, ['misses']) ? sum('misses') : (one ?? 0) + (two ?? 0);
+  const ranked = v.rows.filter((row) => numberOf(row.cells.cells)).map((row) => ({ label: row.label, m: numberOf(row.cells.meets) ?? 0, c: numberOf(row.cells.cells)! }))
+    .sort((x, y) => y.m / y.c - x.m / x.c);
+  const most = ranked[0], least = ranked[ranked.length - 1];
+  let dir = '';
+  const ot = tableOf(r, 'owner-table');
+  if (ot) {
+    let above = 0, below = 0, via = 0;
+    for (const row of ot.rows) for (const c of ot.columns) {
+      const st = gradeStanding(cellOf(row.cells[c.key]));
+      if (st === 'above') above++; else if (st === 'below') below++; else if (st === 'via') via++;
+    }
+    if (above + below) dir = ` Of the misses, ${above} are measured above the owner's grade and ${below} below it${via ? `; ${via} of the cells that meet do so through the other gun of the shared Arc / Beam column` : ''}.`;
+  }
   return {
-    id: 'counters', provenance: 'derived', source: src(r, t),
-    text: `Against the owner's table of guns against enemies, ${n(k.meet)} of ${n(k.meet + k.miss + k.none)} graded cells meet the target grade and ${n(k.miss)} miss it${k.none ? ` (${n(k.none)} without a measured grade)` : ''}${k.worst ? `; the most misses are against the ${k.worst[0]} (${k.worst[1]} of ${k.worst[2]})` : ''}.`,
+    id: 'counters', provenance: 'derived', source: src(r, v),
+    text: `Against the owner's table of guns against enemies, ${n(meets)} of ${n(cells)} cells meet the owner's grade, ${one !== null && two !== null ? `${n(one)} miss by one grade, ${n(two)} by two or more` : `${n(misses)} miss`}${none ? ` and ${n(none)} have no verdict` : ''}; ${most && least && most !== least ? `the block that meets most is ${most.label} (${most.m} of ${most.c}), least ${least.label} (${least.m} of ${least.c})` : 'in one block'}.${dir} The measured grade is a rate relative to the six guns in the same block, so a miss above means the gun removes that enemy better than hoped compared with the other guns, a miss below worse.`,
   };
+}
+
+/** A form that does clearly better with lanes other than the game's default order (invest.forms, lane-orders). */
+export function headlineLanes(b: ReportBundle): Headline | null {
+  const r = primary(b, 'invest.forms');
+  const t = tableOf(r, 'lane-orders');
+  if (!r || !t) return null;
+  const clear = t.rows.filter((row) => ['vsGameOrder', 'vsGameOrderAll'].some((k) => cellOf(row.cells[k]).verdict === 'clearly-higher'));
+  if (!clear.length) {
+    const judged = t.rows.filter((row) => cellOf(row.cells.vsGameOrderAll).verdict || cellOf(row.cells.vsGameOrder).verdict);
+    return judged.length ? { id: 'lanes', provenance: 'derived', source: src(r, t), text: `No form does clearly better with other lanes than the game's default order (${judged.length} other orders compared).` } : null;
+  }
+  const name = (row: typeof t.rows[number]) => row.label.replace(/\s*\([^)]*\)\s*$/, '');
+  const one = (row: typeof t.rows[number]) => {
+    const def = t.rows.find((x) => x !== row && name(x) === name(row) && /default/.test(String(cellOf(x.cells.laneOrder).value ?? '')));
+    const all = cellOf(row.cells.vsGameOrderAll), own = cellOf(row.cells.vsGameOrder);
+    const part = (c: BenchCell, where: string) => (c.verdict === 'clearly-higher' ? `a clearly larger share of threat ${where} (${typeof c.value === 'number' ? `+${n(c.value)}` : ''}${intervalText(c) ? `, interval ${intervalText(c)}` : ''})` : c.verdict ? `${c.verdict.replace(/-/g, ' ')} ${where}` : '');
+    const parts = [part(all, 'over all situations'), part(own, 'in its intended situations')].filter(Boolean);
+    return `the ${name(row)} with the lanes ${String(cellOf(row.cells.lanes).value ?? '')}${def ? ` instead of the game's ${String(cellOf(def.cells.lanes).value ?? '')}` : ''}: ${parts.join('; ')}`;
+  };
+  return { id: 'lanes', provenance: 'derived', source: src(r, t), text: `${clear.length === 1 ? 'One form does' : `${clear.length} forms do`} clearly better with other lanes than the game's default order: ${clear.slice(0, 2).map(one).join('; and ')}.` };
 }
 
 /** Forms with no clear gain over their gun without a form, and the strongest one outside its intended use. */
@@ -202,7 +233,7 @@ export function headlineGold(b: ReportBundle): Headline | null {
 
 /** Every headline the bundle can give, in reading order; missing inputs leave theirs out. */
 export function headlines(b: ReportBundle): Headline[] {
-  return [headlineGames, headlineClosest, headlineCounters, headlineForms, headlineKeystones, headlineSynergy, headlineThreat, headlineGold]
+  return [headlineGames, headlineClosest, headlineCounters, headlineForms, headlineLanes, headlineKeystones, headlineSynergy, headlineThreat, headlineGold]
     .map((f) => { try { return f(b); } catch { return null; } })
     .filter((h): h is Headline => !!h);
 }
@@ -213,21 +244,36 @@ const gradeOf = (band: string) => GRADE_CLASS[band.replace(/^[<>]/, '').trim()] 
 
 /** A matrix as one compact heat map: the measured band in each cell (its colour from the band), the target as a
  *  small mark under it, a cross and a dashed frame where they disagree. The value is in the cell's name. */
-export function compactHeat(r: BenchmarkResult, t: BenchTable): string {
+const STANDING: Record<string, [string, string]> = {
+  meets: ['✓', 'meets'], via: ['✓*', 'meets through the other gun'], above: ['✕▲', 'misses, measured above'], below: ['✕▼', 'misses, measured below'], none: ['?', 'no verdict'],
+};
+
+/** A matrix as one compact heat map: the measured band in each cell (its colour from the band), the target as a
+ *  small mark under it with the cell's standing (meets, through the other gun, misses above or below, no verdict),
+ *  and a dashed frame on a miss. The value is in the cell's name. */
+export function compactHeat(r: BenchmarkResult, t: BenchTable, caption = ''): string {
   const id = nextId('c');
-  const head = `<thead><tr><th scope="col" class="t"><button type="button" class="sort">${esc(t.rowLabel)}<span class="arrow" aria-hidden="true"></span></button></th>${t.columns.map((c) => `<th scope="col" title="${esc(c.label)}"><button type="button" class="sort"><span class="vl">${esc(c.label)}</span><span class="arrow" aria-hidden="true"></span></button></th>`).join('')}</tr></thead>`;
+  const graded = t.rows.some((row) => Object.values(row.cells).some((v) => typeof cellOf(v).meets === 'boolean'));
+  const head = `<thead><tr><th scope="col" class="t"><button type="button" class="sort">${esc(caption || t.rowLabel)}<span class="arrow" aria-hidden="true"></span></button></th>${t.columns.map((c) => `<th scope="col" title="${esc(c.label)}"><button type="button" class="sort"><span class="vl">${esc(c.label)}</span><span class="arrow" aria-hidden="true"></span></button></th>`).join('')}</tr></thead>`;
   const body = t.rows.map((row) => `<tr data-row="${esc(`${row.label} ${row.group ?? ''}`)}"><td class="t">${esc(row.label)}</td>${t.columns.map((c) => {
     const cell = cellOf(row.cells[c.key]);
     const band = cell.band ?? (typeof cell.value === 'string' ? cell.value : '');
     const k = band ? gradeOf(band) : null;
     const tg = cell.target !== undefined && cell.target !== null ? String(cell.target) : '';
-    const mark = tg ? `<span class="tg">${GLYPH.target}${tg.length <= 3 ? esc(tg) : ''}${cell.meets === false ? ' ✕' : cell.meets === true ? ' ✓' : ''}</span>` : '';
-    const label = `${row.label}, ${c.label}: ${cell.value === null ? 'no value' : valueText(cell, c.unit ?? '')}${band ? `, band ${band}` : ''}${tg ? `, target ${tg}${cell.meets === true ? ' met' : cell.meets === false ? ' not met' : ''}` : ''}`;
-    return `<td class="hc ${k ?? 'none'}${cell.meets === false ? ' miss' : ''}"${typeof cell.value === 'number' ? ` data-v="${cell.value}"` : ''} tabindex="0" aria-label="${esc(label)}"><b>${esc(band || (cell.value === null ? '—' : valueText(cell, c.unit ?? '')))}</b>${mark}</td>`;
+    const st = graded ? gradeStanding(cell) : cell.meets === true ? 'meets' : cell.meets === false ? 'below' : null;
+    const sm = st ? STANDING[st] : null;
+    const mark = tg ? `<span class="tg">${GLYPH.target}${tg.length <= 3 ? esc(tg) : ''}</span>${sm ? `<span class="st">${sm[0]}</span>` : ''}` : '';
+    const label = `${row.label}, ${c.label}: ${cell.value === null ? 'no value' : valueText(cell, c.unit ?? '')}${band ? `, measured grade ${band}` : ''}${tg ? `, owner's grade ${tg}` : ''}${sm ? `, ${sm[1]}` : ''}`;
+    const miss = st === 'above' || st === 'below';
+    return `<td class="hc ${k ?? 'none'}${miss ? ' miss' : ''}"${typeof cell.value === 'number' ? ` data-v="${cell.value}"` : ''} tabindex="0" aria-label="${esc(label)}"><b>${esc(band || (cell.value === null ? '—' : valueText(cell, c.unit ?? '')))}</b>${mark}</td>`;
   }).join('')}</tr>`).join('');
-  const legend = `<div class="scale"><span>Cell: the measured band (colour follows it); ${GLYPH.target} the target; ✕ and a dashed frame where they disagree, ✓ where they agree.</span>${[['dm3', '-- or below'], ['dm2', '-'], ['d0', '~'], ['dp2', '+'], ['dp3', '++ or above']].map(([k, l]) => `<span class="sw ${k}"><i></i>${esc(l)}</span>`).join('')}</div>`;
   void r;
-  return `<div class="scroll"><table class="g heat compact" id="${id}">${head}<tbody>${body}</tbody></table></div>${legend}`;
+  return `<div class="scroll"><table class="g heat compact" id="${id}">${head}<tbody>${body}</tbody></table></div>`;
+}
+
+/** The key under the compact heat maps. */
+export function compactLegend(graded: boolean): string {
+  return `<div class="scale"><span>Cell: the measured grade in bold (colour follows it), under it ${GLYPH.target} the target grade${graded ? ', then ✓ meets, ✓* meets through the other gun of the shared Arc / Beam column, ✕▲ misses with the measurement above the target, ✕▼ misses below (with a dashed frame), ? no verdict' : ''}.</span>${[['dm3', '-- or below'], ['dm2', '-'], ['d0', '~'], ['dp2', '+'], ['dp3', '++ or above']].map(([k, l]) => `<span class="sw ${k}"><i></i>${esc(l)}</span>`).join('')}</div>`;
 }
 
 /* ---------------- short tables ---------------- */
@@ -268,13 +314,21 @@ export function renderSummary(b: ReportBundle, o: SummaryOptions = {}): string {
   add('found', 'What was found', `${lead}${hl}${absent.length ? `<p class="missingline">Not in this summary (no result given): ${absent.map((k) => `<code>${esc(k)}</code>`).join(', ')}.</p>` : ''}<p class="notes">Each sentence is computed from the results, never typed by hand, and names where its number comes from. Nothing here says which number to change.</p>`);
 
   // (b) matrices, forms, keystones
-  const te = primary(b, 'matrix.tower-enemy'), teT = tableOf(te, 'grades') ?? te?.tables.find((t) => t.view === 'heatmap') ?? null;
-  add('guns', 'Guns against enemies', te && teT ? `<p class="meta">${esc(src(te, teT))} · ${te.runs.toLocaleString('en-GB')} runs</p><p class="desc notes">${esc(teT.description)}</p>${compactHeat(te, teT)}` : missing(['matrix.tower-enemy']), !!te);
+  const te = primary(b, 'matrix.tower-enemy');
+  const ot = tableOf(te, 'owner-table');
+  let guns = missing(['matrix.tower-enemy']);
+  if (te && ot) {
+    guns = `<p class="meta">${esc(src(te, ot))} \u00B7 ${te.runs.toLocaleString('en-GB')} runs</p><p class="desc notes">${esc(ot.description)}</p>${ownerBlocks(ot).map((blk) => `<h3>${esc(blk.name)}</h3>${compactHeat(te, { ...ot, rows: blk.rows.map((row) => ({ ...row, label: row.label.replace(/\s+(plain|best form)\s+L\d+$/i, '') })) }, 'gun')}`).join('')}${compactLegend(true)}<p class="notes">How every form shifts its gun's profile (targets for reference only) is the table "grades" in the full report.</p>`;
+  } else if (te) {
+    const g = tableOf(te, 'grades') ?? te.tables.find((t) => t.view === 'heatmap') ?? null;
+    if (g) guns = `<p class="meta">${esc(src(te, g))}</p><p class="missingline">This result has no owner-table; its every-build grades follow (targets for reference only).</p>${compactHeat(te, g)}${compactLegend(false)}`;
+  }
+  add('guns', 'Guns against enemies', guns, !!te);
   const ee = primary(b, 'matrix.element-enemy'), eeT = tableOf(ee, 'grades') ?? ee?.tables.find((t) => t.view === 'heatmap') ?? null;
-  add('elements', 'Elements against enemies', ee && eeT ? `<p class="meta">${esc(src(ee, eeT))} · ${ee.runs.toLocaleString('en-GB')} runs</p><p class="desc notes">${esc(eeT.description)}</p>${compactHeat(ee, eeT)}` : missing(['matrix.element-enemy']), !!ee);
+  add('elements', 'Elements against enemies', ee && eeT ? `<p class="meta">${esc(src(ee, eeT))} · ${ee.runs.toLocaleString('en-GB')} runs</p><p class="desc notes">${esc(eeT.description)}</p>${compactHeat(ee, eeT)}${compactLegend(eeT.rows.some((row) => Object.values(row.cells).some((v) => typeof cellOf(v).meets === 'boolean')))}` : missing(['matrix.element-enemy']), !!ee);
   const fo = primary(b, 'invest.forms'), foT = tableOf(fo, 'forms');
   const ks = primary(b, 'invest.keystones'), ksT = tableOf(ks, 'keystones');
-  add('forms', 'Forms and keystones', `${fo && foT ? shortTable(fo, foT, ['intended', 'vsPlainIntended', 'relIntended', 'relUnrelated']) : missing(['invest.forms'])}${ks && ksT ? shortTable(ks, ksT, ['intended', 'gainIntended', 'relIntended', 'relUnrelated']) : missing(['invest.keystones'])}`, !!(fo || ks));
+  add('forms', 'Forms and keystones', `${fo && foT ? shortTable(fo, foT, ['intended', 'lanes', 'vsPlainIntended', 'relIntended', 'relUnrelated']) : missing(['invest.forms'])}${ks && ksT ? shortTable(ks, ksT, ['intended', 'gainIntended', 'relIntended', 'relUnrelated']) : missing(['invest.keystones'])}`, !!(fo || ks));
 
   // (c) waves, games, threat, economy
   const wv = primary(b, 'progress.waves'), wvT = tableOf(wv, 'curve');

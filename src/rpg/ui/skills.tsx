@@ -470,7 +470,7 @@ function More({ onFull, tab }: { onFull?: () => void; tab: Signal<SkillsTab> }):
   const byId = new Map(s.lines.map((l) => [l.id, l]));
   const el = s.element;
   const locked = el ? ui.elementLocked() : null;
-  const four: [string, string][] = [['dps', 'Damage a second'], ['damage', 'Damage'], ['rate', 'Rate'], ['range', 'Reach']];
+  const four: [string, string][] = [['dps', 'dmg/s'], ['damage', 'Damage'], ['rate', 'Rate'], ['range', 'Reach']];
   if (ask) {
     const name = el?.def.name ?? '';
     const q = ask === 'reset' ? { h: 'Start this tower over?', p: 'Every point spent on it comes back to spend again. Its level stays. Free.', go: 'Start over', act: () => { ui.reset(); setAsk(null); } }

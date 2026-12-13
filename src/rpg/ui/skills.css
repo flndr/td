@@ -1,0 +1,139 @@
+/* The skills drawer (skills.tsx), above the tower's card: TOWER_UI.md 2.3 and the mock-up's .p-drawer.
+   Its own colours, so it does not depend on the page it is mounted in. 280 px tall (drawer.ts DRAWER_PX),
+   never scrolling; it slides up in 220 ms (DRAWER_MS). */
+.sk-drawer {
+  --edge: #24324d; --edge2: #3a4a6a; --hi: rgba(170, 200, 255, 0.10);
+  --text: #eaf0fa; --muted: #9fabc4; --muted2: #74809b;
+  --cyan: #2fe0ff; --gold: #ffc940; --good: #6fe39a; --bad: #ff8a99; --sec: #c27cff;
+  position: absolute; left: 0; right: 0; bottom: calc(var(--sab, 0px) + 109px); height: 280px; z-index: 30;
+  display: flex; flex-direction: column; gap: 5px; padding: 6px;
+  color: var(--text); font-family: 'Chakra Petch', ui-rounded, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-size: 14px; line-height: 1.35; font-weight: 500; text-align: left;
+  background: linear-gradient(180deg, #101b33, #0a1324); border-top: 1.5px solid var(--edge2);
+  box-shadow: 0 -10px 24px rgba(0, 0, 0, 0.55);
+  animation: sk-up 0.22s ease-out;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+@keyframes sk-up { from { transform: translateY(100%); } }
+@media (prefers-reduced-motion: reduce) { .sk-drawer { animation: none; } .sk-bar.is-gold .sk-plus { animation: none !important; } }
+.sk-drawer *, .sk-drawer *::before, .sk-drawer *::after { box-sizing: border-box; }
+.sk-drawer :where(p, b, em) { margin: 0; }
+.sk-drawer :where(button) { font: inherit; color: inherit; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; text-align: inherit; touch-action: manipulation; }
+.sk-drawer button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 1px; }
+.sk-drawer svg { flex: none; display: block; }
+
+/* the message: a pill just above the drawer, over the board, never over a control of the drawer or the card */
+.sk-msg { position: absolute; left: 8px; right: 8px; bottom: calc(100% + 6px); display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 10px; font-size: 12.5px; line-height: 1.3; background: rgba(10, 19, 36, 0.94); border: 1px solid var(--edge2); color: var(--text); pointer-events: none; }
+.sk-msg.is-bad { border-color: var(--bad); color: #ffd0d6; }
+
+/* tabs: four of 2.3 and a narrow More */
+.sk-tabs { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) 44px; gap: 4px; }
+.sk-drawer button.sk-tab { height: 44px; min-width: 0; border-radius: 9px; border: 1.5px solid var(--edge); background: #0b1424; display: grid; justify-items: center; align-content: center; line-height: 1.15; padding: 0 2px; }
+.sk-tab b { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.sk-tab em { font-style: normal; font-size: 11px; font-weight: 700; color: var(--muted2); display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; max-width: 100%; overflow: hidden; }
+.sk-tab.is-on { border-color: var(--cyan); background: #0f2238; } .sk-tab.is-on b { color: var(--text); }
+.sk-tab em.is-gold { color: var(--gold); } .sk-tab em.is-el { color: var(--c); } .sk-tab em.is-ok { color: var(--good); } .sk-tab em.is-sec { color: var(--sec); }
+.sk-more b { font-size: 14px; letter-spacing: 0.1em; line-height: 0.9; }
+
+.sk-body { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 4px; }
+
+/* one bar: lanes, upgrades, the pairing, the synergy (the Build screen's row, re-cut) */
+.sk-drawer button.sk-bar { --c: var(--good); flex: none; min-height: 44px; display: grid; grid-template-columns: 32px minmax(0, 1fr) 50px; align-items: center; gap: 6px; padding: 2px 0 2px 5px; border-radius: 10px; border: 1.5px solid var(--edge); background: linear-gradient(180deg, #131f37, #0d1729); }
+.sk-ic { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; color: var(--c); background: #0a1322; }
+.sk-ic svg { width: 20px; height: 20px; }
+.sk-mid { display: grid; gap: 2px; min-width: 0; }
+.sk-nm { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.sk-nm b { font-size: 12.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--c); white-space: nowrap; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
+.sk-nm i { font-style: normal; font-size: 11px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sk-mid > em { font-style: normal; font-size: 11.5px; line-height: 1.2; color: var(--muted); }
+.sk-pips { flex: 1; min-width: 40px; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; }
+.sk-pips i { height: 5px; border-radius: 2px; background: #2a3550; }
+.sk-pips i.on { background: var(--c); box-shadow: 0 0 5px var(--c); }
+.sk-plus { height: 40px; margin-right: 2px; border-radius: 9px; display: grid; place-items: center; font-size: 22px; line-height: 1; font-weight: 700; color: #0b1018; background: var(--c); white-space: nowrap; }
+.sk-bar.is-full .sk-plus, .sk-bar.is-poor .sk-plus, .sk-br.is-full .sk-plus, .sk-br.is-poor .sk-plus { background: none; color: var(--c); border: 1.5px solid color-mix(in srgb, var(--c) 45%, transparent); font-size: 11px; letter-spacing: 0.06em; }
+.sk-bar.is-poor, .sk-br.is-poor { opacity: 0.6; }
+.sk-drawer button.sk-bar.is-gold { border-color: var(--gold); box-shadow: 0 0 10px rgba(255, 201, 64, 0.3); }
+.sk-bar.is-gold .sk-plus { animation: sk-glow 1.4s ease-in-out infinite; }
+@keyframes sk-glow { 50% { box-shadow: 0 0 12px var(--c); } }
+.sk-drawer button.sk-bar:active, .sk-drawer button.sk-br:active { filter: brightness(1.2); }
+
+.sk-hint { font-size: 11.5px; line-height: 1.3; color: var(--muted); padding: 1px 2px 0; }
+.sk-hint b { color: var(--gold); }
+.sk-say { font-size: 12px; line-height: 1.3; color: var(--text); min-height: 47px; padding: 0 2px; overflow: hidden; }
+.sk-say.is-short { min-height: 32px; }
+.sk-say small { display: block; font-size: 11.5px; color: var(--bad); }
+.sk-say.is-muted { color: var(--muted); }
+.sk-mine { display: flex; align-items: baseline; gap: 8px; padding: 1px 2px 0; min-width: 0; }
+.sk-mine b { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sk-mine em { font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sk-mine em.is-sec { color: var(--sec); }
+
+/* the wide button under a choice */
+.sk-drawer button.sk-take { flex: none; width: 100%; min-height: 46px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; border-radius: 10px; font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border: 1.5px solid var(--edge2); background: linear-gradient(180deg, #17233c, #0e172a); box-shadow: inset 0 1px 0 var(--hi); }
+.sk-drawer button.sk-take.is-off { opacity: 0.45; }
+.sk-drawer button.sk-take.is-gold { color: #241700; border-color: #ffe08a; background: linear-gradient(180deg, #ffe07a, #f2ad1f 55%, #d8900f); box-shadow: 0 0 14px rgba(255, 190, 50, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.6); }
+.sk-drawer button.sk-take.is-el { color: #0b1018; border-color: var(--c); background: var(--c); }
+.sk-drawer button.sk-take.is-elline { color: var(--c); border-color: color-mix(in srgb, var(--c) 60%, transparent); font-size: 13px; }
+.sk-drawer button.sk-take.is-danger { color: #ffe3e7; border-color: var(--bad); background: linear-gradient(180deg, #5a1a2a, #2a0d15); }
+.sk-drawer button.sk-take[aria-disabled='true'] { opacity: 0.5; }
+.sk-drawer button.sk-take:active { transform: scale(0.98); filter: brightness(1.2); }
+.sk-wide { justify-content: flex-start !important; padding: 0 12px !important; }
+.sk-2l { display: grid; line-height: 1.15; min-width: 0; text-align: left; }
+.sk-2l b { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sk-2l em { font-style: normal; font-size: 11px; font-weight: 600; color: var(--muted); }
+.sk-two { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+
+/* forms */
+.sk-forms { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.sk-drawer button.sk-form { height: 92px; min-width: 0; border-radius: 10px; border: 1.5px solid var(--edge); background: linear-gradient(180deg, #131f37, #0d1729); display: grid; justify-items: center; align-content: end; padding: 0 2px 5px; position: relative; overflow: hidden; }
+.sk-form-pic { position: absolute !important; left: 50%; top: -2px; width: 74px; height: 58px; margin-left: -37px; }
+.sk-form b { font-size: 12px; line-height: 1.1; text-align: center; position: relative; }
+.sk-form em { font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gold); position: relative; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.sk-drawer button.sk-form.is-on { border-color: var(--gold); box-shadow: 0 0 10px rgba(255, 201, 64, 0.3); }
+.sk-form.is-lock { opacity: 0.55; }
+
+/* chips: the six second weapons, the two synergies */
+.sk-chips { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.sk-chips.is-two { grid-template-columns: 1fr 1fr; }
+.sk-drawer button.sk-chip { height: 44px; min-width: 0; border-radius: 9px; border: 1.5px solid var(--edge); background: #0b1424; display: grid; justify-items: center; align-content: center; line-height: 1.15; padding: 0 3px; }
+.sk-chip b { font-size: 12.5px; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.sk-chip em { font-style: normal; font-size: 11px; color: var(--muted); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.sk-drawer button.sk-chip.is-on { border-color: var(--sec); background: #1a1430; }
+.sk-drawer button.sk-chip.is-goldon { border-color: var(--gold); background: #231c0b; }
+.sk-chip.is-lock { opacity: 0.55; }
+
+/* element: the eight, the head line, three branch rows, the look before a keystone */
+.sk-els { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.sk-drawer button.sk-elb { height: 44px; min-width: 0; border-radius: 9px; border: 1.5px solid var(--edge); background: #0b1424; display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 700; color: var(--c); padding: 0 2px; }
+.sk-elb span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sk-drawer button.sk-elb.is-on { border-color: var(--c); background: color-mix(in srgb, var(--c) 14%, #0b1424); }
+.sk-elb.is-lock { opacity: 0.55; }
+.sk-tree, .sk-look, .sk-ask { display: flex; flex-direction: column; gap: 4px; min-height: 0; }
+.sk-elhead { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--c); padding: 0 2px; min-height: 20px; min-width: 0; }
+.sk-elhead b { white-space: nowrap; }
+.sk-elhead span { color: var(--muted); font-size: 11.5px; margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.sk-drawer button.sk-br { flex: none; height: 56px; display: grid; grid-template-columns: minmax(0, 1fr) 50px; align-items: center; gap: 6px; padding: 0 0 0 8px; border-radius: 10px; border: 1.5px solid var(--edge); background: linear-gradient(180deg, #131f37, #0d1729); }
+.sk-br-t { display: grid; gap: 3px; min-width: 0; }
+.sk-br-t b { font-size: 12.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--c); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sk-br-t em { font-style: normal; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sk-nodes { display: flex; gap: 3px; }
+.sk-nodes i { flex-basis: 0; height: 5px; border-radius: 2px; background: #2a3550; position: relative; overflow: hidden; }
+.sk-nodes i::after { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: var(--f, 0%); background: var(--c); }
+.sk-br .sk-plus { font-size: 20px; }
+.sk-lookh { display: flex; align-items: center; gap: 6px; color: var(--c); padding: 2px 2px 0; min-width: 0; }
+.sk-lookh b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sk-lookh em { margin-left: auto; font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.sk-look .sk-say { min-height: 0; flex: 1; }
+.sk-askh { font-size: 14px; font-weight: 700; padding: 4px 2px 0; }
+.sk-ask .sk-say { min-height: 0; flex: 1; }
+
+/* More */
+.sk-four { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.sk-stat { min-width: 0; border-radius: 9px; border: 1px solid var(--edge); background: #0b1424; padding: 4px 6px; display: grid; line-height: 1.2; }
+.sk-stat span { font-size: 11px; color: var(--muted2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sk-stat b { font-size: 13.5px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* the card's "All nine" in the drawer's frame */
+.sk-aimhead { flex: none; display: flex; align-items: center; gap: 6px; height: 44px; }
+.sk-aimhead b { font-size: 14px; letter-spacing: 0.1em; text-transform: uppercase; }
+.sk-drawer button.sk-back { width: 44px; height: 44px; border-radius: 10px; display: grid; place-items: center; border: 1.5px solid var(--edge2); background: linear-gradient(180deg, #17233c, #0e172a); }

@@ -51,7 +51,7 @@ function setAim(t: TowerView, m: TargetMode, others: boolean): number {
 export function AimButton({ t }: { t: TowerView }): JSX.Element {
   const m = cur(t);
   return (
-    <button type="button" class="rg-btn rg-c-b" aria-label={`Aims at: ${TARGET_LABELS[m]}. Tap to change.`}
+    <button type="button" class="rg-btn rg-c-b rg-c-aimb" aria-label={`Aims at: ${TARGET_LABELS[m]}. Tap to change.`}
       onClick={() => { targetPicker.value = t.id; bump(); }}>
       <span class="rg-2l"><em>Aim</em><b><FMark set="target" id={m} size={12} />{TINY[m]}</b></span>
     </button>
@@ -121,7 +121,7 @@ export function AimNine({ id }: { id: number }): JSX.Element | null {
           {same === 1 ? `Also set my other ${name}` : `Also set my other ${same} ${name}s`}
         </button>
       )}
-      <p class="rg-nine-hint"><IcStar size={9} /> The three this weapon uses most. New {name} towers start with the one you chose last.</p>
+      <p class="rg-nine-hint"><IcStar size={9} /> The usual three. New {name}s start on your last pick.</p>
     </div>
   );
 }

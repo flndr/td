@@ -33,7 +33,7 @@ export function TowerCard({ t }: { t: TowerView }): JSX.Element {
   // a sale or an aim row of another tower never carries over
   useEffect(() => { setSelling(false); }, [t.id]);
   return (
-    <section class="rg-card" aria-label={`${wname(t.weapon)} tower`}>
+    <section class="rg-tc" aria-label={`${wname(t.weapon)} tower`}>
       <CardHead t={t} />
       {selling ? <SellRow t={t} onKeep={() => setSelling(false)} /> : aiming ? <AimRow t={t} /> : <Actions t={t} onSell={() => { setSelling(true); }} />}
     </section>

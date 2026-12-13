@@ -24,8 +24,9 @@
 .rg-gs-h .rg-icon { border: 1.5px solid var(--edge2); }
 .rg-gs-b {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 52px; padding: 4px 12px;
-  border-radius: 12px; border: 1.5px solid var(--edge2); background: linear-gradient(180deg, #17233c, #0e172a); text-align: left;
+  border-radius: 12px; border: 1.5px solid var(--edge2); text-align: left;
 }
+.rg-gs-b:not(.rg-gold) { background: linear-gradient(180deg, #17233c, #0e172a); }
 .rg-gs-b > span { display: grid; min-width: 0; line-height: 1.2; }
 .rg-gs-b > span > b { font-size: 14px; }
 .rg-gs-b > span > em { font-style: normal; font-size: 11.5px; font-weight: 600; opacity: 0.85; }
@@ -53,3 +54,6 @@
 .rg-line-in.is-tap::after { content: '›'; color: var(--gold); font-size: 18px; line-height: 1; }
 @keyframes rg-line-in { from { transform: translateY(-4px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .rg-goldsheet, .rg-line-in { animation: none; } .rg-gold-arrow { transition: none; } }
+
+/* the settings card: the line under "While you spend points" says what the choice does */
+.rg-sheet-body .rg-set-note { margin: 6px 2px 12px; font-size: 12px; line-height: 1.3; }

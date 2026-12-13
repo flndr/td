@@ -147,7 +147,7 @@ export function MoveBar(): JSX.Element {
     <div class="rg-bar is-place">
       <div class="rg-bar-t">
         <b>Move {t ? wshort(t.weapon) : ''}{fee !== null ? ` · ${gold(fee)} gold` : ''}</b>
-        <span class={poor || !t ? 'is-bad' : ''}>{!t ? 'The tower is gone.' : poor ? `Moving costs ${gold(fee)} gold.` : 'Tap a lit pad: it moves at once. Its build and level stay.'}</span>
+        <span class={poor || !t ? 'is-bad' : ''}>{!t ? 'The tower is gone.' : poor ? `Moving costs ${gold(fee)} gold.` : 'Tap a lit pad: it moves at once.'}</span>
       </div>
       <button type="button" class="rg-btn rg-bar-x" onClick={cancel}>Cancel</button>
     </div>

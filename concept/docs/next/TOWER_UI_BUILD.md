@@ -305,6 +305,17 @@ move should `closeScreens()` (or `selectTower(null)`).
 **Asked of HUD (`overlays.tsx`):** keep mounting `<ScreensOverlay />` in `Top` (it is now the drawer); a 'bad'
 message from the drawer still goes through `say`.
 
+**As built (all of the above is exported as written).** `toggleScreens` closes only when the drawer is open for
+that tower with the tabs showing; while "All nine" is in the drawer it brings the tabs back. The drawer's own
+messages (a refusal, "Fire taken.") go to the one message line through `say(text, 'bad' | 'info')`. "More" is a
+narrow fifth tab (44 px) at the end of the tab row, not a row inside Lanes: the four rows and the hint fill the
+height at 360 x 520. Behind More: the four numbers, "Every stat, damage dealt, copy a build" (the old full tower
+page, full screen as before, closing back to the drawer), "Start this tower over" (asks first), "Change element"
+and "Remove <element>" (ask first; between waves only, as the fight rules). The component itself is
+`Skills` in `src/rpg/ui/skills.tsx` (props: the host, the tab signal, `goldLane()`, `hasNext()`, `onFull`, `say`,
+`aim`), styles in `src/rpg/ui/skills.css` (`.sk-` prefix). The old `HoldButton` in `ui/common.tsx` stays for the
+standalone page's level control.
+
 ## What the others read: VIEW
 
 All of it is on `BoardView` in `src/rpg/game/view.ts` (the object `createView(canvas, fight)` returns; the real

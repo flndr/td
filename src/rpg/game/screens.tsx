@@ -12,7 +12,7 @@ import { elementChangeBlocked, node as nodeDef } from '../model';
 import { wname } from './common';
 import { ui } from './sound';
 import { goldLane, nextTower, towerNeeds, type SkillTab } from './needs';
-import { bump, cancelPlacing, markSpent, noteBought, run, rev, saveRun, screensOpen, selected, syncPause } from './store';
+import { bump, cancelPlacing, markSpent, noteBought, run, rev, saveRun, say, screensOpen, selected, syncPause } from './store';
 import { TowerScreens, type CopySource, type TowerHost } from '../ui/host';
 import { Skills, type SkillsTab } from '../ui/skills';
 
@@ -187,6 +187,8 @@ export function copySources(id: number): CopySource[] {
     .map(({ t, label }) => ({ key: t.id, label, build: t.build }));
 }
 
+const sayLine = (text: string, bad: boolean): void => say(text, bad ? 'bad' : 'info');
+
 /** The drawer (mounted by overlays.tsx in Top), and the full page behind More when it is open. */
 export function ScreensOverlay(): JSX.Element | null {
   const s = screensOpen.value;
@@ -204,6 +206,7 @@ export function ScreensOverlay(): JSX.Element | null {
         goldLane={() => { void rev.value; const t = r.fight.tower(id); return t ? goldLane(t, r.lastLane.get(id)) : null; }}
         hasNext={() => { void rev.value; return nextTower(r.fight, id) !== null; }}
         onFull={() => { fullPage.value = id; bump(); }}
+        say={sayLine}
         aim={a ? { title: 'Aim', body: a.body, back: () => { aimBody.value = null; bump(); } } : null} />
       {pageHost && (
         <div class="rg-screens" role="dialog" aria-label="Tower">

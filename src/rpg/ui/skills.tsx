@@ -34,6 +34,8 @@ export interface SkillsProps {
   hasNext: () => boolean;
   /** Opens the full tower page (every stat, the damage meter, Copy build). Absent: More has no such button. */
   onFull?: () => void;
+  /** Where the drawer's messages go (the game's message line under the top bar). Absent: a pill above the drawer. */
+  say?: (text: string, bad: boolean) => void;
   /** A body shown in the drawer's frame instead of the tabs (the card's "All nine"), with its title and back. */
   aim?: { title: string; body: () => JSX.Element; back: () => void } | null;
 }
@@ -41,6 +43,13 @@ export interface SkillsProps {
 export function Skills(props: SkillsProps): JSX.Element {
   const ui = useMemo(() => createUi(props.host, 'build'), [props.host]);
   useEffect(() => () => ui.dispose(), [ui]);
+  // the messages leave through the host page's own line when it has one
+  const say = props.say;
+  useEffect(() => {
+    if (!say) return;
+    let last = 0;
+    return ui.msg.subscribe((m) => { if (m && m.key !== last) { last = m.key; say(m.text, m.bad); } });
+  }, [ui, say]);
   return (
     <UiCtx.Provider value={ui}>
       <Drawer {...props} />
@@ -52,9 +61,9 @@ const pts = (n: number, one = 'point', many = 'points'): string => `${n} ${n ===
 const rk = (b: TowerBuild, n: NodeDef): number => b.ranks[n.id] ?? 0;
 const full = (b: TowerBuild, n: NodeDef): boolean => rk(b, n) >= n.ranks.length;
 
-function Drawer({ tab, goldLane, hasNext, onFull, aim }: SkillsProps): JSX.Element {
+function Drawer({ tab, goldLane, hasNext, onFull, aim, say }: SkillsProps): JSX.Element {
   const ui = useUi();
-  const m = ui.msg.value;
+  const m = say ? null : ui.msg.value;
   const t = tab.value;
   return (
     <aside class="sk-drawer" aria-label={`Skills of ${ui.host.name()}`}>

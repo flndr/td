@@ -3,7 +3,7 @@
 // runScenario in this process; the settings are tiny so the file stays well under ten seconds.
 import { describe, expect, test } from 'bun:test';
 import {
-  MIN_REFERENCE, assembleTowerEnemy, cellFigures, elementEnemyMatrix, formationBodies, formationMatrix, planTowerEnemy, plainKey, relative,
+  MIN_REFERENCE, assembleTowerEnemy, gradeDistance, cellFigures, elementEnemyMatrix, formationBodies, formationMatrix, planTowerEnemy, plainKey, relative,
   runPlan, streamCount, streamScenario, unitThreat, verdict, waveForLevel, type RunSample,
 } from '../src/rpg/balance/bench/matrix';
 import { gunTable } from '../src/rpg/balance/targets';
@@ -87,6 +87,20 @@ describe('matrix.tower-enemy', () => {
     expect(cols.find((c) => c.key === 'sheetDps')!.provenance).toBe('game');
   });
 
+  test('the owner-table: the six guns, judged only there', () => {
+    const o = first.tables.find((t) => t.id === 'owner-table')!;
+    expect(o.rows.map((r) => r.key)).toEqual(['gunner', 'cannon', 'missile', 'railgun', 'arc', 'beam'].map((w) => `plain@20|${w}`));
+    expect(o.rows.every((r) => Object.keys(r.cells).length === 2)).toBe(true);
+    const grades = first.tables.find((t) => t.id === 'grades')!;
+    expect(grades.rows.every((r) => Object.values(r.cells).every((c) => (c as BenchCell).meets === null))).toBe(true);
+    const v = first.tables.find((t) => t.id === 'verdicts')!.rows[0].cells;
+    expect(Number(v.cells)).toBe(12);
+    expect(Number(v.missByOne) + Number(v.missByTwo)).toBe(Number(v.misses));
+    expect(gradeDistance('>++', '+')).toBe(1);
+    expect(gradeDistance('<-', '++')).toBe(3);
+    expect(first.tables.find((t) => t.id === 'saturation')!.rows[0].cells.cells).toBe(12);
+  });
+
   test('every measured or derived figure carries its spread over the seeds (STATS)', () => {
     const t = first.tables.find((x) => x.id === 'cells')!;
     for (const key of ['share', 'effective', 'overkill', 'efficiency', 'escaped', 'effectiveDps', 'lastingShare', 'relative']) {
@@ -105,13 +119,14 @@ describe('zero references are refused', () => {
   const sample = (eliminated: number): RunSample => ({
     resultHash: 'x', scenarioHash: 'y', seed: 1, stoppedBy: 'cleared', time: 10,
     threat: { introduced: 10, eliminated, escaped: 10 - eliminated, remaining: 0 }, bodies: { introduced: 10, eliminated, escaped: 10 - eliminated, remaining: 0 }, gateLost: 0,
-    tower: { raw: 0, effective: 0, health: 0, shield: 0, overkill: 0, armour: 0, protected: 0, kills: 0, attacks: 0, successful: 0, acquired: 0, switched: 0, firing: 0, noTarget: 0, seconds: 1, missedDamage: 0, sheetDps: 0, threatEliminated: 0, elementEffective: 0 },
+    tower: { raw: 0, effective: 0, health: 0, shield: 0, overkill: 0, armour: 0, protected: 0, kills: 0, attacks: 0, successful: 0, acquired: 0, switched: 0, firing: 10, charging: 0, noTarget: 0, seconds: 10, missedDamage: 0, sheetDps: 0, threatEliminated: eliminated, elementEffective: 0 },
     categories: { direct: 0, overTime: 0, area: 0, chain: 0, triggered: 0, percentHealth: 0, secondary: 0, lasting: 0 },
     element: null, enemies: { slowTiles: 0, stunTiles: 0, healed: 0, regen: 0, shieldRegained: 0 }, grouping: null,
   });
   test('a median of comparables at zero or below the minimum gives no ratio, no grade and no verdict', () => {
     const f = cellFigures([sample(3)], [1], 'threat');
     expect(f.share.mean).toBeCloseTo(0.3);
+    expect(f.stat.rate.value).toBeCloseTo(0.3);   // 3 threat in 10 seconds with a target
     expect(f.efficiency).toBeNull();   // nothing attempted: STATS refuses the ratio
     for (const comps of [[0, 0, 0], [0, 0.01, MIN_REFERENCE]]) {
       const rel = relative(f, comps, false);

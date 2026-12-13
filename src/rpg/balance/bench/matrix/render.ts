@@ -22,32 +22,46 @@ const SHORT: Record<string, string> = {
 const mark = (m: boolean | null | undefined) => (m === true ? 'ok' : m === false ? 'no' : '?');
 const asCell = (v: unknown): BenchCell | null => (v && typeof v === 'object' ? (v as BenchCell) : null);
 
-/** The grade table of matrix.tower-enemy: per cell "grade/target verdict" (verdict: ok meets, no misses, ? none);
- *  "n/r" where STATS gave no ratio. One table per level and kind. */
-export function towerEnemyText(b: BenchmarkResult): string {
-  const t = b.tables.find((x) => x.id === 'grades')!;
-  const out: string[] = [
-    `${b.title}`,
-    `measured grade (derived from runs) / owner's target (TARGET), then: ok meets, no misses, ? no verdict; n/r no ratio;`,
-    `ok* met through the other gun of the owner's shared "Arc / Beam" column (plain rows)`,
-  ];
-  const groups = [...new Set(t.rows.map((r) => r.group ?? ''))];
-  for (const g of groups) {
-    const rows = t.rows.filter((r) => (r.group ?? '') === g);
-    out.push('', `${g}:`);
-    out.push(grid(['build', ...t.columns.map((c) => SHORT[c.key] ?? c.key)], rows.map((r) => [r.label, ...t.columns.map((c) => {
-      const x = asCell(r.cells[c.key]);
-      if (!x) return '';
-      const through = x.meets === true && x.band && x.target && !gradeMeets(x.band as MeasuredGrade, x.target as Grade) ? '*' : '';
-      return `${x.band ?? 'n/r'}/${x.target ?? '-'} ${x.target ? mark(x.meets) + through : ''}`.trim();
-    })])));
+/** The tables of matrix.tower-enemy: the owner-table (the six guns, plain and at their best form; per cell
+ *  "grade/target verdict": ok meets, ok* met through the other gun of the shared Arc / Beam column, no misses,
+ *  ? no verdict, n/r no ratio), its counts, the saturation of the share, and (`all`) every build's grade. */
+export function towerEnemyText(b: BenchmarkResult, all = true): string {
+  const out: string[] = [`${b.title}`];
+  const block = (t: BenchTable, judged: boolean) => {
+    for (const g of [...new Set(t.rows.map((r) => r.group ?? ''))]) {
+      const rows = t.rows.filter((r) => (r.group ?? '') === g);
+      out.push('', `${g}:`);
+      out.push(grid([t.id === 'owner-table' ? 'gun' : 'build', ...t.columns.map((c) => SHORT[c.key] ?? c.key)], rows.map((r) => [r.label, ...t.columns.map((c) => {
+        const x = asCell(r.cells[c.key]);
+        if (!x) return '';
+        if (!judged) return `${x.band ?? 'n/r'}/${x.target ?? '-'}`;
+        const through = x.meets === true && x.band && x.target && !gradeMeets(x.band as MeasuredGrade, x.target as Grade) ? '*' : '';
+        return `${x.band ?? 'n/r'}/${x.target ?? '-'} ${x.target ? mark(x.meets) + through : ''}`.trim();
+      })])));
+    }
+  };
+  const o = b.tables.find((x) => x.id === 'owner-table');
+  if (o) {
+    out.push('', 'OWNER-TABLE: measured grade (derived from runs: removal rate against the median of the six guns) / owner\'s grade (TARGET);',
+      'ok meets, ok* met through the other gun of the shared "Arc / Beam" column, no misses, ? no verdict, n/r no ratio');
+    block(o, true);
   }
   const v = b.tables.find((x) => x.id === 'verdicts');
   if (v) {
-    out.push('', 'verdicts against the owner\'s table (derived):');
-    out.push(grid(['rows', 'cells', 'meet', 'miss', 'no verdict'], v.rows.map((r) => [r.label, r.cells.cells as number, r.cells.meets as number, r.cells.misses as number, r.cells.noVerdict as number])));
+    out.push('', 'verdicts of the owner-table (derived):');
+    out.push(grid(['block', 'cells', 'meet', 'miss by one', 'miss by two or more', 'no verdict'], v.rows.map((r) => [r.label, r.cells.cells as number, r.cells.meets as number, r.cells.missByOne as number, r.cells.missByTwo as number, r.cells.noVerdict as number])));
     const sum = (k: string) => v.rows.reduce((a, r) => a + Number(r.cells[k] ?? 0), 0);
-    out.push(`all: ${sum('cells')} cells, ${sum('meets')} meet, ${sum('misses')} miss, ${sum('noVerdict')} no verdict`);
+    out.push(`all: ${sum('cells')} cells, ${sum('meets')} meet, ${sum('missByOne')} miss by one grade, ${sum('missByTwo')} miss by two or more, ${sum('noVerdict')} no verdict`);
+  }
+  const s = b.tables.find((x) => x.id === 'saturation');
+  if (s) {
+    out.push('', 'share of threat eliminated at its ceiling or floor for the build and its column median (derived; why it is not graded):');
+    out.push(grid(['rows', 'cells', 'ceiling', 'floor'], s.rows.map((r) => [r.label, r.cells.cells as number, r.cells.ceiling as number, r.cells.floor as number])));
+  }
+  const t = b.tables.find((x) => x.id === 'grades');
+  if (all && t) {
+    out.push('', 'every build: grade (removal rate against the comparable builds of its level and kind) / its gun\'s owner grade (reference, not judged here)');
+    block(t, false);
   }
   return out.join('\n');
 }

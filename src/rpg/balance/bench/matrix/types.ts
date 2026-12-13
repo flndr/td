@@ -64,7 +64,7 @@ export interface RunSample {
   tower: {
     raw: number; effective: number; health: number; shield: number; overkill: number; armour: number; protected: number;
     kills: number; attacks: number; successful: number; acquired: number; switched: number;
-    firing: number; noTarget: number; seconds: number; missedDamage: number; sheetDps: number;
+    firing: number; charging: number; noTarget: number; seconds: number; missedDamage: number; sheetDps: number;
     threatEliminated: number;
     /** Damage from the tower's element (build source 'element'), effective. */
     elementEffective: number;
@@ -123,9 +123,9 @@ export interface MatrixCommon {
   scenarioFile?: string;
 }
 
-/** The smallest median a relative effectiveness accepts as a reference (a share of threat eliminated): below it
- *  STATS refuses the ratio ("no ratio: the reference is at or below 0.05"). */
-export const MIN_REFERENCE = 0.05;
+/** The smallest median a relative effectiveness accepts as a reference (a removal rate, threat a second while the
+ *  tower had a target): at or below it STATS refuses the ratio ("no ratio: the reference ... is at or below 0.01"). */
+export const MIN_REFERENCE = 0.01;
 
 /** What an assembly needs besides the plan and the samples (all optional; the command passes them). */
 export interface AssembleOptions {

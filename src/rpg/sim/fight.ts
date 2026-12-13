@@ -1793,8 +1793,20 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     if (!opinion) {
       // a valid target is kept between re-judgements (4 a second); hold keeps it until it dies, leaves or hides
       // (First is judged every tick: it is stable, cheap and the default)
-      const keep = this.inReach(t, prev, range) && !prev!.hidden && (t.hold || (t.targeting !== 'first' && this.time < t.pickAt));
+      const valid = this.inReach(t, prev, range) && !prev!.hidden;
+      const keep = valid && (t.hold || (t.targeting !== 'first' && this.time < t.pickAt));
       next = keep ? prev : this.pick(t, range);
+      // sustained focus (the owner's enemy specification, section 7: "Target switching should account for attack
+      // charge-up, projectile travel time and sustained-focus mechanics"): a tower that builds focus or Lock is not
+      // driven off a valid target by its OWN damage. On Strongest the target is judged by its full strength, so only
+      // an enemy stronger than that takes over; on Shielded it is kept while its shield is up, unless a shield larger
+      // than its full shield arrives. (Before, a Beam on Strongest left its target 4 times a second for the equal
+      // enemy beside it, and never built focus.)
+      if (!keep && valid && next && next !== prev && (t.focus > 0 || t.lock > 0)) {
+        const m = t.targeting;
+        if (m === 'strong' ? next.hp + next.shield <= prev!.maxHp + prev!.maxShield
+          : m === 'shielded' && prev!.shield > 0 && next.shield <= prev!.maxShield) next = prev;
+      }
       if (!keep) t.pickAt = this.time + REJUDGE;
     }
     if (next !== prev || (t.tgt !== null && !prev)) {

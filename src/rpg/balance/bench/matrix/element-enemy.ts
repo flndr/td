@@ -20,8 +20,8 @@ import { ELEMENTS } from '../../../data';
 import { BRIEF_ELEMENT_EXPECTATIONS } from '../../targets';
 import type { BalanceScenario } from '../../scenario/types';
 import { BENCH_SCHEMA, type BenchCell, type BenchColumn, type BenchmarkResult, type BenchRow, type Repro } from '../types';
-import { bySeed, cellFigures, firstRuns, relativeCell, seedCell, optionsTag, pairedAgainst, perSeed, r6, relative, reproOf, runShare, samplesByCell, scenarioFileOf, seal } from './cells';
-import { ENEMIES_13, buildLabel, scenarioId, streamScenario, variationTag, variations, waveForLevel } from './generate';
+import { bySeed, cellFigures, gradedOf, firstRuns, relativeCell, seedCell, optionsTag, pairedAgainst, perSeed, r6, relative, reproOf, runShare, samplesByCell, scenarioFileOf, seal } from './cells';
+import { ENEMIES_13, buildLabel, formKey, scenarioId, streamScenario, variationTag, variations, waveForLevel } from './generate';
 import { verdict } from './grade';
 import { panelOf, runPlan } from './run';
 import { MIN_REFERENCE, type AssembleOptions, type MatrixCommon, type MatrixPlan, type PlannedRun, type RunSample, type VariationPanel } from './types';
@@ -31,8 +31,8 @@ export const ELEMENT_ENEMY_KIND = 'matrix.element-enemy';
 
 /** The carriers and why (see the header). */
 export const CARRIERS: readonly { key: string; reason: string }[] = [
-  { key: 'gunner/spec/rapid', reason: 'many small hits on one target (the Gatling): an element applied often' },
-  { key: 'cannon/spec/heavy', reason: 'hits on every enemy in a blast (the Heavy Artillery): an element applied to a group' },
+  { key: formKey('gunner', 'rapid'), reason: 'many small hits on one target (the Gatling): an element applied often' },
+  { key: formKey('cannon', 'heavy'), reason: 'hits on every enemy in a blast (the Heavy Artillery): an element applied to a group' },
 ];
 export const ELEMENT_LEVEL = 38;
 
@@ -138,7 +138,7 @@ export function assembleElementEnemy(plan: MatrixPlan<ElementEnemyCell>, samples
   const gk = (c: ElementEnemyCell) => `${c.carrier}|${kindOf(c)}|${c.enemy}`;
   const groups = new Map<string, number[]>();
   plan.cells.forEach((c, i) => { const k = gk(c); groups.set(k, [...(groups.get(k) ?? []), i]); });
-  const rels = plan.cells.map((c, i) => relative(figs[i], (groups.get(gk(c)) ?? []).map((j) => figs[j].share.mean), c.enemy === 'grunt'));
+  const rels = plan.cells.map((c, i) => relative(figs[i], (groups.get(gk(c)) ?? []).map((j) => gradedOf(figs[j])), c.enemy === 'grunt'));
   const baseOf = plan.cells.map((c) => plan.cells.findIndex((d) => d.carrier === c.carrier && d.variant === 'none' && d.enemy === c.enemy));
   const repro: Repro[] = [];
   const scenarios: Record<string, BalanceScenario> = {};

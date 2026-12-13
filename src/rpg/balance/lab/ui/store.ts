@@ -3,7 +3,8 @@
 // applied only inside the worker, for each run, by RUNNER's runScenario.
 import { computed, signal } from '@preact/signals';
 import type { BenchmarkResult } from '../../bench/types';
-import { diffConfigs, productionConfig, productionSnapshot, tunables, validateConfig } from '../../config/apply';
+import { diffConfigs, productionConfig, productionSnapshot, validateConfig } from '../../config/apply';
+import { tunables } from '../../config/registry';
 import type { BalanceConfig, TunableDesc } from '../../config/types';
 import { limitComparison, sourceDifferences } from '../../targets';
 import { runFindings } from '../../findings/run';
@@ -18,11 +19,11 @@ import { load, save } from './storage';
 /* ---------------- tabs ---------------- */
 
 export const TABS = [
-  { id: 'scenario', label: 'Scenario' },
-  { id: 'config', label: 'Configuration' },
-  { id: 'run', label: 'Run' },
-  { id: 'bench', label: 'Benchmarks' },
-  { id: 'findings', label: 'Findings' },
+  { id: 'scenario', label: 'Scenario', short: 'Scenario' },
+  { id: 'config', label: 'Configuration', short: 'Config' },
+  { id: 'run', label: 'Run', short: 'Run' },
+  { id: 'bench', label: 'Benchmarks', short: 'Bench' },
+  { id: 'findings', label: 'Findings', short: 'Findings' },
 ] as const;
 export type TabId = (typeof TABS)[number]['id'];
 const tabOf = (h: string): TabId => (TABS.find((t) => `#${t.id}` === h)?.id ?? 'scenario');

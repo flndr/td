@@ -197,6 +197,32 @@ describe('Beam primary: focus and the lanes', () => {
     expect(after[0].amount).toBeLessThan(tick(t) * 1.03);
   });
 
+  test('on Strongest a Beam is not driven off its target by its own damage; an enemy stronger than the target at full strength takes over', () => {
+    // the owner's enemy specification, section 7: "Target switching should account for ... sustained-focus mechanics".
+    // Before the fix a Beam on Strongest left its target at every re-judgement (4 a second) for the equal enemy beside
+    // it, because its own damage had made the target the weaker of the two, and it never built focus.
+    const { f, t } = tower('beam', 1, null, []);
+    expect(f.setTargeting(t.id, 'strong').ok).toBe(true);
+    const a = still(f, 12, { hp: 1e9 }), b = still(f, 12.3, { hp: 1e9 });
+    collect(f, 12);
+    const first = t.target;
+    expect([a.id, b.id]).toContain(first);
+    const ramp = S(t, 'beam.focusMax') / S(t, 'beam.focusRate');
+    let switches = 0, last = first;
+    for (let i = 0; i < Math.round(60 * ramp) + 60; i++) { f.step(); if (t.target !== last) { switches++; last = t.target; } }
+    expect(switches).toBe(0);
+    expect(t.focus).toBe(1);
+    // a genuinely stronger enemy (more than the target had when whole) is taken at the next re-judgement
+    const big = still(f, 12.1, { hp: 5e9 });
+    collect(f, 30);
+    expect(t.target).toBe(big.id);
+    // on First nothing changed: the front enemy is the target whatever its health
+    const g = tower('beam', 1, null, []);
+    const front = still(g.f, 12.4, { hp: 1e9 }); still(g.f, 12, { hp: 5e9 });
+    collect(g.f, 30);
+    expect(g.t.target).toBe(front.id);
+  });
+
   test('Speed makes the beam burn and build focus faster (damage and beam.focusRate), not tick faster; Power and Reach are damage and range', () => {
     const z = tower('beam', 30, null, []).t;       // the same level without lanes (levels add their own growth)
     const { f, t } = tower('beam', 30, null, [full(SPEED), full(POWER), full(REACH)]);

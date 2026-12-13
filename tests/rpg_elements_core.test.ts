@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 import { ELEMENT_IDS, ELEMENT_RULES, elementPointsAt, type TowerBuild } from '../src/rpg/contract';
 import { ELEMENTS, PAIRS, RULES, WEAPONS } from '../src/rpg/data';
 import * as M from '../src/rpg/model';
+import { bandOfStats } from '../src/rpg/model/band';
 import { createTestFight, loadFight, type EnemyView, type FightTest, type TowerView } from '../src/rpg/sim';
 import { CAPS, ELEMENT_LIMITS as LIM, STATUS_RULE } from '../src/rpg/sim/rules';
 import { defineElement, ELEMENT_WORK, type ElementImpl } from '../src/rpg/sim/elements/core';
@@ -198,6 +199,25 @@ describe('status effects', () => {
     }
     const buildup = ELEMENTS.poison.stats.find((s) => s.id === 'poison.buildup')!.base!;
     for (const [w, v] of Object.entries(pace)) expect([w, near(v, buildup, 0.2)]).toEqual([w, true]);
+  });
+
+  test('a gun firing at its rhythm band still fills at the stated pace: build-up follows the rate it really fires at', () => {
+    // a Gatling with the Speed lane buys far more fire rate than its band lets it fire; the surplus is damage per
+    // shot. Build-up was divided by the rate BOUGHT, so such a gun filled a quarter slower than every text says.
+    // The Gatling's sheet already sits at the top of its band; its spin-up then multiplies the live rate past it.
+    P.consumeOnApply = true; applied = 0;
+    const { f, t, id } = bench({ weapon: 'gunner', nodes: [], mechanics: ALL_MECHANICS.filter((m) => m.id.startsWith('gunner.')) });
+    for (let k = 0; k < 10; k++) { const b = f.buy(id, 'p:gunner/speed'); if (!b.ok) throw new Error(b.reason); }
+    const s = tw(f, t).sheet.stats, band = bandOfStats(s)!;
+    expect(s.rate).toBeGreaterThanOrEqual(band.max - 1e-6);
+    foe(f, 7);
+    skip(f, 300);                       // spun up
+    expect(tw(f, t).spin).toBeGreaterThan(0.9);
+    const shots0 = tw(f, t).shots; applied = 0;
+    skip(f, 600);
+    expect(near((tw(f, t).shots - shots0) / 10, band.max, 0.05)).toBe(true);   // it fires at its band, not faster
+    const buildup = ELEMENTS.poison.stats.find((x) => x.id === 'poison.buildup')!.base!;
+    expect(near(applied / 10, buildup, 0.1)).toBe(true);
   });
 
   test('pierced enemies and enemies an area reaches take their stated smaller share', () => {

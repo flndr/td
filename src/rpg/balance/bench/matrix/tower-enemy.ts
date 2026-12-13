@@ -10,9 +10,10 @@ import { OFFSPRING_IDS, type WeaponId } from '../../../contract';
 import { scenarioHash } from '../../scenario/validate';
 import type { BalanceScenario } from '../../scenario/types';
 import { BENCH_SCHEMA, type BenchCell, type BenchColumn, type BenchmarkResult, type BenchRow, type Repro } from '../types';
-import { cellFigures, firstRuns, relativeCell, optionsTag, relative, reproOf, samplesByCell, scenarioFileOf, seal, type CellFigures } from './cells';
-import { ENEMIES_13, GUNS, buildLabel, formKeys, isOffspring, plainKey, scenarioId, streamCount, streamScenario, variationTag, variations, waveForLevel } from './generate';
-import { MATRIX_BANDS, briefTarget, gradeMeets, ownerTarget, verdict, type MeasuredGrade } from './grade';
+import { cellFigures, gradedOf, firstRuns, relativeCell, optionsTag, relative, reproOf, samplesByCell, scenarioFileOf, seal, type CellFigures } from './cells';
+import { ENEMIES_13, GUNS, SINGLE_GAP, SINGLE_STRETCH, SINGLE_TARGET, buildLabel, formKeys, isOffspring, plainKey, scenarioId, streamCount, streamScenario, variationTag, variations, waveForLevel } from './generate';
+import { MATRIX_BANDS, briefTarget, ownerTarget, verdict } from './grade';
+import { median } from '../../stats';
 import { panelOf, runPlan } from './run';
 import { MIN_REFERENCE, type AssembleOptions, type MatrixCommon, type MatrixPlan, type PlannedRun, type RunSample, type VariationPanel } from './types';
 
@@ -86,12 +87,15 @@ export function planTowerEnemy(o: TowerEnemyOptions = {}): MatrixPlan<TowerEnemy
     'One tower alone against a stream of one archetype at the wave the game\'s pace expects for its level (rules.ts PACE read backwards).',
     `The stream: ${o.sizing === 'health' ? 'equal health (Grunt health)' : 'equal threat (the game\'s threat costs)'} of density x one tower's share of that wave (budget / expected towers) over the wave's duration; the gate is held so every body dies or reaches it.`,
     `A cell is the mean over ${vars.length} variation(s) (${panel.lanes.join(', ')} lanes; densities ${panel.densities.join(', ')}${panel.spacings.length > 1 ? `; ${panel.spacings.join(', ')}` : ''}${panel.placements.length > 1 ? `; placements ${panel.placements.join(', ')}` : ''}${panel.speeds.length > 1 ? `; speeds x${panel.speeds.join(', x')}` : ''}) per seed, then over ${seeds.length} seed(s).`,
-    'Comparable builds: the same level and kind (the plain guns together, the forms together), all six guns, whatever rows are shown; the build itself is one of them.',
-    'Plain: the gun with its points spread evenly over its four lanes, no form. Forms: the game\'s bots\' lanes for the form. No second weapon, no element (element-enemy covers elements).',
-    'Arc and Beam cover the owner\'s "Arc / Beam" column together: a plain row meets it when the better of the two plain guns of its level does; a form row is judged alone. The game has no Plasma.',
+    'Graded figure: the removal rate, threat the tower eliminated (its kills and the offspring they left unborn) per second it had a target; it keeps separating builds where the share of threat eliminated reaches 1 for most of them (the saturation table counts those cells). The share stays beside it, ungraded.',
+    'Comparable builds: the same level and kind (the plain guns together, the forms together), all six guns, whatever rows are shown; the build itself is one of them. In the owner-table: the six plain guns, or the six guns each at its best form for that enemy (the form with the highest removal rate).',
+    'Plain: the gun with its points spread evenly over its four lanes, no form. Forms: every point spent with the lanes written into the key by the form\'s purpose (its keystone\'s `best`): crowd forms Speed, Spread, Power, Reach; armour and boss forms Power, Speed, Reach, Spread (not the bots\' default, which takes Spread early for the boss forms). No second weapon, no element (element-enemy covers elements).',
+    `Single-target columns (${SINGLE_TARGET.join(', ')}): bodies at least ${SINGLE_GAP} tiles apart, the stream stretched to at most ${SINGLE_STRETCH} times the wave's duration and its count cut to what fits, so a single-target gun meets them one or two at a time.`,
+    'Arc and Beam cover the owner\'s "Arc / Beam" column together: an owner-table cell of either meets it when the better of the two does. The game has no Plasma. `meets` is judged in the owner-table only; every other table shows the target for reference.',
     'The owner\'s table is about the base weapons: the form rows show their gun\'s target for comparison; the brief says specialisations may alter it.',
     'Grades are bands of the relative effectiveness (BRIEF_BANDS, a hypothesis): ++ 130 to 180%, + 90 to 130%, ~ 65 to 90%, - 30 to 65%; >++ 180% and more and <- under 30% lie outside them; ++ is met by >++ and - by <-.',
-    `A median of comparables at or below ${MIN_REFERENCE} (${MIN_REFERENCE * 100}% of the threat) gives no ratio and no verdict; with an interval that reaches bands that meet and bands that miss, no verdict either.`,
+    `A median removal rate of the comparables at or below ${MIN_REFERENCE} threat a second gives no ratio and no verdict; with an interval that reaches bands that meet and bands that miss, no verdict either.`,
+    'Offspring: a parent\'s threat includes its young (ENGINE\'s accounting; nothing counted twice); the run goes on until every body, young included, has died or reached the gate, so young that escape count against the tower that killed their parent.',
     'Bosses are left out. Only one tower: what towers do together is SUPPORT\'s and PROGRESS\'s.',
   ];
   if (o.offspring) notes.push('Offspring spawned by hand carry no threat of their own: their columns count bodies (share of bodies eliminated), sized by health.');
@@ -115,22 +119,10 @@ export function assembleTowerEnemy(plan: MatrixPlan<TowerEnemyCell>, samples: re
   const groupKey = (c: TowerEnemyCell) => `${c.level}|${c.kind}|${c.enemy}`;
   const groups = new Map<string, number[]>();
   plan.cells.forEach((c, i) => { const k = groupKey(c); groups.set(k, [...(groups.get(k) ?? []), i]); });
-  const rels = plan.cells.map((c, i) => relative(figs[i], (groups.get(groupKey(c)) ?? []).map((j) => figs[j].share.mean), c.enemy === 'grunt'));
-  const verdicts = plan.cells.map((c, i) => {
-    const t = ownerTarget(c.weapon, c.enemy);
-    return { target: t, ...verdict(rels[i], t?.grade ?? null) };
-  });
-  // Arc / Beam: a plain row meets the shared column when the better of the two plain guns does
-  const joint = plan.cells.map((c, i) => {
-    const v = verdicts[i];
-    if (c.kind !== 'plain' || (c.weapon !== 'arc' && c.weapon !== 'beam') || !v.target) return { meets: v.meets, note: v.note };
-    const other = plan.cells.findIndex((d) => d.kind === 'plain' && d.level === c.level && d.enemy === c.enemy && d.weapon === (c.weapon === 'arc' ? 'beam' : 'arc'));
-    const ov = other >= 0 ? verdicts[other] : null;
-    const both = [v.meets, ov?.meets ?? null];
-    const meets = both.includes(true) ? true : both.every((x) => x === false) ? false : null;
-    const og = other >= 0 ? verdicts[other].grade : null;
-    return { meets, note: `${v.note}; the column is shared with ${c.weapon === 'arc' ? 'Beam' : 'Arc'} (${og ?? 'no grade'}): ${MARK(meets)}` };
-  });
+  const rels = plan.cells.map((c, i) => relative(figs[i], (groups.get(groupKey(c)) ?? []).map((j) => gradedOf(figs[j])), c.enemy === 'grunt'));
+  // every cell's grade (the band of its relative effectiveness); the owner's target is shown beside it for
+  // reference, `meets` is judged only in the owner-table (the six guns, plain and at their best form)
+  const verdicts = plan.cells.map((c, i) => ({ target: ownerTarget(c.weapon, c.enemy), ...verdict(rels[i], null) }));
   const repro: Repro[] = [];
   const scenarios: Record<string, BalanceScenario> = {};
   const reproIndex = plan.cells.map((_, i) => {
@@ -145,21 +137,105 @@ export function assembleTowerEnemy(plan: MatrixPlan<TowerEnemyCell>, samples: re
   const shown = plan.cells.map((c, i) => ({ c, i })).filter((x) => x.c.shown);
   const enemies = [...new Set(plan.cells.map((c) => c.enemy))];
   const rows = [...new Set(shown.map((x) => x.c.row))];
+  const levels = [...new Set(plan.cells.map((c) => c.level))];
 
-  // the grade table: rows builds, columns enemies
+  /* ---- the owner-table: the six guns, plain and at their best form, at the representative levels ---- */
+  const ownerLevels = OWNER_LEVELS.filter((l) => levels.includes(l));
+  if (!ownerLevels.length && levels.length) ownerLevels.push(Math.max(...levels));
+  type Pick = { weapon: WeaponId; i: number; form: string | null };
+  const ownerRows: BenchRow[] = [];
+  const counted: { level: number; block: string; meets: boolean | null; distance: number | null }[] = [];
+  for (const level of ownerLevels) for (const block of ['plain', 'best form'] as const) {
+    const picks = new Map<string, Pick[]>();   // by enemy: one pick per gun
+    for (const enemy of enemies) {
+      const ps: Pick[] = [];
+      for (const weapon of GUNS) {
+        const cand = plan.cells.map((c, i) => ({ c, i })).filter((x) => x.c.level === level && x.c.enemy === enemy && x.c.weapon === weapon && x.c.kind === (block === 'plain' ? 'plain' : 'form'));
+        if (!cand.length) continue;
+        let best = cand[0];
+        for (const x of cand) if ((gradedOf(figs[x.i]) ?? -1) > (gradedOf(figs[best.i]) ?? -1)) best = x;
+        ps.push({ weapon, i: best.i, form: block === 'plain' ? null : best.c.build });
+      }
+      if (ps.length) picks.set(enemy, ps);
+    }
+    if (!picks.size) continue;
+    // relative effectiveness of each gun's pick against the median of the six picks in the column
+    const judged = new Map<string, { rel: ReturnType<typeof relative>; v: ReturnType<typeof verdict>; target: ReturnType<typeof ownerTarget> }>();
+    for (const [enemy, ps] of picks) {
+      const comps = ps.map((p) => gradedOf(figs[p.i]));
+      for (const p of ps) {
+        const t = ownerTarget(p.weapon, enemy);
+        const rel = relative(figs[p.i], comps, enemy === 'grunt');
+        judged.set(`${enemy}|${p.weapon}`, { rel, v: verdict(rel, t?.grade ?? null), target: t });
+      }
+    }
+    for (const weapon of GUNS) {
+      if (!shownGuns(plan).includes(weapon)) continue;
+      const cells: Record<string, BenchCell> = {};
+      for (const enemy of enemies) {
+        const p = picks.get(enemy)?.find((x) => x.weapon === weapon);
+        const j = judged.get(`${enemy}|${weapon}`);
+        if (!p || !j) continue;
+        let meets = j.v.meets, note = j.v.note;
+        if (j.target && (weapon === 'arc' || weapon === 'beam')) {
+          const other = judged.get(`${enemy}|${weapon === 'arc' ? 'beam' : 'arc'}`);
+          const both = [j.v.meets, other?.v.meets ?? null];
+          meets = both.includes(true) ? true : both.every((x) => x === false) ? false : null;
+          note = `${note}; the column is shared with ${weapon === 'arc' ? 'Beam' : 'Arc'} (${other?.v.grade ?? 'no grade'}): ${MARK(meets)}`;
+        }
+        const distance = j.v.grade && j.target ? gradeDistance(j.v.grade, j.target.grade) : null;
+        const rc = relativeCell(j.rel, figs[p.i]);
+        cells[enemy] = {
+          value: rc.value, n: rc.n, low: rc.low, high: rc.high, sd: rc.sd, ...(j.v.grade ? { band: j.v.grade } : {}),
+          target: j.target?.grade ?? null, meets,
+          note: `${p.form ? `best form: ${buildLabel(p.form)}; ` : ''}${note}${j.rel.ratio.ok ? '' : ''}`,
+          ...(reproIndex[p.i] >= 0 ? { repro: [reproIndex[p.i]] } : {}),
+        };
+        if (j.target) counted.push({ level, block, meets, distance: meets === false ? distance : meets === true ? 0 : null });
+      }
+      ownerRows.push({ key: `${block}@${level}|${weapon}`, label: `${buildLabel(`${weapon}/base`).replace(' plain', '')} ${block} L${level}`, group: `level ${level} ${block}`, cells });
+    }
+  }
+  const countRows: BenchRow[] = [];
+  for (const level of ownerLevels) for (const block of ['plain', 'best form']) {
+    const xs = counted.filter((x) => x.level === level && x.block === block);
+    if (!xs.length) continue;
+    const meet = xs.filter((x) => x.meets === true).length, miss = xs.filter((x) => x.meets === false);
+    countRows.push({ key: `${level}|${block}`, label: `level ${level} ${block}`, cells: {
+      cells: xs.length, meets: meet, misses: miss.length, missByOne: miss.filter((x) => x.distance === 1).length,
+      missByTwo: miss.filter((x) => (x.distance ?? 0) >= 2).length, noVerdict: xs.length - meet - miss.length,
+    } });
+  }
+
+  /* ---- saturation of the share of threat eliminated (why it is not the graded figure) ---- */
+  const satRows: BenchRow[] = [];
+  for (const level of levels) for (const kind of ['plain', 'form'] as const) {
+    const xs = plan.cells.map((c, i) => ({ c, i })).filter((x) => x.c.level === level && x.c.kind === kind);
+    if (!xs.length) continue;
+    let ceiling = 0, floor = 0;
+    for (const { c, i } of xs) {
+      const med = median((groups.get(groupKey(c)) ?? []).map((j) => figs[j].share.mean).filter((x): x is number => x !== null));
+      const v = figs[i].share.mean;
+      if (v === null || med === null) continue;
+      if (v >= 0.999 && med >= 0.999) ceiling++;
+      if (v <= 0.001 && med <= 0.001) floor++;
+    }
+    satRows.push({ key: `${level}|${kind}`, label: `level ${level} ${kind}`, cells: { cells: xs.length, ceiling, floor } });
+  }
+
+  // the grade table of every build: rows builds, columns enemies
   const gradeColumns: BenchColumn[] = enemies.map((e) => ({ key: e, label: e, unit: 'x', provenance: 'derived', higherIsBetter: true,
-    description: `Relative effectiveness against ${e}: the share of its threat this build eliminated over the median of the comparable builds' (STATS relativeEffectiveness); band and grade from the brief's bands (hypothesis); target: the owner's table (TARGET); meets: derived.` }));
+    description: `Relative effectiveness against ${e}: the build's removal rate (threat eliminated per second it had a target) over the median of the comparable builds' (STATS relativeEffectiveness); band and grade from the brief's bands (hypothesis); target: the owner's table (TARGET), shown for reference only.` }));
   const gradeRows: BenchRow[] = rows.map((row) => {
     const xs = shown.filter((x) => x.c.row === row);
     const c0 = xs[0].c;
     const cells: Record<string, BenchCell> = {};
     for (const { c, i } of xs) {
-      const v = verdicts[i], f = figs[i], rel = rels[i];
-      const rc = relativeCell(rel, f);
+      const v = verdicts[i], rc = relativeCell(rels[i], figs[i]);
       cells[c.enemy] = {
         value: rc.value, n: rc.n, low: rc.low, high: rc.high, sd: rc.sd,
-        ...(v.grade ? { band: v.grade } : {}), target: v.target?.grade ?? null, meets: joint[i].meets,
-        note: v.target?.note ? `${joint[i].note}` : rel.ratio.ok ? v.note : rel.ratio.message,
+        ...(v.grade ? { band: v.grade } : {}), target: v.target?.grade ?? null, meets: null,
+        note: `${rels[i].ratio.ok ? v.note : rels[i].ratio.message}; the target is shown for reference (judged in the owner-table)`,
         ...(reproIndex[i] >= 0 ? { repro: [reproIndex[i]] } : {}),
       };
     }
@@ -173,80 +249,88 @@ export function assembleTowerEnemy(plan: MatrixPlan<TowerEnemyCell>, samples: re
     { key: 'enemy', label: 'enemy', provenance: 'measured', description: 'The archetype of the stream.' },
     { key: 'wave', label: 'wave', provenance: 'derived', description: 'The wave the enemies take their scale from: the game\'s pace read backwards at the level.' },
     { key: 'bodies', label: 'bodies', provenance: 'measured', description: 'Bodies introduced per run (offspring included), mean.' },
+    { key: 'rate', label: 'removal rate', unit: 'threat/s', provenance: 'derived', higherIsBetter: true, description: 'Threat the tower eliminated (its kills and the offspring they left unborn) per second it had a target (firing or charging), per seed over its runs: the graded figure; it does not reach a ceiling when the build clears the stream.' },
     { key: 'effective', label: 'effective damage', unit: 'damage', provenance: 'measured', higherIsBetter: true, description: 'Health and shield removed, no overkill (telemetry damage.effective), mean per run.' },
     { key: 'overkill', label: 'overkill', unit: 'damage', provenance: 'measured', description: 'Damage beyond the health left on killing hits (telemetry), mean per run.' },
     { key: 'efficiency', label: 'damage efficiency', unit: 'x', provenance: 'derived', higherIsBetter: true, description: 'STATS damageEfficiency over the summed runs: (health + shield removed) / raw damage attempted (section 10.3; above 1 with crits and shield multipliers).' },
-    { key: 'share', label: 'threat eliminated', unit: '%', provenance: 'derived', higherIsBetter: true, description: 'Threat eliminated / threat introduced (bodies for offspring), mean over variations per seed, then over seeds; interval: t over seeds.' },
+    { key: 'share', label: 'threat eliminated', unit: '%', provenance: 'derived', higherIsBetter: true, description: 'Threat eliminated / threat introduced (bodies for offspring), mean over variations per seed, then over seeds; ungraded (it reaches 1 when a build clears the stream).' },
     { key: 'escaped', label: 'escaped', unit: 'bodies', provenance: 'measured', higherIsBetter: false, description: 'Bodies that reached the gate, mean per run.' },
-    { key: 'escapedThreat', label: 'threat escaped', unit: 'threat', provenance: 'measured', higherIsBetter: false, description: 'Threat that reached the gate, mean per run.' },
+    { key: 'escapedThreat', label: 'threat escaped', unit: 'threat', provenance: 'measured', higherIsBetter: false, description: 'Threat that reached the gate (offspring with it), mean per run.' },
     { key: 'clear', label: 'time to clear', unit: 's', provenance: 'measured', higherIsBetter: false, description: 'Seconds until the last body was gone, over the runs in which every body was eliminated; null when none was.' },
     { key: 'sheetDps', label: 'sheet DPS', unit: 'dps', provenance: 'game', description: 'The tower sheet\'s direct DPS (theoretical, the game\'s own model: section 10.1), read from the fight.' },
     { key: 'effectiveDps', label: 'effective DPS', unit: 'dps', provenance: 'measured', higherIsBetter: true, description: 'Effective damage over the seconds the tower stood, mean per run.' },
     { key: 'lastingShare', label: 'lasting share', unit: '%', provenance: 'derived', description: 'Damage over time (causes dot and link, elements\' dot) plus zone damage (cause zone, elements\' zone) over the tower\'s effective damage, per seed over its runs (telemetry damage by cause).' },
-    { key: 'relative', label: 'relative', unit: 'x', provenance: 'derived', higherIsBetter: true, description: 'Share over the median share of the comparable builds in this column (STATS relativeEffectiveness), or no ratio with the reason.' },
+    { key: 'relative', label: 'relative', unit: 'x', provenance: 'derived', higherIsBetter: true, description: 'Removal rate over the median removal rate of the comparable builds in this column (STATS relativeEffectiveness), or no ratio with the reason.' },
     { key: 'grade', label: 'grade', provenance: 'derived', description: 'The band of the relative effectiveness (BRIEF_BANDS, a hypothesis).' },
-    { key: 'target', label: 'owner target', provenance: 'target', description: 'The owner\'s table of guns against enemies (gunTable(), BFG_ENEMY_SYSTEM_OWNER_SPEC.md 6.1).' },
-    { key: 'meets', label: 'meets', provenance: 'derived', description: 'Whether the grade meets the owner\'s target (Arc and Beam plain rows: the better of the two).' },
-    { key: 'brief', label: 'brief grade', provenance: 'hypothesis', description: 'The balancing brief\'s section 13 table, for Swarm, Runner, Juggernaut (tank), Bulwark (armour), Sentinel (shield).' },
-    { key: 'briefMeets', label: 'meets brief', provenance: 'derived', description: 'Whether the grade meets the brief\'s grade (each gun alone).' },
+    { key: 'target', label: 'owner target', provenance: 'target', description: 'The owner\'s table of guns against enemies (gunTable()), for reference: it is judged in the owner-table only.' },
+    { key: 'brief', label: 'brief grade', provenance: 'hypothesis', description: 'The balancing brief\'s section 13 table, for Swarm, Runner, Juggernaut (tank), Bulwark (armour), Sentinel (shield); for reference.' },
   ];
   const longRows: BenchRow[] = shown.map(({ c, i }) => {
     const f = figs[i], v = verdicts[i], rel = rels[i];
-    const bt = briefTarget(c.weapon, c.enemy);
     const repro = reproIndex[i] >= 0 ? { repro: [reproIndex[i]] } : {};
     return {
       key: `${c.row}|${c.enemy}`, label: `${c.label} against ${c.enemy}`, group: `level ${c.level} ${c.kind}`,
       cells: {
         level: c.level, kind: c.kind, enemy: c.enemy, wave: c.wave, bodies: f.stat.bodies,
+        rate: { ...f.stat.rate, ...repro },
         effective: { ...f.stat.effective, ...repro }, overkill: f.stat.overkill, efficiency: f.stat.efficiency,
         share: { ...f.stat.share, ...repro },
         escaped: f.stat.escaped, escapedThreat: f.stat.escapedThreat, clear: f.stat.clear,
         sheetDps: f.stat.sheetDps, effectiveDps: f.stat.effectiveDps, lastingShare: f.stat.lastingShare,
         relative: relativeCell(rel, f),
-        grade: v.grade, target: v.target?.grade ?? null,
-        meets: { value: joint[i].meets === null ? null : joint[i].meets ? 'yes' : 'no', meets: joint[i].meets, note: joint[i].note },
-        brief: bt, briefMeets: bt && v.grade ? { value: gradeMeets(v.grade as MeasuredGrade, bt) ? 'yes' : 'no', meets: gradeMeets(v.grade as MeasuredGrade, bt) } : { value: null, meets: null, note: bt ? 'no grade' : 'not in the brief\'s table' },
+        grade: v.grade, target: v.target?.grade ?? null, brief: briefTarget(c.weapon, c.enemy),
       },
     };
   });
 
-  // counts of verdicts per level and kind
-  const countRows: BenchRow[] = [];
-  const keys = [...new Set(shown.map((x) => `${x.c.level}|${x.c.kind}`))];
-  for (const k of keys) {
-    const xs = shown.filter((x) => `${x.c.level}|${x.c.kind}` === k && verdicts[x.i].target);
-    const [level, kind] = k.split('|');
-    const meet = xs.filter((x) => joint[x.i].meets === true).length, miss = xs.filter((x) => joint[x.i].meets === false).length;
-    countRows.push({ key: k, label: `level ${level} ${kind}`, cells: { cells: xs.length, meets: meet, misses: miss, noVerdict: xs.length - meet - miss } });
-  }
-
-  const tot = (f: (x: { i: number }) => boolean) => shown.filter((x) => verdicts[x.i].target && f(x)).length;
-  const plainShown = shown.filter((x) => x.c.kind === 'plain');
+  const sum = (k: string) => countRows.reduce((a, r) => a + Number(r.cells[k] ?? 0), 0);
+  const satSum = (k: string) => satRows.reduce((a, r) => a + Number(r.cells[k] ?? 0), 0);
   const summary = [
-    `Measured: ${plan.runs.length} runs of one tower against a stream of one archetype (${rows.length} builds shown at levels ${[...new Set(plan.cells.map((c) => c.level))].join(', ')}, ${enemies.length} enemies, ${plan.seeds.length} seed(s)).`,
-    `Against the owner's table (TARGET): ${tot((x) => joint[x.i].meets === true)} cells meet, ${tot((x) => joint[x.i].meets === false)} miss, ${tot((x) => joint[x.i].meets === null)} have no verdict; of the plain rows ${plainShown.filter((x) => joint[x.i].meets === true).length} meet, ${plainShown.filter((x) => joint[x.i].meets === false).length} miss.`,
-    'A grade is a band of the share of threat eliminated relative to the median of the comparable builds in its column (same level and kind); the bands are the brief\'s hypothesis.',
-    'Every figure comes from runs of the game\'s fight and its telemetry; grades and verdicts are derived; targets are never applied.',
+    `Measured: ${plan.runs.length} runs of one tower against a stream of one archetype (${rows.length} builds shown at levels ${levels.join(', ')}, ${enemies.length} enemies, ${plan.seeds.length} seed(s)).`,
+    `Graded figure: the removal rate (threat eliminated per second the tower had a target), relative to the median of the comparable builds in the column; the share of threat eliminated is kept beside it, ungraded: ${satSum('ceiling')} of ${satSum('cells')} cells sit at its ceiling (the build and the column's median both eliminate everything) and ${satSum('floor')} at its floor.`,
+    `Owner-table (the six guns, plain and at their best form for each enemy, at level ${ownerLevels.join(' and ')}): ${sum('meets')} of ${sum('cells')} cells meet the owner's grade, ${sum('missByOne')} miss by one grade, ${sum('missByTwo')} by two or more, ${sum('noVerdict')} have no verdict.`,
+    'Every figure comes from runs of the game\'s fight and its telemetry; grades and verdicts are derived; the bands are the brief\'s hypothesis; targets are never applied.',
   ].join(' ');
 
   return seal({
     schema: BENCH_SCHEMA, kind: plan.kind, id: plan.id, title: plan.title, summary, command: plan.command,
     engine: o.engine ?? '', config: { id: plan.configId, hash: o.configHash ?? '', ...(o.configVersion !== undefined ? { version: o.configVersion } : {}) }, seeds: plan.seeds, runs: plan.runs.length,
     tables: [
-      { id: 'grades', title: 'Grades against the owner\'s table', rowLabel: 'build', view: 'heatmap', columns: gradeColumns, rows: gradeRows,
-        description: 'Each cell: the relative effectiveness (x) of the build\'s share of threat eliminated against the median of the comparable builds in the column, its band (grade), the owner\'s target grade and whether it meets it. It does not say which numbers to change.' },
-      { id: 'cells', title: 'Every figure of every cell', rowLabel: 'build against enemy', view: 'table', columns: cols, rows: longRows,
-        description: 'The owner\'s brief section 10 figures per build and enemy: measured damage, overkill and escapes, derived efficiency, share and relative effectiveness, the grade beside the targets.' },
+      { id: 'owner-table', title: 'The six guns against the owner\'s table', rowLabel: 'gun', view: 'heatmap', rows: ownerRows,
+        columns: enemies.map((e) => ({ key: e, label: e, unit: 'x', provenance: 'derived' as const, higherIsBetter: true,
+          description: `Against ${e}: the gun's removal rate over the median of the six guns' in the same block (plain: the six plain guns; best form: each gun's best form for ${e}); band = grade (brief's bands, hypothesis); target = the owner's grade (TARGET); meets derived (Arc and Beam together).` })),
+        description: `One block per level (${ownerLevels.join(', ')}) and kind: the plain guns, and each gun at its best form for that enemy (the form with the highest removal rate). The stream: the archetype at the wave the game's pace expects for the level, sized by equal threat (the game's threat costs; Juggernaut and Guardian spaced ${SINGLE_GAP} tiles apart at the least) at densities ${plan.panel.densities.join(', ')} times one tower's share of that wave's budget over its duration, on the ${plan.panel.lanes.join(', ')} lanes, ${plan.seeds.length} seed(s). Forms with lanes by their purpose (crowd forms Speed and Spread first, armour and boss forms Power and Speed first). Graded: threat eliminated per second the tower had a target, against the median of the six guns.` },
       { id: 'verdicts', title: 'Verdicts against the owner\'s table', rowLabel: 'level and kind', view: 'table', rows: countRows,
         columns: [
-          { key: 'cells', label: 'cells', provenance: 'derived', description: 'Cells with a target.' },
+          { key: 'cells', label: 'cells', provenance: 'derived', description: 'Cells of the owner-table with a target.' },
           { key: 'meets', label: 'meet', provenance: 'derived' }, { key: 'misses', label: 'miss', provenance: 'derived' },
+          { key: 'missByOne', label: 'miss by one grade', provenance: 'derived' }, { key: 'missByTwo', label: 'miss by two or more', provenance: 'derived' },
           { key: 'noVerdict', label: 'no verdict', provenance: 'derived', description: 'No ratio, or an interval across bands that meet and miss.' },
         ],
-        description: 'How many cells meet, miss or have no verdict, by level and kind.' },
+        description: 'How many owner-table cells meet, miss (by one grade, by two or more) or have no verdict, by level and block. The grades >++ and <- count as ++ and - for the distance.' },
+      { id: 'grades', title: 'How each build shifts its gun\'s profile', rowLabel: 'build', view: 'heatmap', columns: gradeColumns, rows: gradeRows,
+        description: 'Every build (plain and each form, every level): its removal rate relative to the median of the comparable builds in the column (same level and kind), its band; the owner\'s grade of its gun is shown for reference, never judged here (forms may alter it: brief section 13).' },
+      { id: 'cells', title: 'Every figure of every cell', rowLabel: 'build against enemy', view: 'table', columns: cols, rows: longRows,
+        description: 'The owner\'s brief section 10 figures per build and enemy, with their spread over seeds: measured damage, overkill and escapes, derived rate, efficiency, share and relative effectiveness, the grade beside the targets (reference).' },
+      { id: 'saturation', title: 'Where the share of threat eliminated saturates', rowLabel: 'level and kind', view: 'table', rows: satRows,
+        columns: [
+          { key: 'cells', label: 'cells', provenance: 'derived' },
+          { key: 'ceiling', label: 'at the ceiling', provenance: 'derived', description: 'Cells whose build and whose column median both eliminated all the threat (share at least 0.999).' },
+          { key: 'floor', label: 'at the floor', provenance: 'derived', description: 'Cells whose build and whose column median both eliminated none of it (share at most 0.001).' },
+        ],
+        description: 'Why the share is not graded: where most comparable builds clear the stream, its ratios are all about 1.' },
     ],
     notes: plan.notes, scenarios, repro,
   });
+}
+
+/** The representative levels of the owner-table (the six guns): those of them the plan has. */
+export const OWNER_LEVELS = [20, 40];
+const shownGuns = (plan: MatrixPlan<TowerEnemyCell>): WeaponId[] => [...new Set(plan.cells.filter((c) => c.shown).map((c) => c.weapon))];
+/** Grades apart on the scale - ~ + ++ (>++ counts as ++, <- as -). */
+export function gradeDistance(a: string, b: string): number {
+  const idx = (g: string) => ({ '<-': 0, '-': 0, '~': 1, '+': 2, '++': 3, '>++': 3 } as Record<string, number>)[g] ?? 0;
+  return Math.abs(idx(a) - idx(b));
 }
 
 /** The whole matrix in this process (runScenario one run after the other). */

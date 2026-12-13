@@ -41,7 +41,7 @@ export interface CellFigures {
   stat: Record<StatKey, BenchCell>;
 }
 
-export type StatKey = 'share' | 'bodies' | 'effective' | 'overkill' | 'overkillShare' | 'efficiency' | 'escaped' | 'escapedThreat' | 'clear' | 'sheetDps'
+export type StatKey = 'rate' | 'share' | 'bodies' | 'effective' | 'overkill' | 'overkillShare' | 'efficiency' | 'escaped' | 'escapedThreat' | 'clear' | 'sheetDps'
   | 'effectiveDps' | 'switched' | 'lastingShare' | 'areaShare' | 'chainShare' | 'grouping' | 'walkLost';
 
 /** Per seed, `agg` over that seed's runs (null leaves the seed out). */
@@ -131,7 +131,9 @@ export function statCells(samples: readonly RunSample[], seeds: readonly number[
     const d = damageEfficiency({ toHealth: sumOf(runs, (s) => s.tower.health), toShield: sumOf(runs, (s) => s.tower.shield), attempted: sumOf(runs, (s) => s.tower.raw) });
     return d.total.ok ? d.total.value : null;
   };
+  const removed = (x: RunSample) => (basis === 'threat' ? x.tower.threatEliminated : x.tower.kills);
   return {
+    rate: c(sumRatio(removed, (x) => x.tower.firing + x.tower.charging), `${basis === 'threat' ? 'threat' : 'bodies'} the tower eliminated per second it had a target (firing or charging), per seed over its runs`),
     share: c((runs) => mean(runs.map((s) => runShare(s, basis)).filter((x): x is number => x !== null)), `counted in ${basis}`),
     bodies: c(perRun((s) => s.bodies.introduced)),
     effective: c(perRun((s) => s.tower.effective)),
@@ -156,21 +158,26 @@ export function statCells(samples: readonly RunSample[], seeds: readonly number[
  *  matrix bands; null comparables are left out (STATS refuses a median at or below MIN_REFERENCE). */
 export function relative(fig: CellFigures, comparables: readonly (number | null)[], neutral: boolean): RelativeEffectiveness {
   const comps = comparables.filter((x): x is number => x !== null);
-  if (fig.share.mean === null) {
+  const r = fig.stat.rate;
+  if (typeof r.value !== 'number') {
     return relativeEffectiveness(0, [], { bands: MATRIX_BANDS, neutral, minReference: MIN_REFERENCE });
   }
-  return relativeEffectiveness(fig.share.mean, comps, {
+  const lo = r.low ?? null, hi = r.high ?? null;
+  return relativeEffectiveness(r.value, comps, {
     bands: MATRIX_BANDS, neutral, minReference: MIN_REFERENCE,
-    ...(fig.share.low !== null && fig.share.high !== null ? { interval: { low: fig.share.low, high: fig.share.high } } : {}),
+    ...(lo !== null && hi !== null ? { interval: { low: lo, high: hi } } : {}),
   });
 }
 
-/** The relative effectiveness as a cell: the ratio with n, low, high and sd over seeds (the share's per-seed figures
- *  over the same median: STATS' interval of the share, divided by the reference), or no ratio with the reason. */
+/** The graded figure of a cell (the removal rate's mean over seeds), or null. */
+export const gradedOf = (f: CellFigures): number | null => (typeof f.stat.rate.value === 'number' ? f.stat.rate.value : null);
+
+/** The relative effectiveness as a cell: the ratio with n, low, high and sd over seeds (the removal rate's interval
+ *  and spread over seeds, divided by the same median), or no ratio with the reason. */
 export function relativeCell(rel: RelativeEffectiveness, f: CellFigures): BenchCell {
   if (!rel.ratio.ok) return { value: null, n: f.seeds.length, low: null, high: null, sd: null, note: rel.ratio.message };
   const ref = rel.ratio.reference;
-  const sc = f.stat.share;
+  const sc = f.stat.rate;
   const by = (x: number | null | undefined) => (x === null || x === undefined ? null : r6(x / ref));
   return { value: r6(rel.ratio.value), n: f.seeds.length, low: by(sc.low), high: by(sc.high), sd: by(sc.sd), ...(rel.classification?.band ? { band: rel.classification.band } : {}), note: rel.classification?.note ?? '' };
 }

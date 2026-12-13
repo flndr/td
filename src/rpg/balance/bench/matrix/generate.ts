@@ -71,8 +71,21 @@ export function plainKey(weapon: WeaponId, level: number): string {
   return `${weapon}/ranks/root+${items.join('+')}`;
 }
 
-/** The three forms of a gun as build keys (`<weapon>/spec/<form>`: the form's lanes by the game's bots). */
-export const formKeys = (weapon: WeaponId): string[] => PATHS[weapon].map((p) => `${weapon}/spec/${p.id}`);
+/** The lanes this benchmark pushes first for a form, by the purpose its keystone states (its node's `best`): a
+ *  crowd form Speed and Spread first (as the bots), a single-target form (armour, bosses) Power and Speed first.
+ *  This differs from the bots' default (scenario/wish.ts defaultLanes) for the boss forms, which there take Spread
+ *  second (and the Focused Laser first): a choice of this benchmark, written into every key. */
+export function formLanes(weapon: WeaponId, form: string): string {
+  const p = PATHS[weapon].find((x) => x.id === form || x.keystone === form);
+  const best = (WEAPONS[weapon].primary.find((n) => n.id === `p:${weapon}/${p?.keystone}`)?.best ?? '').toLowerCase();
+  return /crowd|swarm|group/.test(best) ? 'speed+spread+power+reach' : 'power+speed+reach+spread';
+}
+
+/** A form as a build key with its lanes written out (`<weapon>/spec/<form>/<lanes>`, formLanes). */
+export const formKey = (weapon: WeaponId, form: string): string => `${weapon}/spec/${form}/${formLanes(weapon, form)}`;
+
+/** The three forms of a gun as build keys (formKey). */
+export const formKeys = (weapon: WeaponId): string[] => PATHS[weapon].map((p) => formKey(weapon, p.id));
 
 /** A readable name of a build key: 'Gunner plain', 'Gunner Gatling (rapid)', '... + Poison: Toxic Wasteland'. */
 export function buildLabel(key: string): string {
@@ -168,6 +181,13 @@ export interface StreamSpec {
   tags?: string[];
 }
 
+/** Single-target columns: the archetypes a single-target gun is meant for (the heavy Juggernaut, the Guardian).
+ *  Their streams are spaced (streamScenario) so that they are not a dense column in disguise. */
+export const SINGLE_TARGET: readonly string[] = ['juggernaut', 'guardian'];
+/** Tiles between two bodies of a single-target column, and the most its stream is stretched (x the wave's duration). */
+export const SINGLE_GAP = 1.5;
+export const SINGLE_STRETCH = 3;
+
 /** How many bodies a stream of `enemy` has at a density: equal threat (count = density x one tower's share of the
  *  wave's threat / the enemy's threat) or equal health (count = the same budget in Grunt health / its health share).
  *  Offspring carry no threat of their own when spawned by hand, so they are always sized by health. */
@@ -185,18 +205,30 @@ export function streamCount(enemy: string, wave: number, density: number, sizing
 export function streamScenario(spec: StreamSpec): BalanceScenario {
   const v = spec.variation;
   const wave = spec.wave ?? waveForLevel(spec.towers[0]?.level ?? 1);
-  const { count, sizedBy } = streamCount(spec.enemy, wave, v.density, spec.sizing);
-  const T = towerShare(wave).seconds;
+  const sized = streamCount(spec.enemy, wave, v.density, spec.sizing);
+  const { sizedBy } = sized;
+  let count = sized.count;
+  let T = towerShare(wave).seconds;
+  // single-target columns: bodies at least SINGLE_GAP tiles apart (a single-target gun meets them one or two at a
+  // time), the stream stretched to at most SINGLE_STRETCH x the wave's duration and the count cut to what fits
+  let spaced = '';
+  if (SINGLE_TARGET.includes(spec.enemy)) {
+    const gap = SINGLE_GAP / Math.max(0.05, fightSpeed(spec.enemy, wave) * v.speed);
+    const fit = Math.max(1, Math.floor((SINGLE_STRETCH * T) / gap) + 1);
+    if (count > fit) { count = fit; }
+    if ((count - 1) * gap > T) T = (count - 1) * gap;
+    spaced = `, spaced at least ${SINGLE_GAP} tiles apart`;
+  }
   const base: Partial<EnemyGroupSpec> = { enemy: spec.enemy, wave };
   if (v.speed !== 1) base.speed = round6(fightSpeed(spec.enemy, wave) * v.speed);
   const groups: EnemyGroupSpec[] = [];
-  if (v.spacing === 'packs' && count >= 5) {
+  if (v.spacing === 'packs' && count >= 5 && !spaced) {
     const packs = Math.floor(count / 5), rest = count % 5;
     const period = round6(T / Math.ceil(count / 5));
     groups.push({ ...base, enemy: spec.enemy, count: 5, every: 0.05, spread: 0.3, repeat: packs, period });
     if (rest) groups.push({ ...base, enemy: spec.enemy, count: rest, every: 0.05, spread: 0.3, at: round6(packs * period) });
   } else {
-    groups.push({ ...base, enemy: spec.enemy, count, every: round6(T / count) });
+    groups.push({ ...base, enemy: spec.enemy, count, every: round6(spaced ? T / Math.max(1, count - 1) : T / count) });
   }
   const towers = spec.towers.map((t) => {
     const at = t.at ?? placementTile(t.build.split('/')[0] as WeaponId, v.lane, v.placement);
@@ -204,7 +236,7 @@ export function streamScenario(spec: StreamSpec): BalanceScenario {
   });
   return {
     id: spec.id,
-    description: spec.description ?? `Matrix: ${towers.map((t) => `${t.build} at level ${t.level ?? 1}`).join(', ')} against ${count} ${spec.enemy} of wave ${wave} (${sizedBy} at density ${v.density}, ${v.spacing}), ${v.lane} lane.`,
+    description: spec.description ?? `Matrix: ${towers.map((t) => `${t.build} at level ${t.level ?? 1}`).join(', ')} against ${count} ${spec.enemy} of wave ${wave} (${sizedBy} at density ${v.density}, ${v.spacing}${spaced}), ${v.lane} lane.`,
     mode: towers.length > 1 ? 'formation' : 'micro',
     tags: spec.tags ?? ['matrix'],
     ...(spec.config && spec.config !== 'production' ? { config: spec.config } : {}),

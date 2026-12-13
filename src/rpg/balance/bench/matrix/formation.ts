@@ -12,7 +12,7 @@ import { ELEMENTS } from '../../../data';
 import type { BalanceScenario } from '../../scenario/types';
 import { mean } from '../../stats';
 import { BENCH_SCHEMA, type BenchCell, type BenchColumn, type BenchmarkResult, type BenchRow, type Repro } from '../types';
-import { bySeed, cellFigures, firstRuns, relativeCell, seedCell, optionsTag, relative, reproOf, samplesByCell, scenarioFileOf, seal } from './cells';
+import { bySeed, cellFigures, gradedOf, firstRuns, relativeCell, seedCell, optionsTag, relative, reproOf, samplesByCell, scenarioFileOf, seal } from './cells';
 import { CARRIERS, ELEMENT_LEVEL } from './element-enemy';
 import { FORMATION_KEYS, GUNS, HAND_FORMATIONS, WILDCARDS, buildLabel, formKeys, formationName, formationScenario, scenarioId, variationTag, variations, waveForLevel } from './generate';
 import { verdict } from './grade';
@@ -41,7 +41,7 @@ export interface FormationOptions extends MatrixCommon {
 export const FORMATION_QUICK: VariationPanel = { lanes: ['straight'], densities: [4, 16], spacings: ['stream'], placements: ['best'], speeds: [1] };
 export const FORMATION_FULL: VariationPanel = { lanes: ['game', 'straight', 'bends'], densities: [4, 16], spacings: ['stream'], placements: ['best'], speeds: [1] };
 /** The element rows' carrier in a formation: the Heavy Artillery (it applies its element to a group). */
-export const FORMATION_CARRIER = 'cannon/spec/heavy';
+export const FORMATION_CARRIER = CARRIERS[1].key;
 
 export interface FormationCell {
   row: string;
@@ -116,7 +116,7 @@ export function assembleFormation(plan: MatrixPlan<FormationCell>, samples: read
   const gk = (c: FormationCell) => `${c.group}|${c.formation}`;
   const groups = new Map<string, number[]>();
   plan.cells.forEach((c, i) => { const k = gk(c); groups.set(k, [...(groups.get(k) ?? []), i]); });
-  const rels = plan.cells.map((c, i) => relative(figs[i], (groups.get(gk(c)) ?? []).map((j) => figs[j].share.mean), c.formation === 'assault'));
+  const rels = plan.cells.map((c, i) => relative(figs[i], (groups.get(gk(c)) ?? []).map((j) => gradedOf(figs[j])), c.formation === 'assault'));
   const repro: Repro[] = [];
   const scenarios: Record<string, BalanceScenario> = {};
   const reproIndex = plan.cells.map((_, i) => {

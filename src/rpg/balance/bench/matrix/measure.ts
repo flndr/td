@@ -40,7 +40,7 @@ export function sampleOf(r: RunResult): RunSample {
       overkill: dmg((x) => x.overkill), armour: dmg((x) => x.armour), protected: dmg((x) => x.protected),
       kills: d((x) => x.kills), attacks: d((x) => x.attacks.performed), successful: d((x) => x.attacks.successful),
       acquired: d((x) => x.targets.acquired), switched: d((x) => x.targets.switched),
-      firing: d((x) => x.time.firing), noTarget: d((x) => x.time.noTarget), seconds: d((x) => x.seconds),
+      firing: d((x) => x.time.firing), charging: d((x) => x.time.charging), noTarget: d((x) => x.time.noTarget), seconds: d((x) => x.seconds),
       missedDamage: d((x) => x.attacks.missedDamage), sheetDps: d((x) => x.sheetDps), threatEliminated: d((x) => x.threatEliminated),
       elementEffective: d((x) => x.bySource.element.effective),
     },

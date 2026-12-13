@@ -17,6 +17,7 @@ import { ELEMENTS } from '../../../data';
 import type { FightEvent, FightEventType, Foe, Stats } from '../../contract';
 import { defineTag } from '../../registry';
 import { CAPS, ELEMENT_LIMITS as LIM, STATUS_RULE, refHit } from '../../rules';
+import { liveRhythm } from '../../../model/band';
 import { CD_SLOTS, ElemState, NC, NE } from './state';
 import { EK, SK, type TelemetryRecorder } from '../../telemetry';
 import type {
@@ -243,7 +244,10 @@ export class ElementCore {
     let applied = 0;
     if (share > 0 && info.buildup > 0) {
       const s = t.sheet.stats, live = t.live;
-      const rate = Math.min(CAPS.rate, Math.max(0.1, (s.rate ?? 1) * live.rate));
+      // the rate the tower really fires at: its gun's rhythm band clamps the live rate (what the band cut became
+      // damage per shot, which live.damage already carries). Dividing by the rate BOUGHT made a gun above its band
+      // (a Gatling: 30 shots a second fired, 63 bought) build 30 a second where every text says 40.
+      const rate = Math.min(CAPS.rate, Math.max(0.1, liveRhythm(s, live.rate).rate));
       const continuous = t.sheet.weapon.directDps?.formula === 'continuous';
       const perAttack = Math.max(1e-9, ((s.damage ?? 0) * live.damage) / (continuous ? rate : 1));
       const worth = (shotDamage > 0 ? shotDamage : amount) / perAttack;

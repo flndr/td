@@ -425,16 +425,20 @@ L.run(C, async () => {
   // a new tower later in a run starts above level 1: spend its points on the lanes, held
   for (let i = 0; i < 4 && (await tw(arc.id)).free > 0; i++) await P.holdEl('.sk-bar', 2600, i);
   await P.tapEl('.rg-c-skl');
-  await P.wait(800);
+  // held still with the top bar's pause (no level-up by fighting while the marks are read); the card stays readable
+  await P.tapEl('button[aria-label="Pause"]');
+  await P.wait(900);
   m = await marks(arc.id);
+  const free = (await tw(arc.id)).free;
   const sk = await P.text('.rg-c-skl');
-  C.expect(arc.w === 'arc' && m && !m.any && m.points === 0 && /Lanes, form, element/i.test(sk) && !(await F(() => document.querySelector('.rg-c-skl').classList.contains('rg-gold'))),
-    `a tower with nothing to spend: no tab on its marks (points ${m && m.points}), Skills plain ("${sk}")`);
+  const goldSk = await F(() => document.querySelector('.rg-c-skl').classList.contains('rg-gold'));
+  C.expect(m && m.points === free, `the marks hold the tower's free points (${m && m.points} = ${free})`);
+  if (free === 0) C.expect(arc.w === 'arc' && !m.any && /Lanes, form, element/i.test(sk) && !goldSk, `a tower with nothing to spend: no tab on its marks, Skills plain ("${sk}")`);
+  else C.fail(`the lanes held took every point of the Arc (${free} left; Skills "${sk}")`);
   await P.shot('card-plain');
   await P.layout('card plain');
 
   // ---------------------------------------------------------------- the setting "The fight waits": the drawer then holds the fight
-  await P.tapEl('button[aria-label="Pause"]');
   await P.tapEl('.rg-pause button:has-text("Settings")', 0, 300);
   const seg = await F(() => [...document.querySelectorAll('.rg-seg[aria-label="While you spend points"] button')].map((b) => `${b.innerText}:${b.getAttribute('aria-checked')}`));
   C.expect(seg.length === 2 && seg[0] === 'The fight goes on:true', `the setting's default is "the fight goes on" (${seg.join(', ')})`);

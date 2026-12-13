@@ -88,63 +88,68 @@ dashes as punctuation, nothing from existing games or films, no balance changes 
 
 ## What the others read: STAGE
 
-Everything is in `src/rpg/live3d/index.ts` (no three.js in it; the main bundle may import it). The chunk is
-`src/rpg/live3d/stage.ts` (three.js, the models), loaded only by `loadStage3()` through `import('./stage')`.
+**Changed on 13 December 2026 (the owner's decision: the whole fight is one 3D scene).** What follows is what STAGE
+gives now. Everything is in `src/rpg/live3d/`; `index.ts` is the small entry without three.js (the main bundle may
+import it); `stage.ts` is the chunk (three.js, the models, `kit.ts`, `still.ts`), loaded by `loadStage3()` or
+`loadTowerKit()` through `import('./stage')`.
 
-Entry (`index.ts`):
+World convention: one tile is one world unit in both ground directions (square tiles), x east, z south (the board's
+y), y up, a tower's foot (its tile centre) at y 0: tile (c, r) has its centre at (c + 0.5, 0, r + 0.5). The kit's
+stretched board mapping is not used, except inside the stills (below), which copy the baked portraits' camera.
 
-- `stageSupported(): boolean`: WebGL 2 present (checked once).
-- `loadStage3(): Promise<Stage>`: loads the chunk and makes the one stage; rejects when no WebGL 2 or the chunk
-  fails to load or start (then: baked pictures, the one message). A second call gives the same stage.
-- `drawCell(g, stage, cell, alpha = 1)`: copies a `Cell` of `stage.canvas` onto the board canvas: sets the transform
-  to identity for the copy and puts it back, multiplies `alpha` into `g.globalAlpha`.
-- `kindKey({ weapon, spec, secondary })`: `'gunner/rapid+arc'`.
+**1. The tower kit** (`loadTowerKit(): Promise<typeof import('./kit')>`; all in `src/rpg/live3d/kit.ts`):
 
-The board's call each frame: `stage.frame(frame: Stage3Frame, towers: Stage3Tower[]): Stage3Result`, after the board
-has every tower's angle and before it draws; copy from `stage.canvas` in the same task.
+- `makeTower(kind: TowerKind): Tower3`, `TowerKind = { weapon, spec /* 'plain' or a head id: headSpec() of
+  src/rpg/art.ts */, secondary /* or null */ }`. Throws when the art has no such weapon. Geometry and materials
+  are shared by every tower of a combination; the handle owns only its groups.
+- `Tower3`: `object` (a THREE.Group: add it to your scene, set its position to the foot), `turn` (the turning
+  group), `base` (the base's group), `barrels`, `ghost`, and
+  `setAim(angle)` radians on the ground, 0 = east (+x), positive toward south (+z): the fight's own angle numbers;
+  `setGrow(g)` 1 to 1.3, about the foot; `setLift(y)` tiles up (selected tower); `setRecoil(d)` tiles back along
+  the aim (head only); `setGhost(alpha | null)` see-through, no shadow; `muzzles(out?)` world positions of the
+  muzzles at the current aim, growth, lift and recoil, in the art's fixed barrel order; `box(out?)` world box of
+  what is drawn (`box.max.y` is the top); `dispose()`.
+- `prepareTowers(kinds)`: builds combinations ahead (at the start of a fight). `buildStats()`: ms, triangles,
+  shadow triangles, meshes per combination. `allKinds()`: all 196 combinations.
+- `makeTowerBases(max = 256): TowerBases`: every tower's base (the same model for all) drawn instanced. Add
+  `bases.object` to the scene root once; call `bases.update(towers)` each frame before rendering; it hides each
+  tower's own base and draws them all in about ten draw calls. A ghost keeps its own.
+- Shadows: each part of a tower (base, turning part) has one shadow mesh of its own on layer `SHADOW_LAYER` (2),
+  drawn only by the sun's shadow camera (the light rig sets the shadow camera's layers to 0 and 2); the drawn
+  meshes cast nothing. Parts smaller than `MIN_CASTER` (0.03 tiles) cast no shadow. Your own meshes on layer 0
+  with `castShadow` still cast as usual.
 
-- `Stage3Frame` is BOARD's own proposal: `{ W, H, dpr, S, ox, oy, zoom, tx, ty, low?, sharp? }`, board canvas
-  device px; a board point (x, y) in tiles lands on `((ox + x*S) * zoom + tx, (oy + y*S) * zoom + ty)`.
-- `Stage3Tower` is BOARD's own proposal: `{ id, weapon, spec, secondary, x, y, aim, grow, lift, recoil, alpha }`
-  (spec as `t.sheet.spec?.id`, the stage applies `headSpec`; `aim` radians on the screen, 0 east, clockwise; `lift`
-  and `recoil` base px; ghost id -1). The head turns to exactly `aim`.
-- `Stage3Result = { slots: Stage3Slot[] /* same order as towers */, shadows: Cell }`.
-- `Cell = { sx, sy, sw, sh /* stage px, whole */, dx, dy, dw, dh /* board canvas px after zoom and pan */ }`.
-  `sw = 0`: nothing to draw.
-- `shadows`: every tower's ground shadow (the ghost's at its alpha) for the whole board canvas, already at zoom and
-  pan, lift not applied: `dx = dy = 0, dw = W, dh = H`. Draw it whole, once, where tower shadows are drawn today.
-- `Stage3Slot = { id, ok, cell, alpha, ax, ay, muzzles, grounds, top }`:
-  - `ok` false: its model could not be built (an error in a model module): draw that one from the baked look.
-    Models are built synchronously the first time a combination is seen (milliseconds; `stage.prepare(kinds)` builds
-    ahead at the start of a fight), so there is no "not yet" state.
-  - `cell`: this tower's colour picture only (its own cell, never a neighbour's pixels), lift and recoil included.
-    Draw it in the standing pass with `drawCell(g, stage, slot.cell, slot.alpha)`.
-  - `ax, ay`: the anchor on the board canvas (lift not included).
-  - `muzzles[b]`, `grounds[b]`, `top`: exactly as `TowerLook.muzzles[f]`, `grounds[f]`, `tops[f]` at the tower's
-    current aim: base device px (zoom 1), growth included, lift and recoil not included; barrel order fixed per
-    combination (the model's own muzzles).
-  - The slot objects and arrays are reused next frame: read them in the same task.
+**2. The light rig and the tone curve** (same module):
 
-Sharpness (the owner's rule "Sharpness only needed when zooming in"): the stage draws at `scale` stage px per board
-canvas px: `scale = 1` when sharp, else `min(1, 2 / dpr)` (at most 2 px a CSS px: at dpr 3 the stage draws 2/3 of
-the board's pixels, at dpr 2 or less nothing changes). `sharp` in the frame forces it; absent, the stage decides
-from `zoom`: sharp once `zoom >= 1.25`, normal again once `zoom <= 1.1` (two thresholds, no flipping). The canvas
-is resized only when that state, the board size, or the space the cells need changes. A tower lands on its board
-pixels at either scale: each cell's camera is placed from the exact fractional anchor, and `dw = sw / scale`,
-`dh = sh / scale` scale the copy back (drawCell does it; with `scale = 1` the copy is 1:1).
+- `addLightRig(scene, renderer, { shadowSize?, softness?, env?, center?, radius?, sunDir? }): LightRig`: the
+  bake's sun (46 degrees high, from the board's north-west, warm white) with a soft PCF shadow map (2048 by
+  default), a sky light (hemisphere), RoomEnvironment reflections at 0.24, the kit's tone curve. `rig.fit(center,
+  radius)` points the shadow at a part of the ground (default the whole 10 x 14 board); `rig.shadowEveryFrame(false)`
+  plus `rig.moved()` draws the shadow map only when something turned or moved; `rig.dispose()`.
+- `useKitTone(renderer, exposure = 0.65)`: the kit's tone curve alone. `sunDirection()`: toward the sun.
+- Sharpness (the owner's rule "Sharpness only needed when zooming in"): `pixelRatioFor(dpr, sharp)` gives at most
+  2 at the normal view and the device's own ratio (up to 3) when sharp; `nextSharp(was, zoom, forced?)` decides
+  sharp with two thresholds (on from zoom 1.25, off at 1.1 or below), so it does not flip. Call
+  `renderer.setPixelRatio` only when the result changes.
 
-Stills for FACES: `stage.portrait(kind: TowerKind, px): Still`, synchronous, one draw, kept per kind and px for
-the visit. `TowerKind = { weapon, spec /* 'plain' or a PATHS id */, secondary }`. `Still = { canvas
-/* its own 2D canvas, px x px, transparent, straight alpha */, w, h, box /* drawn part, shadow excluded */, ring
-/* the base's box */ }`, boxes in px of that canvas. Framed exactly as the baked portraits (`PORTRAIT.win` mapped onto
-the square, head at `yawFor(1, 0.22)`, growth 1, soft ground shadow included), so the manifest's boxes times
-`px / 1536` fit. Throws when it cannot. It does not disturb the board: `frame()` draws everything anew each time.
+**3. Stills for FACES** (unchanged from what FACES built against): `loadStage3(): Promise<Stage>`, then
+`stage.portrait(kind, px): Still`, synchronous, one draw by a small renderer of its own (nobody's scene or canvas is
+touched), kept per kind and px for the visit. `Still = { canvas /* its own 2D canvas, px x px, transparent */, w,
+h, box /* drawn part with the lights' halo, shadow excluded */, ring /* the base's box */ }`, px of that canvas.
+Framed exactly as the baked portraits: the baked pictures' camera, `PORTRAIT.win` on the square, the head at
+`yawFor(1, 0.22)`, growth 1, soft ground shadow at strength 0.62, the lights' halo. Measured at 512 px: the ring
+agrees with the baked base box within 1 px; the drawn box's top and right edges within 1 px. Throws when it cannot.
+`stage.failed` / `stage.onFail(cb)`: the stills' WebGL context was lost. `stage.prepare(kinds)` builds models.
 
-Failure: `stage.failed` (true after a lost WebGL context or a frame that threw) and `stage.onFail(cb)` (called once).
-Then go back to the baked pictures.
+DROPPED (in the code still, doing no harm, not to be built on): `stage.frame()`, `Stage3Frame`, `Stage3Tower`,
+`Stage3Slot`, `Stage3Result`, `Cell`, `drawCell`, `stage.canvas`, and `math.ts` `stageScale`, `packShelves`,
+`projX`, `projY`, `boardToWorld`: the flat board's copies. `frame()` answers every tower with `ok: false`, so a
+board that still calls it draws the baked pictures. `stage.info()` gives only `builds` and the last still's `ms`.
 
-Numbers for the checks: `stage.info()` gives `{ calls, triangles, shadowMaps, ms, towers, width, height, scale,
-builds /* ms per kindKey */ }` of the last frame.
+For the lead (a file STAGE does not own): `vite.rpggame.config.ts` inlines `import('./stage')` of
+`src/rpg/live3d/index.ts` into the game's one `index.html`, so the main file now carries three.js and the models
+(seen in a build: `kitTone` and `createStage` are in index.html). It needs the same treatment as
+`live-engine.js`: build `src/rpg/live3d/stage.ts` apart beside index.html and keep the import relative.
 
 ## What the others read: BOARD
 

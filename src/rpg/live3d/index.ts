@@ -2,12 +2,11 @@
 // This file is the small entry the game's main bundle may import: types, the device check and loadStage3(). It must
 // never import three.js or the models; those live in ./stage.ts, loaded as its own chunk by loadStage3().
 //
-// How the board uses it, in one frame:
-//   const r = stage.frame(frame, towers);   // after the board has every tower's angle, before it draws
-//   ground pass:   drawCell(g, stage, r.shadows)                       (every tower's shadow, once)
-//   standing pass: per tower, in the board's sort order: drawCell(g, stage, r.slots[i].cell, r.slots[i].alpha)
-// The stage's canvas holds the shadows layer and one cell per tower, packed side by side so that neighbouring
-// towers never bleed into each other; drawCell copies a cell to its place on the board canvas.
+// What it gives (concept/docs/next/LIVE3D_BUILD.md, "What the others read: STAGE"): the tower kit and light rig
+// for a 3D scene (loadTowerKit(), ./kit.ts) and stills of a tower for the interface (loadStage3(), portrait()).
+// DROPPED with the owner's decision of 13 December 2026 (one 3D scene for the fight): the flat board's copies
+// (Stage.frame, Stage3Frame, Stage3Tower, Stage3Slot, Stage3Result, Cell, drawCell, Stage.canvas). They stay so
+// that older callers compile; frame() answers ok: false for every tower.
 import type { WeaponId } from '../contract';
 
 /** One combination of models: a gun, its head (headSpec() of src/rpg/art.ts: 'plain' or a PATHS id) and a second

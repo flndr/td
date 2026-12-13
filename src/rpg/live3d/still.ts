@@ -73,6 +73,7 @@ export function portrait(kind: TowerKind, px: number): Still {
     colour.width = px; colour.height = px;
     const cg = colour.getContext('2d', { willReadFrequently: true })!;
     cg.drawImage(renderer.domElement, 0, 0);
+    glow(t.object, px, cg);
     const box = alphaBox(cg.getImageData(0, 0, px, px).data, px, px);
     // the ground shadow (same shadow map), then the colour over it
     camera.layers.set(1);
@@ -90,6 +91,55 @@ export function portrait(kind: TowerKind, px: number): Still {
     return s;
   } finally {
     t.dispose();
+  }
+}
+
+/** art/rpg/render.js TOWER_LOOK.glow: the halo of the light strips, radius in tiles and strength. */
+const GLOW = { r: 0.026, k: 1.1 };
+const unlit = new Map<string, THREE.MeshBasicMaterial>();
+const hidden = new THREE.MeshBasicMaterial({ colorWrite: false });
+/** The light strips' halo, as the baked pictures have it: the glowing parts alone, unlit, made small and drawn
+ *  back large (a soft blur), added over the colour. */
+function glow(obj: THREE.Object3D, px: number, g: CanvasRenderingContext2D): void {
+  if (!rig) return;
+  const { renderer, scene, camera } = rig;
+  const swapped: [THREE.Mesh, THREE.Material | THREE.Material[]][] = [];
+  let any = false;
+  obj.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || m.layers.mask !== 1) return;
+    const mat = m.material as THREE.MeshStandardMaterial;
+    swapped.push([m, m.material]);
+    if (mat.emissive && mat.emissiveIntensity > 0 && mat.emissive.r + mat.emissive.g + mat.emissive.b > 0.01) {
+      let u = unlit.get(mat.uuid);
+      if (!u) { u = new THREE.MeshBasicMaterial({ color: mat.emissive.clone().multiplyScalar(Math.min(1, mat.emissiveIntensity / 3)), toneMapped: false }); unlit.set(mat.uuid, u); }
+      m.material = u; any = true;
+    } else m.material = hidden;
+  });
+  try {
+    if (!any) return;
+    renderer.clear();
+    renderer.render(scene, camera);
+    const sigma = GLOW.r * (px / PORTRAIT_WIN.w);
+    const small = Math.max(4, Math.round(px / Math.max(1, sigma * 1.6)));
+    const half = document.createElement('canvas'); half.width = Math.max(small, Math.round(px / 4)); half.height = half.width;
+    const hg = half.getContext('2d')!;
+    hg.imageSmoothingEnabled = true; hg.imageSmoothingQuality = 'high';
+    hg.drawImage(renderer.domElement, 0, 0, half.width, half.height);
+    const sm = document.createElement('canvas'); sm.width = small; sm.height = small;
+    const sg = sm.getContext('2d')!;
+    sg.imageSmoothingEnabled = true; sg.imageSmoothingQuality = 'high';
+    sg.drawImage(half, 0, 0, small, small);
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    g.globalAlpha = Math.min(1, GLOW.k * 0.75);
+    g.drawImage(sm, 0, 0, px, px);
+    g.globalAlpha = Math.min(1, GLOW.k * 0.35);
+    g.drawImage(half, 0, 0, px, px);
+    g.restore();
+  } finally {
+    for (const [m, mat] of swapped) m.material = mat;
   }
 }
 

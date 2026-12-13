@@ -217,7 +217,7 @@ export function deviceDescription(): string[] {
     `User agent: ${navigator.userAgent}`,
     `Screen: ${screen.width} x ${screen.height} CSS px, window ${window.innerWidth} x ${window.innerHeight}, device pixel ratio ${window.devicePixelRatio}`,
     `WebGL renderer: ${webglRenderer()}`,
-    `Can render (RENDER's check): ${s.ok ? 'yes' : `no: ${s.why ?? ''}`}; WebGL2 ${s.webgl2 ? 'yes' : 'no'}, float targets ${s.floatTargets ? 'yes' : 'no'}, largest texture ${s.maxTexture} px`,
+    `Can render (RENDER's check): ${s.ok ? 'yes' : `no: ${s.why ?? ''}`}; WebGL2 ${s.webgl2 ? 'yes' : 'no'}, float pictures ${s.floatTargets ? '32-bit' : s.ok ? '16-bit (as on iPhones)' : 'none'}, largest texture ${s.maxTexture} px`,
     `Processor cores reported: ${navigator.hardwareConcurrency ?? 'not given'}; device memory reported: ${n.deviceMemory ? `${n.deviceMemory} GB` : 'not given'}`,
   ];
 }

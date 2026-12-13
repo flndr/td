@@ -11,7 +11,49 @@
 import { THREE, CAM, SUN, SIN_E } from './core.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-let renderer, envTex, groundMesh, quadScene, quadCam, quadMat, floatBlend;
+let renderer, envTex, groundMesh, quadScene, quadCam, quadMat, floatBlend, floatRT;
+
+/** Can this context draw into a 32-bit float picture? iPhones and iPads cannot (no EXT_color_buffer_float there):
+ *  they draw into 16-bit float pictures, which every pass below then uses and reads back. Where the 32-bit kind
+ *  works (every machine that bakes) nothing changes. */
+function canDrawFloat32(gl) {
+  if (!gl.getExtension('EXT_color_buffer_float')) return false;
+  const tex = gl.createTexture(), fb = gl.createFramebuffer();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 4, 4, 0, gl.RGBA, gl.FLOAT, null);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindTexture(gl.TEXTURE_2D, null);
+  gl.deleteFramebuffer(fb); gl.deleteTexture(tex);
+  return ok;
+}
+/** True when the renderer works in 16-bit float pictures (see canDrawFloat32). */
+export function usesHalfFloat() { init(); return !floatRT; }
+
+// 16-bit float -> number, as a table (65536 entries, made on first use).
+let halfTab = null;
+function halfTable() {
+  if (halfTab) return halfTab;
+  halfTab = new Float32Array(65536);
+  for (let h = 0; h < 65536; h++) {
+    const sgn = h & 0x8000 ? -1 : 1, e = (h >> 10) & 31, m = h & 1023;
+    halfTab[h] = sgn * (e === 0 ? m * Math.pow(2, -24) : e === 31 ? (m ? NaN : Infinity) : (1 + m / 1024) * Math.pow(2, e - 15));
+  }
+  return halfTab;
+}
+/** Reads a 16-bit float target into `out` (a Float32Array of w * h * 4). */
+function readHalf(rt, w, h, out) {
+  const raw = new Uint16Array(w * h * 4);
+  renderer.readRenderTargetPixels(rt, 0, 0, w, h, raw);
+  const t = halfTable();
+  for (let i = 0; i < raw.length; i++) out[i] = t[raw[i]];
+  return out;
+}
+/** The camera stands this far from the scene's origin. A 16-bit float cannot hold a depth near 80 finely enough
+ *  for the detail pass (steps of 0.06 tiles against a tolerance of 0.035), so there the depth is written from
+ *  this distance on (steps of 0.002 or finer). The detail pass uses depth differences only. */
+const CAM_DIST = 80;
 
 export function init() {
   if (renderer) return renderer;
@@ -24,6 +66,7 @@ export function init() {
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
   renderer.toneMapping = THREE.NoToneMapping;
   floatBlend = !!renderer.getContext().getExtension('EXT_float_blend');
+  floatRT = canDrawFloat32(renderer.getContext()); // binds and unbinds its own texture and framebuffer, before three draws
   const pm = new THREE.PMREMGenerator(renderer);
   envTex = pm.fromScene(new RoomEnvironment(), 0.04).texture;
   const g = new THREE.PlaneGeometry(80, 80);
@@ -82,7 +125,7 @@ export function atBoard(obj, bx, by) { const [x, z] = boardToWorld(bx, by); obj.
 function makeCamera(win) {
   const B = basis();
   const cam = new THREE.OrthographicCamera(win.x0, win.x0 + win.w, -win.z0, -(win.z0 + win.h), 1, 200);
-  cam.position.copy(B.toCam).multiplyScalar(80);
+  cam.position.copy(B.toCam).multiplyScalar(CAM_DIST);
   cam.up.set(0, 1, 0);
   cam.lookAt(0, 0, 0);
   cam.updateMatrixWorld(true);
@@ -142,7 +185,7 @@ function auxMat(src, which) {
   if (!auxCache.has(k)) {
     const fs = which === 'n'
       ? 'varying vec3 vN; varying float vY; varying float vZ; void main(){ vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n; gl_FragColor = vec4(n, vY); }'
-      : `varying vec3 vN; varying float vY; varying float vZ; void main(){ gl_FragColor = vec4(vZ, ${edge.toFixed(3)}, ${wear.toFixed(3)}, ${fade.toFixed(3)}); }`;
+      : `varying vec3 vN; varying float vY; varying float vZ; void main(){ gl_FragColor = vec4(${floatRT ? 'vZ' : `vZ - ${CAM_DIST.toFixed(1)}`}, ${edge.toFixed(3)}, ${wear.toFixed(3)}, ${fade.toFixed(3)}); }`;
     auxCache.set(k, new THREE.ShaderMaterial({ vertexShader: AUX_VS, fragmentShader: fs, side }));
   }
   return auxCache.get(k);
@@ -174,8 +217,8 @@ export function renderSprite(model, win, ppt, opts = {}) {
   const box = new THREE.Box3().setFromObject(model);
   const sph = box.getBoundingSphere(new THREE.Sphere());
   const lights = lightSet(opts.quality ?? 1);
-  const ftype = floatBlend ? THREE.FloatType : THREE.HalfFloatType;
-  const tmp = getRT('tmp', RW, RH, THREE.FloatType);
+  const ftype = floatBlend && floatRT ? THREE.FloatType : THREE.HalfFloatType;
+  const tmp = getRT('tmp', RW, RH, floatRT ? THREE.FloatType : THREE.HalfFloatType);
   const acc = getRT('acc', RW, RH, ftype);
   const sacc = getRT('sacc', RW, RH, ftype);
   const prevClear = renderer.getClearAlpha();
@@ -237,6 +280,7 @@ export function renderSprite(model, win, ppt, opts = {}) {
   const nPass = lights.length + 1;
   // read accumulations (via a float copy when the accumulation is half float)
   const read = (src) => {
+    if (!floatRT) return readHalf(src, RW, RH, new Float32Array(RW * RH * 4));
     let rt = src;
     if (src.texture.type !== THREE.FloatType) {
       renderer.setRenderTarget(tmp); renderer.clear();
@@ -255,7 +299,7 @@ export function renderSprite(model, win, ppt, opts = {}) {
     for (let q = 0; q < meshes.length; q++) meshes[q].material = auxMat(mats[q], which);
     renderer.setRenderTarget(tmp); renderer.clear();
     renderer.render(scene, cam);
-    renderer.readRenderTargetPixels(tmp, 0, 0, RW, RH, buf);
+    if (floatRT) renderer.readRenderTargetPixels(tmp, 0, 0, RW, RH, buf); else readHalf(tmp, RW, RH, buf);
   }
   for (let q = 0; q < meshes.length; q++) meshes[q].material = orig[q];
   scene.remove(model); scene.remove(groundMesh);

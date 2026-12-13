@@ -182,13 +182,13 @@ const VARIANTS: { tag: string; what: string; q: object; ppt?: number; firstOnly?
   { tag: 'at312', what: 'everything as the bake, rendered at the bake\'s own 312 px a tile and drawn down', q: BAKE, ppt: 312 },
 ];
 /** What is rendered, in this order (the software WebGL here is slow: a board set at quality "bake" takes about a
- *  minute). The phone's size in all three qualities for all 28; the smaller and larger size in "phone" and "fast"
- *  for all 28 and in "bake" for a sample of eight (the four heads alone and four with a second weapon). */
+ *  minute). The phone's size in all three qualities for all 28; the smaller and larger size in all three qualities
+ *  for a sample of eight (the four heads alone and four with a second weapon): the differences hardly vary between
+ *  combinations (see perCombination in look.json). */
 const SAMPLE = ['gunner/plain', 'gunner/rapid', 'gunner/heavy', 'gunner/precision', 'gunner/plain+cannon', 'gunner/rapid+plasma', 'gunner/heavy+arc', 'gunner/precision+beam'];
 const BOARD_PLAN: [(typeof SIZES)[number], string, string[]][] = [
   ...QUALITIES.map((q) => [SIZES[1], q, COMBOS] as [(typeof SIZES)[number], string, string[]]),
-  ...(['phone', 'fast'] as const).flatMap((q) => [SIZES[0], SIZES[2]].map((s) => [s, q, COMBOS] as [(typeof SIZES)[number], string, string[]])),
-  ...[SIZES[0], SIZES[2]].map((s) => [s, 'bake', SAMPLE] as [(typeof SIZES)[number], string, string[]]),
+  ...(['phone', 'fast', 'bake'] as const).flatMap((q) => [SIZES[0], SIZES[2]].map((s) => [s, q, SAMPLE] as [(typeof SIZES)[number], string, string[]])),
 ];
 /** Portraits: "phone" (the default) for all 28, "bake" and "fast" for the sample. */
 const PORTRAIT_PLAN: [string, string[]][] = [['phone', COMBOS], ['bake', SAMPLE], ['fast', SAMPLE]];
@@ -785,7 +785,18 @@ const LOOK_TEXT: { summary: string; differences: Difference[]; onThePhone: strin
   differences: [],
   onThePhone: [],
   givenUp: [],
-  pictures: [],
+  pictures: [
+    { file: 'edges-1x.webp', kind: 'board', combo: 'gunner/heavy+arc', f: 1, a: 'baked:gunner/heavy+arc', b: 'pic:heavy+arc.phone', amp: 4, z: 1, title: 'Heavy + Arc, quality phone, 1x' },
+    { file: 'edges-4x.webp', kind: 'board', combo: 'gunner/heavy+arc', f: 1, a: 'baked:gunner/heavy+arc', b: 'pic:heavy+arc.phone', amp: 4, z: 4, title: 'Heavy + Arc, quality phone, enlarged 4x' },
+    { file: 'detail-4x.webp', kind: 'board', combo: 'gunner/heavy+arc', f: 1, a: 'pic:heavy+arc.bake', b: 'pic:heavy+arc.nodetail', amp: 4, z: 4, title: 'What the detail pass adds at the phone\'s size, enlarged 4x', labels: ['device, detail pass on', 'device, detail pass off', 'difference x4'] },
+    { file: 'twice-4x.webp', kind: 'board', combo: 'gunner/heavy+arc', f: 1, a: 'baked:gunner/heavy+arc', b: 'pic:heavy+arc.x2', amp: 4, z: 4, title: 'Rendered at twice the pixels a tile, drawn down, enlarged 4x', labels: ['baked', 'device, 192 px a tile', 'difference x4'] },
+    { file: 'webp-4x.webp', kind: 'board', combo: 'gunner/heavy+arc', f: 1, a: 'baked:gunner/heavy+arc', b: 'pic:heavy+arc.312', amp: 8, z: 4, title: 'The bake\'s own size on the device (no WebP), enlarged 4x', labels: ['baked (WebP)', 'device, 312 px a tile (PNG)', 'difference x8'] },
+    { file: 'fast-1x.webp', kind: 'board', combo: 'gunner/heavy+arc', f: 4, a: 'baked:gunner/heavy+arc', b: 'pic:heavy+arc.fast', amp: 4, z: 1, title: 'Heavy + Arc, quality fast, 1x' },
+    { file: 'fast-4x.webp', kind: 'board', combo: 'gunner/heavy+arc', f: 4, a: 'baked:gunner/heavy+arc', b: 'pic:heavy+arc.fast', amp: 4, z: 4, title: 'Heavy + Arc, quality fast, enlarged 4x' },
+    { file: 'beam-1x.webp', kind: 'board', combo: 'gunner/precision+beam', f: 12, a: 'baked:gunner/precision+beam', b: 'pic:precision+beam.phone', amp: 4, z: 1, title: 'Precision + Beam, quality phone, 1x' },
+    { file: 'plasma-fast-1x.webp', kind: 'board', combo: 'gunner/rapid+plasma', f: 2, a: 'baked:gunner/rapid+plasma', b: 'pic:rapid+plasma.fast', amp: 4, z: 1, title: 'Rapid + Plasma, quality fast, 1x' },
+    { file: 'portrait.webp', kind: 'portrait', combo: 'gunner/heavy+arc', a: '', b: 'pp:gunner/heavy+arc.phone', amp: 4, z: 1, title: 'Portrait, Heavy + Arc, quality phone, 512 px', crop: { x: 40, y: 60, w: 420, h: 330 } },
+  ],
 };
 
 await main();

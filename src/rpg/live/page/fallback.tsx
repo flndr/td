@@ -70,7 +70,7 @@ export function Fallback(): JSX.Element {
 
   useEffect(() => {
     record('fallback', 'When the device cannot render', '', [
-      `RENDER's check on this device: ${s.ok ? 'can render' : `cannot render: ${s.why ?? ''}`} (WebGL2 ${s.webgl2 ? 'yes' : 'no'}, float targets ${s.floatTargets ? 'yes' : 'no'}, largest texture ${s.maxTexture} px)`,
+      `RENDER's check on this device: ${s.ok ? 'can render' : `cannot render: ${s.why ?? ''}`} (WebGL2 ${s.webgl2 ? 'yes' : 'no'}, float pictures ${s.floatTargets ? '32-bit' : s.ok ? '16-bit (as on iPhones)' : 'none'}, largest texture ${s.maxTexture} px)`,
       `The renderer in this visit: ${state}`,
     ]);
   }, [state]);
@@ -81,7 +81,7 @@ export function Fallback(): JSX.Element {
       <div class="lp-kv">
         <span>Can it render (RENDER's check)</span><span>{s.ok ? 'yes' : 'no'}</span>
         <span>WebGL2</span><span>{s.webgl2 ? 'yes' : 'no'}</span>
-        <span>Float render targets</span><span>{s.floatTargets ? 'yes' : 'no'}</span>
+        <span>Float pictures to draw into</span><span>{s.floatTargets ? '32-bit' : s.ok ? '16-bit (as on iPhones)' : 'none'}</span>
         <span>Largest texture</span><span>{s.maxTexture} px</span>
         <span>The renderer in this visit</span><span>{state}</span>
       </div>

@@ -17,7 +17,8 @@ export function setLivePretend(why: string | null): void { pretend = why; }
 
 /**
  * Can this device render at all? The first call makes a throwaway WebGL2 context (a few ms), checks that float
- * render targets work (the kit's renderer accumulates its light passes in them) and gives the context back.
+ * render targets work (the kit's renderer accumulates its light passes in them: 32-bit ones, or 16-bit ones as
+ * on iPhones; `floatTargets` says whether it is the 32-bit kind) and gives the context back.
  * The answer is kept; it does not load the renderer.
  */
 export function liveRenderSupport(): LiveSupport {
@@ -31,10 +32,23 @@ export function liveRenderSupport(): LiveSupport {
     gl = c.getContext('webgl2', { failIfMajorPerformanceCaveat: false });
   } catch { gl = null; }
   if (!gl) return (support = no('this browser gives no WebGL2'));
-  const floatTargets = !!gl.getExtension('EXT_color_buffer_float');
+  // 32-bit float pictures where the device draws into them; iPhones and iPads do not, and the kit's renderer then
+  // works in 16-bit float pictures (art/kit/engine.js, canDrawFloat32). One of the two is needed.
+  const draws = (internal: number, type: number): boolean => {
+    const tex = gl!.createTexture(), fb = gl!.createFramebuffer();
+    gl!.bindTexture(gl!.TEXTURE_2D, tex);
+    gl!.texImage2D(gl!.TEXTURE_2D, 0, internal, 4, 4, 0, gl!.RGBA, type, null);
+    gl!.bindFramebuffer(gl!.FRAMEBUFFER, fb);
+    gl!.framebufferTexture2D(gl!.FRAMEBUFFER, gl!.COLOR_ATTACHMENT0, gl!.TEXTURE_2D, tex, 0);
+    const ok = gl!.checkFramebufferStatus(gl!.FRAMEBUFFER) === gl!.FRAMEBUFFER_COMPLETE;
+    gl!.bindFramebuffer(gl!.FRAMEBUFFER, null); gl!.deleteFramebuffer(fb); gl!.deleteTexture(tex);
+    return ok;
+  };
+  const floatTargets = !!gl.getExtension('EXT_color_buffer_float') && draws(gl.RGBA32F, gl.FLOAT);
+  const halfTargets = floatTargets || ((gl.getExtension('EXT_color_buffer_half_float'), draws(gl.RGBA16F, gl.HALF_FLOAT)));
   const maxTexture = Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || 0;
   gl.getExtension('WEBGL_lose_context')?.loseContext();
-  if (!floatTargets) return (support = no('this device cannot render into float pictures (EXT_color_buffer_float)', true, false, maxTexture));
+  if (!halfTargets) return (support = no('this device cannot render into float pictures, 32-bit or 16-bit', true, false, maxTexture));
   if (maxTexture < 2048) return (support = no('this device allows only small pictures', true, true, maxTexture));
   return (support = { ok: true, why: null, webgl2: true, floatTargets, maxTexture });
 }

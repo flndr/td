@@ -152,6 +152,9 @@ export function SideBySide(): JSX.Element {
   }, [turn]);
 
   const big = pair ? Math.min(3, col / (cellSize(pair.Se).W / pair.dpr)) : 3;
+  // said in every "Made here" place while it is empty, so an empty box always carries its reason
+  const notMade = pair?.device ? null : !s.ok ? `Cannot be made on this device: ${s.why ?? 'no reason given'}.` : job.error ? `Not made: ${job.error}` : 'Being made now…';
+  const Why = (): JSX.Element | null => (notMade ? <p class="lp-warn lp-fine" style={{ margin: '4px 0' }}>{notMade}</p> : null);
   return (
     <Section id="side" n={1} title="Side by side">
       <p class="lp-fine">Pick a combination. Left or top: the baked picture the game ships today. Right or below: the same tower made on this device. Both are reduced to the board's tile size by the board's own drawing code.</p>
@@ -183,7 +186,7 @@ export function SideBySide(): JSX.Element {
       <h3>At board size</h3>
       <div class="lp-pair">
         <div><div class="lp-cap">Baked</div><canvas ref={refs.bS} class="lp-canvas" style={{ width: 'auto' }} /></div>
-        <div><div class="lp-cap">Made here</div><canvas ref={refs.dS} class="lp-canvas" style={{ width: 'auto' }} /></div>
+        <div><div class="lp-cap">Made here</div><Why /><canvas ref={refs.dS} class="lp-canvas" style={{ width: 'auto' }} /></div>
       </div>
       <div class="lp-row">
         <button type="button" class="lp-btn" aria-label="Turn left" onClick={() => setFacing((f) => (f + 15) % 16)}>Turn left</button>
@@ -195,6 +198,7 @@ export function SideBySide(): JSX.Element {
       <div class="lp-cap">Baked</div>
       <canvas ref={refs.bL} class="lp-canvas lp-px" />
       <div class="lp-cap" style={{ marginTop: '6px' }}>Made here</div>
+      <Why />
       <canvas ref={refs.dL} class="lp-canvas lp-px" />
 
       <h3>One over the other</h3>
@@ -212,12 +216,13 @@ export function SideBySide(): JSX.Element {
       <div class="lp-cap" style={{ marginTop: '6px' }}>Baked, 16 facings</div>
       <canvas ref={refs.bF} class="lp-canvas" />
       <div class="lp-cap" style={{ marginTop: '6px' }}>Made here, 16 facings</div>
+      <Why />
       <canvas ref={refs.dF} class="lp-canvas" />
 
       <h3>Portraits</h3>
       <div class="lp-pair">
         <div><div class="lp-cap">Baked, 1536 px</div><canvas ref={refs.bP} class="lp-canvas" /></div>
-        <div><div class="lp-cap">Made here{portraitNote ? `, ${portraitNote}` : ''}</div><canvas ref={refs.dP} class="lp-canvas" /></div>
+        <div><div class="lp-cap">Made here{portraitNote ? `, ${portraitNote}` : ''}</div>{!portraitNote && (!s.ok || job.error) && <Why />}<canvas ref={refs.dP} class="lp-canvas" /></div>
       </div>
     </Section>
   );

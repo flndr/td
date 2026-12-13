@@ -209,10 +209,10 @@ jobs to results in the same order); the commands pass `runBatch` and the cached 
 
 | command | quick | full setting |
 | --- | --- | --- |
-| progress-game | about 10 s (2 games) | FULL_GAME (8 policies x seeds 1 to 5, 40 games) |
-| progress-waves | about 5 s once the games are cached | FULL_WAVES (100 waves x 8 policies x seeds 1 to 3, variants every fifth wave) |
-| progress-economy | a few seconds once the games are cached | FULL_ECONOMY (40 games, 9 buy waves) |
-| progress-threat | about 30 s | FULL_THREAT (24 kinds, 9 formations, 8 defences, seeds 1 to 3) |
+| progress-game | about 10 s (2 games) | 502 s (8 policies x seeds 1 to 5: 40 games, 38 of them played, 2 jobs) |
+| progress-waves | about 5 s once the games are cached | 340 s with the games cached (100 waves x 8 policies x seeds 1 to 3: 2400 wave runs and 2266 variant runs) |
+| progress-economy | a few seconds once the games are cached | 168 s with the games cached (40 games, 9 buy waves: 1044 runs) |
+| progress-threat | about 30 s | 162 s (24 kinds, 9 formations, 8 defences, seeds 1 to 3: 5085 calibration runs) |
 
 ## What it does not do
 

@@ -150,13 +150,13 @@ export function assembleGame(o: GameOptions, records: GameRecord[]): BenchmarkRe
     { key: 'earned', label: 'gold earned', unit: 'gold', f: (r) => r.result.telemetry!.economy.earned.total, better: true },
     { key: 'unspent', label: 'unspent', unit: 'gold', f: (r) => r.result.telemetry!.economy.remaining, better: false },
   ];
-  const cmpCols = metrics.map((m) => col(m.key, `${m.label} vs ${base}`, 'derived', m.unit, `Paired difference over the same seeds (policy minus ${base}), STATS comparePaired.`, m.better));
+  const cmpCols = metrics.map((m) => col(`diff.${m.key}`, `${m.label} vs ${base}`, 'derived', m.unit, `Paired difference over the same seeds (policy minus ${base}), STATS comparePaired.`, m.better));
   const cmpRows: BenchRow[] = o.policies.filter((p) => p !== base).map((p) => {
     const cells: Record<string, BenchValue> = {};
     for (const m of metrics) {
       const a: number[] = [], b: number[] = [];
       for (const s of o.seeds) { const x = of(p).find((r) => r.seed === s), y = of(base).find((r) => r.seed === s); if (x && y) { a.push(m.f(x)); b.push(m.f(y)); } }
-      cells[m.key] = pairedCell(a, b);
+      cells[`diff.${m.key}`] = pairedCell(a, b);
     }
     return { key: p, label: p, cells };
   });

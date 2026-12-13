@@ -44,7 +44,10 @@ export function settingsOf(flags: CommonFlags, name: string, args: readonly stri
   if (!LANES_WITH_PADS.includes(lane)) throw new ArgError(`--lane: ${LANES_WITH_PADS.join(' or ')} (got ${flags.lane})`);
   const time = flags.time ?? 120;
   if (!(time > 0)) throw new ArgError('--time must be above 0');
-  return { seeds: chosen, config: flags.config && flags.config !== 'production' ? loadConfig(flags.config) : null, lane, time, command: `bun scripts/balance.ts ${name}${args.length ? ` ${args.join(' ')}` : ''}` };
+  // The stored command keeps only what changes the answer (not --jobs, --fresh, --out, --json), so the result's hash
+  // is the same however it was run.
+  const kept = args.filter((a) => !/^--(jobs|fresh|out|json)(=|$)/.test(a));
+  return { seeds: chosen, config: flags.config && flags.config !== 'production' ? loadConfig(flags.config) : null, lane, time, command: `bun scripts/balance.ts ${name}${kept.length ? ` ${kept.join(' ')}` : ''}` };
 }
 
 /** Runs jobs with RUNNER's runBatch (detail full, under nice), in order; fails with the first error. */

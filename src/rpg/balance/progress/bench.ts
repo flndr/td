@@ -12,6 +12,9 @@ import { comparePaired, summarise, tInterval } from '../stats';
 export const col = (key: string, label: string, provenance: Provenance, unit = '', description?: string, higherIsBetter?: boolean): BenchColumn =>
   ({ key, label, unit, provenance, ...(description ? { description } : {}), ...(higherIsBetter === undefined ? {} : { higherIsBetter }) });
 
+/** Two decimals, for sentences a person reads. */
+export const r2 = (x: number): number => Math.round(x * 100) / 100;
+
 /** Rounds for storage (six significant decimals, as the telemetry does): equal runs give equal text. */
 export const r6 = (x: number): number => (Number.isFinite(x) ? Math.round(x * 1e6) / 1e6 : x);
 
@@ -21,10 +24,13 @@ export function sampleCell(values: readonly number[], o: { stat?: 'mean' | 'medi
   const s = summarise(values);
   const stat = o.stat ?? 'mean';
   const v = s[stat];
+  // the mean: STATS' t interval; a median, lowest or highest: the range of the sample (lowest to highest)
   const iv = stat === 'mean' && values.length >= 2 ? tInterval(values) : null;
+  const lh = iv ? { low: iv.low === null ? null : r6(iv.low), high: iv.high === null ? null : r6(iv.high) }
+    : values.length >= 2 ? { low: r6(s.min!), high: r6(s.max!) } : {};
   return {
     value: v === null ? null : r6(v), n: s.n,
-    ...(iv ? { low: iv.low === null ? null : r6(iv.low), high: iv.high === null ? null : r6(iv.high) } : {}),
+    ...lh,
     sd: s.sd === null ? null : r6(s.sd),
     ...(o.repro?.length ? { repro: o.repro } : {}),
     ...(o.note ? { note: o.note } : {}),
@@ -39,6 +45,7 @@ export function pairedCell(a: readonly number[], b: readonly number[], o: { repr
   return {
     value: c.difference === null ? null : r6(c.difference), n: a.length,
     low: c.interval.low === null ? null : r6(c.interval.low), high: c.interval.high === null ? null : r6(c.interval.high),
+    sd: c.differences?.sd === null || c.differences?.sd === undefined ? null : r6(c.differences.sd),
     verdict: c.verdict,
     ...(o.repro?.length ? { repro: o.repro } : {}),
   };

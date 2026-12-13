@@ -29,6 +29,8 @@ export interface Thresholds {
   /** strong.gold: share of the gold earned that sits unspent, and for how many waves in a row. */
   goldBankShare: number;
   goldRun: number;
+  /** strong.gold: gold in hand as a multiple of the next tower's price. */
+  goldHandPrices: number;
   /** strong.boss: how many ordinary waves before a boss wave make its comparison. */
   bossWindow: number;
   /** strong.persistent: share of a build's damage from damage over time and zones, with strength, and alone. */
@@ -65,7 +67,8 @@ export interface ColumnAliases {
   intended: string[];
   /** The same, in a neutral or unrelated scenario (the brief's "above 200% in neutral scenarios"). */
   neutral: string[];
-  /** Wave difficulty, higher is harder (escaped share, gate lost ...). */
+  /** Wave difficulty, higher is harder (escaped share, gate lost ...). A column `difficulty` is read first, then
+   *  `easier`, then these. 'gate' units are read as a share of the game's full gate. */
   harder: string[];
   /** Wave difficulty, higher is easier (eliminated share ...): read as 1 minus the share. */
   easier: string[];
@@ -76,6 +79,9 @@ export interface ColumnAliases {
   bank: string[];
   earned: string[];
   bankShare: string[];
+  /** Gold in hand and the next tower's price (per series: `<policy>.hand`, `<policy>.price`). */
+  hand: string[];
+  price: string[];
   /** Share of a build's damage from damage over time and zones. */
   lastingShare: string[];
   /** Share of attacks (or time) with a mechanic working; triggers counted. */
@@ -118,6 +124,7 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
   immobileShare: 0.9,
   goldBankShare: 0.5,
   goldRun: 3,
+  goldHandPrices: 3,
   bossWindow: 5,
   lastingShare: 0.6,
   lastingAlone: 0.85,
@@ -137,13 +144,15 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
     relative: ['relative', 'rel', 'relativeEffectiveness', 'vsMedian', 'effectiveness', 'ratio'],
     intended: ['intended', 'relIntended', 'relativeIntended', 'own', 'intendedRelative'],
     neutral: ['neutral', 'unrelated', 'relNeutral', 'relativeNeutral', 'neutralRelative', 'relUnrelated', 'grunt'],
-    harder: ['difficulty', 'escapedShare', 'threatEscapedShare', 'leakShare', 'gateLostShare'],
+    harder: ['difficulty', 'escapedShare', 'threatEscapedShare', 'leakShare', 'gateLostShare', 'lostAll', 'gateLost'],
     easier: ['eliminatedShare', 'threatEliminatedShare', 'clearedShare', 'share'],
     gameThreat: ['gameThreat', 'game', 'threat', 'cost', 'threatCost'],
     measuredThreat: ['measuredThreat', 'measured', 'suggested', 'suggestedThreat', 'calibrated'],
     bank: ['bank', 'unspent', 'goldBanked', 'goldUnspent', 'surplus'],
     earned: ['earned', 'goldEarned', 'income'],
-    bankShare: ['bankShare', 'unspentShare', 'surplusShare'],
+    bankShare: ['bankShare', 'unspentShare', 'surplusShare', 'endShare'],
+    hand: ['hand', 'inHand'],
+    price: ['price', 'nextPrice', 'nextTower'],
     lastingShare: ['lastingShare', 'persistentShare', 'dotZoneShare', 'lastingDamageShare'],
     triggerShare: ['triggerShare', 'procShare', 'uptime', 'triggerRate', 'activeShare', 'statusUptime'],
     triggers: ['triggers', 'procs', 'triggered'],
@@ -178,6 +187,7 @@ export const THRESHOLD_NOTES: Readonly<Record<Exclude<keyof Thresholds, 'columns
   immobileShare: { source: 'hypothesis', text: 'Section 14.3 "enemies must always retain the ability to progress"; the share is a framework choice.' },
   goldBankShare: { source: 'framework', text: 'Section 16.3 "resource surplus" gives no number.' },
   goldRun: { source: 'framework', text: 'A surplus that lasts, not one wave\'s saving.' },
+  goldHandPrices: { source: 'framework', text: 'Gold for three further towers held for several waves: nothing left to buy.' },
   bossWindow: { source: 'framework', text: 'The ordinary waves a boss wave is set against.' },
   lastingShare: { source: 'framework', text: 'Section 18.1 "excessive persistent damage" gives no number.' },
   lastingAlone: { source: 'framework', text: 'Without a strength figure, only an extreme share is noted.' },

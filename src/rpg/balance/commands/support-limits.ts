@@ -17,7 +17,7 @@ export const command: BalanceCommand = {
 
 For each support case, runs its defence with 0 to ${MAX_COPIES} copies of the support tower on the same seeds and
 prints the curve: what each copy adds, and whether a later copy adds clearly more than the one before it
-(increasing returns, the sign of multiplicative synergy). Then runs the defence with 1 and ${MAX_COPIES} copies again
+(increasing returns, the sign of multiplicative synergy). Then runs the defence with 0, 1 and ${MAX_COPIES} copies again
 with a read-only observer that follows every enemy's distance along the lane every 0.1 s, and prints the longest
 time any enemy went without progress (permanent immobilisation would show as stalls as long as the run).
 Writes balance/out/bench/support.limits/<id>.json.

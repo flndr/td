@@ -11,7 +11,7 @@
 // Browser-safe: no files, no processes.
 import { ARCHETYPE_IDS, OFFSPRING_IDS, PATHS, WEAPON_IDS, type ArchetypeId, type EnemyId, type WeaponId } from '../../../contract';
 import { WEAPONS } from '../../../data';
-import { ARCHETYPES, FORMATIONS, OFFSPRING, SCRIPT, SWARM_PACK, type WaveFormation } from '../../../data/waves';
+import { ARCHETYPES, FORMATIONS, LIMITS as WAVE_LIMITS, OFFSPRING, SCRIPT, SWARM_PACK, type WaveFormation } from '../../../data/waves';
 import { createTestFight } from '../../../sim/fight';
 import { PACE, expectedTowers } from '../../../sim/rules';
 import { budget, waveDuration } from '../../../sim/waves/generate';
@@ -227,13 +227,14 @@ export interface HandFormation {
   parts: { archetype: ArchetypeId; bodies: number }[];
   groupSize: number;
   interval: number;
-  pause: number;
+  /** Spawn time as a share of the wave's duration (as the game's formations). */
+  length: number;
 }
 export const HAND_FORMATIONS: readonly HandFormation[] = [
-  { id: 'dense-swarm', name: 'Dense swarm', question: 'Swarm packed tighter than the Flood: does area damage pay?', parts: [{ archetype: 'swarm', bodies: 1 }], groupSize: 24, interval: 0.02, pause: 0.6 },
-  { id: 'tanks-medics', name: 'Tanks with medics', question: 'Juggernauts healed by Medics walking among them.', parts: [{ archetype: 'juggernaut', bodies: 3 }, { archetype: 'medic', bodies: 1 }], groupSize: 4, interval: 0.6, pause: 4 },
-  { id: 'bulwarks-guardian', name: 'Bulwarks with a guardian', question: 'Armoured Bulwarks under one Guardian\'s protection.', parts: [{ archetype: 'bulwark', bodies: 4 }, { archetype: 'guardian', bodies: 1 }], groupSize: 5, interval: 0.4, pause: 5 },
-  { id: 'carriers', name: 'Carriers', question: 'Carriers that release ten Drones each where they die.', parts: [{ archetype: 'carrier', bodies: 1 }], groupSize: 3, interval: 1, pause: 3 },
+  { id: 'dense-swarm', name: 'Dense swarm', question: 'Swarm packed tighter than the Flood: does area damage pay?', parts: [{ archetype: 'swarm', bodies: 1 }], groupSize: 24, interval: 0.02, length: 0.3 },
+  { id: 'tanks-medics', name: 'Tanks with medics', question: 'Juggernauts healed by Medics walking among them.', parts: [{ archetype: 'juggernaut', bodies: 3 }, { archetype: 'medic', bodies: 1 }], groupSize: 4, interval: 0.6, length: 1.2 },
+  { id: 'bulwarks-guardian', name: 'Bulwarks with a guardian', question: 'Armoured Bulwarks under one Guardian\'s protection.', parts: [{ archetype: 'bulwark', bodies: 4 }, { archetype: 'guardian', bodies: 1 }], groupSize: 5, interval: 0.4, length: 1.2 },
+  { id: 'carriers', name: 'Carriers', question: 'Carriers that release ten Drones each where they die.', parts: [{ archetype: 'carrier', bodies: 1 }], groupSize: 3, interval: 1, length: 1 },
 ];
 export const HAND_FORMATION_IDS = HAND_FORMATIONS.map((f) => f.id);
 
@@ -256,19 +257,20 @@ interface Body { enemy: ArchetypeId; t: number }
 
 /** The bodies of a formation at a density: a threat budget of `density` x one tower's share of the wave's threat,
  *  divided by the formation's synergy (the wave generator buys fewer bodies for parts that help each other), split by
- *  the parts' threat shares (a game formation) or body ratios (a hand-made one); laid out in groups of the
- *  formation's group size (a Swarm body takes 1/SWARM_PACK of a place), its interval between bodies and pause
- *  between groups (both times `spacing`), in its order: 'lead' one part after the other (with its gapBefore),
- *  'interleave' groups taking parts in turn, 'mixed' and 'escort' every group holding every part in proportion. */
+ *  the parts' threat shares (a game formation) or body ratios (a hand-made one). They are laid out by the wave
+ *  generator's own rule (src/rpg/sim/waves/generate.ts): 'lead' and 'mixed' one part after the other, 'interleave'
+ *  and 'escort' the parts merged in proportion; packs of the formation's group size (a Swarm body takes
+ *  1/SWARM_PACK of a place); the whole fitted into `length` x the wave's duration x `spacing` seconds (the interval
+ *  shortened if it must be, never below 1 / spawnsPerSecond; the pauses fill the rest, never below minPause), with
+ *  its gapBefore. So a higher density sends more bodies in the same time, as a bigger wave does. */
 export function formationBodies(id: string, wave: number, density: number, spacing = 1): Body[] {
   const B = density * towerShare(wave).threat;
   const game = (FORMATIONS as Record<string, WaveFormation>)[id];
   const hand = HAND_FORMATIONS.find((f) => f.id === id);
   if (!game && !hand) throw new Error(`no formation '${id}' (${FORMATION_KEYS.join(', ')})`);
-  // bodies per part
   let parts: { enemy: ArchetypeId; n: number }[];
   let order: WaveFormation['order'];
-  let groupSize: number, interval: number, pause: number;
+  let groupSize: number, interval0: number, length: number;
   let gapBefore: Partial<Record<ArchetypeId, number>> = {};
   if (game) {
     const wild = [...(WILDCARDS[id] ?? ['grunt'])];
@@ -278,54 +280,52 @@ export function formationBodies(id: string, wave: number, density: number, spaci
       const enemy = p.archetype === '*' ? wild[wi++ % wild.length] : p.archetype;
       return { enemy, n: Math.max(1, Math.round((budgetAll * p.share) / unitThreat(enemy))) };
     });
-    order = game.order; groupSize = game.groupSize; interval = game.interval; pause = game.pause; gapBefore = game.gapBefore ?? {};
+    order = game.order; groupSize = game.groupSize; interval0 = game.interval; length = game.length; gapBefore = game.gapBefore ?? {};
   } else {
     const h = hand!;
     const perUnit = h.parts.reduce((a, p) => a + p.bodies * unitThreat(p.archetype), 0);
     const units = Math.max(1, Math.round(B / perUnit));
     parts = h.parts.map((p) => ({ enemy: p.archetype, n: units * p.bodies }));
-    order = 'mixed'; groupSize = h.groupSize; interval = h.interval; pause = h.pause;
+    order = 'escort'; groupSize = h.groupSize; interval0 = h.interval; length = h.length;
   }
-  interval *= spacing; pause *= spacing;
   const place = (e: ArchetypeId) => (e === 'swarm' ? 1 / SWARM_PACK : 1);
-  // the sequence of bodies, then their times
-  const seq: ArchetypeId[] = [];
-  const left = parts.map((p) => p.n);
-  const total = left.reduce((a, b) => a + b, 0);
-  if (order === 'lead') {
+  // the order of the bodies
+  let seq: ArchetypeId[] = [];
+  if (order === 'lead' || order === 'mixed') {
     parts.forEach((p) => { for (let i = 0; i < p.n; i++) seq.push(p.enemy); });
-  } else if (order === 'interleave') {
-    let k = 0;
-    while (seq.length < total) {
-      const i = k++ % parts.length;
-      let room = groupSize;
-      while (left[i] > 0 && room >= place(parts[i].enemy) - 1e-9) { seq.push(parts[i].enemy); left[i]--; room -= place(parts[i].enemy); }
-      if (left.every((x) => x === 0)) break;
-    }
   } else {
-    // mixed and escort: every body in proportion (largest remainder first, ties to the earlier part)
-    const done = parts.map(() => 0);
-    for (let k = 0; k < total; k++) {
-      let best = -1, score = -Infinity;
-      parts.forEach((p, i) => {
-        if (done[i] >= p.n) return;
-        const s = (k + 1) * (p.n / total) - done[i];
-        if (s > score + 1e-12) { score = s; best = i; }
-      });
-      seq.push(parts[best].enemy);
-      done[best]++;
+    const L = parts.map((p) => p.n), tot = L.reduce((a, b) => a + b, 0), idx = L.map(() => 0), acc = L.map(() => 0);
+    seq = [];
+    for (let k = 0; k < tot; k++) {
+      let best = -1, bv = -Infinity;
+      L.forEach((n, j) => { if (idx[j] >= n) return; acc[j] += n; if (acc[j] > bv) { bv = acc[j]; best = j; } });
+      acc[best] -= tot; idx[best]++; seq.push(parts[best].enemy);
     }
   }
+  // packs, then the times
+  const packs: ArchetypeId[][] = [];
+  let cur: ArchetypeId[] = [], wt = 0;
+  for (const e of seq) { cur.push(e); wt += place(e); if (wt >= groupSize - 1e-9) { packs.push(cur); cur = []; wt = 0; } }
+  if (cur.length) packs.push(cur);
+  const intra = packs.reduce((a, p) => a + p.length - 1, 0);
+  const T = length * towerShare(wave).seconds * spacing;
+  let gapExtra = 0;
+  for (const [a, g] of Object.entries(gapBefore)) if (seq.includes(a as ArchetypeId)) gapExtra += g as number;
+  let interval = interval0;
+  if (intra * interval + (packs.length - 1) * WAVE_LIMITS.minPause + gapExtra > T) interval = Math.max(1 / WAVE_LIMITS.spawnsPerSecond, (T - (packs.length - 1) * WAVE_LIMITS.minPause - gapExtra) / Math.max(1, intra));
+  const pause = packs.length > 1 ? Math.max(WAVE_LIMITS.minPause, (T - intra * interval - gapExtra) / (packs.length - 1)) : 0;
   const out: Body[] = [];
-  let t = 0, room = groupSize, prev: ArchetypeId | null = null;
-  for (const e of seq) {
-    if (prev !== null && prev !== e && gapBefore[e]) { t += gapBefore[e]!; room = groupSize; }
-    else if (room < place(e) - 1e-9) { t += pause; room = groupSize; }
-    else if (prev !== null) t += interval * place(e);
-    out.push({ enemy: e, t: round6(t) });
-    room -= place(e);
-    prev = e;
-  }
+  let t = 0, last: ArchetypeId | null = null;
+  packs.forEach((p, k) => {
+    if (k > 0) t += pause;
+    p.forEach((e, j) => {
+      const gap = gapBefore[e];
+      if (gap && last && last !== e && !(last in gapBefore)) t += gap;
+      if (j > 0) t += interval;
+      out.push({ enemy: e, t: Math.round(t * 1000) / 1000 });
+      last = e;
+    });
+  });
   return out;
 }
 
@@ -356,7 +356,7 @@ export interface FormationScenarioSpec {
 }
 
 /** Towers against a formation (game or hand-made) at the paced wave of the first tower's level. `spacing` of the
- *  variation: 'stream' is the formation's own timing, 'packs' halves its intervals and pauses (denser). */
+ *  variation: 'stream' is the formation's own timing, 'packs' fits it into half the time (denser). */
 export function formationScenario(spec: FormationScenarioSpec): BalanceScenario {
   const v = spec.variation;
   const wave = spec.wave ?? waveForLevel(spec.towers[0]?.level ?? 1);

@@ -13,7 +13,7 @@ import type { BatchJob } from '../run/batch';
 import type { RunResult } from '../run/types';
 import type { BalanceScenario } from '../scenario/types';
 import { LANE_TILES } from '../../sim/waves/generate';
-import { col, finish, laneWalked, pairedCell, r6, ReproList, sampleCell, shareEliminated } from './bench';
+import { col, finish, laneWalked, pairedCell, r2, r6, ReproList, sampleCell, shareEliminated } from './bench';
 import { boardTowers, VARIANT_TEXT, VARIANTS, type Variant } from './board';
 import { BRIEF_KINDS, waveFacts, type WaveFacts } from './kinds';
 import { policySlug } from './record';
@@ -26,6 +26,8 @@ export interface WavesOptions extends ProgressCommon {
   /** Variants to run (base always); on the waves of `sensitivityWaves` only (default: every measured wave). */
   variants: Variant[];
   sensitivityWaves?: number[];
+  /** The games' last wave (default: the highest measured wave). */
+  toWave?: number;
 }
 
 /** The wave scenario of one board (a policy's, on one seed) for one variant, or null when the variant changes
@@ -55,7 +57,7 @@ export async function progressWaves(o: WavesOptions, games: GamePlayer, run: Job
   const sens = new Set(o.sensitivityWaves ?? waves);
   const maxWave = Math.max(...waves);
   const records: GameRecord[] = [];
-  for (const policy of o.policies) for (const seed of o.seeds) records.push(await games(policy, seed, Math.min(100, maxWave)));
+  for (const policy of o.policies) for (const seed of o.seeds) records.push(await games(policy, seed, o.toWave ?? Math.min(100, maxWave)));
 
   const jobs: BatchJob[] = [];
   const meta: { wave: number; policy: string; seed: number; variant: Variant; record: GameRecord }[] = [];
@@ -94,9 +96,9 @@ function assembleWaves(o: WavesOptions, waves: number[], records: GameRecord[], 
   // the curve
   const curveCols = [
     col('kind', 'kind', 'derived', '', "The owner's brief's kind (15.2) mapped from the game's own kind by PROGRESS's rule (PROGRESS.md)."),
-    col('gameKind', 'game kind', 'target', '', "The kind the game's wave generator gave the wave."),
-    col('formation', 'formation', 'target', '', "The wave's formation (and boss) in the game's data."),
-    col('threat', 'threat', 'target', 'threat', 'Threat the generator spent on the wave (campaignWave(n).threat).'),
+    col('gameKind', 'game kind', 'game', '', "The kind the game's wave generator gave the wave."),
+    col('formation', 'formation', 'game', '', "The wave's formation (and boss) in the game's data."),
+    col('threat', 'threat', 'game', 'threat', 'Threat the generator spent on the wave (campaignWave(n).threat).'),
     col('defences', 'defences', 'measured', '', 'Boards measured: policies x seeds whose game reached the wave.'),
     col('share', 'threat eliminated', 'measured', '%', 'Share of the threat introduced that was eliminated (mean over the defences; 10.4).', true),
     col('shareMin', 'lowest', 'measured', '%', 'The lowest share of any defence.', true),
@@ -222,8 +224,8 @@ function assembleWaves(o: WavesOptions, waves: number[], records: GameRecord[], 
   const summary = [
     `Measured ${waves.length} campaign wave(s) (${waves[0]} to ${waves[waves.length - 1]}) against the boards of ${o.policies.length} policies on seed(s) ${seedsTxt}: ${runs.filter((r) => r.variant === 'base').length} wave runs and ${runs.filter((r) => r.variant !== 'base').length} variant runs.`,
     `${fullyHeld} of the ${waves.length} waves were held by every board with no enemy escaping.`,
-    hardest.length ? `The most gate lost (mean over the boards): ${hardest.map((w) => `wave ${w} (${facts.get(w)!.kind}${facts.get(w)!.boss ? `, ${facts.get(w)!.boss}` : ''}) ${r6(perWave.get(w)!.gate)}`).join('; ')}.` : 'No board lost gate on any measured wave.',
-    furthest ? `Enemies got furthest along the lane on wave ${furthest} (mean ${r6(100 * perWave.get(furthest)!.walked)}% of the lane).` : '',
+    hardest.length ? `The most gate lost (mean over the boards): ${hardest.map((w) => `wave ${w} (${facts.get(w)!.kind}${facts.get(w)!.boss ? `, ${facts.get(w)!.boss}` : ''}) ${r2(perWave.get(w)!.gate)}`).join('; ')}.` : 'No board lost gate on any measured wave.',
+    furthest ? `Enemies got furthest along the lane on wave ${furthest} (mean ${r2(100 * perWave.get(furthest)!.walked)}% of the lane).` : '',
   ].filter(Boolean).join(' ');
 
   const notes = [

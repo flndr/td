@@ -7,7 +7,7 @@
 // that kills everything long before the gate. They say nothing about the campaign's difficulty.
 //
 // Browser-safe.
-import type { Composition, SupportCase, SynergyPair, DefenceTower } from './types';
+import type { Composition, CompositionRef, SupportCase, SynergyPair, DefenceTower } from './types';
 
 /** The level of every stored tower: at 24 a support tower has six element points, enough for its branch's first
  *  mechanic (Attraction Wave, Contamination Transfer ...) with the attributes before it, not for a keystone (the
@@ -65,7 +65,12 @@ export const COMPOSITIONS: readonly Composition[] = [
   },
 ];
 
-export function composition(id: string): Composition {
+/** The id of a composition reference. */
+export const compId = (ref: CompositionRef): string => (typeof ref === 'string' ? ref : ref.id);
+
+export function composition(ref: CompositionRef): Composition {
+  if (typeof ref !== 'string') return ref;
+  const id = ref;
   const c = COMPOSITIONS.find((x) => x.id === id);
   if (!c) throw new Error(`no enemy composition '${id}' (${COMPOSITIONS.map((x) => x.id).join(', ')})`);
   return c;

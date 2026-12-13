@@ -4,7 +4,7 @@
 // speed and threat are the game's own at the given wave.
 //
 // Browser-safe: no files, no processes.
-import { PACE } from '../../../sim/rules';
+import { PACE, expectedTowers } from '../../../sim/rules';
 import type { BalanceScenario, EnemyGroupSpec, LaneShape, TowerSpec } from '../../scenario/types';
 
 /** One situation: hand-made groups on a lane, or campaign waves. */
@@ -89,9 +89,21 @@ export function paceWave(level: number): number {
   return PACE[PACE.length - 1][0];
 }
 
+/** The wave the hand-made densities were chosen at (one tower at level 20 meets wave 25). */
+export const REFERENCE_WAVE = 25;
+
+/** How many of a situation's enemies one scenario sends: the counts were chosen for one tower at the reference wave;
+ *  at another wave they follow the game's own expected number of towers (rules.ts expectedTowers), so one tower
+ *  keeps meeting about its share of the pressure: counts x expectedTowers(25) / expectedTowers(wave). `towers`
+ *  multiplies it for a defence of several towers' worth. */
+export function densityAt(wave: number, towers = 1): number {
+  return (towers * expectedTowers(REFERENCE_WAVE)) / expectedTowers(wave);
+}
+
 /** A scenario of the situation at a wave with a defence. Stops after the situation's time (or its waves) with the
- *  gate held (stop.defeat false), so every alternative is measured over the same stretch. */
-export function situationScenario(id: string, sit: Situation, wave: number, towers: TowerSpec[], description: string): BalanceScenario {
+ *  gate held (stop.defeat false), so every alternative is measured over the same stretch. Hand-made counts are
+ *  scaled by `density` (default densityAt(wave)) with the same spawning window. */
+export function situationScenario(id: string, sit: Situation, wave: number, towers: TowerSpec[], description: string, density = densityAt(wave)): BalanceScenario {
   const s: BalanceScenario = {
     id,
     description,
@@ -104,12 +116,20 @@ export function situationScenario(id: string, sit: Situation, wave: number, towe
     s.stop = { defeat: false, time: 600 };
   } else {
     s.wave = wave;
-    s.enemies = (sit.groups ?? []).map((g) => ({ ...g }));
+    s.enemies = (sit.groups ?? []).map((g) => {
+      const count = g.count ?? 1;
+      const n = Math.max(1, Math.round(count * density));
+      const out: EnemyGroupSpec = { ...g, count: n };
+      if (n !== count && count > 1) out.every = round3(((g.every ?? 1) * (count - 1)) / Math.max(1, n - 1));
+      return out;
+    });
     s.stop = { time: sit.time ?? 60, defeat: false };
     if (sit.lane) s.board = { lane: sit.lane };
   }
   return s;
 }
+
+const round3 = (x: number) => Math.round(x * 1000) / 1000;
 
 /** The intended situations of a `best` chip of a form or synergy ("Crowds", "Armour", "Bosses", "One big enemy",
  *  "Swarms", "Tough groups", "Lines" ...). Our reading of the chip, marked a hypothesis wherever it is shown. */

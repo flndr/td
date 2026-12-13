@@ -17,9 +17,9 @@ function headlines(r: BenchmarkResult): TableHeadline[] {
       table: t.id, title: t.title, rows: t.rows.length, meets, misses,
       columns: t.columns.filter(isMeasuredColumn).map((c) => {
         const vals = t.rows.map((row) => numberOf(row.cells[c.key])).filter((x): x is number => x !== null);
-        const mean = vals.length ? Number((vals.reduce((a, b) => a + b, 0) / vals.length).toPrecision(6)) : null;
-        return { key: c.key, label: c.label, provenance: c.provenance, unit: c.unit ?? '', cells: vals.length, mean };
-      }),
+        const mean = vals.length ? Number((vals.reduce((a, b) => a + b, 0) / vals.length).toPrecision(5)) : null;
+        return { key: c.key, mean, cells: vals.length };
+      }).filter((c) => c.cells > 0),
     };
   });
 }
@@ -33,6 +33,13 @@ export function historyEntry(b: ReportBundle, date: string, bundle = ''): Histor
     results: b.results.map((r) => ({ kind: r.kind, id: r.id, hash: r.hash, runs: r.runs, seeds: r.seeds.length, tables: headlines(r) })),
     findings: b.findings ? { total: b.findings.list.length, bySeverity: Object.fromEntries(findingCounts(b.findings.list)), ids: b.findings.list.map((f) => f.id).sort() } : null,
   };
+}
+
+/** An entry as the text of its file: one line per benchmark, so that a change shows as a changed line. */
+export function historyText(e: HistoryEntry): string {
+  const { results, ...head } = e;
+  const top = JSON.stringify(head, null, 1).replace(/\n}$/, '');
+  return `${top},\n "results": [\n${results.map((r) => `  ${JSON.stringify(r)}`).join(',\n')}\n ]\n}\n`;
 }
 
 /** The file name of an entry: date, then the bundle's hash start, so that two runs on one day do not collide. */
@@ -67,7 +74,7 @@ export function compareHistory(a: HistoryEntry, b: HistoryEntry): string[] {
       const parts: string[] = [];
       for (const cb of tb.columns) {
         const ca = ta.columns.find((c) => c.key === cb.key);
-        if (ca && ca.mean !== cb.mean) parts.push(`${cb.label} mean ${ca.mean === null ? 'none' : fmtNumber(ca.mean, cb.unit)} to ${cb.mean === null ? 'none' : fmtNumber(cb.mean, cb.unit)}`);
+        if (ca && ca.mean !== cb.mean) parts.push(`${cb.key} mean ${ca.mean === null ? 'none' : fmtNumber(ca.mean)} to ${cb.mean === null ? 'none' : fmtNumber(cb.mean)}`);
       }
       if (ta.meets !== tb.meets || ta.misses !== tb.misses) parts.push(`meets target ${ta.meets} to ${tb.meets}, misses ${ta.misses} to ${tb.misses}`);
       out.push(`changed: ${k} ${tb.table}${parts.length ? `: ${parts.join('; ')}` : ' (the figures behind the means changed)'}`);

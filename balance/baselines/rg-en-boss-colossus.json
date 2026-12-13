@@ -1,0 +1,418 @@
+{
+  "format": "bfg-regress-baseline",
+  "version": 1,
+  "kind": "regress",
+  "scenario": "rg-en-boss-colossus",
+  "scenarioHash": "8c7953e6baa2426a",
+  "section": "enemies",
+  "config": {
+    "id": "production",
+    "hash": "697081ed79ae5454"
+  },
+  "engine": "ac21b1518eceb557",
+  "detail": "totals",
+  "figureDefs": [
+    {
+      "key": "time",
+      "label": "time to stop",
+      "unit": "s",
+      "path": "outcome.time"
+    },
+    {
+      "key": "cleared",
+      "label": "cleared (share of seeds)",
+      "unit": "share",
+      "path": "outcome.cleared"
+    },
+    {
+      "key": "eliminated",
+      "label": "enemies eliminated",
+      "unit": "enemies",
+      "path": "outcome.enemies.eliminated"
+    },
+    {
+      "key": "escaped",
+      "label": "enemies escaped",
+      "unit": "enemies",
+      "path": "outcome.enemies.escaped"
+    },
+    {
+      "key": "remaining",
+      "label": "enemies left at the stop",
+      "unit": "enemies",
+      "path": "outcome.enemies.remaining"
+    },
+    {
+      "key": "offspring",
+      "label": "offspring born",
+      "unit": "enemies",
+      "path": "outcome.enemies.offspring"
+    },
+    {
+      "key": "threatEliminated",
+      "label": "threat eliminated",
+      "unit": "threat",
+      "path": "outcome.threat.eliminated"
+    },
+    {
+      "key": "threatEscaped",
+      "label": "threat escaped",
+      "unit": "threat",
+      "path": "outcome.threat.escaped"
+    },
+    {
+      "key": "gateLost",
+      "label": "gate lost",
+      "unit": "gate",
+      "path": "outcome.gate.lost"
+    },
+    {
+      "key": "dealt",
+      "label": "damage dealt",
+      "unit": "damage",
+      "path": "outcome.dealt"
+    },
+    {
+      "key": "kills",
+      "label": "kills",
+      "unit": "enemies",
+      "path": "outcome.kills"
+    },
+    {
+      "key": "goldEarned",
+      "label": "gold earned",
+      "unit": "gold",
+      "path": "outcome.gold.earned"
+    },
+    {
+      "key": "wavesCleared",
+      "label": "waves cleared",
+      "unit": "waves",
+      "path": "outcome.wavesCleared"
+    },
+    {
+      "key": "dropped",
+      "label": "effects dropped by the limits",
+      "unit": "count",
+      "path": "outcome.dropped"
+    },
+    {
+      "key": "tower0.dealt",
+      "label": "tower 0 (railgun/spec/mass/el:corrosion) damage",
+      "unit": "damage",
+      "path": "towers.@0.dealt"
+    },
+    {
+      "key": "tower1.dealt",
+      "label": "tower 1 (railgun/spec/velocity) damage",
+      "unit": "damage",
+      "path": "towers.@1.dealt"
+    },
+    {
+      "key": "tower2.dealt",
+      "label": "tower 2 (gunner/spec/heavy) damage",
+      "unit": "damage",
+      "path": "towers.@2.dealt"
+    },
+    {
+      "key": "tower3.dealt",
+      "label": "tower 3 (beam/spec/focus/el:void) damage",
+      "unit": "damage",
+      "path": "towers.@3.dealt"
+    },
+    {
+      "key": "tower4.dealt",
+      "label": "tower 4 (missile/spec/cruise) damage",
+      "unit": "damage",
+      "path": "towers.@4.dealt"
+    },
+    {
+      "key": "tower5.dealt",
+      "label": "tower 5 (cannon/spec/siege) damage",
+      "unit": "damage",
+      "path": "towers.@5.dealt"
+    },
+    {
+      "key": "colossus.secondsAlive",
+      "label": "colossus: seconds alive",
+      "unit": "s",
+      "path": "telemetry.enemies.colossus.secondsAlive"
+    },
+    {
+      "key": "colossus.received.effective",
+      "label": "colossus: damage taken",
+      "unit": "damage",
+      "path": "telemetry.enemies.colossus.received.effective"
+    },
+    {
+      "key": "colossus.repair.regen",
+      "label": "colossus: health regenerated",
+      "unit": "damage",
+      "path": "telemetry.enemies.colossus.repair.regen"
+    }
+  ],
+  "seeds": [
+    {
+      "seed": 1,
+      "stateHash": "9504c65e89509ce2",
+      "resultHash": "e579ee9a08aecceb",
+      "figures": {
+        "time": 11.5333333,
+        "cleared": 1,
+        "eliminated": 1,
+        "escaped": 0,
+        "remaining": 0,
+        "offspring": 0,
+        "threatEliminated": 1870,
+        "threatEscaped": 0,
+        "gateLost": 0,
+        "dealt": 223135.584,
+        "kills": 1,
+        "goldEarned": 1,
+        "wavesCleared": 0,
+        "dropped": 0,
+        "tower0.dealt": 105778.96,
+        "tower1.dealt": 27165.1506,
+        "tower2.dealt": 0,
+        "tower3.dealt": 0,
+        "tower4.dealt": 90191.473,
+        "tower5.dealt": 0,
+        "colossus.secondsAlive": 11.533333,
+        "colossus.received.effective": 223135.584,
+        "colossus.repair.regen": 8726.58364
+      }
+    },
+    {
+      "seed": 2,
+      "stateHash": "f2c4b386f8c7a3a8",
+      "resultHash": "5c64af12295ba8a9",
+      "figures": {
+        "time": 10.15,
+        "cleared": 1,
+        "eliminated": 1,
+        "escaped": 0,
+        "remaining": 0,
+        "offspring": 0,
+        "threatEliminated": 1870,
+        "threatEscaped": 0,
+        "gateLost": 0,
+        "dealt": 218532.25,
+        "kills": 1,
+        "goldEarned": 1,
+        "wavesCleared": 0,
+        "dropped": 0,
+        "tower0.dealt": 109053.585,
+        "tower1.dealt": 20196.2687,
+        "tower2.dealt": 0,
+        "tower3.dealt": 0,
+        "tower4.dealt": 89282.3967,
+        "tower5.dealt": 0,
+        "colossus.secondsAlive": 10.15,
+        "colossus.received.effective": 218532.25,
+        "colossus.repair.regen": 4123.25
+      }
+    },
+    {
+      "seed": 3,
+      "stateHash": "48ff4e5f6716e158",
+      "resultHash": "664e27e2109403ef",
+      "figures": {
+        "time": 11.4333333,
+        "cleared": 1,
+        "eliminated": 1,
+        "escaped": 0,
+        "remaining": 0,
+        "offspring": 0,
+        "threatEliminated": 1870,
+        "threatEscaped": 0,
+        "gateLost": 0,
+        "dealt": 222655.5,
+        "kills": 1,
+        "goldEarned": 1,
+        "wavesCleared": 0,
+        "dropped": 0,
+        "tower0.dealt": 103060.898,
+        "tower1.dealt": 25360.708,
+        "tower2.dealt": 0,
+        "tower3.dealt": 0,
+        "tower4.dealt": 94233.8943,
+        "tower5.dealt": 0,
+        "colossus.secondsAlive": 11.433333,
+        "colossus.received.effective": 222655.5,
+        "colossus.repair.regen": 8246.5
+      }
+    }
+  ],
+  "figures": {
+    "time": 11.0388889,
+    "cleared": 1,
+    "eliminated": 1,
+    "escaped": 0,
+    "remaining": 0,
+    "offspring": 0,
+    "threatEliminated": 1870,
+    "threatEscaped": 0,
+    "gateLost": 0,
+    "dealt": 221441.111,
+    "kills": 1,
+    "goldEarned": 1,
+    "wavesCleared": 0,
+    "dropped": 0,
+    "tower0.dealt": 105964.481,
+    "tower1.dealt": 24240.7091,
+    "tower2.dealt": 0,
+    "tower3.dealt": 0,
+    "tower4.dealt": 91235.9214,
+    "tower5.dealt": 0,
+    "colossus.secondsAlive": 11.0388887,
+    "colossus.received.effective": 221441.111,
+    "colossus.repair.regen": 7032.11121
+  },
+  "made": {
+    "at": "2026-12-13T00:27:10.869Z",
+    "reason": "first baselines of the regression suite, made from the tree of 2026-12-13"
+  },
+  "history": [
+    {
+      "at": "2026-12-13T00:27:10.869Z",
+      "reason": "first baselines of the regression suite, made from the tree of 2026-12-13",
+      "engine": {
+        "from": null,
+        "to": "ac21b1518eceb557"
+      },
+      "config": {
+        "from": null,
+        "to": "697081ed79ae5454"
+      },
+      "scenarioHash": {
+        "from": null,
+        "to": "8c7953e6baa2426a"
+      },
+      "stateHashes": {
+        "from": null,
+        "to": [
+          "9504c65e89509ce2",
+          "f2c4b386f8c7a3a8",
+          "48ff4e5f6716e158"
+        ]
+      },
+      "changes": [
+        {
+          "figure": "time",
+          "from": null,
+          "to": 11.0388889
+        },
+        {
+          "figure": "cleared",
+          "from": null,
+          "to": 1
+        },
+        {
+          "figure": "eliminated",
+          "from": null,
+          "to": 1
+        },
+        {
+          "figure": "escaped",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "remaining",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "offspring",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "threatEliminated",
+          "from": null,
+          "to": 1870
+        },
+        {
+          "figure": "threatEscaped",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "gateLost",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "dealt",
+          "from": null,
+          "to": 221441.111
+        },
+        {
+          "figure": "kills",
+          "from": null,
+          "to": 1
+        },
+        {
+          "figure": "goldEarned",
+          "from": null,
+          "to": 1
+        },
+        {
+          "figure": "wavesCleared",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "dropped",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "tower0.dealt",
+          "from": null,
+          "to": 105964.481
+        },
+        {
+          "figure": "tower1.dealt",
+          "from": null,
+          "to": 24240.7091
+        },
+        {
+          "figure": "tower2.dealt",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "tower3.dealt",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "tower4.dealt",
+          "from": null,
+          "to": 91235.9214
+        },
+        {
+          "figure": "tower5.dealt",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "colossus.secondsAlive",
+          "from": null,
+          "to": 11.0388887
+        },
+        {
+          "figure": "colossus.received.effective",
+          "from": null,
+          "to": 221441.111
+        },
+        {
+          "figure": "colossus.repair.regen",
+          "from": null,
+          "to": 7032.11121
+        }
+      ]
+    }
+  ]
+}

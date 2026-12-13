@@ -54,10 +54,23 @@ export function commonOf(flags: Record<string, unknown>, name: string, args: rea
   if (jobs < 1) throw new ArgError('--jobs: at least 1');
   return {
     seeds: explicit ? seeds : quick ? quickSeeds : fullSeeds,
-    config, configRef: { id: config?.id ?? 'production', hash: configHash(config ?? productionConfig()) },
-    engine: engineHash(), command: `bun scripts/balance.ts ${name}${args.length ? ` ${args.join(' ')}` : ''}`, quick,
+    config, configRef: { id: config?.id ?? 'production', hash: configHash(config ?? productionConfig()), ...(config && typeof config.version === 'number' ? { version: config.version } : {}) },
+    engine: engineHash(), command: commandLine(name, args), quick,
     jobs, fresh: !!flags.fresh, nice: !!flags.nice, out: flags.out as string | undefined, json: !!flags.json, rows: flags.rows as number | undefined,
   };
+}
+
+/** The command line kept in a result: without the options that change no number (--jobs, --nice, --fresh, --out,
+ *  --json, --rows), so that the same measurement has the same hash however it was run. */
+export function commandLine(name: string, args: readonly string[]): string {
+  const keep: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    const m = /^--(jobs|nice|fresh|out|json|rows)(=|$)/.exec(a);
+    if (!m) { keep.push(a); continue; }
+    if (m[2] === '' && ['jobs', 'out', 'rows'].includes(m[1]) && i + 1 < args.length && !args[i + 1].startsWith('--')) i++;
+  }
+  return `bun scripts/balance.ts ${name}${keep.length ? ` ${keep.join(' ')}` : ''}`;
 }
 
 export function policiesOf(flags: Record<string, unknown>, quick: boolean): string[] {
@@ -128,7 +141,7 @@ export function cellText(v: BenchValue): string {
   if (typeof v === 'number' || typeof v === 'string') return fmt(v);
   const c = v as BenchCell;
   if (c.value === null) return c.note ? '-' : '';
-  return `${fmt(c.value)}${mark(c.verdict)}`;
+  return `${fmt(c.value)}${mark(c.verdict)}${c.note ? '*' : ''}`;
 }
 
 export function printTable(t: BenchTable, rows?: number): string {
@@ -147,8 +160,8 @@ export function emit(r: BenchmarkResult, c: Common, extra?: { file: string; valu
   if (c.json) { console.log(JSON.stringify(r, null, 2)); return 0; }
   const lines = [r.title, '', r.summary, ''];
   for (const t of r.tables) lines.push(printTable(t, c.rows), '');
-  lines.push('[M] measured, [D] derived, [T] target (the game\'s own numbers or a design target), [H] hypothesis (the owner\'s brief).');
-  lines.push('A paired difference is marked (+) clearly higher, (-) clearly lower, (=) no clear difference, (?) too few samples (STATS).');
+  lines.push('[M] measured, [D] derived, [G] the game\'s own data as it stands, [T] a design target, [H] hypothesis (the owner\'s brief).');
+  lines.push('A paired difference is marked (+) clearly higher, (-) clearly lower, (=) no clear difference, (?) too few samples (STATS); * the cell carries a note in the file (a bound, a missing run).');
   lines.push(...r.notes.map((n) => `note: ${n}`));
   lines.push('', `${r.runs} runs, seeds ${r.seeds.join(',')}, config ${r.config.id} (${r.config.hash}), engine ${r.engine}, result ${r.hash}${r.meta?.ms ? `, ${Math.round(r.meta.ms / 1000)} s` : ''}`);
   lines.push(`written: ${fromRoot(file)}`);

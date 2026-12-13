@@ -13,8 +13,8 @@ import type { Baseline, CompareRow, FigureDef, MachineNote, ScenarioCompare, Str
 
 /** Tolerances of the timing ratios: generous (a shared machine is noisy), and only a slowdown counts. */
 export const DEFAULT_STRESS_TOLERANCES: { ratio: ToleranceSpec; worst: ToleranceSpec; memory: ToleranceSpec } = {
-  ratio: { warn: { relative: 0.5 }, fail: { relative: 2 }, direction: 'increase' },
-  worst: { warn: { relative: 1.5 }, fail: { relative: 5 }, direction: 'increase' },
+  ratio: { warn: { relative: 1 }, fail: { relative: 3 }, direction: 'increase' },
+  worst: { warn: { relative: 3 }, fail: null, direction: 'increase' },
   memory: { warn: { absolute: 50, relative: 1 }, fail: null, direction: 'increase' },
 };
 
@@ -93,7 +93,7 @@ export function compareStress(e: SuiteEntry, baseline: Baseline | null, runs: re
   }
   const bp = baseline?.perf ?? null;
   const add = (row: CompareRow | null) => { if (row) c.rows.push(row); };
-  const t = { ratio: o.ratio ?? o.tolerances?.stress?.ratio ?? DEFAULT_STRESS_TOLERANCES.ratio, worst: o.worst ?? DEFAULT_STRESS_TOLERANCES.worst, memory: o.memory ?? o.tolerances?.stress?.memory ?? DEFAULT_STRESS_TOLERANCES.memory };
+  const t = { ratio: o.ratio ?? o.tolerances?.stress?.ratio ?? DEFAULT_STRESS_TOLERANCES.ratio, worst: o.worst ?? o.tolerances?.stress?.worst ?? DEFAULT_STRESS_TOLERANCES.worst, memory: o.memory ?? o.tolerances?.stress?.memory ?? DEFAULT_STRESS_TOLERANCES.memory };
   if (bp) {
     add(toleranceRow(id, { key: 'perf.ratio', label: 'ms a tick / calibration', unit: 'x' }, bp.ratio, perf.ratio, t.ratio, 'stress'));
     add(toleranceRow(id, { key: 'perf.worstRatio', label: 'worst tick / calibration ms a tick', unit: 'x' }, bp.worstRatio, perf.worstRatio, t.worst, 'stress'));

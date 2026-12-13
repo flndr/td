@@ -11,18 +11,18 @@ import type { RunResult } from '../../run/types';
 import type { Interaction, InteractionSamples } from '../../stats/types';
 import type { BalanceScenario } from '../../scenario/types';
 import type { BenchColumn, BenchRow, BenchmarkResult } from '../types';
-import { composition } from './cases';
+import { compId, composition } from './cases';
 import { METRICS, METRIC_IDS, metricOf } from './metrics';
 import { finishResult, interactionCell, r4, ReproBook, sampleCell, scenariosFile, verdictWords } from './result';
 import { defenceScenario, slug, type Placement } from './scenario';
-import type { Addition, MetricId, SupportPlan, SupportSettings, SynergyPair } from './types';
+import type { CompositionRef, Addition, MetricId, SupportPlan, SupportSettings, SynergyPair } from './types';
 
 export const SYNERGY_KIND = 'support.synergy';
 
 export interface SynergyOptions extends SupportSettings {
   pairs: readonly SynergyPair[];
   /** Compositions for every pair instead of each pair's own. */
-  compositions?: readonly string[];
+  compositions?: readonly CompositionRef[];
   /** The performance figure of 11.5 (default threat eliminated). */
   metric?: MetricId;
   id?: string;
@@ -82,13 +82,14 @@ export function planSynergy(o: SynergyOptions): SupportPlan<BenchmarkResult> {
   const arms = new Map<string, Arm>();
   const cells: Cell[] = [];
   for (const p of o.pairs) {
-    for (const comp of o.compositions ?? p.compositions) {
+    for (const ref of o.compositions ?? p.compositions) {
+      const comp = compId(ref);
       const arm = (withA: boolean, withC: boolean): Arm => {
         const id = slug(`support-syn-${p.id}-${comp}-${o.lane}-${armTag(p, withA, withC)}`);
         const have = arms.get(id);
         if (have) return have;
         const what = `baseline ${p.base.map((t) => t.build).join(', ')}${withA ? ` + A (${describeAddition(p.a, p.base)})` : ''}${withC ? ` + C (${describeAddition(p.c, p.base)})` : ''}`;
-        const scenario = defenceScenario(id, `Synergy ${p.label}: ${what}, against ${composition(comp).label}.`, armPlacements(p, withA, withC), comp, o.lane, o.time);
+        const scenario = defenceScenario(id, `Synergy ${p.label}: ${what}, against ${composition(ref).label}.`, armPlacements(p, withA, withC), ref, o.lane, o.time);
         const from = jobs.length;
         for (const seed of o.seeds) jobs.push({ scenario, seed, config: o.config });
         const a = { scenario, from };
@@ -99,7 +100,7 @@ export function planSynergy(o: SynergyOptions): SupportPlan<BenchmarkResult> {
     }
   }
   const metric = o.metric ?? 'threat';
-  const id = o.id ?? slug(`${o.pairs.map((p) => p.id).join('+')}-${o.compositions ? o.compositions.join('+') : 'home'}-${metric}-${o.lane}-seeds-${o.seeds[0]}-${o.seeds.length}${o.config ? `-${o.config.id}` : ''}`);
+  const id = o.id ?? slug(`${o.pairs.map((p) => p.id).join('+')}-${o.compositions ? o.compositions.map(compId).join('+') : 'home'}-${metric}-${o.lane}-seeds-${o.seeds[0]}-${o.seeds.length}${o.config ? `-${o.config.id}` : ''}`);
   return { jobs, finish: (results) => finishSynergy(o, metric, id, cells, results) };
 }
 

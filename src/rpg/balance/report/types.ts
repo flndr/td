@@ -85,9 +85,9 @@ export interface ReportBundle {
     luck: string[];
     gone: ReportFinding[];
   } | null;
-  /** Every scenario named by the results: its hash, the results that used it, and its definition when a result
-   *  carried it. */
-  scenarios: Record<string, { hash: string; usedBy: string[]; definition?: BalanceScenario }>;
+  /** Every scenario named by the results: its hash, the results that used it, its definition when a result
+   *  carried it, and the file that holds its definition when it came from a scenario list written beside a result. */
+  scenarios: Record<string, { hash: string; usedBy: string[]; definition?: BalanceScenario; file?: string }>;
   /** Runs behind all results together. */
   runs: number;
   /** A hash of everything but `meta` and `hash` (equal bundles have equal hashes). */
@@ -164,7 +164,9 @@ export interface TableHeadline {
   table: string;
   title: string;
   rows: number;
-  columns: { key: string; label: string; provenance: Provenance; unit: string; cells: number; mean: number | null }[];
+  /** Measured and derived numeric columns: key, the mean over the rows (null when none has a number), and how many
+   *  rows have one. */
+  columns: { key: string; mean: number | null; cells: number }[];
   /** Cells with a target: how many meet it, how many do not. */
   meets: number;
   misses: number;

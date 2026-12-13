@@ -9,10 +9,11 @@ import { existsSync, listFiles, readJson, readJsonLines, writeJson } from '../io
 import { DIRS, fromRoot, userPath } from '../io/paths';
 import { table } from '../io/table';
 import {
-  bundleCsv, compareBundles, compareHistory, findingCounts, historyEntry, historyFileName, historyLines, makeBundle, readBundle,
+  bundleCsv, compareBundles, compareHistory, findingCounts, historyEntry, historyText, historyFileName, historyLines, makeBundle, readBundle,
   renderComparison, renderReport, telemetryFiles, REPORT_SCHEMA, type BundleComparison, type HistoryEntry, type ReportBundle, type TextFile,
 } from '../report';
 import type { BalanceCommand, RunResult } from '../run/types';
+import { scenarioHash } from '../scenario/validate';
 
 const SPEC = {
   format: 'string', out: 'string', title: 'string', bench: 'list', findings: 'string', date: 'string', against: 'string',
@@ -80,7 +81,9 @@ function readSafe(file: string): unknown {
 }
 
 export function loadBundleInputs(benchRefs: string[] | undefined, findingsRef: string | undefined) {
-  const files = benchFiles(benchRefs);
+  const all = benchFiles(benchRefs);
+  const files = all.filter((f) => !f.endsWith('.scenarios.json'));
+  const scenarioSets = all.filter((f) => f.endsWith('.scenarios.json')).map((f) => ({ source: fromRoot(f), value: readSafe(f) }));
   const results = files.map((f) => {
     const v = readSafe(f);
     return { source: fromRoot(f), value: v && typeof v === 'object' && '__error' in (v as object) ? (v as { __error: string }).__error : v };
@@ -89,7 +92,7 @@ export function loadBundleInputs(benchRefs: string[] | undefined, findingsRef: s
   const fRef = findingsRef === 'none' ? null : findingsRef ? userPath(findingsRef) : join(DIRS.out, 'findings.json');
   if (fRef && existsSync(fRef)) findings = { source: fromRoot(fRef), value: readJson(fRef) };
   else if (findingsRef && findingsRef !== 'none') throw new ArgError(`no findings file ${findingsRef}`);
-  return { results, findings };
+  return { results, findings, scenarioSets, hashScenario: scenarioHash };
 }
 
 function printSummary(b: ReportBundle): void {
@@ -125,8 +128,8 @@ async function build(args: string[]): Promise<number> {
   const date = flags.date ?? today();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new ArgError(`--date: YYYY-MM-DD (got ${date})`);
   const out = flags.out ? userPath(flags.out) : join(DIRS.out, 'report');
-  const { results, findings } = loadBundleInputs(flags.bench, flags.findings);
-  const bundle = makeBundle({ title: flags.title ?? 'Balance report', results, findings, date, command: `bun scripts/balance.ts report ${args.join(' ')}`.trim() });
+  const inputs = loadBundleInputs(flags.bench, flags.findings);
+  const bundle = makeBundle({ ...inputs, title: flags.title ?? 'Balance report', date, command: `bun scripts/balance.ts report ${args.join(' ')}`.trim() });
   printSummary(bundle);
   const written: string[] = [];
   if (format === 'json' || format === 'all') { const p = join(out, 'report.json'); writeJson(p, bundle); written.push(p); }
@@ -141,7 +144,8 @@ async function build(args: string[]): Promise<number> {
   if (!flags['no-history']) {
     const e = historyEntry(bundle, date, fromRoot(join(out, 'report.json')));
     const p = join(DIRS.history, historyFileName(e, bundle.hash));
-    writeJson(p, e);
+    mkdirSync(DIRS.history, { recursive: true });
+    writeFileSync(p, historyText(e));
     written.push(p);
   }
   console.log(`written: ${written.length === 1 ? fromRoot(written[0]) : `${written.length} files in ${fromRoot(out)}${written.some((w) => w.startsWith(DIRS.history)) ? ' and a summary in balance/history' : ''}`}`);

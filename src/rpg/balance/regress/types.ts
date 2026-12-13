@@ -57,7 +57,7 @@ export interface TolerancesFile {
   /** Ratios of the relations (counters, equal investment). */
   relations?: ToleranceSpec;
   /** The stress figures: performance ratios and the deterministic peaks. */
-  stress?: { ratio?: ToleranceSpec; peaks?: ToleranceSpec; memory?: ToleranceSpec };
+  stress?: { ratio?: ToleranceSpec; worst?: ToleranceSpec; memory?: ToleranceSpec };
 }
 
 /** One scenario of the suite. */

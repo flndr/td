@@ -1,0 +1,328 @@
+{
+  "format": "bfg-regress-baseline",
+  "version": 1,
+  "kind": "regress",
+  "scenario": "rg-el-threshold-electricity",
+  "scenarioHash": "2282abd2a41dd210",
+  "section": "elements",
+  "config": {
+    "id": "production",
+    "hash": "697081ed79ae5454"
+  },
+  "engine": "ac21b1518eceb557",
+  "detail": "totals",
+  "figureDefs": [
+    {
+      "key": "time",
+      "label": "time to stop",
+      "unit": "s",
+      "path": "outcome.time"
+    },
+    {
+      "key": "cleared",
+      "label": "cleared (share of seeds)",
+      "unit": "share",
+      "path": "outcome.cleared"
+    },
+    {
+      "key": "eliminated",
+      "label": "enemies eliminated",
+      "unit": "enemies",
+      "path": "outcome.enemies.eliminated"
+    },
+    {
+      "key": "escaped",
+      "label": "enemies escaped",
+      "unit": "enemies",
+      "path": "outcome.enemies.escaped"
+    },
+    {
+      "key": "remaining",
+      "label": "enemies left at the stop",
+      "unit": "enemies",
+      "path": "outcome.enemies.remaining"
+    },
+    {
+      "key": "offspring",
+      "label": "offspring born",
+      "unit": "enemies",
+      "path": "outcome.enemies.offspring"
+    },
+    {
+      "key": "threatEliminated",
+      "label": "threat eliminated",
+      "unit": "threat",
+      "path": "outcome.threat.eliminated"
+    },
+    {
+      "key": "threatEscaped",
+      "label": "threat escaped",
+      "unit": "threat",
+      "path": "outcome.threat.escaped"
+    },
+    {
+      "key": "gateLost",
+      "label": "gate lost",
+      "unit": "gate",
+      "path": "outcome.gate.lost"
+    },
+    {
+      "key": "dealt",
+      "label": "damage dealt",
+      "unit": "damage",
+      "path": "outcome.dealt"
+    },
+    {
+      "key": "kills",
+      "label": "kills",
+      "unit": "enemies",
+      "path": "outcome.kills"
+    },
+    {
+      "key": "goldEarned",
+      "label": "gold earned",
+      "unit": "gold",
+      "path": "outcome.gold.earned"
+    },
+    {
+      "key": "wavesCleared",
+      "label": "waves cleared",
+      "unit": "waves",
+      "path": "outcome.wavesCleared"
+    },
+    {
+      "key": "dropped",
+      "label": "effects dropped by the limits",
+      "unit": "count",
+      "path": "outcome.dropped"
+    },
+    {
+      "key": "electricity.thresholds",
+      "label": "electricity: thresholds",
+      "unit": "count",
+      "path": "telemetry.elements.electricity.thresholds"
+    },
+    {
+      "key": "electricity.explosions.count",
+      "label": "electricity: blasts",
+      "unit": "count",
+      "path": "telemetry.elements.electricity.explosions.count"
+    },
+    {
+      "key": "electricity.damage.effective",
+      "label": "electricity: electricity damage",
+      "unit": "damage",
+      "path": "telemetry.elements.electricity.damage.effective"
+    }
+  ],
+  "seeds": [
+    {
+      "seed": 1,
+      "stateHash": "3156ba8e53fe21e6",
+      "resultHash": "ea8ef89b2fadeab5",
+      "figures": {
+        "time": 30.3166667,
+        "cleared": 1,
+        "eliminated": 15,
+        "escaped": 1,
+        "remaining": 0,
+        "offspring": 0,
+        "threatEliminated": 15,
+        "threatEscaped": 1,
+        "gateLost": 0.3,
+        "dealt": 798737.374,
+        "kills": 15,
+        "goldEarned": 15,
+        "wavesCleared": 0,
+        "dropped": 0,
+        "electricity.thresholds": 24,
+        "electricity.explosions.count": 24,
+        "electricity.damage.effective": 74463.2599
+      }
+    },
+    {
+      "seed": 2,
+      "stateHash": "2030ce2d93f23384",
+      "resultHash": "0dece9e29cea0a72",
+      "figures": {
+        "time": 30.3166667,
+        "cleared": 1,
+        "eliminated": 15,
+        "escaped": 1,
+        "remaining": 0,
+        "offspring": 0,
+        "threatEliminated": 15,
+        "threatEscaped": 1,
+        "gateLost": 0.3,
+        "dealt": 798350.26,
+        "kills": 15,
+        "goldEarned": 15,
+        "wavesCleared": 0,
+        "dropped": 0,
+        "electricity.thresholds": 26,
+        "electricity.explosions.count": 26,
+        "electricity.damage.effective": 80656.6224
+      }
+    },
+    {
+      "seed": 3,
+      "stateHash": "9d3fff89ea1d2f24",
+      "resultHash": "36d4a998d1b89d2f",
+      "figures": {
+        "time": 30.3166667,
+        "cleared": 1,
+        "eliminated": 15,
+        "escaped": 1,
+        "remaining": 0,
+        "offspring": 0,
+        "threatEliminated": 15,
+        "threatEscaped": 1,
+        "gateLost": 0.4,
+        "dealt": 792120.512,
+        "kills": 15,
+        "goldEarned": 15,
+        "wavesCleared": 0,
+        "dropped": 0,
+        "electricity.thresholds": 26,
+        "electricity.explosions.count": 26,
+        "electricity.damage.effective": 79831.404
+      }
+    }
+  ],
+  "figures": {
+    "time": 30.3166667,
+    "cleared": 1,
+    "eliminated": 15,
+    "escaped": 1,
+    "remaining": 0,
+    "offspring": 0,
+    "threatEliminated": 15,
+    "threatEscaped": 1,
+    "gateLost": 0.333333333,
+    "dealt": 796402.715,
+    "kills": 15,
+    "goldEarned": 15,
+    "wavesCleared": 0,
+    "dropped": 0,
+    "electricity.thresholds": 25.3333333,
+    "electricity.explosions.count": 25.3333333,
+    "electricity.damage.effective": 78317.0954
+  },
+  "made": {
+    "at": "2026-12-13T00:27:10.869Z",
+    "reason": "first baselines of the regression suite, made from the tree of 2026-12-13"
+  },
+  "history": [
+    {
+      "at": "2026-12-13T00:27:10.869Z",
+      "reason": "first baselines of the regression suite, made from the tree of 2026-12-13",
+      "engine": {
+        "from": null,
+        "to": "ac21b1518eceb557"
+      },
+      "config": {
+        "from": null,
+        "to": "697081ed79ae5454"
+      },
+      "scenarioHash": {
+        "from": null,
+        "to": "2282abd2a41dd210"
+      },
+      "stateHashes": {
+        "from": null,
+        "to": [
+          "3156ba8e53fe21e6",
+          "2030ce2d93f23384",
+          "9d3fff89ea1d2f24"
+        ]
+      },
+      "changes": [
+        {
+          "figure": "time",
+          "from": null,
+          "to": 30.3166667
+        },
+        {
+          "figure": "cleared",
+          "from": null,
+          "to": 1
+        },
+        {
+          "figure": "eliminated",
+          "from": null,
+          "to": 15
+        },
+        {
+          "figure": "escaped",
+          "from": null,
+          "to": 1
+        },
+        {
+          "figure": "remaining",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "offspring",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "threatEliminated",
+          "from": null,
+          "to": 15
+        },
+        {
+          "figure": "threatEscaped",
+          "from": null,
+          "to": 1
+        },
+        {
+          "figure": "gateLost",
+          "from": null,
+          "to": 0.333333333
+        },
+        {
+          "figure": "dealt",
+          "from": null,
+          "to": 796402.715
+        },
+        {
+          "figure": "kills",
+          "from": null,
+          "to": 15
+        },
+        {
+          "figure": "goldEarned",
+          "from": null,
+          "to": 15
+        },
+        {
+          "figure": "wavesCleared",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "dropped",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "electricity.thresholds",
+          "from": null,
+          "to": 25.3333333
+        },
+        {
+          "figure": "electricity.explosions.count",
+          "from": null,
+          "to": 25.3333333
+        },
+        {
+          "figure": "electricity.damage.effective",
+          "from": null,
+          "to": 78317.0954
+        }
+      ]
+    }
+  ]
+}

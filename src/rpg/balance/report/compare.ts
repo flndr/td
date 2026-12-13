@@ -121,7 +121,7 @@ export function compareBundles(a: ReportBundle, b: ReportBundle, o: CompareOptio
   const onlyB = [...mapB].filter(([k]) => !mapA.has(k)).map(([, r]) => ({ kind: r.kind, id: r.id, title: r.title }));
   const notes: string[] = [];
   const engA = [...new Set(ra.map((r) => r.engine))], engB = [...new Set(rb.map((r) => r.engine))];
-  if (engA.join() !== engB.join()) notes.push(`The engine differs (${engA.join(', ') || 'none'} against ${engB.join(', ') || 'none'}): a change may come from the game's code, not from the numbers.`);
+  if (engA.length && engB.length && engA.join() !== engB.join()) notes.push(`The engine differs (${engA.join(', ') || 'none'} against ${engB.join(', ') || 'none'}): a change may come from the game's code, not from the numbers.`);
   notes.push('Changes are judged by STATS from each cell\'s mean, spread and run count (Welch\'s interval, unpaired): the cells keep no per-seed values, so the paired comparison that the same seeds would allow is not used, and the verdicts are on the cautious side.');
   const cfgOf = (rs: BenchmarkResult[], fb: ReportBundle) => (rs[0] ? { id: rs[0].config.id, hash: rs[0].config.hash } : fb.config);
   let findings: BundleComparison['findings'] = null;

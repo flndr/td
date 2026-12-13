@@ -139,9 +139,9 @@ interface BuyRun { rec: GameRecord; wave: number; option: BuyOption; gold: numbe
 
 function assembleEconomy(o: EconomyOptions, records: GameRecord[], runs: BuyRun[]): BenchmarkResult {
   const repro = new ReproList(o.configRef.id, (k, seed) => {
-    const [, slug, , w, opt] = k.match(/^pe-(.+)-s(\d+)-w(\d+)-(.+)$/) ?? [];
+    const [, slug, , w] = k.match(/^pe-(.+)-s(\d+)-w(\d+)-(.+)$/) ?? [];
     const pol = o.policies.find((p) => policySlug(p) === slug) ?? slug;
-    return `bun scripts/balance.ts progress-economy --policies=${pol} --seeds=${seed} --buy-waves=${w} --to=${o.toWave} --runs${o.configRef.id !== 'production' ? ` --config=${o.configRef.id}` : ''} (option ${opt})`;
+    return `bun scripts/balance.ts progress-economy --policies=${pol} --seeds=${seed} --buy-waves=${w} --to=${o.toWave} --runs${o.configRef.id !== 'production' ? ` --config=${o.configRef.id}` : ''}`;
   });
   const gameRepro = (r: GameRecord) => repro.add(`progress-game-${policySlug(r.policy)}-${r.toWave}`, r.result);
   const of = (p: string) => records.filter((r) => r.policy === p);
@@ -150,7 +150,7 @@ function assembleEconomy(o: EconomyOptions, records: GameRecord[], runs: BuyRun[
   // gold over the waves
   const marks = Array.from({ length: o.toWave }, (_, i) => i + 1).filter((w) => w === 1 || w % 5 === 0 || w === o.toWave);
   const goldCols = [
-    col('waveGold', 'wave gold', 'target', 'gold', "Kill gold of the wave in the game's data (campaignWave(n).gold)."),
+    col('waveGold', 'wave gold', 'game', 'gold', "Kill gold of the wave in the game's data (campaignWave(n).gold)."),
     ...o.policies.flatMap((p) => [
       col(`${p}.earned`, `${p} earned`, 'measured', 'gold', `Gold the ${p} policy had earned when the wave was sent (mean over seeds).`),
       col(`${p}.hand`, `${p} in hand`, 'measured', 'gold', 'Gold in hand (unspent) when the wave was sent.'),
@@ -219,13 +219,13 @@ function assembleEconomy(o: EconomyOptions, records: GameRecord[], runs: BuyRun[
   // reward inflation
   const decades = Array.from({ length: Math.ceil(o.toWave / 10) }, (_, i) => i);
   const infCols = [
-    col('specGold', 'wave gold', 'target', 'gold', "Kill gold of a wave in the game's data (mean over the block)."),
-    col('specThreat', 'wave threat', 'target', 'threat', "Threat a wave spent in the game's data (mean)."),
+    col('specGold', 'wave gold', 'game', 'gold', "Kill gold of a wave in the game's data (mean over the block)."),
+    col('specThreat', 'wave threat', 'game', 'threat', "Threat a wave spent in the game's data (mean)."),
     col('specGpt', 'gold per threat', 'derived', 'gold', 'Wave gold over wave threat (game data).'),
     col('killGold', 'kill gold', 'measured', 'gold', 'Kill gold a wave paid in the games (mean over waves and games).'),
     col('gpt', 'per threat eliminated', 'derived', 'gold', 'Measured kill gold over measured threat eliminated (sums over the block).'),
-    col('rate', 'training rate', 'target', 'gold', "Gold per point of experience at the block's first wave (the game's trainRate)."),
-    col('level20', 'one level at 20', 'target', 'gold', "The game's price of training a level-20 tower one level at the block's first wave."),
+    col('rate', 'training rate', 'game', 'gold', "Gold per point of experience at the block's first wave (the game's trainRate)."),
+    col('level20', 'one level at 20', 'game', 'gold', "The game's price of training a level-20 tower one level at the block's first wave."),
     col('price', 'next tower', 'measured', 'gold', 'Price of one more tower when the waves were sent (mean over every game).'),
   ];
   const infRows: BenchRow[] = decades.map((d) => {

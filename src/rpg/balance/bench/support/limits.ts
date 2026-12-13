@@ -12,16 +12,18 @@ import type { BatchJob } from '../../run/batch';
 import type { RunResult } from '../../run/types';
 import type { BalanceScenario } from '../../scenario/types';
 import type { BenchColumn, BenchRow, BenchmarkResult } from '../types';
-import { composition } from './cases';
+import { compId, composition } from './cases';
 import { METRICS, metricOf } from './metrics';
 import { comparisonCell, finishResult, r4, ReproBook, sampleCell, scenariosFile } from './result';
 import { defenceScenario, slug, type Placement } from './scenario';
-import type { MetricId, SupportCase, SupportSettings } from './types';
+import type { CompositionRef, MetricId, SupportCase, SupportSettings } from './types';
 
 export const LIMITS_KIND = 'support.limits';
 
 /** How many copies the curve goes to. */
 export const MAX_COPIES = 3;
+/** The arms the control check observes: none (what the surrounding towers hold on their own), one, the most. */
+export const OBSERVED_COPIES = [0, 1, MAX_COPIES] as const;
 /** The observer's step: every 6 ticks (0.1 s of fight). */
 export const OBSERVE_TICKS = 6;
 /** Progress smaller than this (tiles) is no progress. */
@@ -31,7 +33,7 @@ export const HOLD_SECONDS = 1;
 
 export interface LimitsOptions extends SupportSettings {
   cases: readonly SupportCase[];
-  compositions?: readonly string[];
+  compositions?: readonly CompositionRef[];
   /** Figures of the curve (default threat and walked). */
   metrics?: readonly MetricId[];
   id?: string;
@@ -114,18 +116,19 @@ export function planLimits(o: LimitsOptions): LimitsPlan {
   const curves: Curve[] = [];
   const add = (scenario: BalanceScenario): Arm => { const from = jobs.length; for (const seed of o.seeds) jobs.push({ scenario, seed, config: o.config }); return { scenario, from }; };
   for (const c of o.cases) {
-    for (const comp of o.compositions ?? c.compositions) {
+    for (const ref of o.compositions ?? c.compositions) {
+      const comp = compId(ref);
       const arms: Arm[] = [];
       for (let k = 0; k <= MAX_COPIES; k++) {
-        arms.push(add(defenceScenario(`support-lim-${c.id}-${comp}-${o.lane}-x${k}`, `${k} ${k === 1 ? 'copy' : 'copies'} of ${c.support.build} at level ${c.support.level} with ${c.partners.map((p) => p.build).join(', ')}, against ${composition(comp).label}.`, copiesPlacements(c, k), comp, o.lane, o.time)));
+        arms.push(add(defenceScenario(`support-lim-${c.id}-${comp}-${o.lane}-x${k}`, `${k} ${k === 1 ? 'copy' : 'copies'} of ${c.support.build} at level ${c.support.level} with ${c.partners.map((p) => p.build).join(', ')}, against ${composition(ref).label}.`, copiesPlacements(c, k), ref, o.lane, o.time)));
       }
       curves.push({ c, comp, arms });
     }
   }
-  // The control check observes the defence with one copy and with the most copies.
+  // The control check observes the defence without the support, with one copy and with the most copies.
   const observed: BatchJob[] = [];
-  for (const cv of curves) for (const k of [1, MAX_COPIES]) for (const seed of o.seeds) observed.push({ scenario: cv.arms[k].scenario, seed, config: o.config });
-  const id = o.id ?? slug(`${o.cases.map((c) => c.id).join('+')}-${o.compositions ? o.compositions.join('+') : 'home'}-${o.lane}-seeds-${o.seeds[0]}-${o.seeds.length}${o.config ? `-${o.config.id}` : ''}`);
+  for (const cv of curves) for (const k of OBSERVED_COPIES) for (const seed of o.seeds) observed.push({ scenario: cv.arms[k].scenario, seed, config: o.config });
+  const id = o.id ?? slug(`${o.cases.map((c) => c.id).join('+')}-${o.compositions ? o.compositions.map(compId).join('+') : 'home'}-${o.lane}-seeds-${o.seeds[0]}-${o.seeds.length}${o.config ? `-${o.config.id}` : ''}`);
   return { jobs, observed, finish: (results, obs) => finishLimits(o, id, curves, results, obs) };
 }
 
@@ -156,7 +159,7 @@ function finishLimits(o: LimitsOptions, id: string, curves: readonly Curve[], re
         const c = comparePaired(steps[k], steps[k - 1]);
         cells[`accel${k + 1}`] = comparisonCell(c, repro);
         const rising = METRICS[m].higherIsBetter ? c.verdict === 'clearly-higher' : c.verdict === 'clearly-lower';
-        if (rising) lines.push(`${cv.c.id} vs ${cv.comp}: copy ${k + 1} gains clearly more ${METRICS[m].label} than copy ${k}`);
+        if (rising) lines.push(`${cv.c.id} vs ${cv.comp}: copy ${k + 1} improves ${METRICS[m].label} clearly more than copy ${k}`);
       }
       rows.push({ key: `${cv.c.id}/${cv.comp}/${m}`, label: `${cv.c.label} vs ${cv.comp}`, group: cv.c.id, cells });
     }
@@ -174,7 +177,7 @@ function finishLimits(o: LimitsOptions, id: string, curves: readonly Curve[], re
   const crows: BenchRow[] = [];
   let oi = 0;
   for (const cv of curves) {
-    for (const k of [1, MAX_COPIES]) {
+    for (const k of OBSERVED_COPIES) {
       const obs = observed.slice(oi, oi + n);
       oi += n;
       const repro = obs.map((x) => book.add(cv.arms[k].scenario, x.result));

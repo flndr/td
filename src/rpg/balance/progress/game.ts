@@ -5,7 +5,7 @@
 //
 // Browser-safe.
 import type { BenchRow, BenchTable, BenchValue, BenchmarkResult } from '../bench/types';
-import { col, finish, pairedCell, r6, ReproList, sampleCell } from './bench';
+import { col, finish, pairedCell, r2, r6, ReproList, sampleCell } from './bench';
 import { waveFacts } from './kinds';
 import { gameScenario } from './record';
 import type { GamePlayer, GameRecord, ProgressCommon } from './types';
@@ -161,7 +161,7 @@ export function assembleGame(o: GameOptions, records: GameRecord[]): BenchmarkRe
     return { w, mean: lost.length ? lost.reduce((a, b) => a + b, 0) / lost.length : 0, games: lost.filter((x) => x > 0).length, n: L.length, lost, L };
   }).filter((x) => x.mean > 0).sort((a, b) => b.mean - a.mean || a.w - b.w).slice(0, 12);
   const closeCols = [
-    col('kind', 'kind', 'derived', ''), col('formation', 'formation', 'target', ''),
+    col('kind', 'kind', 'derived', ''), col('formation', 'formation', 'game', ''),
     col('lost', 'gate lost', 'measured', 'gate', 'Gate the wave\'s enemies took, mean over every game.', false),
     col('games', 'games that lost gate', 'measured', '', 'Games in which the wave took gate strength, of all games that sent it.'),
     col('worst', 'worst policy', 'measured', '', 'The policy whose games lost the most there (mean).'),
@@ -190,8 +190,8 @@ export function assembleGame(o: GameOptions, records: GameRecord[]): BenchmarkRe
   const rich = records.slice().sort((a, b) => b.result.telemetry!.economy.remaining - a.result.telemetry!.economy.remaining)[0];
   const summary = [
     `${records.length} games: ${o.policies.length} policies x ${o.seeds.length} seed(s) (${o.seeds.join(', ')}), waves 1 to ${o.toWave}. ${won} of ${records.length} cleared every wave${records.some((r) => r.result.outcome.defeated) ? `; ${records.filter((r) => r.result.outcome.defeated).length} lost the gate` : ''}.`,
-    lowest ? `The lowest gate seen in any game: ${r6(lowest.lowestGate.gate)} (${lowest.policy}, seed ${lowest.seed}, when wave ${lowest.lowestGate.wave} was sent).` : '',
-    close.length ? `The waves that took the most gate (mean over all games): ${close.slice(0, 3).map((x) => `wave ${x.w} (${facts.get(x.w)!.kind}) ${r6(x.mean)}`).join(', ')}.` : 'No wave took gate strength in any game.',
+    lowest ? `The lowest gate seen in any game: ${r2(lowest.lowestGate.gate)} (${lowest.policy}, seed ${lowest.seed}, when wave ${lowest.lowestGate.wave} was sent).` : '',
+    close.length ? `The waves that took the most gate (mean over all games): ${close.slice(0, 3).map((x) => `wave ${x.w} (${facts.get(x.w)!.kind}) ${r2(x.mean)}`).join(', ')}.` : 'No wave took gate strength in any game.',
     rich ? `Most gold never spent: ${Math.round(rich.result.telemetry!.economy.remaining)} (${rich.policy}, seed ${rich.seed}).` : '',
   ].filter(Boolean).join(' ');
   return finish({

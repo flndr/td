@@ -1,0 +1,495 @@
+{
+  "format": "bfg-regress-baseline",
+  "version": 1,
+  "kind": "stress",
+  "scenario": "st-chains",
+  "scenarioHash": "f1e0c1d7239f7d20",
+  "section": "stress",
+  "config": {
+    "id": "production",
+    "hash": "697081ed79ae5454"
+  },
+  "engine": "ac21b1518eceb557",
+  "detail": "full",
+  "figureDefs": [
+    {
+      "key": "time",
+      "label": "time to stop",
+      "unit": "s",
+      "path": "outcome.time"
+    },
+    {
+      "key": "cleared",
+      "label": "cleared (share of seeds)",
+      "unit": "share",
+      "path": "outcome.cleared"
+    },
+    {
+      "key": "eliminated",
+      "label": "enemies eliminated",
+      "unit": "enemies",
+      "path": "outcome.enemies.eliminated"
+    },
+    {
+      "key": "escaped",
+      "label": "enemies escaped",
+      "unit": "enemies",
+      "path": "outcome.enemies.escaped"
+    },
+    {
+      "key": "remaining",
+      "label": "enemies left at the stop",
+      "unit": "enemies",
+      "path": "outcome.enemies.remaining"
+    },
+    {
+      "key": "offspring",
+      "label": "offspring born",
+      "unit": "enemies",
+      "path": "outcome.enemies.offspring"
+    },
+    {
+      "key": "threatEliminated",
+      "label": "threat eliminated",
+      "unit": "threat",
+      "path": "outcome.threat.eliminated"
+    },
+    {
+      "key": "threatEscaped",
+      "label": "threat escaped",
+      "unit": "threat",
+      "path": "outcome.threat.escaped"
+    },
+    {
+      "key": "gateLost",
+      "label": "gate lost",
+      "unit": "gate",
+      "path": "outcome.gate.lost"
+    },
+    {
+      "key": "dealt",
+      "label": "damage dealt",
+      "unit": "damage",
+      "path": "outcome.dealt"
+    },
+    {
+      "key": "kills",
+      "label": "kills",
+      "unit": "enemies",
+      "path": "outcome.kills"
+    },
+    {
+      "key": "goldEarned",
+      "label": "gold earned",
+      "unit": "gold",
+      "path": "outcome.gold.earned"
+    },
+    {
+      "key": "wavesCleared",
+      "label": "waves cleared",
+      "unit": "waves",
+      "path": "outcome.wavesCleared"
+    },
+    {
+      "key": "dropped",
+      "label": "effects dropped by the limits",
+      "unit": "count",
+      "path": "outcome.dropped"
+    },
+    {
+      "key": "tower0.dealt",
+      "label": "tower 0 (cannon/spec/cluster/el:fire:combustion) damage",
+      "unit": "damage",
+      "path": "towers.@0.dealt"
+    },
+    {
+      "key": "tower1.dealt",
+      "label": "tower 1 (arc/spec/chain/el:electricity:chain-reaction) damage",
+      "unit": "damage",
+      "path": "towers.@1.dealt"
+    },
+    {
+      "key": "tower2.dealt",
+      "label": "tower 2 (beam/spec/sweep/el:radiation:contagion) damage",
+      "unit": "damage",
+      "path": "towers.@2.dealt"
+    },
+    {
+      "key": "tower3.dealt",
+      "label": "tower 3 (missile/spec/swarm/el:poison:infection) damage",
+      "unit": "damage",
+      "path": "towers.@3.dealt"
+    },
+    {
+      "key": "tower4.dealt",
+      "label": "tower 4 (gunner/spec/rapid/el:fire:wildfire) damage",
+      "unit": "damage",
+      "path": "towers.@4.dealt"
+    },
+    {
+      "key": "ticks",
+      "label": "ticks simulated",
+      "unit": "count",
+      "path": "telemetry.performance.ticks"
+    },
+    {
+      "key": "peakEnemies",
+      "label": "peak enemies alive",
+      "unit": "peak",
+      "path": "telemetry.performance.peakEnemies"
+    },
+    {
+      "key": "peakProjectiles",
+      "label": "peak projectiles",
+      "unit": "peak",
+      "path": "telemetry.performance.peakProjectiles"
+    },
+    {
+      "key": "peakFields",
+      "label": "peak weapon fields and links",
+      "unit": "peak",
+      "path": "telemetry.performance.peakFields"
+    },
+    {
+      "key": "peakElementZones",
+      "label": "peak element zones",
+      "unit": "peak",
+      "path": "telemetry.performance.peakElementZones"
+    },
+    {
+      "key": "peakStatuses",
+      "label": "peak statuses alive",
+      "unit": "peak",
+      "path": "telemetry.performance.peakStatuses"
+    },
+    {
+      "key": "peakQueue",
+      "label": "peak actions in one tick",
+      "unit": "peak",
+      "path": "telemetry.performance.peakQueue"
+    },
+    {
+      "key": "peakDelayed",
+      "label": "peak delayed actions",
+      "unit": "peak",
+      "path": "telemetry.performance.peakDelayed"
+    },
+    {
+      "key": "peakElementQueue",
+      "label": "peak element triggers waiting",
+      "unit": "peak",
+      "path": "telemetry.performance.peakElementQueue"
+    },
+    {
+      "key": "peakOffspringWaiting",
+      "label": "peak offspring waiting",
+      "unit": "peak",
+      "path": "telemetry.performance.peakOffspringWaiting"
+    },
+    {
+      "key": "dropped:area targets",
+      "label": "dropped: area targets",
+      "unit": "count",
+      "path": "telemetry.damage.lost.dropped.area targets"
+    },
+    {
+      "key": "perf.ratio",
+      "label": "perf.ratio",
+      "unit": "perf",
+      "path": "(timing)"
+    },
+    {
+      "key": "perf.worstRatio",
+      "label": "perf.worstRatio",
+      "unit": "perf",
+      "path": "(timing)"
+    }
+  ],
+  "seeds": [
+    {
+      "seed": 1,
+      "stateHash": "5bcb28638110c4bc",
+      "resultHash": "9abe3fd73b42eadf",
+      "figures": {
+        "time": 25.7166667,
+        "cleared": 1,
+        "eliminated": 330,
+        "escaped": 0,
+        "remaining": 0,
+        "offspring": 0,
+        "threatEliminated": 120,
+        "threatEscaped": 0,
+        "gateLost": 0,
+        "dealt": 989580,
+        "kills": 330,
+        "goldEarned": 330,
+        "wavesCleared": 0,
+        "dropped": 31,
+        "tower0.dealt": 735912.468,
+        "tower1.dealt": 0,
+        "tower2.dealt": 0,
+        "tower3.dealt": 253667.532,
+        "tower4.dealt": 0,
+        "ticks": 1543,
+        "peakEnemies": 91,
+        "peakProjectiles": 68,
+        "peakFields": 0,
+        "peakElementZones": 0,
+        "peakStatuses": 61,
+        "peakQueue": 28,
+        "peakDelayed": 0,
+        "peakElementQueue": 0,
+        "peakOffspringWaiting": 0,
+        "dropped:area targets": 31,
+        "perf.ratio": 8.56503137,
+        "perf.worstRatio": 1177.48659
+      }
+    }
+  ],
+  "figures": {
+    "time": 25.7166667,
+    "cleared": 1,
+    "eliminated": 330,
+    "escaped": 0,
+    "remaining": 0,
+    "offspring": 0,
+    "threatEliminated": 120,
+    "threatEscaped": 0,
+    "gateLost": 0,
+    "dealt": 989580,
+    "kills": 330,
+    "goldEarned": 330,
+    "wavesCleared": 0,
+    "dropped": 31,
+    "tower0.dealt": 735912.468,
+    "tower1.dealt": 0,
+    "tower2.dealt": 0,
+    "tower3.dealt": 253667.532,
+    "tower4.dealt": 0,
+    "ticks": 1543,
+    "peakEnemies": 91,
+    "peakProjectiles": 68,
+    "peakFields": 0,
+    "peakElementZones": 0,
+    "peakStatuses": 61,
+    "peakQueue": 28,
+    "peakDelayed": 0,
+    "peakElementQueue": 0,
+    "peakOffspringWaiting": 0,
+    "dropped:area targets": 31,
+    "perf.ratio": 8.56503137,
+    "perf.worstRatio": 1177.48659
+  },
+  "perf": {
+    "calibration": {
+      "scenario": "st-calibration",
+      "msPerTick": 0.007012,
+      "repeats": 15
+    },
+    "repeats": 3,
+    "msPerTick": 0.060058,
+    "maxTickMs": 8.256536,
+    "ratio": 8.56503137,
+    "worstRatio": 1177.48659,
+    "heapPeakMb": 19.6,
+    "heapGrowthMb": 0.4,
+    "machine": {
+      "cpus": 4,
+      "model": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+      "platform": "linux",
+      "runtime": "Bun 1.4.4",
+      "loadPerCore": 3.02,
+      "note": "load 3.13 per core at the end; 16.8 s in all"
+    }
+  },
+  "made": {
+    "at": "2026-12-13T00:27:27.860Z",
+    "reason": "first stress baselines, made from the tree of 2026-12-13 on a shared machine (load about 3 per core)"
+  },
+  "history": [
+    {
+      "at": "2026-12-13T00:27:27.860Z",
+      "reason": "first stress baselines, made from the tree of 2026-12-13 on a shared machine (load about 3 per core)",
+      "engine": {
+        "from": null,
+        "to": "ac21b1518eceb557"
+      },
+      "config": {
+        "from": null,
+        "to": "697081ed79ae5454"
+      },
+      "scenarioHash": {
+        "from": null,
+        "to": "f1e0c1d7239f7d20"
+      },
+      "stateHashes": {
+        "from": null,
+        "to": [
+          "5bcb28638110c4bc"
+        ]
+      },
+      "changes": [
+        {
+          "figure": "time",
+          "from": null,
+          "to": 25.7166667
+        },
+        {
+          "figure": "cleared",
+          "from": null,
+          "to": 1
+        },
+        {
+          "figure": "eliminated",
+          "from": null,
+          "to": 330
+        },
+        {
+          "figure": "escaped",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "remaining",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "offspring",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "threatEliminated",
+          "from": null,
+          "to": 120
+        },
+        {
+          "figure": "threatEscaped",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "gateLost",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "dealt",
+          "from": null,
+          "to": 989580
+        },
+        {
+          "figure": "kills",
+          "from": null,
+          "to": 330
+        },
+        {
+          "figure": "goldEarned",
+          "from": null,
+          "to": 330
+        },
+        {
+          "figure": "wavesCleared",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "dropped",
+          "from": null,
+          "to": 31
+        },
+        {
+          "figure": "tower0.dealt",
+          "from": null,
+          "to": 735912.468
+        },
+        {
+          "figure": "tower1.dealt",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "tower2.dealt",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "tower3.dealt",
+          "from": null,
+          "to": 253667.532
+        },
+        {
+          "figure": "tower4.dealt",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "ticks",
+          "from": null,
+          "to": 1543
+        },
+        {
+          "figure": "peakEnemies",
+          "from": null,
+          "to": 91
+        },
+        {
+          "figure": "peakProjectiles",
+          "from": null,
+          "to": 68
+        },
+        {
+          "figure": "peakFields",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "peakElementZones",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "peakStatuses",
+          "from": null,
+          "to": 61
+        },
+        {
+          "figure": "peakQueue",
+          "from": null,
+          "to": 28
+        },
+        {
+          "figure": "peakDelayed",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "peakElementQueue",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "peakOffspringWaiting",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "dropped:area targets",
+          "from": null,
+          "to": 31
+        },
+        {
+          "figure": "perf.ratio",
+          "from": null,
+          "to": 8.56503137
+        },
+        {
+          "figure": "perf.worstRatio",
+          "from": null,
+          "to": 1177.48659
+        }
+      ]
+    }
+  ]
+}

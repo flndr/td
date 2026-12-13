@@ -30,7 +30,9 @@ export interface FormationOptions extends MatrixCommon {
 }
 
 export const FORMATION_QUICK: VariationPanel = { lanes: ['straight'], densities: [4, 16], spacings: ['stream'], placements: ['best'], speeds: [1] };
-export const FORMATION_FULL: VariationPanel = { lanes: ['game', 'straight', 'bends'], densities: [4, 16], spacings: ['stream', 'packs'], placements: ['best'], speeds: [1] };
+export const FORMATION_FULL: VariationPanel = { lanes: ['game', 'straight', 'bends'], densities: [4, 16], spacings: ['stream'], placements: ['best'], speeds: [1] };
+/** The element rows' carrier in a formation: the Heavy Artillery (it applies its element to a group). */
+export const FORMATION_CARRIER = 'cannon/spec/heavy';
 
 export interface FormationCell {
   row: string;
@@ -61,7 +63,7 @@ export function planFormation(o: FormationOptions = {}): MatrixPlan<FormationCel
     if (level < 12) throw new Error(`formation rows are forms: level ${level} is below 12`);
     for (const g of guns) for (const b of formKeys(g)) rows.push({ build: b, level, group: `level ${level} forms`, label: `${buildLabel(b)} L${level}` });
   }
-  if (rowKinds.includes('elements')) for (const c of CARRIERS) {
+  if (rowKinds.includes('elements')) for (const c of CARRIERS.filter((x) => x.key === FORMATION_CARRIER)) {
     rows.push({ build: c.key, level: ELEMENT_LEVEL, group: `${c.key} elements`, label: `${buildLabel(c.key)} L${ELEMENT_LEVEL} (no element)` });
     for (const el of elements) for (const b of ELEMENTS[el].branches) {
       rows.push({ build: `${c.key}/el:${el}:${b.id}`, level: ELEMENT_LEVEL, group: `${c.key} elements`, label: `${buildLabel(c.key)} + ${ELEMENTS[el].name} ${b.name}` });
@@ -88,8 +90,9 @@ export function planFormation(o: FormationOptions = {}): MatrixPlan<FormationCel
       'One tower against a formation at the wave the game\'s pace expects for its level; the formation\'s shape is the game\'s data (parts and their threat shares, group size, interval, pause, order, synergy), its size density x one tower\'s share of that wave\'s threat; the gate is held.',
       'This is not the wave generator\'s own wave (no modifiers, tiers, budget curve or wave multipliers): PROGRESS measures campaign waves.',
       `Wildcard parts: ${Object.entries(WILDCARDS).map(([k, v]) => `${k} takes ${v.join(', ')}`).join('; ')}.`,
-      `Hand-made formations: ${HAND_FORMATIONS.map((h) => `${h.id} (${h.parts.map((p) => `${p.bodies} ${p.archetype}`).join(' : ')} a group)`).join('; ')}.`,
-      'Spacing "packs": the formation\'s intervals and pauses halved (denser).',
+      `Hand-made formations (their parts merged as an escort): ${HAND_FORMATIONS.map((h) => `${h.id} (${h.parts.map((p) => `${p.bodies} ${p.archetype}`).join(' : ')})`).join('; ')}.`,
+      'The bodies are laid out by the wave generator\'s own rule: packs of the group size, fitted into the formation\'s length x the wave\'s duration (a higher density sends more bodies in the same time). Spacing "packs": half that time.',
+      `Element rows: each element\'s three branches with their keystones on ${FORMATION_CARRIER} at level ${ELEMENT_LEVEL} (a carrier that applies its element to a group), beside it without an element.`,
       `Relative effectiveness: the share against the median of the comparable rows in the column (forms of the same level; element rows of the same carrier); at or below ${MIN_REFERENCE} no ratio. No target table exists for formations.`,
       'Grouping (enemies within one tile of an enemy) is sampled by the telemetry at full detail.',
     ],

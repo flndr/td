@@ -1,0 +1,388 @@
+{
+  "format": "bfg-regress-baseline",
+  "version": 1,
+  "kind": "regress",
+  "scenario": "rg-en-boss-hive",
+  "scenarioHash": "e7063fc5a5330d6a",
+  "section": "enemies",
+  "config": {
+    "id": "production",
+    "hash": "697081ed79ae5454"
+  },
+  "engine": "ac21b1518eceb557",
+  "detail": "totals",
+  "figureDefs": [
+    {
+      "key": "time",
+      "label": "time to stop",
+      "unit": "s",
+      "path": "outcome.time"
+    },
+    {
+      "key": "cleared",
+      "label": "cleared (share of seeds)",
+      "unit": "share",
+      "path": "outcome.cleared"
+    },
+    {
+      "key": "eliminated",
+      "label": "enemies eliminated",
+      "unit": "enemies",
+      "path": "outcome.enemies.eliminated"
+    },
+    {
+      "key": "escaped",
+      "label": "enemies escaped",
+      "unit": "enemies",
+      "path": "outcome.enemies.escaped"
+    },
+    {
+      "key": "remaining",
+      "label": "enemies left at the stop",
+      "unit": "enemies",
+      "path": "outcome.enemies.remaining"
+    },
+    {
+      "key": "offspring",
+      "label": "offspring born",
+      "unit": "enemies",
+      "path": "outcome.enemies.offspring"
+    },
+    {
+      "key": "threatEliminated",
+      "label": "threat eliminated",
+      "unit": "threat",
+      "path": "outcome.threat.eliminated"
+    },
+    {
+      "key": "threatEscaped",
+      "label": "threat escaped",
+      "unit": "threat",
+      "path": "outcome.threat.escaped"
+    },
+    {
+      "key": "gateLost",
+      "label": "gate lost",
+      "unit": "gate",
+      "path": "outcome.gate.lost"
+    },
+    {
+      "key": "dealt",
+      "label": "damage dealt",
+      "unit": "damage",
+      "path": "outcome.dealt"
+    },
+    {
+      "key": "kills",
+      "label": "kills",
+      "unit": "enemies",
+      "path": "outcome.kills"
+    },
+    {
+      "key": "goldEarned",
+      "label": "gold earned",
+      "unit": "gold",
+      "path": "outcome.gold.earned"
+    },
+    {
+      "key": "wavesCleared",
+      "label": "waves cleared",
+      "unit": "waves",
+      "path": "outcome.wavesCleared"
+    },
+    {
+      "key": "dropped",
+      "label": "effects dropped by the limits",
+      "unit": "count",
+      "path": "outcome.dropped"
+    },
+    {
+      "key": "tower0.dealt",
+      "label": "tower 0 (cannon/spec/cluster) damage",
+      "unit": "damage",
+      "path": "towers.@0.dealt"
+    },
+    {
+      "key": "tower1.dealt",
+      "label": "tower 1 (arc/spec/chain) damage",
+      "unit": "damage",
+      "path": "towers.@1.dealt"
+    },
+    {
+      "key": "tower2.dealt",
+      "label": "tower 2 (railgun/spec/mass) damage",
+      "unit": "damage",
+      "path": "towers.@2.dealt"
+    },
+    {
+      "key": "tower3.dealt",
+      "label": "tower 3 (gunner/spec/rapid) damage",
+      "unit": "damage",
+      "path": "towers.@3.dealt"
+    },
+    {
+      "key": "tower4.dealt",
+      "label": "tower 4 (beam/spec/focus) damage",
+      "unit": "damage",
+      "path": "towers.@4.dealt"
+    },
+    {
+      "key": "hive.secondsAlive",
+      "label": "hive: seconds alive",
+      "unit": "s",
+      "path": "telemetry.enemies.hive.secondsAlive"
+    },
+    {
+      "key": "hatchling.spawned",
+      "label": "hatchling: hatchlings",
+      "unit": "count",
+      "path": "telemetry.enemies.hatchling.spawned"
+    }
+  ],
+  "seeds": [
+    {
+      "seed": 1,
+      "stateHash": "8065e13580f94b23",
+      "resultHash": "705fbf9631e729be",
+      "figures": {
+        "time": 8.6,
+        "cleared": 1,
+        "eliminated": 15,
+        "escaped": 0,
+        "remaining": 0,
+        "offspring": 14,
+        "threatEliminated": 960,
+        "threatEscaped": 0,
+        "gateLost": 0,
+        "dealt": 115425,
+        "kills": 15,
+        "goldEarned": 1,
+        "wavesCleared": 0,
+        "dropped": 0,
+        "tower0.dealt": 0,
+        "tower1.dealt": 51906.8453,
+        "tower2.dealt": 63518.1547,
+        "tower3.dealt": 0,
+        "tower4.dealt": 0,
+        "hive.secondsAlive": 8.483333,
+        "hatchling.spawned": 14
+      }
+    },
+    {
+      "seed": 2,
+      "stateHash": "77e46032f7057ba6",
+      "resultHash": "26c95f31d6d2a686",
+      "figures": {
+        "time": 7.05,
+        "cleared": 1,
+        "eliminated": 11,
+        "escaped": 0,
+        "remaining": 0,
+        "offspring": 10,
+        "threatEliminated": 960,
+        "threatEscaped": 0,
+        "gateLost": 0,
+        "dealt": 111375,
+        "kills": 11,
+        "goldEarned": 1,
+        "wavesCleared": 0,
+        "dropped": 0,
+        "tower0.dealt": 0,
+        "tower1.dealt": 74499.26,
+        "tower2.dealt": 36875.74,
+        "tower3.dealt": 0,
+        "tower4.dealt": 0,
+        "hive.secondsAlive": 7.05,
+        "hatchling.spawned": 10
+      }
+    },
+    {
+      "seed": 3,
+      "stateHash": "24c4f0026f7c5855",
+      "resultHash": "f0ca6fe799c22560",
+      "figures": {
+        "time": 9.9,
+        "cleared": 1,
+        "eliminated": 17,
+        "escaped": 0,
+        "remaining": 0,
+        "offspring": 16,
+        "threatEliminated": 960,
+        "threatEscaped": 0,
+        "gateLost": 0,
+        "dealt": 117450,
+        "kills": 17,
+        "goldEarned": 1,
+        "wavesCleared": 0,
+        "dropped": 0,
+        "tower0.dealt": 0,
+        "tower1.dealt": 59136.9701,
+        "tower2.dealt": 58313.0299,
+        "tower3.dealt": 0,
+        "tower4.dealt": 0,
+        "hive.secondsAlive": 9.9,
+        "hatchling.spawned": 16
+      }
+    }
+  ],
+  "figures": {
+    "time": 8.51666667,
+    "cleared": 1,
+    "eliminated": 14.3333333,
+    "escaped": 0,
+    "remaining": 0,
+    "offspring": 13.3333333,
+    "threatEliminated": 960,
+    "threatEscaped": 0,
+    "gateLost": 0,
+    "dealt": 114750,
+    "kills": 14.3333333,
+    "goldEarned": 1,
+    "wavesCleared": 0,
+    "dropped": 0,
+    "tower0.dealt": 0,
+    "tower1.dealt": 61847.6918,
+    "tower2.dealt": 52902.3082,
+    "tower3.dealt": 0,
+    "tower4.dealt": 0,
+    "hive.secondsAlive": 8.47777767,
+    "hatchling.spawned": 13.3333333
+  },
+  "made": {
+    "at": "2026-12-13T00:27:10.869Z",
+    "reason": "first baselines of the regression suite, made from the tree of 2026-12-13"
+  },
+  "history": [
+    {
+      "at": "2026-12-13T00:27:10.869Z",
+      "reason": "first baselines of the regression suite, made from the tree of 2026-12-13",
+      "engine": {
+        "from": null,
+        "to": "ac21b1518eceb557"
+      },
+      "config": {
+        "from": null,
+        "to": "697081ed79ae5454"
+      },
+      "scenarioHash": {
+        "from": null,
+        "to": "e7063fc5a5330d6a"
+      },
+      "stateHashes": {
+        "from": null,
+        "to": [
+          "8065e13580f94b23",
+          "77e46032f7057ba6",
+          "24c4f0026f7c5855"
+        ]
+      },
+      "changes": [
+        {
+          "figure": "time",
+          "from": null,
+          "to": 8.51666667
+        },
+        {
+          "figure": "cleared",
+          "from": null,
+          "to": 1
+        },
+        {
+          "figure": "eliminated",
+          "from": null,
+          "to": 14.3333333
+        },
+        {
+          "figure": "escaped",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "remaining",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "offspring",
+          "from": null,
+          "to": 13.3333333
+        },
+        {
+          "figure": "threatEliminated",
+          "from": null,
+          "to": 960
+        },
+        {
+          "figure": "threatEscaped",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "gateLost",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "dealt",
+          "from": null,
+          "to": 114750
+        },
+        {
+          "figure": "kills",
+          "from": null,
+          "to": 14.3333333
+        },
+        {
+          "figure": "goldEarned",
+          "from": null,
+          "to": 1
+        },
+        {
+          "figure": "wavesCleared",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "dropped",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "tower0.dealt",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "tower1.dealt",
+          "from": null,
+          "to": 61847.6918
+        },
+        {
+          "figure": "tower2.dealt",
+          "from": null,
+          "to": 52902.3082
+        },
+        {
+          "figure": "tower3.dealt",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "tower4.dealt",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "hive.secondsAlive",
+          "from": null,
+          "to": 8.47777767
+        },
+        {
+          "figure": "hatchling.spawned",
+          "from": null,
+          "to": 13.3333333
+        }
+      ]
+    }
+  ]
+}

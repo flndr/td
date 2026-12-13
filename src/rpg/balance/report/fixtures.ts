@@ -116,7 +116,7 @@ export function exampleResults(): BenchmarkResult[] {
     [col('waves', 'Waves cleared', 'measured', 'waves'), col('gate', 'Gate left', 'measured', 'gate')],
     ['generalist', 'specialist', 'swarm', 'heavy', 'control', 'synergy', 'economy', 'reference'].map((p, i) => [p, p, { waves: m(18 + ((i * 5) % 11), 1.5), gate: m(40 + i * 3, 6) }]))]));
   out.push(result('progress.threat', 'threat-quick', 'Threat calibration', [simpleTable('threat', 'Threat cost: the game\'s, the brief\'s, and what the measurements suggest', 'enemy', 'table',
-    [col('game', 'Game\'s cost', 'target', 'threat', 'the threat the game\'s wave generator buys with (the game\'s own data, not a measurement)'), col('brief', 'Brief 12.1', 'hypothesis', 'threat'), col('measured', 'Suggested by runs', 'derived', 'threat')],
+    [col('game', 'Game\'s cost', 'game', 'threat', 'the threat the game\'s wave generator buys with (the game\'s own data, not a measurement)'), col('brief', 'Brief 12.1', 'hypothesis', 'threat'), col('measured', 'Suggested by runs', 'derived', 'threat')],
     ENEMIES.map((e, i) => [e, e, { game: [1, 0.3, 2, 3.5, 3.5, 3, 2.3, 2, 2.5, 3, 5, 4, 7.5][i], brief: [1, 0.1, 1.5, 10, 5, 4, 4, 2, 3, 3, 8, 3, 5][i], measured: m(r2(1 + (i % 6) * 0.9), 0.3) }]))]));
   out.push(result('progress.economy', 'economy-quick', 'Gold and unlock waves', [simpleTable('gold', 'Gold in hand at the end of each wave (generalist)', 'wave', 'curve',
     [col('gold', 'Gold in hand', 'measured', 'gold'), col('spent', 'Gold spent', 'measured', 'gold')],

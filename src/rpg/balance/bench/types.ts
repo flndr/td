@@ -16,8 +16,10 @@ export const BENCH_SCHEMA = 1;
  *  - measured:   came out of runs of the game's fight;
  *  - derived:    computed from measured numbers (a ratio, a share, a difference, a band);
  *  - target:     what the design hopes for (the owner's tables; src/rpg/balance/targets);
- *  - hypothesis: a starting guess from the owner's brief that nothing has confirmed. */
-export type Provenance = 'measured' | 'derived' | 'target' | 'hypothesis';
+ *  - hypothesis: a starting guess from the owner's brief that nothing has confirmed;
+ *  - game:       a number of the game's own data as it stands (a threat cost, a price, a limit): neither measured
+ *                nor hoped for, simply what the game uses today. */
+export type Provenance = 'measured' | 'derived' | 'target' | 'hypothesis' | 'game';
 
 /** One cell. A plain number, text or null (no value, with the reason in a full cell's `note`) is allowed where
  *  nothing more is known; use the full form when there is a sample behind the number. */
@@ -110,7 +112,8 @@ export interface BenchmarkResult {
   command: string;
   /** Engine hash, configuration and seeds behind it. */
   engine: string;
-  config: { id: string; hash: string };
+  /** `version` is the configuration file's own version number, when the benchmark knows it. */
+  config: { id: string; hash: string; version?: number };
   seeds: number[];
   /** How many runs it took. */
   runs: number;

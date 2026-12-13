@@ -19,6 +19,9 @@ export interface Composition {
   groups: EnemyGroupSpec[];
 }
 
+/** A composition by its stored id (cases.ts COMPOSITIONS), or given whole (a test's or a tool's own). */
+export type CompositionRef = string | Composition;
+
 /** A tower of a defence: a build key and a level (pads are given by the benchmark, in order). */
 export interface DefenceTower {
   build: string;
@@ -37,8 +40,8 @@ export interface SupportCase {
   mute: string[];
   /** The surrounding towers. */
   partners: DefenceTower[];
-  /** Composition ids the case is measured against (the first is its home). */
-  compositions: string[];
+  /** Compositions the case is measured against (the first is its home). */
+  compositions: CompositionRef[];
 }
 
 /** What one arm of a synergy measurement adds to the baseline: a tower on its own pad, the element of a baseline
@@ -56,7 +59,7 @@ export interface SynergyPair {
   base: DefenceTower[];
   a: Addition;
   c: Addition;
-  compositions: string[];
+  compositions: CompositionRef[];
 }
 
 /** Performance figures of one run (every one measured in the run). */

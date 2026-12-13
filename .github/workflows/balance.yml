@@ -1,0 +1,74 @@
+# The balancing framework's regression suite, run without a person (concept/docs/balance/REGRESS.md).
+#
+# It runs ONLY when started by hand (Actions tab, "Balance regression", "Run workflow"): never on push, because this
+# branch receives many work-in-progress commits. It runs `bun scripts/balance.ts regress --ci` (the whole suite
+# against balance/baselines, every run twice to prove determinism), optionally the stress benchmark's quick setting,
+# uploads the machine-readable summaries and benchmark results, and fails when the suite fails.
+name: Balance regression
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit, branch or tag to check (empty = the branch the workflow was started on)
+        required: false
+        default: ''
+      stress:
+        description: Also run the stress benchmark's quick setting (timings on a shared runner are noisy)
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: balance-regression
+  cancel-in-progress: false
+
+jobs:
+  regress:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.ref }}
+
+      # the same Bun as the Pages workflow
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Install
+        run: bun install --frozen-lockfile
+
+      - name: Regression suite
+        id: regress
+        continue-on-error: true
+        run: bun scripts/balance.ts regress --ci --jobs=2 --summary=balance/out/regress/summary.json
+
+      - name: Stress, quick setting
+        id: stress
+        if: ${{ github.event.inputs.stress == 'true' }}
+        continue-on-error: true
+        run: bun scripts/balance.ts stress --quick --ci --summary=balance/out/regress/stress-summary.json
+
+      - name: Upload the summaries and benchmark results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: balance-regression
+          path: |
+            balance/out/regress/
+            balance/out/bench/regress.balance/
+            balance/out/bench/regress.stress/
+          if-no-files-found: warn
+
+      - name: Verdict
+        if: always()
+        run: |
+          echo "regression suite: ${{ steps.regress.outcome }}"
+          echo "stress (quick): ${{ steps.stress.outcome }}"
+          if [ "${{ steps.regress.outcome }}" != "success" ]; then exit 1; fi
+          if [ "${{ github.event.inputs.stress }}" = "true" ] && [ "${{ steps.stress.outcome }}" != "success" ]; then exit 1; fi

@@ -80,7 +80,7 @@ export interface ProgressCommon {
   seeds: number[];
   config: BalanceConfig | null;
   /** The configuration's id and hash for the result (the command fills them). */
-  configRef: { id: string; hash: string };
+  configRef: { id: string; hash: string; version?: number };
   engine: string;
   /** The command line that made it. */
   command: string;

@@ -99,7 +99,8 @@ export function makeFinding(p: FindingInput): Finding {
   let severity = p.severity, reason = p.severityReason;
   if (p.confidence.basis === 'no-spread' && severity !== 'note') {
     severity = 'note';
-    reason = `${reason} Kept at note: the benchmark gave no interval or spread, so the noise is unknown.`;
+    // without spread nothing is "clear": say what was seen, then why it stays a note
+    reason = `${reason.replace(/\bclearly /gi, '').replace(/^./, (c) => c.toUpperCase())} Kept at note: the benchmark gave no interval or spread, so the noise is unknown.`;
   }
   const repro: string[] = [];
   const seeds = new Set<number>();

@@ -12,6 +12,12 @@ export interface BundleInput {
   results: { source: string; value: unknown }[];
   /** Parsed JSON of FINDINGS' report, or null. */
   findings?: { source: string; value: unknown } | null;
+  /** Parsed JSON of scenario lists written beside results (`<id>.scenarios.json`): only their ids and hashes enter
+   *  the bundle (the definitions stay in those files, named in `file`). */
+  scenarioSets?: { source: string; value: unknown }[];
+  /** RUNNER's scenarioHash (passed in by the command, so this file needs none of the game's data); the canonical
+   *  JSON hash of the whole definition when not given. */
+  hashScenario?: (s: BalanceScenario) => string;
   command?: string;
   /** YYYY-MM-DD, passed in by the command. */
   date?: string | null;
@@ -70,7 +76,17 @@ export function makeBundle(input: BundleInput): ReportBundle {
       const s = (scenarios[key] ??= { hash: '', usedBy: [] });
       if (!s.usedBy.includes(tag)) s.usedBy.push(tag);
       s.definition = def as BalanceScenario;
-      if (!s.hash) s.hash = hashOf(def);
+      if (!s.hash) s.hash = (input.hashScenario ?? hashOf)(def as BalanceScenario);
+    }
+  }
+  for (const { source, value } of input.scenarioSets ?? []) {
+    const list = Array.isArray(value) ? value : value && typeof value === 'object' ? Object.values(value as Record<string, unknown>) : [];
+    for (const def of list) {
+      if (!def || typeof def !== 'object' || typeof (def as BalanceScenario).id !== 'string') continue;
+      const id = (def as BalanceScenario).id;
+      const s = (scenarios[id] ??= { hash: '', usedBy: [] });
+      if (!s.hash) { try { s.hash = (input.hashScenario ?? hashOf)(def as BalanceScenario); } catch { s.hash = hashOf(def); } }
+      if (!s.file) s.file = source;
     }
   }
 
@@ -93,7 +109,19 @@ export function makeBundle(input: BundleInput): ReportBundle {
     engines, configs, config, results, findings, scenarios,
     runs: results.reduce((a, r) => a + (r.runs || 0), 0),
   } as const;
-  return { ...body, hash: hashOf(body), meta } as ReportBundle;
+  const out = { ...body, hash: '', meta } as ReportBundle;
+  out.hash = bundleHash(out);
+  return out;
+}
+
+/** The bundle's hash: everything but `meta`, `hash` and the findings file's name (where the inputs were read is
+ *  metadata, not content). */
+export function bundleHash(b: ReportBundle): string {
+  const { hash: _h, meta: _m, findings, ...body } = b;
+  void _h; void _m;
+  let f: unknown = findings;
+  if (findings) { const { source: _s, ...rest } = findings; void _s; f = rest; }
+  return hashOf({ ...body, findings: f });
 }
 
 /** Reads a bundle back from parsed JSON: checks the format and schema, and that the hash still matches. Throws with
@@ -104,16 +132,15 @@ export function readBundle(v: unknown): ReportBundle {
   if (b.format !== REPORT_FORMAT) throw new Error(`not a report bundle (format ${JSON.stringify(b.format)})`);
   if (b.schema !== REPORT_SCHEMA) throw new Error(`report schema ${String(b.schema)}; this version reads ${REPORT_SCHEMA}`);
   if (!Array.isArray(b.results)) throw new Error('a report bundle has no results');
-  const { hash, meta: _m, ...body } = b;
-  void _m;
-  if (hashOf(body) !== hash) throw new Error(`the bundle's hash ${hash} does not match its contents (${hashOf(body)}): it was edited by hand`);
+  const h = bundleHash(b);
+  if (h !== b.hash) throw new Error(`the bundle's hash ${b.hash} does not match its contents (${h}): it was edited by hand`);
   return b;
 }
 
 /* ---------------- findings ---------------- */
 
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v : typeof v === 'number' ? String(v) : undefined);
-const provOf = (v: unknown): Provenance | undefined => (v === 'measured' || v === 'derived' || v === 'target' || v === 'hypothesis' ? v : undefined);
+const provOf = (v: unknown): Provenance | undefined => (v === 'measured' || v === 'derived' || v === 'target' || v === 'hypothesis' || v === 'game' ? v : undefined);
 /** A figure named 'target' without a provenance of its own is a target. */
 const guessProv = (label: string, p: Provenance | undefined): Provenance | undefined => p ?? (/\btarget\b/i.test(label) ? 'target' : /\bhypothes/i.test(label) ? 'hypothesis' : undefined);
 const num = (v: number) => String(Number(v.toPrecision(4)));

@@ -11,6 +11,7 @@ import {
 } from './read';
 import { judging, levelFor, makeFinding, resultKey, type Rule, type RuleContext, type RuleOutput } from './rule';
 import type { Finding, FindingFigure, Severity } from './types';
+import { ECONOMY } from '../../sim/rules';
 
 /* ---------------- helpers shared by the rules ---------------- */
 
@@ -77,7 +78,7 @@ const counter: Rule = {
   id: 'target.counter', section: '13 (the owner\'s table of guns against enemies)', side: 'target',
   title: 'An intended counter the measurement misses',
   looks: 'Matrix cells whose target grade is ++ or + (the owner\'s table, or the brief\'s) and which the benchmark marks as not meeting it.',
-  fires: 'When the measured grade, even at the top of its interval, stays below the target; one grade below is look, two or more serious. An uncertain band is a note.',
+  fires: 'When the measured grade, even at the top of its interval, stays below the target; one grade below is look, two or more serious. An uncertain band, a specialised build (a form may change its gun\'s profile on purpose, section 13) or a figure without spread is a note.',
   blind: 'Cells without a target or without `meets`; whether the scenario was a fair test of the counter (one lane, one spacing).',
   needs: MATRIX,
   run(ctx) {
@@ -93,8 +94,10 @@ const counter: Rule = {
       const top = measured?.high ?? g;
       const gap = gradeRank(target) - gradeRank(g);
       const clear = gradeRank(top) < gradeRank(target);
-      const severity: Severity = !clear ? 'note' : gap >= 2 ? 'serious' : 'look';
-      const why = !clear ? 'The interval reaches the target grade, so the miss may be luck.'
+      const spec = isSpecialised(row);
+      const severity: Severity = !clear || spec ? 'note' : gap >= 2 ? 'serious' : 'look';
+      const why = spec ? 'A specialised build: section 13 lets specialisations alter a gun\'s relationships on purpose, so the plain gun\'s target is only a reference here.'
+        : !clear ? 'The interval reaches the target grade, so the miss may be luck.'
         : gap >= 2 ? `Two grades or more below the target (${g} against ${target}), beyond the noise.` : `One grade below the target (${g} against ${target}), beyond the noise.`;
       found.push(makeFinding({
         rule: counter, ctx, result: p.r, table: p.t, row, column: col,
@@ -135,7 +138,7 @@ const weaknessGone: Rule = {
         rule: weaknessGone, ctx, result: p.r, table: p.t, row, column: col,
         title: `${row.label} against ${col.label}: the weakness is not there`,
         seen: `${row.label} measured ${j ? `${pct(j.value)} of the median of comparable builds (grade ${gradesOf(ctx, j).value})` : `grade ${low}`} against ${col.label} in ${where(p)}, where the target is a natural weakness (-).`,
-        subject: row.key, scenario: `${p.t.title}, ${col.label}`, baseline: 'the target grade - (natural weakness)',
+        subject: row.key, scenario: `${p.t.title}, ${col.label}`, baseline: 'the target grade of a natural weakness (-)',
         figures: [fig('measured', c, col, j), targetFig('target grade', '-')],
         severity, severityReason: why, confidence: j ? confidenceOf([j]) : { basis: 'verdict', level: null, n: c.n ?? null, text: 'The benchmark\'s own band, without a number.' }, cells: [c],
       }));
@@ -214,7 +217,7 @@ const neutral: Rule = {
       found.push(makeFinding({
         rule: neutral, ctx, result: p.r, table: p.t, row,
         title: `${row.label} above ${pct(ctx.t.bands.concern)} in a neutral scenario`,
-        seen: `${row.label} measured ${hits.map((h) => `${pct(h.j.value)} of the median in ${h.col.label}`).join(', ')} in ${where(p)}, against the brief's concern line of ${pct(ctx.t.bands.concern)} in neutral scenarios.`,
+        seen: `${row.label} measured ${hits.map((h) => `${pct(h.j.value)} of the median in ${h.col.label} (a neutral column)`).join(', ')} in ${where(p)}, against the brief's concern line of ${pct(ctx.t.bands.concern)} in neutral scenarios.`,
         subject: row.key, scenario: `${p.t.title}, ${hits.map((h) => h.col.label).join(', ')}`, baseline: 'the median of comparable builds in the same neutral scenario',
         figures: [...hits.map((h) => fig(h.col.label, h.c, h.col, h.j)), hypoFig('concern line', ctx.t.bands.concern)],
         severity: hits.length >= 2 ? 'serious' : 'look',
@@ -370,8 +373,8 @@ const synergy: Rule = {
       const fig0 = full(row.cells.figure).value;
       found.push(makeFinding({
         rule: synergy, ctx, result: p.r, table: p.t, row, keyExtra: 'copies',
-        title: `${row.label}: each copy gains more than the one before`,
-        seen: `${row.label} measured ${hits.map((h) => `${h.col.label} ${show(num(h.c))}`).join(', ')} on ${typeof fig0 === 'string' ? fig0 : 'its figure'} in ${where(p)}: a later copy of the support tower gained more than the copy before it.`,
+        title: `${row.label}: a later copy gains more than the one before (${typeof fig0 === 'string' ? fig0 : 'its figure'})`,
+        seen: `${row.label} measured ${hits.map((h) => { const m = /copy (\d+) minus copy (\d+)/.exec(h.col.label); return m ? `copy ${m[1]} gaining ${show(Math.abs(num(h.c)!))} more than copy ${m[2]}` : `${h.col.label} ${show(num(h.c))}`; }).join(', ')} on ${typeof fig0 === 'string' ? fig0 : 'its figure'}${hib ? '' : ' (lower is better)'} in ${where(p)}.`,
         subject: row.key, scenario: p.t.title, baseline: 'the gain of the copy before (same seeds)',
         figures: hits.map((h) => fig(h.col.label, h.c, h.col, judge(h.c, judging(ctx, level, h.col)))),
         severity: all ? 'serious' : 'look', severityReason: all ? 'Every later copy gained clearly more than the one before: no sign of a limit within the copies run.' : 'A later copy gained clearly more than the one before.',
@@ -593,26 +596,38 @@ function waveGroups(t: BenchTable): BenchRow[][] {
 
 /** A difficulty column (higher is harder), or an easier one read as 1 minus it. */
 function hardness(ctx: RuleContext, t: BenchTable): { col: BenchColumn; flip: boolean } | null {
-  const h = findCol(t, ctx.t.columns.harder);
-  if (h) return { col: h, flip: false };
+  const explicit = t.columns.find((c) => c.key === 'difficulty');
+  if (explicit) return { col: explicit, flip: false };
   const e = findCol(t, ctx.t.columns.easier);
-  return e ? { col: e, flip: true } : null;
+  if (e) return { col: e, flip: true };
+  const h = findCol(t, ctx.t.columns.harder);
+  return h ? { col: h, flip: false } : null;
 }
+/** A difficulty figure as a share from 0 to 1: '%' columns over 100, 'gate' columns over the game's full gate. */
+const hardScale = (col: BenchColumn): number => (col.unit === '%' ? 0.01 : col.unit === 'gate' ? 1 / ECONOMY.gate : 1);
 function hardJudge(ctx: RuleContext, level: number, d: { col: BenchColumn; flip: boolean }, row: BenchRow): Judged | null {
-  const j = judge(row.cells[d.col.key], judging(ctx, level, d.col));
+  const j = judge(row.cells[d.col.key], { ...judging(ctx, level, d.col), scale: hardScale(d.col) });
   if (!j || !d.flip) return j;
   return { ...j, value: 1 - j.value, low: 1 - j.high, high: 1 - j.low };
+}
+
+/** A difficulty figure: the cell as the benchmark gave it, and the difficulty from 0 to 1 it was judged by. */
+function hardFig(label: string, row: BenchRow, d: { col: BenchColumn; flip: boolean }, j: Judged): FindingFigure {
+  const c = full(row.cells[d.col.key]);
+  const r = (x: number) => Math.round(x * 1e4) / 1e4;
+  return { label: `${label}: difficulty from 0 to 1 (${d.flip ? `1 minus ${d.col.label}` : d.col.label})`, value: r(j.value), ...(j.basis === 'interval' ? { low: r(j.low), high: r(j.high) } : {}),
+    provenance: 'derived', ...(typeof c.n === 'number' ? { n: c.n } : {}) };
 }
 
 const gold: Rule = {
   id: 'strong.gold', section: '18.1 (excessive resource rewards) and 16.3', side: 'strong',
   title: 'Gold piling up',
-  looks: 'Economy tables in wave order: the unspent share (`columns.bankShare`), or gold banked over gold earned (`columns.bank`, `columns.earned`, both counted to that wave).',
-  fires: 'When the share is at least `goldBankShare` for `goldRun` waves in a row (the bottom of the interval when there is one); serious for twice as long.',
+  looks: 'Economy tables in wave order: the unspent share (`columns.bankShare`), gold banked over gold earned (`columns.bank`, `columns.earned`, both counted to that wave), or gold in hand over the next tower\'s price per policy (`<policy>.hand`, `<policy>.price`); rows per policy: the share unspent at the end.',
+  fires: 'When the share is at least `goldBankShare`, or the gold in hand at least `goldHandPrices` times the next price, for `goldRun` waves in a row (serious for twice as long); at the end of the games, a share of at least `goldBankShare` is look.',
   blind: 'Gold a policy keeps on purpose (the economy policy); rewards that are high but spent at once.',
-  needs: ['progress.economy'],
+  needs: ['progress.economy', 'progress.game'],
   run(ctx) {
-    const ps = tables(ctx, ['progress.economy']);
+    const ps = tables(ctx, ['progress.economy', 'progress.game']);
     let checks = 0;
     const found: Finding[] = [];
     for (const p of ps) {
@@ -648,7 +663,75 @@ const gold: Rule = {
         }));
       }
     }
-    return out(ps, checks, checks ? ctx.t.level : null, found, 'gold columns with wave rows');
+    // gold in hand against the price of the next tower, per series (`<policy>.hand`, `<policy>.price`), waves in rows
+    for (const p of ps) {
+      const series = new Map<string, { hand?: BenchColumn; price?: BenchColumn }>();
+      for (const col of p.t.columns) {
+        const dot = col.key.lastIndexOf('.');
+        const name = dot < 0 ? '' : col.key.slice(0, dot), what = dot < 0 ? col.key : col.key.slice(dot + 1);
+        const e = series.get(name) ?? {};
+        if (ctx.t.columns.hand.some((a) => a.toLowerCase() === what.toLowerCase())) e.hand = col;
+        if (ctx.t.columns.price.some((a) => a.toLowerCase() === what.toLowerCase())) e.price = col;
+        series.set(name, e);
+      }
+      for (const [name, { hand, price }] of series) {
+        if (!hand || !price) continue;
+        const rows = p.t.rows.filter((r) => waveOf(r) !== null).sort((a, b) => waveOf(a)! - waveOf(b)!);
+        let best: { row: BenchRow; k: number; c: BenchCell }[] = [], cur: typeof best = [];
+        for (const row of rows) {
+          const h = num(row.cells[hand.key]), pr = num(row.cells[price.key]);
+          if (h === null || pr === null) { cur = []; continue; }
+          checks++;
+          const q = ratio(h, pr);
+          if (q.ok && q.value >= ctx.t.goldHandPrices) { cur = [...cur, { row, k: q.value, c: full(row.cells[hand.key]) }]; if (cur.length > best.length) best = cur; } else cur = [];
+        }
+        if (best.length < ctx.t.goldRun) continue;
+        const who = name || p.t.title;
+        found.push(makeFinding({
+          rule: gold, ctx, result: p.r, table: p.t, column: hand, keyExtra: `hand:${name}`,
+          title: `${who}: gold for ${show(Math.min(...best.map((x) => x.k)))} towers or more in hand for ${best.length} waves`,
+          seen: `${who} measured gold in hand worth ${best.map((x) => show(x.k)).join(', ')} times the next tower's price from ${best[0].row.label} to ${best[best.length - 1].row.label} in ${where(p)}, against ${show(ctx.t.goldHandPrices)} times.`,
+          subject: who, scenario: p.t.title, baseline: 'the price of the next tower at the same wave',
+          figures: best.map((x) => ({ label: `${x.row.label}, in hand over the next price`, value: Math.round(x.k * 1e4) / 1e4, provenance: 'derived' as const, ...(typeof x.c.n === 'number' ? { n: x.c.n } : {}) })),
+          severity: best.length >= 2 * ctx.t.goldRun ? 'serious' : 'look', severityReason: `${best.length} waves in a row at or above the threshold.`,
+          confidence: confidenceOf(best.map((x) => judge(x.c, judging(ctx, ctx.t.level, hand)))), cells: best.map((x) => x.c),
+        }));
+      }
+    }
+    // rows that are not waves (a policy's whole game): the share unspent at the end
+    for (const p of ps) {
+      const shareCol = findCol(p.t, ctx.t.columns.bankShare);
+      const bank = findCol(p.t, ctx.t.columns.bank), earned = findCol(p.t, ctx.t.columns.earned);
+      if (!shareCol && !(bank && earned)) continue;
+      for (const row of p.t.rows) {
+        if (waveOf(row) !== null) continue;
+        let q: ReturnType<typeof ratio>, b: number | null = null, e: number | null = null;
+        if (shareCol) {
+          const v = num(row.cells[shareCol.key]);
+          if (v === null) continue;
+          q = { ok: true, value: v * (shareCol.unit === '%' ? 0.01 : 1), numerator: v, reference: 1 };
+        } else {
+          b = num(row.cells[bank!.key]); e = num(row.cells[earned!.key]);
+          if (b === null || e === null) continue;
+          q = ratio(b, e);
+        }
+        checks++;
+        if (!q.ok || q.value < ctx.t.goldBankShare) continue;
+        const sc = shareCol ?? bank!;
+        const c = full(row.cells[sc.key]);
+        const j = judge(c, judging(ctx, ctx.t.level, sc));
+        found.push(makeFinding({
+          rule: gold, ctx, result: p.r, table: p.t, row,
+          title: `${row.label}: ${pct(q.value)} of the gold earned unspent at the end`,
+          seen: `${row.label} measured ${b !== null ? `${show(b)} gold unspent of ${show(e)} earned (${pct(q.value)})` : `${pct(q.value)} of the gold earned unspent`} at the end of its games in ${where(p)}, against ${pct(ctx.t.goldBankShare)}.`,
+          subject: row.key, scenario: p.t.title, baseline: 'the gold earned in the same games',
+          figures: [fig(sc.label, c, sc, j), { label: 'share unspent', value: Math.round(q.value * 1e4) / 1e4, provenance: 'derived' }],
+          severity: 'look', severityReason: 'At or above the share at the end of the games.',
+          confidence: confidenceOf([j]), cells: [c],
+        }));
+      }
+    }
+    return out(ps, checks, checks ? ctx.t.level : null, found, 'gold columns');
   },
 };
 
@@ -678,9 +761,9 @@ const boss: Rule = {
           found.push(makeFinding({
             rule: boss, ctx, result: p.r, table: p.t, row,
             title: `${row.label} no harder than the waves before it`,
-            seen: `${row.label} measured a difficulty of ${show(j.value)} (${d.col.label}${d.flip ? ', read as 1 minus it' : ''}) against a median of ${show(m)} for the ${before.length} ordinary waves before it in ${where(p)}${row.group ? ` with ${row.group}` : ''}.`,
+            seen: `${row.label} measured a difficulty of ${show(j.value)} (from 0 to 1: ${d.flip ? `1 minus ${d.col.label}` : d.col.label}) against a median of ${show(m)} for the ${before.length} ordinary waves before it in ${where(p)}${row.group ? ` with ${row.group}` : ''}.`,
             subject: row.key, scenario: `${p.t.title}${row.group ? `, ${row.group}` : ''}`, baseline: `the median of the ${before.length} ordinary waves before it`,
-            figures: [fig(row.label, full(row.cells[d.col.key]), d.col, j), { label: 'median of ordinary waves', value: m, provenance: 'derived' }],
+            figures: [hardFig(row.label, row, d, j), { label: 'median of ordinary waves (difficulty from 0 to 1)', value: Math.round(m * 1e4) / 1e4, provenance: 'derived' }],
             severity: 'look', severityReason: 'The top of the boss wave\'s interval is at or below the ordinary waves\' median.',
             confidence: confidenceOf([j, ...before]), cells: [full(row.cells[d.col.key])],
           }));
@@ -696,15 +779,21 @@ const boss: Rule = {
 const role: Rule = {
   id: 'weak.role', section: '18.2 (underperforms in its intended tactical role)', side: 'weak',
   title: 'Below its intended role',
-  looks: 'Relative effectiveness in the build\'s intended scenario (`columns.intended`): forms, keystones, support.',
+  looks: 'Relative effectiveness in the build\'s intended scenario (`columns.intended`): forms, keystones, support; and element matrix cells against the enemies the element\'s own text names (target \'expected\', a hypothesis).',
   fires: 'When the top of the interval is below "generally effective" (90%, a hypothesis band); serious below "situational" (65%). A cell the benchmark marks as not meeting its target without a number is a note.',
   blind: 'Builds without an intended scenario; whether the intended scenario was chosen well (the benchmark decides).',
   needs: ['invest.', 'support.', 'matrix.element-enemy'],
   run(ctx) {
     const ps = tables(ctx, ['invest.', 'support.', 'matrix.element-enemy']);
     const items: { p: Place; row: BenchRow; col: BenchColumn; c: BenchCell }[] = [];
-    for (const p of ps) for (const col of p.t.columns) if (isCol(col, ctx.t.columns.intended)) {
-      for (const row of p.t.rows) { const c = full(row.cells[col.key]); if (num(c) !== null || c.meets === false) items.push({ p, row, col, c }); }
+    for (const p of ps) for (const col of p.t.columns) {
+      const intended = isCol(col, ctx.t.columns.intended);
+      for (const row of p.t.rows) {
+        const c = full(row.cells[col.key]);
+        // MATRIX's element grades mark the enemies an element's own text names with the target 'expected'
+        if (!intended && !(c.target === 'expected' && num(c) !== null)) continue;
+        if (num(c) !== null || c.meets === false) items.push({ p, row, col, c });
+      }
     }
     const level = levelFor(ctx, items.length);
     const found: Finding[] = [];
@@ -742,7 +831,8 @@ const negligible: Rule = {
       const cost = findCol(p.t, ctx.t.columns.cost);
       const without = findCol(p.t, ctx.t.columns.without);
       for (const col of p.t.columns) {
-        const kind = isCol(col, ctx.t.columns.gainShare) || isCol(col, ctx.t.columns.gainPoints) ? 'gain' : isCol(col, ctx.t.columns.opportunity) ? 'opp' : null;
+        // points of a share count only beside the arm without it (support.counterfactual): elsewhere d_threat means another difference
+        const kind = isCol(col, ctx.t.columns.gainShare) || (without && isCol(col, ctx.t.columns.gainPoints)) ? 'gain' : isCol(col, ctx.t.columns.opportunity) ? 'opp' : null;
         if (!kind) continue;
         for (const row of p.t.rows) {
           const c = full(row.cells[col.key]);
@@ -786,17 +876,27 @@ const negligible: Rule = {
       }));
     }
     for (const { p, row, cols } of opps) {
-      const worse = cols.filter((col) => full(row.cells[col.key]).verdict === (col.higherIsBetter ? 'clearly-lower' : 'clearly-higher'));
-      const better = cols.filter((col) => full(row.cells[col.key]).verdict === (col.higherIsBetter ? 'clearly-higher' : 'clearly-lower'));
+      // clear at the rule's level: the benchmark's verdict (95%) and, when stricter, the widened interval
+      const side = (col: BenchColumn, worse: boolean) => {
+        const c = full(row.cells[col.key]);
+        const down = col.higherIsBetter ? worse : !worse; // the support side is lower
+        if (c.verdict !== (down ? 'clearly-lower' : 'clearly-higher')) return false;
+        const j = judge(c, judging(ctx, level, col));
+        return !!j && (j.basis !== 'interval' || (down ? j.high < 0 : j.low > 0));
+      };
+      const worse = cols.filter((col) => side(col, true));
+      const better = cols.filter((col) => side(col, false));
       if (!worse.length || better.length) continue;
       const js = worse.map((col) => judge(row.cells[col.key], judging(ctx, level, col)));
+      const alt = row.label.replace(/^.*: /, '').replace(/ instead$/, '');
+      const figs = worse.map((col, i) => fig(col.label.replace(/^support minus this: /, ''), full(row.cells[col.key]), col, js[i]));
       found.push(makeFinding({
         rule: negligible, ctx, result: p.r, table: p.t, row, keyExtra: 'opportunity',
-        title: `${row.label}: the support measured less than this tower on its pad`,
-        seen: `With the support on its pad the defence measured ${worse.map((col, i) => `${col.label} ${show(js[i]?.value ?? num(row.cells[col.key]))}${col.unit ? ` ${col.unit}` : ''}`).join(', ')} against ${row.label.replace(/^.*: /, '')} in ${where(p)}, and clearly better on no figure.`,
+        title: `${row.group ?? row.key}: the support measured worse than ${alt} on its pad`,
+        seen: `The defence with the support on its pad measured, against the same defence with ${alt} there instead, ${figs.map((f) => `${f.label} ${typeof f.value === 'number' && f.value > 0 ? '+' : ''}${show(typeof f.value === 'number' ? f.value : null)}${f.unit === '%' ? ' points' : f.unit ? ` ${f.unit}` : ''}`).join(', ')} in ${where(p)}, and clearly better on no figure.`,
         subject: row.group ?? row.key, scenario: p.t.title, baseline: `the same pad given to ${row.label.replace(/^.*: /, '')} (same seeds)`,
         figures: worse.map((col, i) => fig(col.label, full(row.cells[col.key]), col, js[i])),
-        severity: 'look', severityReason: 'Clearly worse than the alternative on at least one figure and clearly better on none.',
+        severity: 'look', severityReason: 'Clearly worse than the other tower on at least one figure and clearly better on none.',
         confidence: confidenceOf(js), cells: worse.map((col) => full(row.cells[col.key])),
       }));
     }
@@ -881,7 +981,7 @@ const formation: Rule = {
 const fading: Rule = {
   id: 'weak.fading', section: '18.2 (becomes ineffective during normal progression)', side: 'weak',
   title: 'Fading during normal progression',
-  looks: 'Curve tables (view curve) of builds or policies over waves or levels: rows in order, one column per build, at least three builds, each read against the median of all builds at that point.',
+  looks: 'Curve tables (view curve) of builds or policies over waves or levels: rows in order, one column per build (columns with higherIsBetter true and the same unit), at least three builds, each read against the median of all builds at that point.',
   fires: 'When a build starts at `fadeFrom` of the median or more and ends with the top of its interval below `fadeTo` of the median.',
   blind: 'Builds that were never effective (that is weak.role or weak.equal); curves of fewer than three points.',
   needs: ['progress.', 'invest.', 'matrix.'],
@@ -890,8 +990,11 @@ const fading: Rule = {
     const curves: { p: Place; rows: BenchRow[]; cols: BenchColumn[] }[] = [];
     for (const p of ps) {
       const rows = [...p.t.rows].sort((a, b) => (waveOf(a) ?? 0) - (waveOf(b) ?? 0));
-      const cols = p.t.columns.filter((c) => c.higherIsBetter !== false && rows.some((r) => num(r.cells[c.key]) !== null));
-      if (rows.length >= 3 && cols.length >= 3) curves.push({ p, rows, cols });
+      const perf = p.t.columns.filter((c) => c.higherIsBetter === true && rows.some((r) => num(r.cells[c.key]) !== null));
+      for (const unit of new Set(perf.map((c) => c.unit ?? ''))) {
+        const cols = perf.filter((c) => (c.unit ?? '') === unit);
+        if (rows.length >= 3 && cols.length >= 3) curves.push({ p, rows, cols });
+      }
     }
     const checks = curves.reduce((s, x) => s + x.cols.length, 0);
     const level = levelFor(ctx, checks);
@@ -975,9 +1078,9 @@ const step: Rule = {
   looks: 'Wave tables: a difficulty column (`columns.harder`, or `columns.easier` read as 1 minus it: progress.waves `share`, threat eliminated), neighbouring measured waves (at most `stepGap` apart) of the same defence (group).',
   fires: 'When the later wave\'s interval lies wholly above the earlier one\'s and the jump is at least `stepAbs` (on a share) or `stepRatio` times (on other units; no ratio from zero). Serious at twice that; a boss wave only a note (a step is intended there). A fall is a recovery wave, not a finding (15.2).',
   blind: 'Steps across more than one wave; defences the benchmark did not try.',
-  needs: ['progress.waves'],
+  needs: ['progress.waves', 'progress.game'],
   run(ctx) {
-    const ps = tables(ctx, ['progress.waves']);
+    const ps = tables(ctx, ['progress.waves', 'progress.game']);
     const pairs: { p: Place; d: { col: BenchColumn; flip: boolean }; a: BenchRow; b: BenchRow }[] = [];
     for (const p of ps) {
       const d = hardness(ctx, p.t);
@@ -989,7 +1092,7 @@ const step: Rule = {
     for (const { p, d, a, b } of pairs) {
       const ja = hardJudge(ctx, level, d, a), jb = hardJudge(ctx, level, d, b);
       if (!ja || !jb || jb.low <= ja.high) continue;
-      const share = d.flip || d.col.unit === '%' || (ja.value >= 0 && ja.value <= 1 && jb.value >= 0 && jb.value <= 1);
+      const share = d.flip || d.col.unit === '%' || d.col.unit === 'gate' || (ja.value >= 0 && ja.value <= 1 && jb.value >= 0 && jb.value <= 1);
       const jump = jb.value - ja.value;
       let size: number;
       if (share) { if (jump < ctx.t.stepAbs) continue; size = jump / ctx.t.stepAbs; } else {
@@ -998,14 +1101,14 @@ const step: Rule = {
         size = q.value / ctx.t.stepRatio;
       }
       const bossy = isBoss(b);
-      const severity: Severity = bossy ? 'note' : size >= 2 ? 'serious' : 'look';
+      const severity: Severity = bossy ? 'note' : size >= 2 - 1e-9 ? 'serious' : 'look';
       found.push(makeFinding({
         rule: step, ctx, result: p.r, table: p.t, row: b, keyExtra: a.key,
         title: `${a.label} to ${b.label}: difficulty ${show(ja.value)} to ${show(jb.value)}${b.group ? ` (${b.group})` : ''}`,
-        seen: `${b.label} measured a difficulty of ${show(jb.value)} against ${show(ja.value)} for ${a.label} (${d.col.label}${d.flip ? ', read as 1 minus it' : ''}) in ${where(p)}${b.group ? ` with ${b.group}` : ''}.`,
+        seen: `${b.label} measured a difficulty of ${show(jb.value)} against ${show(ja.value)} for ${a.label} (from 0 to 1: ${d.flip ? `1 minus ${d.col.label}` : d.col.label}) in ${where(p)}${b.group ? ` with ${b.group}` : ''}.`,
         subject: b.key, scenario: `${p.t.title}${b.group ? `, ${b.group}` : ''}`, baseline: a.label,
-        figures: [fig(a.label, full(a.cells[d.col.key]), d.col, ja), fig(b.label, full(b.cells[d.col.key]), d.col, jb)],
-        severity, severityReason: bossy ? 'A boss wave: a step is intended there.' : size >= 2 ? 'Twice the step threshold or more, beyond the noise.' : 'Beyond the step threshold and the noise.',
+        figures: [hardFig(a.label, a, d, ja), hardFig(b.label, b, d, jb)],
+        severity, severityReason: bossy ? 'A boss wave: a step is intended there.' : size >= 2 - 1e-9 ? 'Twice the step threshold or more, beyond the noise.' : 'Beyond the step threshold and the noise.',
         confidence: confidenceOf([ja, jb]), cells: [full(a.cells[d.col.key]), full(b.cells[d.col.key])],
       }));
     }
@@ -1014,44 +1117,56 @@ const step: Rule = {
 };
 
 const threat: Rule = {
-  id: 'threat.cost', section: '12.2 (threat calibration)', side: 'target',
+  id: 'threat.cost', section: '12.2 and 12.3 (threat calibration)', side: 'target',
   title: 'A threat cost far from its measured cost',
-  looks: 'Threat tables: per archetype (or formation) the game\'s threat cost (`columns.gameThreat`) and the measured one (`columns.measuredThreat`) with its interval.',
-  fires: 'When the game\'s cost is `threatRatio` times the measured one or more, either way, and lies outside the measured interval; serious at `threatSerious` times. No ratio when the measured cost is zero or not clearly above it.',
-  blind: 'Defences outside the benchmark\'s portfolio; the brief\'s table (12.1) is a hypothesis, read by source.differ instead.',
+  looks: 'Threat tables: per archetype, modifier, tier or formation the game\'s cost (`columns.gameThreat`) and the measured one in the same unit (`columns.measuredThreat`; a formation\'s `factor` against its game factor), with its interval, or with the range over the defences of the portfolio (`low`, `high` columns).',
+  fires: 'When the game\'s cost is `threatRatio` times the measured one or more, either way, and lies outside the measured interval (or outside the range of every defence of the portfolio); serious at `threatSerious` times. No ratio when the measured cost is zero or not clearly above it; nothing when the two columns have different units.',
+  blind: 'Defences outside the benchmark\'s portfolio; a portfolio of fewer than `minSamples` defences without a range; the brief\'s table (12.1) is a hypothesis, read by source.differ instead.',
   needs: ['progress.threat'],
   run(ctx) {
     const ps = tables(ctx, ['progress.threat']);
-    const items: { p: Place; row: BenchRow; g: BenchColumn; m: BenchColumn }[] = [];
+    const items: { p: Place; row: BenchRow; g: BenchColumn; m: BenchColumn; lo?: BenchColumn; hi?: BenchColumn }[] = [];
     for (const p of ps) {
-      const m = findCol(p.t, ctx.t.columns.measuredThreat);
+      const m = p.t.columns.find((c) => c.key === 'factor') ?? findCol(p.t, ctx.t.columns.measuredThreat);
       const g = p.t.columns.find((c) => c !== m && isCol(c, ctx.t.columns.gameThreat));
-      if (!g || !m) continue;
-      for (const row of p.t.rows) if (num(row.cells[g.key]) !== null && num(row.cells[m.key]) !== null) items.push({ p, row, g, m });
+      if (!g || !m || (g.unit ?? '') !== (m.unit ?? '')) continue;
+      const lo = p.t.columns.find((c) => c.key === 'low'), hi = p.t.columns.find((c) => c.key === 'high');
+      const range = lo && hi && (lo.unit ?? '') === (m.unit ?? '') && (hi.unit ?? '') === (m.unit ?? '') ? { lo, hi } : {};
+      for (const row of p.t.rows) if (num(row.cells[g.key]) !== null && num(row.cells[m.key]) !== null) items.push({ p, row, g, m, ...range });
     }
     const level = levelFor(ctx, items.length);
     const found: Finding[] = [];
-    for (const { p, row, g, m } of items) {
+    for (const { p, row, g, m, lo, hi } of items) {
       const gv = num(row.cells[g.key])!;
       const mc = full(row.cells[m.key]);
-      const j = judge(mc, judging(ctx, level, m));
+      let j = judge(mc, judging(ctx, level, m));
+      let byRange = false;
+      const rl = lo ? num(row.cells[lo.key]) : null, rh = hi ? num(row.cells[hi.key]) : null;
+      if ((!j || j.basis === 'no-spread') && rl !== null && rh !== null && rh > rl) {
+        // the range over the portfolio's defences: every defence measured inside it
+        j = { value: num(mc)!, low: rl, high: rh, n: typeof mc.n === 'number' ? mc.n : null, basis: 'interval', level: null };
+        byRange = true;
+      }
       if (!j) continue;
       if (j.low <= 0) continue; // the measured cost is not clearly above zero: no ratio
       const q = ratio(gv, j.value);
       if (!q.ok) continue;
       const far = Math.max(q.value, 1 / q.value);
       if (far < ctx.t.threatRatio || (gv >= j.low && gv <= j.high)) continue;
+      const unit = m.unit ? ` ${m.unit}` : '';
       found.push(makeFinding({
         rule: threat, ctx, result: p.r, table: p.t, row,
-        title: `${row.label}: threat cost ${show(gv)} against ${show(j.value)} measured`,
-        seen: `${row.label} measured a threat of ${show(j.value)} (${show(j.low)} to ${show(j.high)}) against the game's cost of ${show(gv)} in ${where(p)}: ${show(q.value)} times.`,
-        subject: row.key, scenario: p.t.title, baseline: 'the game\'s own threat cost (waves data)',
-        figures: [fig(g.label, full(row.cells[g.key]), g, null, 'game'), fig(m.label, mc, m, j)],
-        severity: far >= ctx.t.threatSerious ? 'serious' : 'look', severityReason: `${show(far)} times apart, the game's cost outside the measured interval.`,
-        confidence: confidenceOf([j]), cells: [mc],
+        title: `${row.label}: game ${show(gv)}${unit} against ${show(j.value)}${unit} measured`,
+        seen: `${row.label} measured ${m.key === 'factor' ? 'a factor' : 'a threat'} of ${show(j.value)}${unit} (${byRange ? 'every defence between' : 'interval'} ${show(j.low)} and ${show(j.high)}) against the game's ${show(gv)}${unit} in ${where(p)}: the game's figure is ${show(q.value)} times the measured one.`,
+        subject: row.key, scenario: p.t.title, baseline: m.key === 'factor' ? 'the game\'s formation factor' : 'the game\'s own threat cost (waves data)',
+        figures: [fig(g.label, full(row.cells[g.key]), g, null, 'game'), { ...fig(m.label, mc, m, j), low: j.low, high: j.high }],
+        // a range over fewer defences than minSamples is thin ground: at most look
+        severity: far >= ctx.t.threatSerious && !(byRange && (j.n ?? 0) < ctx.t.minSamples) ? 'serious' : 'look',
+        severityReason: `${show(far)} times apart, the game's figure outside the ${byRange ? 'range of every defence of the portfolio' : 'measured interval'}.${byRange && (j.n ?? 0) < ctx.t.minSamples && far >= ctx.t.threatSerious ? ` Kept at look: only ${j.n ?? 'a few'} defences.` : ''}`,
+        confidence: byRange ? { basis: 'interval', level: null, n: j.n, text: `Every defence of the portfolio (${j.n ?? 'several'}) measured on the same side of the game's figure.` } : confidenceOf([j]), cells: [mc],
       }));
     }
-    return out(ps, items.length, items.length ? level : null, found, 'game and measured threat columns');
+    return out(ps, items.length, items.length ? level : null, found, 'game and measured columns of one unit');
   },
 };
 

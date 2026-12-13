@@ -1,0 +1,328 @@
+{
+  "format": "bfg-regress-baseline",
+  "version": 1,
+  "kind": "regress",
+  "scenario": "rg-el-ondeath-poison",
+  "scenarioHash": "d7ef633f0db42be8",
+  "section": "elements",
+  "config": {
+    "id": "production",
+    "hash": "697081ed79ae5454"
+  },
+  "engine": "ac21b1518eceb557",
+  "detail": "totals",
+  "figureDefs": [
+    {
+      "key": "time",
+      "label": "time to stop",
+      "unit": "s",
+      "path": "outcome.time"
+    },
+    {
+      "key": "cleared",
+      "label": "cleared (share of seeds)",
+      "unit": "share",
+      "path": "outcome.cleared"
+    },
+    {
+      "key": "eliminated",
+      "label": "enemies eliminated",
+      "unit": "enemies",
+      "path": "outcome.enemies.eliminated"
+    },
+    {
+      "key": "escaped",
+      "label": "enemies escaped",
+      "unit": "enemies",
+      "path": "outcome.enemies.escaped"
+    },
+    {
+      "key": "remaining",
+      "label": "enemies left at the stop",
+      "unit": "enemies",
+      "path": "outcome.enemies.remaining"
+    },
+    {
+      "key": "offspring",
+      "label": "offspring born",
+      "unit": "enemies",
+      "path": "outcome.enemies.offspring"
+    },
+    {
+      "key": "threatEliminated",
+      "label": "threat eliminated",
+      "unit": "threat",
+      "path": "outcome.threat.eliminated"
+    },
+    {
+      "key": "threatEscaped",
+      "label": "threat escaped",
+      "unit": "threat",
+      "path": "outcome.threat.escaped"
+    },
+    {
+      "key": "gateLost",
+      "label": "gate lost",
+      "unit": "gate",
+      "path": "outcome.gate.lost"
+    },
+    {
+      "key": "dealt",
+      "label": "damage dealt",
+      "unit": "damage",
+      "path": "outcome.dealt"
+    },
+    {
+      "key": "kills",
+      "label": "kills",
+      "unit": "enemies",
+      "path": "outcome.kills"
+    },
+    {
+      "key": "goldEarned",
+      "label": "gold earned",
+      "unit": "gold",
+      "path": "outcome.gold.earned"
+    },
+    {
+      "key": "wavesCleared",
+      "label": "waves cleared",
+      "unit": "waves",
+      "path": "outcome.wavesCleared"
+    },
+    {
+      "key": "dropped",
+      "label": "effects dropped by the limits",
+      "unit": "count",
+      "path": "outcome.dropped"
+    },
+    {
+      "key": "poison.deaths",
+      "label": "poison: deaths while poisoned",
+      "unit": "count",
+      "path": "telemetry.elements.poison.deaths"
+    },
+    {
+      "key": "poison.spreads.count",
+      "label": "poison: spreads",
+      "unit": "count",
+      "path": "telemetry.elements.poison.spreads.count"
+    },
+    {
+      "key": "poison.spreads.targets",
+      "label": "poison: enemies reached by spreads",
+      "unit": "count",
+      "path": "telemetry.elements.poison.spreads.targets"
+    }
+  ],
+  "seeds": [
+    {
+      "seed": 1,
+      "stateHash": "f25c5c3b12090479",
+      "resultHash": "ac1a57c011a6aa65",
+      "figures": {
+        "time": 32.0333333,
+        "cleared": 1,
+        "eliminated": 20,
+        "escaped": 0,
+        "remaining": 0,
+        "offspring": 0,
+        "threatEliminated": 20,
+        "threatEscaped": 0,
+        "gateLost": 0,
+        "dealt": 600000,
+        "kills": 20,
+        "goldEarned": 20,
+        "wavesCleared": 0,
+        "dropped": 0,
+        "poison.deaths": 20,
+        "poison.spreads.count": 13,
+        "poison.spreads.targets": 35
+      }
+    },
+    {
+      "seed": 2,
+      "stateHash": "e5bcbe0e479f4221",
+      "resultHash": "e2624a864ffa8b06",
+      "figures": {
+        "time": 31.7166667,
+        "cleared": 1,
+        "eliminated": 20,
+        "escaped": 0,
+        "remaining": 0,
+        "offspring": 0,
+        "threatEliminated": 20,
+        "threatEscaped": 0,
+        "gateLost": 0,
+        "dealt": 600000,
+        "kills": 20,
+        "goldEarned": 20,
+        "wavesCleared": 0,
+        "dropped": 0,
+        "poison.deaths": 20,
+        "poison.spreads.count": 15,
+        "poison.spreads.targets": 44
+      }
+    },
+    {
+      "seed": 3,
+      "stateHash": "2a0829d91ad0f025",
+      "resultHash": "56758490feb4788d",
+      "figures": {
+        "time": 32.0333333,
+        "cleared": 1,
+        "eliminated": 20,
+        "escaped": 0,
+        "remaining": 0,
+        "offspring": 0,
+        "threatEliminated": 20,
+        "threatEscaped": 0,
+        "gateLost": 0,
+        "dealt": 600000,
+        "kills": 20,
+        "goldEarned": 20,
+        "wavesCleared": 0,
+        "dropped": 0,
+        "poison.deaths": 20,
+        "poison.spreads.count": 13,
+        "poison.spreads.targets": 35
+      }
+    }
+  ],
+  "figures": {
+    "time": 31.9277778,
+    "cleared": 1,
+    "eliminated": 20,
+    "escaped": 0,
+    "remaining": 0,
+    "offspring": 0,
+    "threatEliminated": 20,
+    "threatEscaped": 0,
+    "gateLost": 0,
+    "dealt": 600000,
+    "kills": 20,
+    "goldEarned": 20,
+    "wavesCleared": 0,
+    "dropped": 0,
+    "poison.deaths": 20,
+    "poison.spreads.count": 13.6666667,
+    "poison.spreads.targets": 38
+  },
+  "made": {
+    "at": "2026-12-13T00:27:10.869Z",
+    "reason": "first baselines of the regression suite, made from the tree of 2026-12-13"
+  },
+  "history": [
+    {
+      "at": "2026-12-13T00:27:10.869Z",
+      "reason": "first baselines of the regression suite, made from the tree of 2026-12-13",
+      "engine": {
+        "from": null,
+        "to": "ac21b1518eceb557"
+      },
+      "config": {
+        "from": null,
+        "to": "697081ed79ae5454"
+      },
+      "scenarioHash": {
+        "from": null,
+        "to": "d7ef633f0db42be8"
+      },
+      "stateHashes": {
+        "from": null,
+        "to": [
+          "f25c5c3b12090479",
+          "e5bcbe0e479f4221",
+          "2a0829d91ad0f025"
+        ]
+      },
+      "changes": [
+        {
+          "figure": "time",
+          "from": null,
+          "to": 31.9277778
+        },
+        {
+          "figure": "cleared",
+          "from": null,
+          "to": 1
+        },
+        {
+          "figure": "eliminated",
+          "from": null,
+          "to": 20
+        },
+        {
+          "figure": "escaped",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "remaining",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "offspring",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "threatEliminated",
+          "from": null,
+          "to": 20
+        },
+        {
+          "figure": "threatEscaped",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "gateLost",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "dealt",
+          "from": null,
+          "to": 600000
+        },
+        {
+          "figure": "kills",
+          "from": null,
+          "to": 20
+        },
+        {
+          "figure": "goldEarned",
+          "from": null,
+          "to": 20
+        },
+        {
+          "figure": "wavesCleared",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "dropped",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "poison.deaths",
+          "from": null,
+          "to": 20
+        },
+        {
+          "figure": "poison.spreads.count",
+          "from": null,
+          "to": 13.6666667
+        },
+        {
+          "figure": "poison.spreads.targets",
+          "from": null,
+          "to": 38
+        }
+      ]
+    }
+  ]
+}

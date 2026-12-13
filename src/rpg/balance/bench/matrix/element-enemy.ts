@@ -60,8 +60,10 @@ export interface ElementEnemyOptions extends MatrixCommon {
   level?: number;
 }
 
-export const ELEMENT_ENEMY_QUICK: VariationPanel = { lanes: ['straight'], densities: [8], spacings: ['stream'], placements: ['best'], speeds: [1] };
-export const ELEMENT_ENEMY_FULL: VariationPanel = { lanes: ['game', 'straight', 'bends'], densities: [4, 16], spacings: ['stream'], placements: ['best'], speeds: [1] };
+/** Heavier streams than tower-enemy's: the level-38 carriers eliminate the whole of lighter ones, and an element's
+ *  effect on the share eliminated only shows where the carrier alone does not. */
+export const ELEMENT_ENEMY_QUICK: VariationPanel = { lanes: ['straight'], densities: [16], spacings: ['stream'], placements: ['best'], speeds: [1] };
+export const ELEMENT_ENEMY_FULL: VariationPanel = { lanes: ['game', 'straight', 'bends'], densities: [16, 32], spacings: ['stream'], placements: ['best'], speeds: [1] };
 /** The quick setting's columns: the neutral Grunt and one archetype for each word of the elements' counters. */
 export const ELEMENT_ENEMY_QUICK_ENEMIES: readonly ArchetypeId[] = ['grunt', 'swarm', 'runner', 'juggernaut', 'bulwark', 'sentinel', 'revenant', 'medic', 'carrier'];
 

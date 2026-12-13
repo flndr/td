@@ -1,6 +1,8 @@
 // Plain-text views of the matrices for the command line (owner: MATRIX). Browser-safe (strings only). Every printed
 // figure is labelled: grades are DERIVED from measured runs, targets are TARGETS, the brief's grades HYPOTHESES.
 import type { BenchCell, BenchmarkResult, BenchTable } from '../types';
+import type { Grade } from '../../targets';
+import { gradeMeets, type MeasuredGrade } from './grade';
 
 type Cell = string | number | null | undefined;
 
@@ -26,7 +28,8 @@ export function towerEnemyText(b: BenchmarkResult): string {
   const t = b.tables.find((x) => x.id === 'grades')!;
   const out: string[] = [
     `${b.title}`,
-    `measured grade (derived from runs) / owner's target (TARGET), then: ok meets, no misses, ? no verdict; n/r no ratio`,
+    `measured grade (derived from runs) / owner's target (TARGET), then: ok meets, no misses, ? no verdict; n/r no ratio;`,
+    `ok* met through the other gun of the owner's shared "Arc / Beam" column (plain rows)`,
   ];
   const groups = [...new Set(t.rows.map((r) => r.group ?? ''))];
   for (const g of groups) {
@@ -35,7 +38,8 @@ export function towerEnemyText(b: BenchmarkResult): string {
     out.push(grid(['build', ...t.columns.map((c) => SHORT[c.key] ?? c.key)], rows.map((r) => [r.label, ...t.columns.map((c) => {
       const x = asCell(r.cells[c.key]);
       if (!x) return '';
-      return `${x.band ?? 'n/r'}/${x.target ?? '-'} ${x.target ? mark(x.meets) : ''}`.trim();
+      const through = x.meets === true && x.band && x.target && !gradeMeets(x.band as MeasuredGrade, x.target as Grade) ? '*' : '';
+      return `${x.band ?? 'n/r'}/${x.target ?? '-'} ${x.target ? mark(x.meets) + through : ''}`.trim();
     })])));
   }
   const v = b.tables.find((x) => x.id === 'verdicts');
@@ -66,10 +70,25 @@ export function gradeText(b: BenchmarkResult, tableId = 'grades', short = SHORT)
   return out.join('\n');
 }
 
-/** The "added" table of element-enemy. */
+/** What each element adds to the share of threat eliminated, in points, against the carrier alone (the effects
+ *  table's shareAdded), per archetype; and, with 3 seeds or more, STATS' paired verdicts. */
 export function addedText(b: BenchmarkResult): string {
+  const e = b.tables.find((x) => x.id === 'effects');
+  const out: string[] = [];
+  if (e) {
+    const enemies = [...new Set(e.rows.map((r) => String(r.cells.enemy)))];
+    const rows = [...new Set(e.rows.filter((r) => r.cells.variant !== 'none').map((r) => r.label.split(' against ')[0]))];
+    out.push('', 'share of threat eliminated added by the element, in points, against the carrier alone (derived from runs; * expected by its picker text, hypothesis):');
+    out.push(grid(['row', ...enemies.map((x) => SHORT[x] ?? x)], rows.map((row) => [row, ...enemies.map((en) => {
+      const r = e.rows.find((x) => x.label === `${row} against ${en}`);
+      const c = r ? asCell(r.cells.shareAdded) : null;
+      if (!c || typeof c.value !== 'number') return '';
+      const v = c.value * 100;
+      return `${v >= 0 ? '+' : ''}${v.toFixed(1)}${r!.cells.expected === 'yes' ? '*' : ''}`;
+    })])));
+  }
   const t = b.tables.find((x) => x.id === 'added');
-  if (!t) return '';
-  return ['', 'where the element clearly changes the share eliminated against the carrier alone (STATS paired verdicts, derived):',
+  if (!t || b.seeds.length < 3) return out.join('\n');
+  return [...out, '', 'where the element clearly changes the share eliminated against the carrier alone (STATS paired verdicts, derived):',
     grid(['row', 'higher', 'lower', 'no clear', 'too few seeds', 'expected (hypothesis)'], t.rows.map((r) => [r.label, r.cells.higher as number, r.cells.lower as number, r.cells.noClear as number, r.cells.tooFew as number, r.cells.expected as string]))].join('\n');
 }

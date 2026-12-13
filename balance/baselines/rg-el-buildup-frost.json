@@ -1,0 +1,358 @@
+{
+  "format": "bfg-regress-baseline",
+  "version": 1,
+  "kind": "regress",
+  "scenario": "rg-el-buildup-frost",
+  "scenarioHash": "37197ab0f3b4917c",
+  "section": "elements",
+  "config": {
+    "id": "production",
+    "hash": "697081ed79ae5454"
+  },
+  "engine": "ac21b1518eceb557",
+  "detail": "totals",
+  "figureDefs": [
+    {
+      "key": "time",
+      "label": "time to stop",
+      "unit": "s",
+      "path": "outcome.time"
+    },
+    {
+      "key": "cleared",
+      "label": "cleared (share of seeds)",
+      "unit": "share",
+      "path": "outcome.cleared"
+    },
+    {
+      "key": "eliminated",
+      "label": "enemies eliminated",
+      "unit": "enemies",
+      "path": "outcome.enemies.eliminated"
+    },
+    {
+      "key": "escaped",
+      "label": "enemies escaped",
+      "unit": "enemies",
+      "path": "outcome.enemies.escaped"
+    },
+    {
+      "key": "remaining",
+      "label": "enemies left at the stop",
+      "unit": "enemies",
+      "path": "outcome.enemies.remaining"
+    },
+    {
+      "key": "offspring",
+      "label": "offspring born",
+      "unit": "enemies",
+      "path": "outcome.enemies.offspring"
+    },
+    {
+      "key": "threatEliminated",
+      "label": "threat eliminated",
+      "unit": "threat",
+      "path": "outcome.threat.eliminated"
+    },
+    {
+      "key": "threatEscaped",
+      "label": "threat escaped",
+      "unit": "threat",
+      "path": "outcome.threat.escaped"
+    },
+    {
+      "key": "gateLost",
+      "label": "gate lost",
+      "unit": "gate",
+      "path": "outcome.gate.lost"
+    },
+    {
+      "key": "dealt",
+      "label": "damage dealt",
+      "unit": "damage",
+      "path": "outcome.dealt"
+    },
+    {
+      "key": "kills",
+      "label": "kills",
+      "unit": "enemies",
+      "path": "outcome.kills"
+    },
+    {
+      "key": "goldEarned",
+      "label": "gold earned",
+      "unit": "gold",
+      "path": "outcome.gold.earned"
+    },
+    {
+      "key": "wavesCleared",
+      "label": "waves cleared",
+      "unit": "waves",
+      "path": "outcome.wavesCleared"
+    },
+    {
+      "key": "dropped",
+      "label": "effects dropped by the limits",
+      "unit": "count",
+      "path": "outcome.dropped"
+    },
+    {
+      "key": "frost.buildup.added",
+      "label": "frost: build-up added",
+      "unit": "count",
+      "path": "telemetry.elements.frost.buildup.added"
+    },
+    {
+      "key": "frost.thresholds",
+      "label": "frost: thresholds",
+      "unit": "count",
+      "path": "telemetry.elements.frost.thresholds"
+    },
+    {
+      "key": "frost.freeze.count",
+      "label": "frost: freezes",
+      "unit": "count",
+      "path": "telemetry.elements.frost.freeze.count"
+    },
+    {
+      "key": "frost.freeze.seconds",
+      "label": "frost: seconds frozen",
+      "unit": "s",
+      "path": "telemetry.elements.frost.freeze.seconds"
+    },
+    {
+      "key": "runner.movementLost.slow",
+      "label": "runner: tiles lost to slows",
+      "unit": "tiles",
+      "path": "telemetry.enemies.runner.movementLost.slow"
+    }
+  ],
+  "seeds": [
+    {
+      "seed": 1,
+      "stateHash": "901f447a9e3ed459",
+      "resultHash": "bfe4d162500a2c2e",
+      "figures": {
+        "time": 20.25,
+        "cleared": 1,
+        "eliminated": 3,
+        "escaped": 1,
+        "remaining": 0,
+        "offspring": 0,
+        "threatEliminated": 6,
+        "threatEscaped": 2,
+        "gateLost": 0.5,
+        "dealt": 521508.752,
+        "kills": 3,
+        "goldEarned": 3,
+        "wavesCleared": 0,
+        "dropped": 0,
+        "frost.buildup.added": 440.560962,
+        "frost.thresholds": 20,
+        "frost.freeze.count": 3,
+        "frost.freeze.seconds": 4.8,
+        "runner.movementLost.slow": 11.485736
+      }
+    },
+    {
+      "seed": 2,
+      "stateHash": "c72c25a352d355f7",
+      "resultHash": "d7804df0281adb9e",
+      "figures": {
+        "time": 20.0833333,
+        "cleared": 1,
+        "eliminated": 3,
+        "escaped": 1,
+        "remaining": 0,
+        "offspring": 0,
+        "threatEliminated": 6,
+        "threatEscaped": 2,
+        "gateLost": 0.5,
+        "dealt": 516689.042,
+        "kills": 3,
+        "goldEarned": 3,
+        "wavesCleared": 0,
+        "dropped": 0,
+        "frost.buildup.added": 435.491037,
+        "frost.thresholds": 21,
+        "frost.freeze.count": 3,
+        "frost.freeze.seconds": 4.8,
+        "runner.movementLost.slow": 11.314066
+      }
+    },
+    {
+      "seed": 3,
+      "stateHash": "3230517fed6b85f3",
+      "resultHash": "ed259ac1935c4b95",
+      "figures": {
+        "time": 20.1666667,
+        "cleared": 1,
+        "eliminated": 3,
+        "escaped": 1,
+        "remaining": 0,
+        "offspring": 0,
+        "threatEliminated": 6,
+        "threatEscaped": 2,
+        "gateLost": 0.5,
+        "dealt": 516000.512,
+        "kills": 3,
+        "goldEarned": 3,
+        "wavesCleared": 0,
+        "dropped": 0,
+        "frost.buildup.added": 438.022737,
+        "frost.thresholds": 21,
+        "frost.freeze.count": 3,
+        "frost.freeze.seconds": 4.8,
+        "runner.movementLost.slow": 11.605767
+      }
+    }
+  ],
+  "figures": {
+    "time": 20.1666667,
+    "cleared": 1,
+    "eliminated": 3,
+    "escaped": 1,
+    "remaining": 0,
+    "offspring": 0,
+    "threatEliminated": 6,
+    "threatEscaped": 2,
+    "gateLost": 0.5,
+    "dealt": 518066.102,
+    "kills": 3,
+    "goldEarned": 3,
+    "wavesCleared": 0,
+    "dropped": 0,
+    "frost.buildup.added": 438.024912,
+    "frost.thresholds": 20.6666667,
+    "frost.freeze.count": 3,
+    "frost.freeze.seconds": 4.8,
+    "runner.movementLost.slow": 11.468523
+  },
+  "made": {
+    "at": "2026-12-13T00:27:10.869Z",
+    "reason": "first baselines of the regression suite, made from the tree of 2026-12-13"
+  },
+  "history": [
+    {
+      "at": "2026-12-13T00:27:10.869Z",
+      "reason": "first baselines of the regression suite, made from the tree of 2026-12-13",
+      "engine": {
+        "from": null,
+        "to": "ac21b1518eceb557"
+      },
+      "config": {
+        "from": null,
+        "to": "697081ed79ae5454"
+      },
+      "scenarioHash": {
+        "from": null,
+        "to": "37197ab0f3b4917c"
+      },
+      "stateHashes": {
+        "from": null,
+        "to": [
+          "901f447a9e3ed459",
+          "c72c25a352d355f7",
+          "3230517fed6b85f3"
+        ]
+      },
+      "changes": [
+        {
+          "figure": "time",
+          "from": null,
+          "to": 20.1666667
+        },
+        {
+          "figure": "cleared",
+          "from": null,
+          "to": 1
+        },
+        {
+          "figure": "eliminated",
+          "from": null,
+          "to": 3
+        },
+        {
+          "figure": "escaped",
+          "from": null,
+          "to": 1
+        },
+        {
+          "figure": "remaining",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "offspring",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "threatEliminated",
+          "from": null,
+          "to": 6
+        },
+        {
+          "figure": "threatEscaped",
+          "from": null,
+          "to": 2
+        },
+        {
+          "figure": "gateLost",
+          "from": null,
+          "to": 0.5
+        },
+        {
+          "figure": "dealt",
+          "from": null,
+          "to": 518066.102
+        },
+        {
+          "figure": "kills",
+          "from": null,
+          "to": 3
+        },
+        {
+          "figure": "goldEarned",
+          "from": null,
+          "to": 3
+        },
+        {
+          "figure": "wavesCleared",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "dropped",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "frost.buildup.added",
+          "from": null,
+          "to": 438.024912
+        },
+        {
+          "figure": "frost.thresholds",
+          "from": null,
+          "to": 20.6666667
+        },
+        {
+          "figure": "frost.freeze.count",
+          "from": null,
+          "to": 3
+        },
+        {
+          "figure": "frost.freeze.seconds",
+          "from": null,
+          "to": 4.8
+        },
+        {
+          "figure": "runner.movementLost.slow",
+          "from": null,
+          "to": 11.468523
+        }
+      ]
+    }
+  ]
+}

@@ -6,7 +6,7 @@
 // Browser-safe.
 import type { BalanceScenario, LaneShape, TowerSpec } from '../../scenario/types';
 import { composition } from './cases';
-import type { DefenceTower } from './types';
+import type { CompositionRef, DefenceTower } from './types';
 
 /** Pads in the order a defence takes them, per lane: the middle of the lane first, so every pad sees about the same
  *  stretch. Pad 0 is the subject's pad (the support tower, or the alternative put there instead). */
@@ -37,7 +37,7 @@ export const slug = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g
 
 /** The scenario of a defence against a composition: formation mode, the gate held (stop.defeat false) so every run
  *  lasts until its enemies are gone or the time is up, while the gate lost is still counted. */
-export function defenceScenario(id: string, description: string, placements: readonly Placement[], compositionId: string, lane: LaneShape, time: number): BalanceScenario {
+export function defenceScenario(id: string, description: string, placements: readonly Placement[], compositionId: CompositionRef, lane: LaneShape, time: number): BalanceScenario {
   const comp = composition(compositionId);
   const pads = padsOf(lane);
   const towers: TowerSpec[] = placements.map((p) => {

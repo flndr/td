@@ -9,11 +9,11 @@ import { comparePaired, marginalContribution } from '../../stats';
 import type { RunResult } from '../../run/types';
 import type { BalanceScenario } from '../../scenario/types';
 import type { BenchColumn, BenchRow, BenchTable, BenchmarkResult } from '../types';
-import { composition } from './cases';
+import { compId, composition } from './cases';
 import { ELEMENT_FIGURES, FIGURES, GENERIC_FIGURES, METRICS, metricOf } from './metrics';
 import { comparisonCell, finishResult, ReproBook, sampleCell, scenariosFile, verdictWords } from './result';
 import { defenceScenario, slug } from './scenario';
-import type { MetricId, SupportCase, SupportPlan, SupportSettings } from './types';
+import type { CompositionRef, MetricId, SupportCase, SupportPlan, SupportSettings } from './types';
 
 export const COUNTERFACTUAL_KIND = 'support.counterfactual';
 
@@ -23,7 +23,7 @@ export const HEADLINE: readonly MetricId[] = ['threat', 'escaped', 'gate', 'time
 export interface CounterfactualOptions extends SupportSettings {
   cases: readonly SupportCase[];
   /** Compositions for every case instead of each case's own. */
-  compositions?: readonly string[];
+  compositions?: readonly CompositionRef[];
   /** The result's id (default: made from the cases, compositions and seeds). */
   id?: string;
 }
@@ -32,13 +32,14 @@ interface Arm { scenario: BalanceScenario; from: number }
 interface Cell { caseId: string; label: string; element: SupportCase['element']; comp: string; whole: Arm; muted: Arm }
 
 /** The two scenarios of one case against one composition. */
-export function counterfactualPair(c: SupportCase, comp: string, o: Pick<SupportSettings, 'lane' | 'time'>): { whole: BalanceScenario; muted: BalanceScenario } {
+export function counterfactualPair(c: SupportCase, ref: CompositionRef, o: Pick<SupportSettings, 'lane' | 'time'>): { whole: BalanceScenario; muted: BalanceScenario } {
   const partners = c.partners.map((tower, i) => ({ tower, pad: i + 1 }));
+  const comp = compId(ref);
   const base = `support-cf-${c.id}-${comp}-${o.lane}`;
-  const desc = (what: string) => `${c.label} (${c.support.build} at level ${c.support.level}) with ${c.partners.map((p) => p.build).join(', ')} against ${composition(comp).label}: ${what}.`;
+  const desc = (what: string) => `${c.label} (${c.support.build} at level ${c.support.level}) with ${c.partners.map((p) => p.build).join(', ')} against ${composition(ref).label}: ${what}.`;
   return {
-    whole: defenceScenario(`${base}-whole`, desc('the whole defence'), [{ tower: c.support, pad: 0 }, ...partners], comp, o.lane, o.time),
-    muted: defenceScenario(`${base}-muted`, desc(`the support tower with ${c.mute.join(', ')} switched off`), [{ tower: c.support, pad: 0, mute: c.mute }, ...partners], comp, o.lane, o.time),
+    whole: defenceScenario(`${base}-whole`, desc('the whole defence'), [{ tower: c.support, pad: 0 }, ...partners], ref, o.lane, o.time),
+    muted: defenceScenario(`${base}-muted`, desc(`the support tower with ${c.mute.join(', ')} switched off`), [{ tower: c.support, pad: 0, mute: c.mute }, ...partners], ref, o.lane, o.time),
   };
 }
 
@@ -53,12 +54,13 @@ export function planCounterfactual(o: CounterfactualOptions): SupportPlan<Benchm
     return { scenario, from };
   };
   for (const c of o.cases) {
-    for (const comp of o.compositions ?? c.compositions) {
-      const pair = counterfactualPair(c, comp, o);
+    for (const ref of o.compositions ?? c.compositions) {
+      const comp = compId(ref);
+      const pair = counterfactualPair(c, ref, o);
       cells.push({ caseId: c.id, label: c.label, element: c.element, comp, whole: add(pair.whole), muted: add(pair.muted) });
     }
   }
-  const id = o.id ?? slug(`${o.cases.map((c) => c.id).join('+')}-${o.compositions ? o.compositions.join('+') : 'home'}-${o.lane}-seeds-${o.seeds[0]}-${o.seeds.length}${o.config ? `-${o.config.id}` : ''}`);
+  const id = o.id ?? slug(`${o.cases.map((c) => c.id).join('+')}-${o.compositions ? o.compositions.map(compId).join('+') : 'home'}-${o.lane}-seeds-${o.seeds[0]}-${o.seeds.length}${o.config ? `-${o.config.id}` : ''}`);
   return { jobs, finish: (results) => finishCounterfactual(o, id, cells, results) };
 }
 

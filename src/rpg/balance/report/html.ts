@@ -17,11 +17,11 @@ export function esc(v: unknown): string {
 }
 
 /** The mark of each provenance: a shape and a word, the same everywhere in the page. */
-export const GLYPH: Readonly<Record<Provenance, string>> = { measured: '●', derived: '◑', target: '◎', hypothesis: '◇' };
+export const GLYPH: Readonly<Record<Provenance, string>> = { measured: '●', derived: '△', target: '◎', hypothesis: '◇', game: '□' };
 const pvChip = (p: Provenance) => `<span class="pv pv-${p}" title="${esc(PROVENANCE_TEXT[p])}"><span aria-hidden="true">${GLYPH[p]}</span>${p}</span>`;
 
 const SEV_GLYPH: Record<string, string> = { serious: '\u25B2', look: '\u25C6', critical: '▲', high: '▲', major: '▲', medium: '◆', moderate: '◆', low: '●', minor: '●', info: '○', note: '○' };
-const sevBadge = (s: string) => `<span class="sev sev-${esc(s.replace(/[^a-z-]/g, ''))}"><i aria-hidden="true">${SEV_GLYPH[s] ?? '○'}</i>${esc(s)}</span>`;
+const sevBadge = (s: string, n?: number) => `<span class="sev sev-${esc(s.replace(/[^a-z-]/g, ''))}"><i aria-hidden="true">${SEV_GLYPH[s] ?? '○'}</i>${esc(s)}${n === undefined ? '' : ` ${n}`}</span>`;
 
 let uid = 0;
 const nextId = (p: string) => `${p}${++uid}`;
@@ -128,34 +128,26 @@ function swatches(items: [string, string][], lead: string): string {
 
 /* ---------------- cells ---------------- */
 
-function tipFor(rowLabel: string, col: BenchColumn, c: BenchCell, r: BenchmarkResult): string {
+/** Everything about a cell in one line (its accessible name, and the tooltip the page's script builds from it,
+ *  one part per line). Only cells with more than their value get one: a plain number is read from the table. */
+function ariaFor(rowLabel: string, col: BenchColumn, c: BenchCell): string {
   const u = col.unit ?? '';
-  const parts = [`<div class="r">${esc(rowLabel)} · ${esc(col.label)}</div>`];
-  parts.push(`<div><b>${esc(c.value === null ? 'no value' : valueText(c, u))}</b> <span class="r">${GLYPH[col.provenance]} ${col.provenance}</span></div>`);
+  const bits = [`${rowLabel}, ${col.label}`, `${c.value === null ? 'no value' : valueText(c, u)} (${col.provenance})`];
   const iv = intervalText(c, u);
-  if (iv) parts.push(`<div>interval ${esc(iv)}</div>`);
+  if (iv) bits.push(`interval ${iv}`);
   const more: string[] = [];
   if (typeof c.n === 'number') more.push(`${c.n} runs`);
   if (typeof c.sd === 'number') more.push(`sd ${fmtNumber(c.sd, u)}`);
-  if (more.length) parts.push(`<div class="r">${esc(more.join(', '))}</div>`);
-  if (c.band) parts.push(`<div>band: ${esc(c.band)}</div>`);
-  if (c.target !== undefined && c.target !== null) parts.push(`<div>${GLYPH.target} target: ${esc(c.target)}${c.meets === true ? ' ✓ met' : c.meets === false ? ' ✕ not met' : ''}</div>`);
-  if (c.verdict) parts.push(`<div>STATS: ${esc(c.verdict.replace(/-/g, ' '))}</div>`);
-  if (c.note) parts.push(`<div class="r">${esc(c.note)}</div>`);
-  if (c.repro && c.repro.length && r.repro[c.repro[0]]) parts.push(`<div class="r">run again: ${esc(r.repro[c.repro[0]].command)}</div>`);
-  return parts.join('');
-}
-
-function ariaFor(rowLabel: string, col: BenchColumn, c: BenchCell): string {
-  const u = col.unit ?? '';
-  const bits = [`${rowLabel}, ${col.label}: ${c.value === null ? 'no value' : valueText(c, u)} (${col.provenance})`];
-  const iv = intervalText(c, u);
-  if (iv) bits.push(`interval ${iv}`);
+  if (more.length) bits.push(more.join(', '));
   if (c.band) bits.push(`band ${c.band}`);
   if (c.target !== undefined && c.target !== null) bits.push(`target ${String(c.target)}${c.meets === true ? ', met' : c.meets === false ? ', not met' : ''}`);
-  if (c.note) bits.push(c.note);
+  else if (c.meets === false) bits.push('does not meet its target');
+  if (c.verdict) bits.push(`STATS: ${c.verdict.replace(/-/g, ' ')}`);
+  if (c.note) bits.push(c.note.replace(/;/g, ','));
   return bits.join('; ');
 }
+
+const hasMore = (c: BenchCell) => typeof c.n === 'number' || typeof c.low === 'number' || !!c.band || (c.target !== undefined && c.target !== null) || typeof c.meets === 'boolean' || !!c.verdict || !!c.note;
 
 /** The lines inside a cell: the value (with its provenance mark when it is not measured), the interval, the band,
  *  the target with a tick or a cross. */
@@ -177,8 +169,9 @@ function cellInner(col: BenchColumn, c: BenchCell, compact: boolean): string {
 
 const sortKey = (c: BenchCell) => (typeof c.value === 'number' ? String(c.value) : '');
 
-function headCell(col: BenchColumn, cls = ''): string {
-  return `<th scope="col" class="${cls}" title="${esc(col.description ?? '')}"><button type="button" class="sort">${esc(col.label)}${col.unit ? ` <span class="unit">${esc(col.unit)}</span>` : ''}${pvChip(col.provenance)}<span class="arrow" aria-hidden="true"></span></button></th>`;
+function headCell(col: BenchColumn, cls = '', bare = false): string {
+  const extra = bare ? '' : `${col.unit ? ` <span class="unit">${esc(col.unit)}</span>` : ''}${pvChip(col.provenance)}`;
+  return `<th scope="col" class="${cls}" title="${esc(`${col.description ?? ''}${bare ? ` (${col.provenance}${col.unit ? `, ${col.unit}` : ''})` : ''}`)}"><button type="button" class="sort">${esc(col.label)}${extra}<span class="arrow" aria-hidden="true"></span></button></th>`;
 }
 
 function rowHead(label: string, group?: string): string {
@@ -189,14 +182,18 @@ function rowHead(label: string, group?: string): string {
 function gridTable(r: BenchmarkResult, t: BenchTable, id: string, heat: Scale | null): string {
   const heatCols = heat?.cols ?? new Set<string>();
   const textCol = (c: BenchColumn) => t.rows.every((row) => { const v = cellOf(row.cells[c.key]).value; return v === null || typeof v === 'string'; });
-  const head = `<thead><tr><th scope="col" class="t"><button type="button" class="sort">${esc(t.rowLabel || 'row')}<span class="arrow" aria-hidden="true"></span></button></th>${t.columns.map((c) => headCell(c, textCol(c) && !heatCols.has(c.key) ? 't' : '')).join('')}</tr></thead>`;
+  // A heat map whose columns all share one unit and provenance says so once, in the corner.
+  const uniform = !!heat && t.columns.length > 3 && t.columns.every((c) => (c.unit ?? '') === (t.columns[0].unit ?? '') && c.provenance === t.columns[0].provenance);
+  const corner = uniform ? `<span class="unit">every cell${t.columns[0].unit ? `: ${esc(t.columns[0].unit)}` : ''}</span>${pvChip(t.columns[0].provenance)}` : '';
+  const head = `<thead><tr><th scope="col" class="t"><button type="button" class="sort">${corner}${esc(t.rowLabel || 'row')}<span class="arrow" aria-hidden="true"></span></button></th>${t.columns.map((c) => headCell(c, textCol(c) && !heatCols.has(c.key) ? 't' : '', uniform)).join('')}</tr></thead>`;
   const body = t.rows.map((row) => {
     const cells = t.columns.map((col) => {
       const c = cellOf(row.cells[col.key]);
       const isHeat = heat && heatCols.has(col.key);
       const k = isHeat ? heat!.classOf(c) : null;
       const classes = [isHeat ? `hc ${k ?? 'none'}` : '', col.provenance === 'target' ? 'pt' : col.provenance === 'hypothesis' ? 'ph' : '', c.meets === false ? 'miss' : '', textCol(col) && !isHeat ? 't' : ''].filter(Boolean).join(' ');
-      return `<td class="${classes}" data-v="${esc(sortKey(c))}" tabindex="0" aria-label="${esc(ariaFor(row.label, col, c))}" data-tip="${esc(tipFor(row.label, col, c, r))}">${cellInner(col, c, !!isHeat)}</td>`;
+      const more = hasMore(c) ? ` tabindex="0" aria-label="${esc(ariaFor(row.label, col, c))}"` : '';
+      return `<td${classes ? ` class="${classes}"` : ''}${sortKey(c) ? ` data-v="${sortKey(c)}"` : ''}${more}>${cellInner(col, c, !!isHeat)}</td>`;
     }).join('');
     return `<tr data-row="${esc(`${row.label} ${row.group ?? ''} ${row.key}`)}">${rowHead(row.label, row.group)}${cells}</tr>`;
   }).join('');
@@ -243,7 +240,7 @@ function barsView(r: BenchmarkResult, t: BenchTable, id: string): string {
     }
     if (typeof c.target === 'number') track += `<span class="tgt" style="left:${pos(c.target)}" title="target ${esc(fmtNumber(c.target, u))}"></span>`;
     const mk = c.meets === true ? '<span class="mk" title="meets the target">✓</span>' : c.meets === false ? '<span class="mk" title="does not meet the target">✕</span>' : '';
-    return `<div class="bl" data-row="${esc(`${row.label} ${row.group ?? ''}`)}">${esc(row.label)}${row.group ? `<span class="grp">${esc(row.group)}</span>` : ''}</div><div class="tr" data-row="${esc(`${row.label} ${row.group ?? ''}`)}" tabindex="0" aria-label="${esc(ariaFor(row.label, col, c))}" data-tip="${esc(tipFor(row.label, col, c, r))}"><span class="track">${track}</span><span class="bv">${esc(c.value === null ? 'no value' : valueText(c, u))}${mk}</span></div>`;
+    return `<div class="bl" data-row="${esc(`${row.label} ${row.group ?? ''}`)}">${esc(row.label)}${row.group ? `<span class="grp">${esc(row.group)}</span>` : ''}</div><div class="tr" data-row="${esc(`${row.label} ${row.group ?? ''}`)}" tabindex="0" aria-label="${esc(ariaFor(row.label, col, c))}"><span class="track">${track}</span><span class="bv">${esc(c.value === null ? 'no value' : valueText(c, u))}${mk}</span></div>`;
   }).join('');
   const hasT = pts.some(({ c }) => typeof c.target === 'number');
   const hasI = pts.some(({ c }) => typeof c.low === 'number');
@@ -255,9 +252,13 @@ function barsView(r: BenchmarkResult, t: BenchTable, id: string): string {
 
 function curveView(t: BenchTable, id: string): string {
   const numCols = t.columns.filter((c) => t.rows.some((r) => numberOf(r.cells[c.key]) !== null));
-  const first = numCols.find(isMeasuredColumn);
-  if (!first) return '';
-  const unit = first.unit ?? '';
+  const measured = numCols.filter(isMeasuredColumn);
+  if (!measured.length) return '';
+  // The bench format names no main figure: draw the unit most measured columns share, a unit with a name before
+  // plain counts, the earlier unit on a tie.
+  const byUnit = new Map<string, number>();
+  for (const c of measured) byUnit.set(c.unit ?? '', (byUnit.get(c.unit ?? '') ?? 0) + 1);
+  const unit = [...byUnit].sort((a, b) => (a[0] === '' ? 1 : 0) - (b[0] === '' ? 1 : 0) || b[1] - a[1])[0][0];
   const same = numCols.filter((c) => (c.unit ?? '') === unit);
   let slot = 0;
   const series = same.filter((c) => !isMeasuredColumn(c) || slot < 4).map((c) => {
@@ -272,17 +273,21 @@ function curveView(t: BenchTable, id: string): string {
       high: hasI ? cells.map((x) => (typeof x.high === 'number' ? x.high : null)) : undefined,
     };
   }).filter((s) => s.slot <= 4);
-  const left = numCols.length - series.length;
+  const otherUnits = numCols.length - same.length;
+  const notDrawn = same.length - series.length;
   const data = { title: t.title, unit, xLabel: t.rowLabel, x: t.rows.map((r) => r.label), series };
   const legend = series.map((s) => {
     const stroke = s.slot ? `var(--s${s.slot})` : 'var(--ink2)';
     const dash = s.prov === 'target' ? ' stroke-dasharray="6 4"' : s.prov === 'hypothesis' ? ' stroke-dasharray="2 3"' : '';
     return `<span><svg viewBox="0 0 22 8" aria-hidden="true"><line x1="1" x2="21" y1="4" y2="4" stroke="${stroke}" stroke-width="2"${dash}/></svg>${esc(s.name)} ${pvChip(s.prov as Provenance)}</span>`;
   }).join('');
-  return `<div class="chart" data-curve id="${id}-curve"><div class="lg">${legend}${unit ? `<span>unit: ${esc(unit)}</span>` : ''}</div><div class="plot" aria-hidden="true"></div><script type="application/json">${scriptJson(data)}</script>${left > 0 ? `<p class="notes">${left} more column(s) with other units are in the table below.</p>` : ''}</div>`;
+  return `<div class="chart" data-curve id="${id}-curve"><div class="lg">${legend}${unit ? `<span>unit: ${esc(unit)}</span>` : ''}</div><div class="plot" aria-hidden="true"></div><script type="application/json">${scriptJson(data)}</script>${otherUnits + notDrawn > 0 ? `<p class="notes">Not drawn, in the table below: ${[notDrawn ? `${notDrawn} more measured column(s) (at most four lines)` : '', otherUnits ? `${otherUnits} column(s) in other units` : ''].filter(Boolean).join(' and ')}.</p>` : ''}</div>`;
 }
 
 /* ---------------- one table, one result ---------------- */
+
+/** Tables with more rows than this start folded (a phone would scroll through them for minutes). */
+const BIG = 60;
 
 function tableBlock(r: BenchmarkResult, t: BenchTable): string {
   const id = nextId('t');
@@ -299,6 +304,8 @@ function tableBlock(r: BenchmarkResult, t: BenchTable): string {
     const chart = view === 'bars' ? barsView(r, t, id) : curveView(t, id);
     if (chart) parts.push(chart, `<details class="tw"${view === 'bars' ? '' : ''}><summary>The table behind the chart (sort and filter)</summary>${filterBox(id, t.rows.length, 'rows')}${gridTable(r, t, id, null)}</details>`);
     else parts.push(filterBox(id, t.rows.length, 'rows'), gridTable(r, t, id, null));
+  } else if (t.rows.length > BIG) {
+    parts.push(`<details class="tw"><summary>Show the table (${t.rows.length} rows by ${t.columns.length} columns; sort and filter inside)</summary>${filterBox(id, t.rows.length, 'rows')}${gridTable(r, t, id, null)}</details>`);
   } else parts.push(filterBox(id, t.rows.length, 'rows'), gridTable(r, t, id, null));
   parts.push('</figure>');
   return parts.join('');
@@ -364,7 +371,7 @@ function summarySection(b: ReportBundle): string {
   const tiles = [
     tile('Benchmarks', String(b.results.length), `${b.results.reduce((a, r) => a + r.tables.length, 0)} tables`),
     tile('Runs of the game\'s fight', b.runs.toLocaleString('en-GB'), 'measured'),
-    tile('Findings', b.findings ? String(b.findings.list.length) : 'none given', f.map(([s, n]) => `${n} ${sevBadge(s)}`).join(' ')),
+    tile('Findings', b.findings ? String(b.findings.list.length) : 'none given', f.map(([s, n]) => sevBadge(s, n)).join(' ')),
     tile('Configuration', esc(b.config?.id ?? 'none'), b.config ? `hash ${esc(b.config.hash)}` : '', (b.config?.id.length ?? 0) > 14),
     tile('Engine', esc(b.engines.length === 1 ? b.engines[0] || 'not given' : b.engines.length ? `${b.engines.length} different` : 'none'), 'hash of src/rpg/{sim,data,model}', true),
   ].join('');
@@ -382,7 +389,7 @@ function summarySection(b: ReportBundle): string {
 }
 
 function legendSection(): string {
-  const prov = PROVENANCES.map((p) => `<dt>${pvChip(p)}</dt><dd>${esc(PROVENANCE_TEXT[p])}. ${p === 'measured' ? 'A number with no mark in a cell is measured.' : `In a cell it carries the mark ${GLYPH[p]}${p === 'target' ? ' and sits on its own line under the measurement' : ''}${p === 'hypothesis' ? ' and is set in italics' : ''}.`}</dd>`).join('');
+  const prov = PROVENANCES.map((p) => `<dt>${pvChip(p)}</dt><dd>${esc(PROVENANCE_TEXT[p])}. ${p === 'measured' ? 'A number with no mark in a cell is measured.' : `In a cell it carries the mark ${GLYPH[p]}${p === 'target' ? '; a target of a measured cell sits on its own line under the measurement' : ''}${p === 'hypothesis' || p === 'target' ? ', set in italics' : ''}.`}</dd>`).join('');
   return `<dl class="legend">${prov}
 <dt>✓ and ✕</dt><dd>The measurement meets (✓) or does not meet (✕) the target beside it. A cell that does not meet its target also has a dashed frame.</dd>
 <dt>12.1 to 14.0</dt><dd>The small line under a value is its confidence interval (STATS): the range the true value probably lies in, given the seeds run.</dd>
@@ -481,7 +488,7 @@ function changeRow(c: CellChange): string {
   const show = (v: unknown) => (v === null || v === undefined ? '—' : typeof v === 'number' ? fmtNumber(v, c.unit) : String(v));
   const meets = (m: boolean | null | undefined) => (m === true ? ' ✓' : m === false ? ' ✕' : '');
   const tip = `<div class="r">${esc(c.rowLabel)} · ${esc(c.columnLabel)}</div><div>${esc(w)}</div><div class="r">${esc(c.reason)}</div>`;
-  return `<tr class="${clear ? 'chg-clear' : ''}" data-verdict="${esc(c.verdict)}" data-row="${esc(`${c.table} ${c.rowLabel} ${c.columnLabel} ${w}`)}"><td class="t">${esc(c.rowLabel)}<span class="grp">${esc(c.table)}</span></td><td class="t">${esc(c.columnLabel)} ${c.column ? pvChip(c.provenance) : ''}</td><td data-v="${typeof c.a === 'number' ? c.a : ''}">${esc(show(c.a))}${meets(c.meetsA)}</td><td data-v="${typeof c.b === 'number' ? c.b : ''}">${esc(show(c.b))}${meets(c.meetsB)}</td><td data-v="${c.difference ?? ''}">${c.difference === null ? '' : esc(`${c.difference > 0 ? '+' : ''}${fmtNumber(c.difference, c.unit)}`)}</td><td class="t" tabindex="0" data-tip="${esc(tip)}"><span class="mk" aria-hidden="true">${g}</span> ${esc(w)}</td><td class="t">${c.target === undefined || c.target === null ? '' : `${GLYPH.target} ${esc(c.target)}`}</td></tr>`;
+  return `<tr class="${clear ? 'chg-clear' : ''}" data-verdict="${esc(c.verdict)}" data-row="${esc(`${c.table} ${c.rowLabel} ${c.columnLabel} ${w}`)}"><td class="t">${esc(c.rowLabel)}${c.column ? ` · ${esc(c.columnLabel)}` : ''}<span class="grp">${c.column ? `${pvChip(c.provenance)} ` : ''}${esc(c.table)}</span></td><td data-v="${typeof c.a === 'number' ? c.a : ''}">${esc(show(c.a))}${meets(c.meetsA)}</td><td data-v="${typeof c.b === 'number' ? c.b : ''}">${esc(show(c.b))}${meets(c.meetsB)}</td><td data-v="${c.difference ?? ''}">${c.difference === null ? '' : esc(`${c.difference > 0 ? '+' : ''}${fmtNumber(c.difference, c.unit)}`)}</td><td class="t" tabindex="0" data-tip="${esc(tip)}"><span class="mk" aria-hidden="true">${g}</span> ${esc(w)}</td><td class="t">${c.target === undefined || c.target === null ? '' : `${GLYPH.target} ${esc(c.target)}`}</td></tr>`;
 }
 
 /** A comparison page: two configurations, or today against an earlier report. */
@@ -494,7 +501,7 @@ export function renderComparison(cmp: BundleComparison): string {
   const totalClear = cmp.results.reduce((a, r) => a + r.clear, 0);
   const totalCompared = cmp.results.reduce((a, r) => a + r.compared, 0);
   parts.push(section('summary', 'Summary', `<div class="tiles">${tile('Benchmarks on both sides', String(cmp.results.length))}${tile('Cells compared', totalCompared.toLocaleString('en-GB'))}${tile('Cells that changed', totalChanges.toLocaleString('en-GB'), `${totalClear} clearly (STATS) or a target turned`)}${cmp.configDiff ? tile('Numbers of the game that differ', String(cmp.configDiff.length), 'CONFIG\'s difference') : ''}${cmp.findings ? tile('Findings', `+${cmp.findings.added.length} / −${cmp.findings.gone.length}`, `${cmp.findings.kept} on both sides`) : ''}</div>
-<dl class="legend"><dt>${esc(A)} (A)</dt><dd>${side(cmp.a)}</dd><dt>${esc(B)} (B)</dt><dd>${side(cmp.b)}</dd></dl>${cmp.notes.map((n) => `<div class="warnbox">${esc(n)}</div>`).join('')}
+<ul class="tight"><li><b>A, ${esc(A)}:</b> ${side(cmp.a)}</li><li><b>B, ${esc(B)}:</b> ${side(cmp.b)}</li></ul>${cmp.notes.map((n) => `<div class="warnbox">${esc(n)}</div>`).join('')}
 <p class="notes">Differences are ${esc(B)} minus ${esc(A)}. ▲ clearly higher, ▼ clearly lower and = no clear difference are STATS' verdicts on whether a change is more than the noise between seeds; a shaded row is a clear change or a target that turned (✓ met, ✕ not met). Nothing here says which side is better for the game.</p>`));
   if (cmp.kind === 'configs') {
     if (!cmp.configDiff) parts.push(section('numbers', 'The numbers that differ', '<p class="missingline">Not in this comparison: CONFIG\'s difference was not given.</p>'));
@@ -504,13 +511,14 @@ export function renderComparison(cmp: BundleComparison): string {
       parts.push(section('numbers', 'The numbers that differ', `<p class="desc notes">The game's numbers as each configuration sets them (inputs, not measurements).</p>${cmp.configDiff.length ? `${filterBox(id, cmp.configDiff.length, 'numbers')}<div class="scroll"><table class="g" id="${id}"><thead><tr><th class="t" scope="col"><button type="button" class="sort">path<span class="arrow"></span></button></th><th scope="col"><button type="button" class="sort">${esc(A)}<span class="arrow"></span></button></th><th scope="col"><button type="button" class="sort">${esc(B)}<span class="arrow"></span></button></th><th scope="col"><button type="button" class="sort">difference<span class="arrow"></span></button></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="missingline">The two configurations give the same numbers.</p>'}`));
     }
   }
-  const blocks = cmp.results.map((r) => {
-    if (!r.changes.length) return `<article class="res"><h3>${esc(r.title)}</h3><p class="meta"><code>${esc(r.kind)}</code> · ${r.compared} cells compared</p><p class="missingline">No cell changed.</p></article>`;
+  const same = cmp.results.filter((r) => !r.changes.length);
+  const blocks = cmp.results.filter((r) => r.changes.length).sort((x, y) => y.clear - x.clear || y.changes.length - x.changes.length).map((r) => {
     const id = nextId('x');
     const th = (l: string, cls = '') => `<th scope="col" class="${cls}"><button type="button" class="sort">${esc(l)}<span class="arrow" aria-hidden="true"></span></button></th>`;
-    return `<article class="res"><h3>${esc(r.title)}</h3><p class="meta"><code>${esc(r.kind)}</code> · ${esc(r.a ?? '')}${r.a !== r.b ? ` and ${esc(r.b ?? '')}` : ''} · ${r.compared} cells compared, ${r.changes.length} changed, ${r.clear} clearly</p>${filterBox(id, r.changes.length, 'changes')}<div class="scroll"><table class="g" id="${id}"><thead><tr>${th('row', 't')}${th('column', 't')}${th(A)}${th(B)}${th('difference')}${th('verdict', 't')}${th('target', 't')}</tr></thead><tbody>${r.changes.map(changeRow).join('')}</tbody></table></div></article>`;
+    return `<article class="res"><h3>${esc(r.title)}</h3><p class="meta"><code>${esc(r.kind)}</code> · ${esc(r.a ?? '')}${r.a !== r.b ? ` and ${esc(r.b ?? '')}` : ''} · ${r.compared} cells compared, ${r.changes.length} changed, ${r.clear} clearly</p>${filterBox(id, r.changes.length, 'changes')}<div class="scroll"><table class="g" id="${id}"><thead><tr>${th('row · column', 't')}${th(A)}${th(B)}${th('difference')}${th('verdict', 't')}${th('target', 't')}</tr></thead><tbody>${r.changes.map(changeRow).join('')}</tbody></table></div></article>`;
   }).join('');
-  parts.push(section('changes', 'What changed in the benchmarks', cmp.results.length ? blocks : '<p class="missingline">Not in this comparison: no benchmark is on both sides.</p>'));
+  const sameLine = same.length ? `<p class="notes"><b>No cell changed</b> in ${same.length} benchmark${same.length === 1 ? '' : 's'}: ${same.map((r) => `${esc(r.title)} (<code>${esc(r.kind)}</code>, ${r.compared} cells)`).join('; ')}.</p>` : '';
+  parts.push(section('changes', 'What changed in the benchmarks', cmp.results.length ? blocks + sameLine : '<p class="missingline">Not in this comparison: no benchmark is on both sides.</p>'));
   const only = (l: string, xs: BundleComparison['onlyA']) => (xs.length ? `<p><b>Only in ${esc(l)}:</b></p><ul class="tight">${xs.map((x) => `<li><code>${esc(x.kind)}</code> ${esc(x.title)} <span class="meta">(${esc(x.id)})</span></li>`).join('')}</ul>` : '');
   parts.push(section('only', 'Benchmarks on one side only', only(A, cmp.onlyA) + only(B, cmp.onlyB) || '<p class="missingline">None: every benchmark is on both sides.</p>'));
   if (!cmp.findings) parts.push(section('findings', 'Findings, new and gone', '<p class="missingline">Not in this comparison: neither side has findings.</p>'));

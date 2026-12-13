@@ -93,7 +93,9 @@ export function runFindings(results: readonly BenchmarkResult[], options: Findin
       rule: rule.id, title: rule.title, section: rule.section, side: rule.side, inputs: o.inputs, checked: o.checked, fired: o.findings.length,
       luck: o.level === null || o.checked === 0 ? null : luck(o.checked, o.level),
     };
+    const loose = o.findings.filter((f) => f.confidence.basis === 'no-spread').length;
     if (o.note) run.note = o.note;
+    else if (loose) run.note = `${loose} of its findings rest on figures without interval or spread (one run, or none given): kept at note, run more seeds`;
     rulesRan.push(run);
     all.push(...o.findings);
   }

@@ -87,8 +87,9 @@ export const isNoise = (c: BenchCell): boolean => c.verdict === 'no-clear-differ
 /**
  * A cell's value with its interval at `level`, scaled by `scale` (for '%' columns). The cell's own interval is taken
  * as given at `base` level (the benchmarks' 0.95) and widened to `level` when that is stricter: by the ratio of
- * Student's t quantiles when n is known, of normal quantiles otherwise. From sd and n alone, the t interval. One run
- * with no interval is exact ('exact'); several runs with no spread given are 'no-spread'. Null: no number, or too
+ * Student's t quantiles when n is known, of normal quantiles otherwise. From sd and n alone, the t interval. An
+ * interval of zero width, or a spread of zero over several runs, is 'exact' (every seed gave the same). A figure with
+ * no interval and no spread (one run included: the fight has randomness) is 'no-spread'. Null: no number, or too
  * few runs (the cell's verdict says so, or n below `minSamples` with an interval).
  */
 export function judge(v: BenchValue | undefined, opts: { level: number; base: number; minSamples: number; scale?: number }): Judged | null {
@@ -111,7 +112,7 @@ export function judge(v: BenchValue | undefined, opts: { level: number; base: nu
     const h = q(opts.level) * c.sd / Math.sqrt(n);
     return { value: x * s, low: (x - h) * s, high: (x + h) * s, n, basis: c.sd === 0 ? 'exact' : 'interval', level: c.sd === 0 ? null : opts.level };
   }
-  if (n === 1) return { value: x * s, low: x * s, high: x * s, n, basis: 'exact', level: null };
+  // one run of a fight with randomness (crits, spreads) says nothing about the noise: 'no-spread', never 'exact'
   return { value: x * s, low: x * s, high: x * s, n, basis: 'no-spread', level: null };
 }
 
@@ -126,15 +127,17 @@ export function confidenceOf(js: readonly (Judged | null | undefined)[], extra?:
   const pct = level === null ? '' : `${Math.round(level * 1000) / 10}%`;
   const text = basis === 'interval' ? `The ${pct} intervals of the figures clear the threshold${n === null ? '' : ` (${n} runs at the fewest)`}.`
     : basis === 'exact' ? 'One exact run, or every seed gave the same figure: no noise to allow for.'
-    : basis === 'no-spread' ? 'The benchmark gave no interval or spread for this figure, so the noise is unknown.'
+    : basis === 'no-spread' ? `The benchmark gave no interval or spread for this figure${n === 1 ? ' (one run)' : ''}, so the noise is unknown: run more seeds.`
     : basis === 'verdict' ? 'The benchmark\'s own comparison is clear.'
     : 'Read from the data and the documents, not measured.';
   return { basis, level, n, text: extra ? `${text} ${extra}` : text };
 }
 
-/** A build key or a row with a form, a second weapon or explicit ranks: a specialised build. */
+/** A build key or a row with a form, a second weapon or an element: a specialised build. */
 export function isSpecialised(row: BenchRow): boolean {
-  return /\/(spec|hyb|ranks)\//.test(row.key) || /\bel:/.test(row.key) || /\bform\b/.test(row.group ?? '');
+  // MATRIX writes its plain rows as ranks keys too (`gunner/ranks/root@20`, group 'level 20 plain'): a ranks key
+  // alone says nothing, the group does
+  return /\/(spec|hyb)\//.test(row.key) || /\bel:/.test(row.key) || /\b(form|hybrid|keystone)\b/.test(row.group ?? '');
 }
 
 /** The wave number of a row (the last number in its key, then its label), or null. */

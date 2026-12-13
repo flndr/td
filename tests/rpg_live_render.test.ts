@@ -8,7 +8,9 @@ import { LIVE_SCOPE, LIVE_QUALITY, liveCovers, liveQuality, liveQualityKey, live
 import { layoutShelves, layoutIsClean, pointPair, projectTiles, scalePoint } from '../src/rpg/live/render/packing';
 import { runSteps, newProgress, makeJob, JobQueue, copyProgress, type Step } from '../src/rpg/live/render/schedule';
 import { assembleTower, muzzlePoints, windowFor } from '../src/rpg/live/render/models';
-import { yawForFacing, project } from '../src/rpg/live/render/artlib';
+import { yawForFacing, project, setLighting } from '../src/rpg/live/render/artlib';
+// @ts-ignore: plain ES module of the art kit, no declarations
+import { QUICK_SUN, QUICK_SKY } from '../art/kit/engine-quick.js';
 import { PORTRAIT_WIN, PORTRAIT_AIM, PORTRAIT_SHADOW_K, PORTRAIT_BLUR_AT_1536, rimLook } from '../src/rpg/live/render/engine';
 import * as entry from '../src/rpg/live/render/index';
 // @ts-ignore: plain ES module of the tower art, no declarations
@@ -32,12 +34,34 @@ describe('scope and options', () => {
     expect(liveCovers('gunner', 'gatling', null)).toBe(false);
   });
   test('quality presets and the key KEEP files them under', () => {
-    expect(LIVE_QUALITY.bake).toEqual({ samples: 2, lights: 1, glow: true, layerShadows: true, rim: true, detail: true, shadowMap: 1024 });
+    expect(LIVE_QUALITY.bake).toEqual({ samples: 2, lights: 1, glow: true, layerShadows: true, rim: true, detail: true, shadowMap: 1024, lighting: 'passes' });
     expect(liveQuality()).toEqual(LIVE_QUALITY.phone);
     expect(liveQuality({ samples: 1 }).samples).toBe(1);
     expect(liveQuality({ samples: 1 }).lights).toBe(LIVE_QUALITY.phone.lights);
     const k = liveQualityKey(LIVE_QUALITY.fast);
     expect(Object.values(k).every((v) => ['string', 'number', 'boolean'].includes(typeof v))).toBe(true);
+  });
+  test('quick: the phone\'s options with every light in one render, kept apart from the other qualities', () => {
+    const { lighting, ...rest } = LIVE_QUALITY.quick;
+    expect(lighting).toBe('single');
+    expect(rest).toEqual((({ lighting: _l, ...r }) => r)(LIVE_QUALITY.phone));
+    for (const n of ['bake', 'phone', 'fast'] as const) expect(LIVE_QUALITY[n].lighting).toBe('passes');
+    expect(liveQuality('quick')).toEqual(LIVE_QUALITY.quick);
+    expect(liveQuality({ samples: 1 }).lighting).toBe('passes');
+    // the other qualities' keys are as before quick existed (kept sets stay found); quick's differs from the phone's
+    expect(Object.keys(liveQualityKey(LIVE_QUALITY.phone)).sort()).toEqual(['detail', 'glow', 'layerShadows', 'lights', 'rim', 'samples', 'shadowMap']);
+    expect(JSON.stringify(liveQualityKey(LIVE_QUALITY.quick))).not.toBe(JSON.stringify(liveQualityKey(LIVE_QUALITY.phone)));
+    expect(liveQualityKey(LIVE_QUALITY.quick).lighting).toBe('single');
+  });
+  test('the kit\'s lighting switch: the bake\'s way unless quick sets it, and put back', () => {
+    expect(setLighting('passes')).toBe('passes');
+    expect(setLighting('single')).toBe('passes');
+    expect(setLighting('passes')).toBe('single');
+    // an unknown value (an older kept quality without the field) is the bake's way
+    expect(setLighting(undefined as unknown as 'passes')).toBe('passes');
+    expect(setLighting('passes')).toBe('passes');
+    // shadow-casting lights of the single render: within what a phone's 16 texture units allow with the environment
+    expect(QUICK_SUN + QUICK_SKY).toBeLessThanOrEqual(8);
   });
   test('pixels a tile the game asks for', () => {
     expect(liveBoardPpt(39, 3)).toBe(120);

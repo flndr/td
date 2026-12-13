@@ -23,7 +23,11 @@ export function gput(g: CanvasRenderingContext2D, c: Cam, s: Spr, X: number, Y: 
 
 export const FX_FLASH = 1, FX_RAIL = 2, FX_BOLT = 3, FX_BLAST = 4, FX_RING = 5, FX_DISCHARGE = 6, FX_STRIKE = 7,
   FX_SCORCH = 8, FX_LEVEL = 9, FX_PLACE = 10, FX_MARK = 11, FX_LINE = 12, FX_IMPACT = 13, FX_SELL = 14, FX_BUILD = 15,
-  FX_PIERCE = 16, FX_STUN = 17, FX_SPIKE = 18;
+  FX_PIERCE = 16, FX_STUN = 17, FX_SPIKE = 18,
+  /** Plasma's own small looks (over the units), by `n`: PL_PUFF a Storm shot's small blast, PL_SHARDS a shield broken
+   *  by a plasma shot (6 shards, 8 for the Lance: `big`), PL_HIT a shot's flash. */
+  FX_PLASMA = 19;
+export const PL_PUFF = 0, PL_SHARDS = 1, PL_HIT = 2;
 
 export class FxItem {
   type = 0; t0 = 0; life = 0;
@@ -155,6 +159,8 @@ export class Fx {
     const boltLow = c.low || this.counts[FX_BOLT] > 18;
     const blastLow = c.low || this.counts[FX_BLAST] > 8;
     const dischargeLow = c.low || this.counts[FX_DISCHARGE] > 4;
+    // many plasma puffs at once (a row of Storms on a swarm): no halos, they read as one crackle anyway
+    const plasmaLow = c.low || this.counts[FX_PLASMA] > 24;
     g.globalCompositeOperation = 'lighter';
     g.lineCap = 'round'; g.lineJoin = 'round';
     for (const it of this.items) {
@@ -330,6 +336,54 @@ export class Fx {
             g.globalAlpha = (1 - a) * (1 - a);
             put(g, sp.flare, 0, 0, S * 0.55 * (0.9 + a * 0.4));
             g.restore();
+          }
+          break;
+        }
+        case FX_PLASMA: {
+          const f = 1 - a;
+          if (it.n === PL_PUFF) {
+            // a small rose puff that flashes and is gone (0.12 s): a hot centre and a soft halo
+            g.globalAlpha = f;
+            gput(g, c, sp.glow[it.tint.g], X, Y, it.r * S * (0.75 + 0.45 * a));
+            if (!plasmaLow) { g.globalAlpha = f * 0.55; gput(g, c, sp.halo[it.tint.g], X, Y, it.r * S * 1.25); }
+          } else if (it.n === PL_HIT) {
+            g.globalAlpha = f;
+            gput(g, c, sp.glow[it.tint.g], X, Y, it.r * S * (1 + 0.3 * a));
+            if (it.big) {
+              // the Lance: a thin ring widening to 1 tile across
+              const rr = S * 0.5 * easeOut(a);
+              g.globalAlpha = f * 0.9; g.strokeStyle = it.tint.main; g.lineWidth = Math.max(1.5, S * 0.035 * f + 1);
+              g.beginPath(); g.ellipse(X, Y, rr, rr * 0.8, 0, 0, TAU); g.stroke();
+            }
+          } else if (it.n === PL_SHARDS) {
+            // the shield's ring cracks and falls apart: shards thrown 0.4 tile out from the ring, turning as they fade
+            const n = it.big ? 8 : 6, rx = it.r * S, ry = it.w * S, d0 = S * 0.4 * easeOut(a) * (it.big ? 1 : 0.75);
+            const s0 = S * (it.big ? 0.075 : 0.06);
+            if (a < 0.35) {
+              const q = a / 0.35;
+              g.globalAlpha = (1 - q) * 0.9; g.strokeStyle = it.tint.core; g.lineWidth = Math.max(1.5, S * 0.03 * (1 - q) + 1);
+              g.beginPath(); g.ellipse(X, Y, rx * (1 + q * 0.35), ry * (1 + q * 0.2), 0, 0, TAU); g.stroke();
+            }
+            g.globalAlpha = f; g.fillStyle = a < 0.3 ? it.tint.core : it.tint.main;
+            g.beginPath();
+            for (let k = 0; k < n; k++) {
+              const an = (k / n) * TAU + hash(it.seed + k) * 0.5;
+              const cx = X + Math.cos(an) * (rx + d0), cy = Y + Math.sin(an) * (ry + d0 * 0.8);
+              const rot = an + a * 3, cr = Math.cos(rot), sr = Math.sin(rot);
+              // a sliver: three points turned by rot
+              g.moveTo(cx - s0 * cr + s0 * 0.4 * sr, cy - s0 * sr - s0 * 0.4 * cr);
+              g.lineTo(cx + s0 * cr, cy + s0 * sr);
+              g.lineTo(cx - s0 * 0.6 * cr - s0 * 0.5 * sr, cy - s0 * 0.6 * sr + s0 * 0.5 * cr);
+              g.closePath();
+            }
+            g.fill();
+            if (!plasmaLow) {
+              g.globalAlpha = f * 0.6;
+              for (let k = 0; k < n; k += 2) {
+                const an = (k / n) * TAU + hash(it.seed + k) * 0.5;
+                gput(g, c, sp.glow[it.tint.g], X + Math.cos(an) * (rx + d0), Y + Math.sin(an) * (ry + d0 * 0.8), S * 0.07);
+              }
+            }
           }
           break;
         }

@@ -1,6 +1,6 @@
 // Colours of everything the weapons do, and which family a mechanic's effect belongs to:
 // the primary mastery in the weapon's own colours, a SECONDARY mastery in purple, a hybrid keystone in gold.
-import type { WeaponId } from '../contract';
+import { WEAPON_IDS, type WeaponId } from '../contract';
 import type { BuildSource } from '../sim';
 
 /** One effect colour: a white-hot core, the main colour, and a deep edge for glows. */
@@ -32,6 +32,10 @@ export const TINTS = {
   elGravity: { core: '#F2EAFF', main: '#A07BFF', deep: '#5A2AD0', g: 20 },
   elRadiation: { core: '#FFF4D8', main: '#FFA12A', deep: '#C85A0A', g: 21 },
   elVoid: { core: '#E8E4FF', main: '#8A7BFF', deep: '#2A1A80', g: 22 },
+  // Plasma (the artist's hot rose-pink #FF3A8C): a white-hot core, the rose edge, a deeper halo; the Storm's small
+  // shots a lighter pink of the same family
+  plasma: { core: '#FFF1F7', main: '#FF3A8C', deep: '#B3105A', g: 23 },
+  plasmaLight: { core: '#FFFFFF', main: '#FF8CC0', deep: '#E0287A', g: 24 },
 } satisfies Record<string, Tint>;
 export type TintId = keyof typeof TINTS;
 export const TINT_LIST: Tint[] = Object.values(TINTS);
@@ -43,13 +47,13 @@ export const ELEMENT_TINT: readonly Tint[] = [
 
 export const WEAPON_TINT: Record<WeaponId, Tint> = {
   gunner: TINTS.bullet, cannon: TINTS.shell, missile: TINTS.missile, railgun: TINTS.rail, arc: TINTS.arc, beam: TINTS.beam,
-  plasma: TINTS.red,   // provisional (Plasma skeleton): EFFECTS replaces this (the glow is #ff3a8c, its own baked sprite)
+  plasma: TINTS.plasma,
 };
 
 /** Family of an effect: 'p' the primary mastery, 's' a secondary mastery, 'h' a hybrid keystone. */
 export type Fam = 'p' | 's' | 'h';
 
-const WEAPONS: readonly string[] = ['gunner', 'cannon', 'missile', 'railgun', 'arc', 'beam'];
+const WEAPONS: readonly string[] = WEAPON_IDS;
 
 export interface Style {
   fam: Fam;

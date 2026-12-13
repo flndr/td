@@ -115,7 +115,11 @@ under the target), `plasma.lance`, `plasma.orb`, `plasma.fanShot`, `plasma.melt`
 `plasma.lend` (the gateway: lent fields); `plasma+gunner.{salvos,hammer,split}`, `plasma+cannon.{explode,detonation,
 shaped}`, `plasma+missile.{guided,creep,pursuit}`, `plasma+railgun.{pierce,line,breach}`, `plasma+arc.{field,live,
 capacitor}` (and the Arc's own `arc.charge`), `plasma+beam.{lock,deep,passed}` (and the Beam's own `beam.lock`).
-Code in `src/rpg/sim/mechanics/plasma/` (the skeleton has `plasma.shot`; the rest comes in step 2).
+Code in `src/rpg/sim/mechanics/plasma/` (step 2 done: every id above is implemented). Plasma's shot flags and
+tags (`FAN`, `HAMMER`, `CAPACITOR`, the field places, `CLING`, `CAP_MARK`) are reached through `marks()` in
+`shared.ts`: declared on first use, so that importing `lendField` from another gun's folder renumbers nothing.
+The form-only stats (`plasma.fan`, `fanAngle`, `blast`, `blastRadius`, `fieldDamage`, `fieldRadius`, `fieldTime`)
+carry their base in their StatDef, not in `WeaponDef.base`, so the plain sheet does not list them.
 
 **Looks and events** (EFFECTS draws by these; until then the renderer draws what it draws for a bullet):
 - Shots: projectile kind `bullet` with `look` `plasma.shot` (plain), `plasma.lance` (the Lance's heavy shot),

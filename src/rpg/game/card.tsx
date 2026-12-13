@@ -92,6 +92,7 @@ function Actions({ t, onSell }: { t: TowerView; onSell: () => void }): JSX.Eleme
 }
 
 function SkillsButton({ t }: { t: TowerView }): JSX.Element {
+  void rev.value;   // redraw with the fight: this component reads other signals, so a parent's redraw alone does not reach it
   const n = towerNeeds(t);
   const open = screensOpen.value?.tower === t.id;
   if (open) {
@@ -169,6 +170,7 @@ function MaxButton({ t }: { t: TowerView }): JSX.Element {
 }
 
 function MoveButton({ t }: { t: TowerView }): JSX.Element {
+  void rev.value;   // redraw with the fight: this component reads other signals, so a parent's redraw alone does not reach it
   const f = run!.fight;
   const can = moveCommand(f) !== null;
   const fee = can ? moveQuote(f, t.id, t.c, t.r)?.cost ?? null : null;

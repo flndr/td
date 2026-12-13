@@ -101,6 +101,7 @@ function bossNow(): BossNow | null {
 /** While a champion or boss lives, the HUD's second line (timer, gate bar, the word gold) gives way to its name,
  *  health bar and health: inside the HUD's own height, so the board never moves and nothing lies over the lane. */
 function BossLine({ b }: { b: BossNow }): JSX.Element {
+  void rev.value;   // redraw with the fight: this component reads other signals, so a parent's redraw alone does not reach it
   const pct = Math.max(0, Math.min(1, b.health / Math.max(1, b.max)));
   const rank = b.boss ? 'Boss' : 'Champion';
   const named = b.name.toLowerCase() !== rank.toLowerCase();
@@ -153,6 +154,7 @@ export function GoldSheet(): JSX.Element | null {
 }
 
 function GoldBody(): JSX.Element {
+  void rev.value;   // redraw with the fight: this component reads other signals, so a parent's redraw alone does not reach it
   const f = run!.fight;
   useEffect(() => { ui('open'); return () => ui('close'); }, []);
   const each = f.trainAllQuote('each');

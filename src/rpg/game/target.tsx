@@ -10,7 +10,7 @@ import { TARGET_LABELS, TARGET_MODES, type TargetMode, type TowerView } from '..
 import { FMark } from './foes';
 import { IcCheck, IcStar, wshort } from './common';
 import { closeScreens, drawerAim } from './screens';
-import { bump, done, noteAim, run, say, targetPicker, type Run } from './store';
+import { bump, done, noteAim, rev, run, say, targetPicker, type Run } from './store';
 
 /** The three usual modes per weapon, its own default first (the lead's ruling). */
 export const USUAL: Readonly<Record<WeaponId, readonly TargetMode[]>> = {
@@ -49,6 +49,7 @@ function setAim(t: TowerView, m: TargetMode, others: boolean): number {
 
 /** Row 2's Aim button: the mode's mark and short word. */
 export function AimButton({ t }: { t: TowerView }): JSX.Element {
+  void rev.value;   // redraw with the fight: this component reads other signals, so a parent's redraw alone does not reach it
   const m = cur(t);
   return (
     <button type="button" class="rg-btn rg-c-b rg-c-aimb" aria-label={`Aims at: ${TARGET_LABELS[m]}. Tap to change.`}
@@ -60,6 +61,7 @@ export function AimButton({ t }: { t: TowerView }): JSX.Element {
 
 /** Row 2 while aiming: back | the three usual modes (mark over word, the current one lit) | All nine. */
 export function AimRow({ t }: { t: TowerView }): JSX.Element {
+  void rev.value;   // redraw with the fight: this component reads other signals, so a parent's redraw alone does not reach it
   const f = run!.fight;
   const offered = f.modes(t.id);
   const usual = USUAL[t.weapon].filter((m) => offered.includes(m));

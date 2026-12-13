@@ -103,7 +103,8 @@ export interface RunOutcome {
   /** Bodies (offspring counted here, apart in `offspring`). */
   enemies: { introduced: number; eliminated: number; escaped: number; remaining: number; offspring: number };
   threat: { introduced: number; eliminated: number; escaped: number; remaining: number };
-  /** Gate strength at the start and the end, and lost (also while held, StopSpec.defeat false). */
+  /** Gate strength at the start and the end, and lost: the sum of every leak's gate cost (with StopSpec.defeat false
+   *  the whole cost, even past 0, while `end` stays at 0 at worst). */
   gate: { start: number; end: number; lost: number };
   gold: { start: number; earned: number; end: number };
   /** All damage dealt (FightStats.dealt) and kills; effects the loop guards dropped. */

@@ -105,8 +105,8 @@ export interface StopSpec {
   time?: number;
   /** Stop once this many waves have been cleared (wave and game modes; default: `waves.to - waves.from + 1`). */
   waves?: number;
-  /** End the run when the gate falls (default true). false: the gate is held at full (a test-only device, like the
-   *  old instrument's) so a measurement runs its whole time; gate strength lost is still counted. */
+  /** End the run when the gate falls (default true). false: the fight's noDefeat option (the gate cannot end the
+   *  run, it stays at 0 at worst) so a measurement runs its whole time; every leak's gate cost is still counted. */
   defeat?: boolean;
   /** Stop as soon as every hand-made enemy has spawned and none is left alive (default true). */
   cleared?: boolean;

@@ -95,14 +95,14 @@ and enemies (or campaign waves) for every mode but `game`, which needs a `policy
 | `towers[]` | the defence, placed in this order | none |
 | `enemies[]` | hand-made groups, on their own clock from the start | none |
 | `wave` | the wave the hand-made enemies take their health, armour and speed from | 1 |
-| `waves.from`, `waves.to` | campaign waves, sent by the game's own schedule (the first called at once) | none |
+| `waves.from`, `waves.to` | campaign waves, sent by the game's own schedule (the first called at once); the fight starts at `from` with the engine's `setWave`, and its `lastWave` option keeps the timer from sending anything after `to` | none |
 | `waves.callEarly` | call the next wave as soon as the lane is empty | false |
 | `gold` | starting gold | the game's `START_GOLD` |
 | `policy` | who plays a game: a POLICIES id (`generalist`, `specialist`, `swarm`, `heavy`, `control`, `synergy`, `economy`, `reference`) or `script:<id>` of `balance/policies/` | game mode only |
 | `difficulty` | enemy health times this (the fight's own option) | 1 |
 | `stop.time` | seconds of fight time | 60 (micro, formation, invest), 120 (stress), none (wave, game) |
 | `stop.waves` | stop once this many waves are cleared | all of `waves` |
-| `stop.defeat` | the run ends when the gate falls; `false` holds the gate at full (a test-only device, as the old instrument did) so a measurement runs its whole time, while the gate lost is still counted | true |
+| `stop.defeat` | the run ends when the gate falls; `false` runs the fight with the engine's `noDefeat` option: the gate cannot end the run (it stays at 0 at worst), and every leak still costs its whole gate value in the statistics, the events, the telemetry and `outcome.gate.lost` | true |
 | `stop.cleared` | stop as soon as every hand-made enemy has spawned and none is left (and the waves are done) | true |
 
 Every run also stops at a hard cap of two hours of fight time (`RunOptions.maxTicks`).

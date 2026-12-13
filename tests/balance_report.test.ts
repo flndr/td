@@ -7,7 +7,8 @@ import { join } from 'node:path';
 import type { BenchCell, BenchmarkResult } from '../src/rpg/balance/bench/types';
 import {
   bundleCsv, compareBundles, compareHistory, csvField, historyEntry, makeBundle, readBundle, renderComparison, renderReport, sampleOf,
-  telemetryFiles, judgeCells, type ReportBundle, SECTIONS, REPORT_SCHEMA,
+  telemetryFiles, judgeCells, type ReportBundle, SECTIONS, REPORT_SCHEMA, renderSummary, headlines, primary,
+  headlineGames, headlineClosest, headlineCounters, headlineForms, headlineKeystones, headlineSynergy, headlineThreat, headlineGold,
 } from '../src/rpg/balance/report';
 import { exampleFindings, exampleResults, exampleTowerEnemy } from '../src/rpg/balance/report/fixtures';
 import { runScenario } from '../src/rpg/balance/run';
@@ -112,7 +113,7 @@ describe('the HTML page', () => {
   const html = renderReport(full);
 
   test('is self-contained: no outside host, no outside file, inline style and script only', () => {
-    expect(html.startsWith('<!doctype html>')).toBe(true);
+    expect(html.startsWith('<!DOCTYPE html>')).toBe(true);
     expect(html).not.toMatch(/https?:\/\//);
     expect(html).not.toMatch(/<link\b|\bsrc\s*=|@import|url\(/i);
     expect(html).toMatch(/<style>[\s\S]+<\/style>/);
@@ -133,7 +134,12 @@ describe('the HTML page', () => {
     for (const s of SECTIONS) expect(html).toContain(`id="${s.id}"`);
     expect(html).toContain('id="limits"');
     for (const p of ['measured', 'derived', 'target', 'hypothesis', 'game']) expect(html).toContain(`class="pv pv-${p}"`);
-    expect(html).toMatch(/class="hc [a-z0-9]+ miss/); // a heat cell that misses its target
+    // big tables are built by the page's script from JSON: a heat cell that misses its target carries "m":0 and its
+    // colour class; the script gives it the class miss and the cross
+    expect(html).toMatch(/"h":"[a-z0-9]+"[^}]*|"m":0[^}]*"h":"/);
+    expect(html).toContain('"m":0');
+    expect(html).toContain("if(c.m===0)cls.push('miss')");
+    expect(html).toContain('data-lazy=');
     expect(html).toContain('✕'); // the cross beside a missed target
     expect(html).toContain('EXAMPLE DATA');
     expect(html).toContain('F-example00001');
@@ -223,5 +229,73 @@ describe('history', () => {
     const lines = compareHistory(e1, e2);
     expect(lines.some((l) => l.startsWith('changed: matrix.tower-enemy/tower-enemy-quick relative'))).toBe(true);
     expect(lines.some((l) => l.startsWith('same: progress.waves/waves-quick'))).toBe(true);
+  });
+});
+
+describe('the summary', () => {
+  const col = (key: string, provenance: 'measured' | 'derived' | 'game' | 'hypothesis' = 'measured', unit = '') => ({ key, label: key, provenance, unit });
+  const res = (kind: string, table: string, cols: ReturnType<typeof col>[], rows: [string, Record<string, unknown>][], runs = 10): BenchmarkResult => ({
+    schema: 1, kind, id: 'full', title: kind, summary: 'hand-made', command: 'x', engine: 'e', config: { id: 'production', hash: 'h' }, seeds: [1, 2], runs, notes: [], repro: [], hash: 'h',
+    tables: [{ id: table, title: table, description: 'd', rowLabel: 'row', columns: cols, rows: rows.map(([k, cells]) => ({ key: k, label: k, cells: cells as BenchmarkResult['tables'][number]['rows'][number]['cells'] })) }],
+  });
+  const one = (r: BenchmarkResult) => bundleOf([r], null);
+  const m = (value: number, extra: Partial<BenchCell> = {}): BenchCell => ({ value, n: 5, low: value - 1, high: value + 1, sd: 1, ...extra });
+
+  test('every headline is computed from its table, and is left out when its input is missing', () => {
+    const empty = bundleOf([], null);
+    for (const f of [headlineGames, headlineClosest, headlineCounters, headlineForms, headlineKeystones, headlineSynergy, headlineThreat, headlineGold]) expect(f(empty)).toBeNull();
+    expect(headlines(empty)).toEqual([]);
+    expect(headlineGames(one(res('progress.game', 'policies', [col('games'), col('won'), col('reached')], [['generalist', { games: 5, won: 5, reached: m(100) }], ['heavy', { games: 5, won: 3, reached: m(80) }]])))!.text)
+      .toBe('The 2 player policies won 8 of 10 full games (the furthest reached wave 100); not every game was won by heavy 3 of 5.');
+    expect(headlineClosest(one(res('progress.game', 'closest', [col('kind', 'derived'), col('lost')], [['w40', { kind: 'boss', lost: m(18.8, { n: 40 }) }], ['w70', { kind: 'boss', lost: m(20.3, { n: 40 }) }]])))!.text)
+      .toBe('The campaign comes closest to being lost at w70 (boss): 20.3 gate lost on average over 40 games (interval 19.3 to 21.3).');
+    expect(headlineCounters(one(res('matrix.tower-enemy', 'grades', [col('grunt', 'derived', 'x'), col('bulwark', 'derived', 'x')], [['gunner', { grunt: { value: 1, band: '+', target: '+', meets: true }, bulwark: { value: 0.5, band: '-', target: '++', meets: false } }], ['cannon', { grunt: { value: 1, band: '+', target: '++', meets: false }, bulwark: { value: null, target: '++' } }]])))!.text)
+      .toBe('Against the owner\'s table of guns against enemies, 1 of 4 graded cells meet the target grade and 2 miss it (1 without a measured grade); the most misses are against the grunt (1 of 2).');
+    expect(headlineForms(one(res('invest.forms', 'forms', [col('vsPlainIntended', 'derived'), col('relUnrelated', 'derived', 'x')], [['Beam Focused', { vsPlainIntended: m(0, { verdict: 'no-clear-difference' }), relUnrelated: 0.1 }], ['Cannon Heavy', { vsPlainIntended: m(0.8, { verdict: 'clearly-higher' }), relUnrelated: 1.67 }]])))!.text)
+      .toBe('Of 2 forms, 1 shows no clear gain over its gun with no form in its intended situation (Beam Focused); the strongest outside its intended situations is Cannon Heavy at 1.67x the median form.');
+    expect(headlineKeystones(one(res('invest.keystones', 'keystones', [col('gainIntended', 'derived')], [['A', { gainIntended: m(0.2, { verdict: 'clearly-higher' }) }], ['B', { gainIntended: m(0, { verdict: 'no-clear-difference' }) }]])))!.text)
+      .toBe('1 of 2 element keystones eliminate clearly more threat than their element\'s root alone in their intended situation, 0 clearly less, and 1 show no clear difference (among them B).');
+    expect(headlineSynergy(one(res('support.synergy', 'interaction', [col('interaction', 'derived', '%')], [['P', { interaction: m(19.4, { verdict: 'synergy' }) }], ['Q', { interaction: m(-22, { verdict: 'interference' }) }], ['R', { interaction: m(1, { verdict: 'no clear interaction' }) }]])))!.text)
+      .toBe('Of 3 pairs, 1 show clear synergy and 1 clear interference. The biggest synergy: P, +19.4 points (interval 18.4 to 20.4); the strongest interference: Q, -22 points (interval -23 to -21).');
+    expect(headlineThreat(one(res('progress.threat', 'threat', [col('game', 'game', 'Grunts'), col('measured', 'measured', 'Grunts')], [['Grunt', { game: 1, measured: m(1) }], ['Bulwark', { game: 3.5, measured: m(20) }], ['Swarm', { game: 0.3, measured: m(0.2) }]])))!.text)
+      .toBe('The threat costs furthest from their measurement: Bulwark (the game charges 3.50 Grunts, the runs suggest 20, range 19 to 21) and Swarm (the game charges 0.3 Grunts, the runs suggest 0.2, range -0.8 to 1.20).');
+    expect(headlineGold(one(res('progress.economy', 'surplus', [col('end', 'measured', 'gold')], [['economy', { end: m(43157) }], ['heavy', { end: m(9.72) }]])))!.text)
+      .toBe('Gold never spent: the economy policy ended its games with 43,157 gold unspent on average (5 games); the least was the heavy policy with 9.72.');
+  });
+
+  test('picks one result per kind: the report\'s configuration, then the most runs', () => {
+    const a = res('progress.game', 'policies', [col('games'), col('won')], [['x', { games: 1, won: 1 }]], 2);
+    const b = { ...res('progress.game', 'policies', [col('games'), col('won')], [['x', { games: 9, won: 9 }]], 90), id: 'big' };
+    expect(primary(bundleOf([a, b], null), 'progress.game')!.id).toBe('big');
+  });
+
+  test('one self-contained page within the hosted viewer\'s limits, missing kinds named, findings and notes', () => {
+    const html = renderSummary(full);
+    expect(html.startsWith('<!DOCTYPE html>')).toBe(true);
+    const m2 = /<title>[^<]*<\/title><meta name="claude:search" content="([^"]*)">/.exec(html);
+    expect(m2).not.toBeNull();
+    expect(m2![1].length).toBeLessThan(600);
+    expect(html).not.toMatch(/https?:\/\//);
+    expect(html).not.toMatch(/<link\b|\bsrc\s*=|@import|url\(|download=/i);
+    expect(html.length).toBeLessThan(1_500_000);
+    expect(html).toContain('navigator.clipboard.writeText');
+    expect(html).toContain('.catch(');
+    expect(html).toContain('class="g heat compact"');
+    expect(renderSummary(bundleOf(exampleResults().filter((r) => r.kind !== 'progress.threat')))).toContain('Not in this summary (no result given): <code>progress.threat</code>.');
+    expect(html).toContain('F-example00001');
+    expect(html).toMatch(/notes, by check/);
+    expect(renderSummary(full)).toBe(html);
+    const bare = renderSummary(bundleOf([], null));
+    expect(bare).toContain('No headline: none of the results these headlines read was given.');
+    expect(bare).toContain('Not in this summary: no result of kind <code>matrix.tower-enemy</code> was given.');
+  });
+
+  test('a comparison is paired over seeds when the cells keep their per-seed values', () => {
+    const a: BenchCell = { value: 10, n: 4, sd: 3, values: [{ seed: 1, value: 7 }, { seed: 2, value: 13 }, { seed: 3, value: 8 }, { seed: 4, value: 12 }] };
+    const b: BenchCell = { value: 11, n: 4, sd: 3, values: [{ seed: 1, value: 8 }, { seed: 2, value: 14 }, { seed: 3, value: 9 }, { seed: 4, value: 13 }] };
+    const j = judgeCells(a, b);
+    expect(j.verdict).toBe('clearly-higher');
+    expect(j.reason).toContain('paired over 4 seeds');
+    expect(judgeCells({ value: 10, n: 4, sd: 3 }, { value: 11, n: 4, sd: 3 }).verdict).toBe('no-clear-difference');
   });
 });

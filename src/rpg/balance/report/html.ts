@@ -18,19 +18,21 @@ export function esc(v: unknown): string {
 
 /** The mark of each provenance: a shape and a word, the same everywhere in the page. */
 export const GLYPH: Readonly<Record<Provenance, string>> = { measured: '●', derived: '△', target: '◎', hypothesis: '◇', game: '□' };
-const pvChip = (p: Provenance) => `<span class="pv pv-${p}" title="${esc(PROVENANCE_TEXT[p])}"><span aria-hidden="true">${GLYPH[p]}</span>${p}</span>`;
+export const pvChip = (p: Provenance) => `<span class="pv pv-${p}" title="${esc(PROVENANCE_TEXT[p])}"><span aria-hidden="true">${GLYPH[p]}</span>${p}</span>`;
 
 const SEV_GLYPH: Record<string, string> = { serious: '\u25B2', look: '\u25C6', critical: '▲', high: '▲', major: '▲', medium: '◆', moderate: '◆', low: '●', minor: '●', info: '○', note: '○' };
-const sevBadge = (s: string, n?: number) => `<span class="sev sev-${esc(s.replace(/[^a-z-]/g, ''))}"><i aria-hidden="true">${SEV_GLYPH[s] ?? '○'}</i>${esc(s)}${n === undefined ? '' : ` ${n}`}</span>`;
+export const sevBadge = (s: string, n?: number) => `<span class="sev sev-${esc(s.replace(/[^a-z-]/g, ''))}"><i aria-hidden="true">${SEV_GLYPH[s] ?? '○'}</i>${esc(s)}${n === undefined ? '' : ` ${n}`}</span>`;
 
 let uid = 0;
-const nextId = (p: string) => `${p}${++uid}`;
+/** Restarts the page's element ids (each page starts from 1, so the same input gives the same text). */
+export const resetIds = (): void => { uid = 0; };
+export const nextId = (p: string) => `${p}${++uid}`;
 
 /** JSON inside a script element: `<` written as < so no text can close the element. */
-const scriptJson = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, (c) => (c === '\u2028' ? '\\u2028' : '\\u2029'));
+export const scriptJson = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, (c) => (c === '\u2028' ? '\\u2028' : '\\u2029'));
 
 /** A command line a person can select and copy (the button copies it where the browser allows). */
-const cmdBlock = (c: string) => `<div class="cmd"><pre>${esc(c)}</pre><button type="button" class="copy" aria-label="Copy the command">Copy</button></div>`;
+export const cmdBlock = (c: string) => `<div class="cmd"><pre>${esc(c)}</pre><button type="button" class="copy" aria-label="Copy the command">Copy</button></div>`;
 
 /* ---------------- the sections ---------------- */
 
@@ -58,9 +60,9 @@ const KNOWN_KINDS = new Set(SECTIONS.flatMap((s) => s.kinds));
 
 /* ---------------- heat maps ---------------- */
 
-const GRADE_CLASS: Record<string, string> = { '++': 'dp3', '+': 'dp2', '~': 'd0', '-': 'dm2', '--': 'dm3', '−': 'dm2', '−−': 'dm3' };
+export const GRADE_CLASS: Record<string, string> = { '++': 'dp3', '+': 'dp2', '~': 'd0', '-': 'dm2', '--': 'dm3', '−': 'dm2', '−−': 'dm3' };
 
-interface Scale {
+export interface Scale {
   kind: 'seq' | 'div' | 'grade' | 'none';
   cols: Set<string>;
   unit: string;
@@ -72,7 +74,7 @@ interface Scale {
 const RATIO_EDGES = [0.5, 0.8, 0.95, 1.05, 1.25, 2];
 const DIV_CLASSES = ['dm3', 'dm2', 'dm1', 'd0', 'dp1', 'dp2', 'dp3'];
 
-function scaleOf(t: BenchTable): Scale {
+export function scaleOf(t: BenchTable): Scale {
   const cand = t.columns.filter(isMeasuredColumn);
   const none: Scale = { kind: 'none', cols: new Set(), unit: '', classOf: () => null, legend: '' };
   if (!cand.length) return none;
@@ -182,7 +184,7 @@ function rowHead(label: string, group?: string): string {
 }
 
 /** A sortable table of a bench table (also the "table view" twin of every chart). */
-function gridTable(r: BenchmarkResult, t: BenchTable, id: string, heat: Scale | null): string {
+export function gridTable(r: BenchmarkResult, t: BenchTable, id: string, heat: Scale | null): string {
   const heatCols = heat?.cols ?? new Set<string>();
   const textCol = (c: BenchColumn) => t.rows.every((row) => { const v = cellOf(row.cells[c.key]).value; return v === null || typeof v === 'string'; });
   // A heat map whose columns all share one unit and provenance says so once, in the corner.
@@ -238,7 +240,7 @@ function lazyCell(col: BenchColumn, c: BenchCell, heatClass: string | null): Rec
   return o;
 }
 
-function filterBox(id: string, rows: number, what: string): string {
+export function filterBox(id: string, rows: number, what: string): string {
   if (rows < 6) return '';
   return `<div class="ctl"><label>Filter ${esc(what)} <input type="search" data-filter-for="${id}" placeholder="type to filter" aria-label="Filter ${esc(what)}"></label><span id="${id}-n" aria-live="polite">${rows} ${esc(what)}</span><span>Click a column heading to sort.</span></div>`;
 }
@@ -289,16 +291,27 @@ function barsView(r: BenchmarkResult, t: BenchTable, id: string): string {
 
 /* ---------------- curves ---------------- */
 
-function curveView(t: BenchTable, id: string): string {
+export interface CurveOptions {
+  /** The columns to draw (keys, the main one first); default the table's `chart`, else a guess. */
+  columns?: string[];
+  /** Rows to mark with a vertical line (indices), and what the mark means ('boss wave'). */
+  marks?: number[];
+  markLabel?: string;
+  /** Where the columns not drawn can be read ('in the table below' by default). */
+  rest?: string;
+}
+
+export function curveView(t: BenchTable, id: string, o: CurveOptions = {}): string {
   const numCols = t.columns.filter((c) => t.rows.some((r) => numberOf(r.cells[c.key]) !== null));
-  const measured = numCols.filter(isMeasuredColumn);
+  const wanted = (o.columns ?? t.chart?.columns ?? []).map((k) => numCols.find((c) => c.key === k)).filter((c): c is BenchColumn => !!c);
+  const measured = (wanted.length ? wanted : numCols).filter(isMeasuredColumn);
   if (!measured.length) return '';
-  // The bench format names no main figure: draw the unit most measured columns share, a unit with a name before
-  // plain counts, the earlier unit on a tie.
+  // Without `chart` the bench names no main figure: draw the unit most measured columns share, a unit with a name
+  // before plain counts, the earlier unit on a tie. With it, the unit of its first column.
   const byUnit = new Map<string, number>();
   for (const c of measured) byUnit.set(c.unit ?? '', (byUnit.get(c.unit ?? '') ?? 0) + 1);
-  const unit = [...byUnit].sort((a, b) => (a[0] === '' ? 1 : 0) - (b[0] === '' ? 1 : 0) || b[1] - a[1])[0][0];
-  const same = numCols.filter((c) => (c.unit ?? '') === unit);
+  const unit = wanted.length ? wanted[0].unit ?? '' : [...byUnit].sort((a, b) => (a[0] === '' ? 1 : 0) - (b[0] === '' ? 1 : 0) || b[1] - a[1])[0][0];
+  const same = (wanted.length ? wanted : numCols).filter((c) => (c.unit ?? '') === unit);
   let slot = 0;
   const series = same.filter((c) => !isMeasuredColumn(c) || slot < 4).map((c) => {
     const measured = isMeasuredColumn(c);
@@ -312,15 +325,15 @@ function curveView(t: BenchTable, id: string): string {
       high: hasI ? cells.map((x) => (typeof x.high === 'number' ? x.high : null)) : undefined,
     };
   }).filter((s) => s.slot <= 4);
-  const otherUnits = numCols.length - same.length;
-  const notDrawn = same.length - series.length;
-  const data = { title: t.title, unit, xLabel: t.rowLabel, x: t.rows.map((r) => r.label), series };
+  const otherUnits = numCols.length - numCols.filter((c) => (c.unit ?? '') === unit).length;
+  const notDrawn = numCols.filter((c) => (c.unit ?? '') === unit).length - series.length;
+  const data = { title: t.title, unit, xLabel: t.rowLabel, x: t.rows.map((r) => r.label), series, marks: o.marks ?? [], markLabel: o.markLabel ?? '' };
   const legend = series.map((s) => {
     const stroke = s.slot ? `var(--s${s.slot})` : 'var(--ink2)';
-    const dash = s.prov === 'target' ? ' stroke-dasharray="6 4"' : s.prov === 'hypothesis' ? ' stroke-dasharray="2 3"' : '';
+    const dash = s.prov === 'target' ? ' stroke-dasharray="6 4"' : s.prov === 'hypothesis' ? ' stroke-dasharray="2 3"' : s.prov === 'game' ? ' stroke-dasharray="1 3"' : '';
     return `<span><svg viewBox="0 0 22 8" aria-hidden="true"><line x1="1" x2="21" y1="4" y2="4" stroke="${stroke}" stroke-width="2"${dash}/></svg>${esc(s.name)} ${pvChip(s.prov as Provenance)}</span>`;
   }).join('');
-  return `<div class="chart" data-curve id="${id}-curve"><div class="lg">${legend}${unit ? `<span>unit: ${esc(unit)}</span>` : ''}</div><div class="plot" aria-hidden="true"></div><script type="application/json">${scriptJson(data)}</script>${otherUnits + notDrawn > 0 ? `<p class="notes">Not drawn, in the table below: ${[notDrawn ? `${notDrawn} more measured column(s) (at most four lines)` : '', otherUnits ? `${otherUnits} column(s) in other units` : ''].filter(Boolean).join(' and ')}.</p>` : ''}</div>`;
+  return `<div class="chart" data-curve id="${id}-curve"><div class="lg">${legend}${o.marks && o.marks.length ? `<span><span aria-hidden="true">\u25BC</span> ${esc(o.markLabel ?? 'marked')} (thin line)</span>` : ''}${unit ? `<span>unit: ${esc(unit)}</span>` : ''}</div><div class="plot" aria-hidden="true"></div><script type="application/json">${scriptJson(data)}</script>${otherUnits + notDrawn > 0 ? `<p class="notes">Not drawn, ${esc(o.rest ?? 'in the table below')}: ${[notDrawn ? `${notDrawn} more measured column(s) (at most four lines)` : '', otherUnits ? `${otherUnits} column(s) in other units` : ''].filter(Boolean).join(' and ')}.</p>` : ''}</div>`;
 }
 
 /* ---------------- one table, one result ---------------- */
@@ -361,7 +374,7 @@ function resultBlock(r: BenchmarkResult): string {
 
 /* ---------------- findings ---------------- */
 
-function findingBlock(f: ReportFinding): string {
+export function findingBlock(f: ReportFinding, maxFigures = Infinity): string {
   const fields: [string, string][] = [];
   if (f.subject) fields.push(['subject', f.subject]);
   if (f.config) fields.push(['configuration', f.config]);
@@ -374,16 +387,20 @@ function findingBlock(f: ReportFinding): string {
   if (f.severityReason) fields.push(['why this severity', f.severityReason]);
   if (f.confidence) fields.push(['how sure', f.confidence]);
   if (f.source) fields.push(['read from', f.source]);
-  const figs = f.figures.length ? `<ul class="tight">${f.figures.map((x) => `<li>${esc(x.label)}: <b>${esc(x.value)}</b>${x.provenance ? ` ${pvChip(x.provenance)}` : ''}${x.detail ? ` <span class="notes">${esc(x.detail)}</span>` : ''}</li>`).join('')}</ul>` : '';
-  const cmds = f.commands.length ? `<p class="notes">To reproduce:</p>${f.commands.map(cmdBlock).join('')}` : '<p class="notes">No reproduction command was given with this finding.</p>';
+  const more = f.figures.length > maxFigures ? `<li class="notes">${f.figures.length - maxFigures} more figure(s) in the full report</li>` : '';
+  const figs = f.figures.length ? `<ul class="tight">${f.figures.slice(0, maxFigures).map((x) => `<li>${esc(x.label)}: <b>${esc(x.value)}</b>${x.provenance ? ` ${pvChip(x.provenance)}` : ''}${x.detail ? ` <span class="notes">${esc(x.detail)}</span>` : ''}</li>`).join('')}${more}</ul>` : '';
+  const cmds = f.commands.length ? `<p class="notes">To reproduce${f.commands.length > MAX_CMDS ? ` (the first ${MAX_CMDS} of ${f.commands.length} commands; all are in report.json)` : ''}:</p>${f.commands.slice(0, MAX_CMDS).map(cmdBlock).join('')}` : '<p class="notes">No reproduction command was given with this finding.</p>';
   return `<div class="finding" data-severity="${esc(f.severity)}" data-row="${esc(`${f.title} ${f.text} ${f.rule ?? ''} ${f.subject ?? ''} ${f.scenario ?? ''} ${f.source ?? ''} ${f.side ?? ''} ${f.id}`)}">${sevBadge(f.severity)} <code class="meta">${esc(f.id)}</code><h4>${esc(f.title)}</h4>${f.text && f.text !== f.title ? `<p>${esc(f.text)}</p>` : ''}${figs}${fields.length ? `<dl>${fields.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : ''}${cmds}</div>`;
 }
+
+/** Commands shown per finding (the rest are in the bundle). */
+const MAX_CMDS = 4;
 
 const SIDE_TEXT: Record<string, string> = {
   strong: 'potentially overpowered (18.1)', weak: 'potentially underpowered (18.2)', target: 'a target the measurement misses', fact: 'a fact for the owner, not a defect',
 };
 
-const SEV_TEXT: Record<string, string> = {
+export const SEV_TEXT: Record<string, string> = {
   serious: 'clear and large, and not one cell\'s luck', look: 'a clear measured difference against a target or a band', note: 'a fact for the owner, or a weak signal (often one seed: run more seeds)',
 };
 
@@ -402,12 +419,13 @@ function findingsSection(b: ReportBundle): string {
     const groups: string[] = [];
     for (const [sev, n] of counts) {
       const fs = list.filter((f) => f.severity === sev);
-      if (sev !== 'note') { groups.push(`<h3>${sevBadge(sev)} ${n} finding${n === 1 ? '' : 's'}</h3>${fs.map(findingBlock).join('')}`); continue; }
-      // Notes are many (one-seed cells, facts): grouped by check, each group folded with its count.
+      // Grouped by check, each group with its count; serious and look groups start open, notes folded. The findings
+      // of a group are put in place when shown.
       const byRule = new Map<string, ReportFinding[]>();
       for (const f of fs) { const k = f.rule ?? 'other'; byRule.set(k, [...(byRule.get(k) ?? []), f]); }
       const rules = [...byRule].sort((x, y) => y[1].length - x[1].length || (x[0] < y[0] ? -1 : 1));
-      groups.push(`<h3>${sevBadge(sev)} ${n} note${n === 1 ? '' : 's'}, by check</h3>${rules.map(([rule, xs]) => `<details class="fgroup" data-row="${esc(`${rule} ${ruleTitle.get(rule) ?? ''} ${xs.map((f) => `${f.title} ${f.subject ?? ''}`).join(' ')}`)}"><summary><b>${xs.length}</b> ${esc(ruleTitle.get(rule) ?? rule)} <code class="meta">${esc(rule)}</code></summary>${lazyHtml(xs.map(findingBlock).join(''), `${xs.length} notes: they appear when opened.`)}</details>`).join('')}`);
+      const open = sev !== 'note' ? ' open' : '';
+      groups.push(`<h3>${sevBadge(sev)} ${n} finding${n === 1 ? '' : 's'}, by check</h3>${rules.map(([rule, xs]) => `<details class="fgroup"${open} data-row="${esc(`${rule} ${ruleTitle.get(rule) ?? ''} ${xs.map((f) => `${f.title} ${f.subject ?? ''}`).join(' ')}`)}"><summary><b>${xs.length}</b> ${esc(ruleTitle.get(rule) ?? rule)} <code class="meta">${esc(rule)}</code></summary>${xs.length > 3 ? lazyHtml(xs.map((x) => findingBlock(x)).join(''), `${xs.length} findings: they appear when shown.`) : xs.map((x) => findingBlock(x)).join('')}</details>`).join('')}`);
     }
     parts.push(`<div id="${id}">${groups.join('')}</div>`);
   }
@@ -417,13 +435,13 @@ function findingsSection(b: ReportBundle): string {
     parts.push(`<details class="repro"><summary>The ${F.rules.length} checks that ran: how many comparisons each made, how many fired, and how many flags luck alone would give</summary><div class="scroll"><table class="g" id="${nextId('r')}"><thead><tr>${th('check', 't')}${th('compared')}${th('fired')}${th('luck alone', 't')}${th('note', 't')}</tr></thead><tbody>${rows}</tbody></table></div></details>`);
   }
   if (F.skipped.length) parts.push(`<details class="repro"><summary>${F.skipped.length} check${F.skipped.length === 1 ? '' : 's'} could not run (their input is missing)</summary><ul class="tight notes">${F.skipped.map((x) => `<li>${esc(x.title)} <code>${esc(x.rule)}</code>: ${esc(x.reason)}</li>`).join('')}</ul></details>`);
-  if (F.gone.length) parts.push(`<details class="repro"><summary>${F.gone.length} finding${F.gone.length === 1 ? '' : 's'} gone since FINDINGS' earlier report</summary>${lazyHtml(F.gone.map(findingBlock).join(''), 'They appear when opened.')}</details>`);
+  if (F.gone.length) parts.push(`<details class="repro"><summary>${F.gone.length} finding${F.gone.length === 1 ? '' : 's'} gone since FINDINGS' earlier report</summary>${lazyHtml(F.gone.map((x) => findingBlock(x)).join(''), 'They appear when opened.')}</details>`);
   return parts.join('');
 }
 
 /** Pass, warn, fail (and other status words) of a regression result: scenarios (its `status` columns) and figures
  *  (its `verdict` columns), counted. */
-function regressCounts(r: BenchmarkResult): string {
+export function regressCounts(r: BenchmarkResult): string {
   const order = ['fail', 'warn', 'changed', 'pass'];
   const glyph: Record<string, string> = { fail: '✕', warn: '▲', changed: '≠', pass: '✓' };
   const line = (label: string, key: string) => {
@@ -442,7 +460,7 @@ function regressCounts(r: BenchmarkResult): string {
 
 /* ---------------- summary, legend, limits ---------------- */
 
-function tile(label: string, value: string, extra = '', small = false): string {
+export function tile(label: string, value: string, extra = '', small = false): string {
   return `<div class="tile"><div class="l">${esc(label)}</div><div class="n${small ? ' sm' : ''}">${value}</div>${extra ? `<div class="x">${extra}</div>` : ''}</div>`;
 }
 
@@ -477,7 +495,7 @@ function legendSection(): string {
 <dt>Sorting and filtering</dt><dd>Click a column heading to sort; type in a filter box to keep matching rows. Hover or tab to a cell for all its details.</dd></dl>`;
 }
 
-function limitsSection(b: ReportBundle, missingKinds: string[]): string {
+export function limitsSection(b: ReportBundle, missingKinds: string[]): string {
   const clear = b.results.reduce((a, r) => a + r.tables.reduce((x, t) => x + t.rows.reduce((y, row) => y + Object.values(row.cells).filter((v) => /^clearly/.test(cellOf(v).verdict ?? '')).length, 0), 0), 0);
   const items = [
     'It does not say which number to change. Findings are things to look at; the decision is the owner\'s.',
@@ -502,10 +520,10 @@ function performanceExtras(b: ReportBundle): string {
 
 /* ---------------- the page ---------------- */
 
-function page(title: string, sub: string, nav: [string, string, boolean][], body: string): string {
-  return `<!doctype html>
-<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
-<title>${esc(title)}</title><style>${CSS}</style></head>
+export function page(title: string, sub: string, nav: [string, string, boolean][], body: string, search?: string): string {
+  return `<!DOCTYPE html>
+<html lang="en-GB"><head><meta charset="utf-8">
+<title>${esc(title)}</title>${search ? `<meta name="claude:search" content="${esc(search)}">` : ''}<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><style>${CSS}</style></head>
 <body><header class="top"><div class="theme" role="group" aria-label="Colour scheme"><button type="button" data-t="auto">Auto</button><button type="button" data-t="light">Light</button><button type="button" data-t="dark">Dark</button></div><h1>${esc(title)}</h1><p class="sub">${sub}</p></header>
 <nav class="toc" aria-label="Sections">${nav.map(([id, t, ok]) => `<a href="#${id}"${ok ? '' : ' class="missing"'}>${esc(t)}</a>`).join('')}</nav>
 <main>${body}</main>
@@ -513,7 +531,7 @@ function page(title: string, sub: string, nav: [string, string, boolean][], body
 `;
 }
 
-const section = (id: string, title: string, inner: string) => `<section class="s" id="${id}"><h2>${esc(title)}</h2>${inner}</section>`;
+export const section = (id: string, title: string, inner: string) => `<section class="s" id="${id}"><h2>${esc(title)}</h2>${inner}</section>`;
 
 export interface RenderOptions { title?: string }
 
@@ -603,7 +621,7 @@ export function renderComparison(cmp: BundleComparison): string {
   parts.push(section('only', 'Benchmarks on one side only', only(A, cmp.onlyA) + only(B, cmp.onlyB) || '<p class="missingline">None: every benchmark is on both sides.</p>'));
   if (!cmp.findings) parts.push(section('findings', 'Findings, new and gone', '<p class="missingline">Not in this comparison: neither side has findings.</p>'));
   else {
-    const fl = (l: string, xs: ReportFinding[]) => `<p><b>${esc(l)} (${xs.length})</b></p>${xs.length ? xs.map(findingBlock).join('') : '<p class="missingline">None.</p>'}`;
+    const fl = (l: string, xs: ReportFinding[]) => `<p><b>${esc(l)} (${xs.length})</b></p>${xs.length ? xs.map((x) => findingBlock(x)).join('') : '<p class="missingline">None.</p>'}`;
     parts.push(section('findings', 'Findings, new and gone', fl(`New in ${B}`, cmp.findings.added) + fl(`Gone since ${A}`, cmp.findings.gone)));
   }
   const nav: [string, string, boolean][] = [['summary', 'Summary', true], ...(cmp.kind === 'configs' ? [['numbers', 'Numbers', !!cmp.configDiff] as [string, string, boolean]] : []), ['changes', 'Changes', cmp.results.length > 0], ['only', 'One side only', true], ['findings', 'Findings', !!cmp.findings]];

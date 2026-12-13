@@ -10,14 +10,14 @@ import { DIRS, fromRoot, userPath } from '../io/paths';
 import { table } from '../io/table';
 import {
   bundleCsv, compareBundles, compareHistory, findingCounts, historyEntry, historyText, historyFileName, historyLines, makeBundle, readBundle,
-  renderComparison, renderReport, telemetryFiles, REPORT_SCHEMA, type BundleComparison, type HistoryEntry, type ReportBundle, type TextFile,
+  renderComparison, renderReport, renderSummary, headlines, telemetryFiles, REPORT_SCHEMA, type BundleComparison, type HistoryEntry, type ReportBundle, type TextFile,
 } from '../report';
 import type { BalanceCommand, RunResult } from '../run/types';
 import { scenarioHash } from '../scenario/validate';
 
 const SPEC = {
   format: 'string', out: 'string', title: 'string', bench: 'list', findings: 'string', date: 'string', against: 'string',
-  'no-history': 'boolean', index: 'integer', json: 'boolean',
+  'no-history': 'boolean', index: 'integer', json: 'boolean', summary: 'boolean',
 } as const;
 
 const USAGE = `bun scripts/balance.ts report [options]
@@ -41,6 +41,8 @@ or a hypothesis. Nothing here changes a game number or says which one to change.
   --date=YYYY-MM-DD the report's date (default today)
   --against=file    also compare with an earlier bundle (report.json of an earlier run): writes compare.html
   --no-history      do not write the summary to balance/history/
+  --summary         also write summary.html: the owner's short page (headline facts, compact heat maps, the
+                    wave curve, short tables, serious and look findings), well under 1.5 MB, for a phone
 
   history           every stored summary, one line each; with two (file names, dates or 'latest') what changed
   compare           a stored bundle against another (default: balance/out/report/report.json): compare.html, compare.json
@@ -135,6 +137,12 @@ async function build(args: string[]): Promise<number> {
   if (format === 'json' || format === 'all') { const p = join(out, 'report.json'); writeJson(p, bundle); written.push(p); }
   if (format === 'csv' || format === 'all') for (const f of bundleCsv(bundle)) written.push(writeText(join(out, 'csv'), f));
   if (format === 'html' || format === 'all') written.push(writeText(out, { name: 'report.html', text: renderReport(bundle) }));
+  if (flags.summary) {
+    const text = renderSummary(bundle, { fullReport: fromRoot(join(out, 'report.html')) });
+    written.push(writeText(out, { name: 'summary.html', text }));
+    console.log(`summary.html: ${(text.length / 1e6).toFixed(2)} MB, ${headlines(bundle).length} headline(s)`);
+    for (const h of headlines(bundle)) console.log(`  - ${h.text}`);
+  }
   if (flags.against) {
     const earlier = readBundle(readJson(userPath(flags.against)));
     const cmp = compareBundles(earlier, bundle, { labelA: earlier.meta.date ?? 'earlier', labelB: date });
@@ -150,6 +158,7 @@ async function build(args: string[]): Promise<number> {
   }
   console.log(`written: ${written.length === 1 ? fromRoot(written[0]) : `${written.length} files in ${fromRoot(out)}${written.some((w) => w.startsWith(DIRS.history)) ? ' and a summary in balance/history' : ''}`}`);
   if (format === 'html' || format === 'all') console.log(`open: ${join(out, 'report.html')}`);
+  if (flags.summary) console.log(`open: ${join(out, 'summary.html')}`);
   return 0;
 }
 

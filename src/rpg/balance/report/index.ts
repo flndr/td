@@ -9,3 +9,4 @@ export { bundleCsv, tableCsv, findingsCsv, telemetryFiles, csvField, csvLine, fl
 export { compareBundles, compareResults, judgeCells, matchKey, sampleOf, type CompareOptions } from './compare';
 export { historyEntry, historyText, historyFileName, historyLines, compareHistory } from './history';
 export { renderReport, renderComparison, esc, GLYPH, SECTIONS, type RenderOptions, type SectionSpec } from './html';
+export { renderSummary, headlines, primary, project, compactHeat, headlineGames, headlineClosest, headlineCounters, headlineForms, headlineKeystones, headlineSynergy, headlineThreat, headlineGold, type Headline, type SummaryOptions } from './summary';

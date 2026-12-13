@@ -3,7 +3,7 @@
 // judged by STATS (compareUnpaired, Welch's interval) from the mean, spread and run count the cells carry, so the
 // verdict says whether the change is more than the noise between seeds. Browser-safe.
 import type { BenchColumn, BenchmarkResult, BenchValue } from '../bench/types';
-import { compareUnpaired } from '../stats';
+import { comparePaired, compareUnpaired, pairBySeed } from '../stats';
 import { cellOf, fmtNumber } from './cells';
 import { REPORT_FORMAT, REPORT_SCHEMA, type BundleComparison, type CellChange, type ReportBundle, type ResultComparison } from './types';
 
@@ -28,6 +28,14 @@ const unit = (c: BenchColumn | undefined) => c?.unit ?? '';
 export function judgeCells(av: BenchValue | undefined, bv: BenchValue | undefined, col?: BenchColumn): Judged {
   const a = cellOf(av), b = cellOf(bv);
   if (typeof a.value !== 'number' || typeof b.value !== 'number') return { verdict: 'changed', basis: '', reason: 'not two numbers' };
+  // Per-seed values on both sides (BenchCell.values): STATS' paired comparison over the seeds both have.
+  if (a.values && b.values && a.values.length >= 2 && b.values.length >= 2) {
+    const p = pairBySeed(b.values, a.values);
+    if (p.seeds.length >= 2) {
+      const cmp = comparePaired(p.a, p.b);
+      return { verdict: cmp.verdict, basis: cmp.basis, reason: `${cmp.reason} (paired over ${p.seeds.length} seeds)` };
+    }
+  }
   const exact = (c: typeof a) => (c.n === undefined || c.n <= 1) && (c.sd === undefined || c.sd === null) && (c.low === undefined || c.low === null);
   const u = unit(col);
   if (exact(a) && exact(b)) {
@@ -122,7 +130,7 @@ export function compareBundles(a: ReportBundle, b: ReportBundle, o: CompareOptio
   const notes: string[] = [];
   const engA = [...new Set(ra.map((r) => r.engine))], engB = [...new Set(rb.map((r) => r.engine))];
   if (engA.length && engB.length && engA.join() !== engB.join()) notes.push(`The engine differs (${engA.join(', ') || 'none'} against ${engB.join(', ') || 'none'}): a change may come from the game's code, not from the numbers.`);
-  notes.push('Changes are judged by STATS from each cell\'s mean, spread and run count (Welch\'s interval, unpaired): the cells keep no per-seed values, so the paired comparison that the same seeds would allow is not used, and the verdicts are on the cautious side.');
+  notes.push('Changes are judged by STATS: paired over the seeds both sides ran where the cells keep their per-seed values, otherwise from each cell\'s mean, spread and run count (Welch\'s interval, unpaired), which is on the cautious side.');
   const cfgOf = (rs: BenchmarkResult[], fb: ReportBundle) => (rs[0] ? { id: rs[0].config.id, hash: rs[0].config.hash } : fb.config);
   let findings: BundleComparison['findings'] = null;
   if (a.findings || b.findings) {

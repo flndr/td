@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'bun:test';
 import { BENCH_SCHEMA, type BenchCell, type BenchColumn, type BenchRow, type BenchTable, type BenchmarkResult } from '../src/rpg/balance/bench/types';
 import {
-  DEFAULT_THRESHOLDS, RULES, asBenchmark, compareFindings, formatReport, runFindings, type Finding, type FindingsOptions, type FindingsReport,
+  DEFAULT_THRESHOLDS, RULES, asBenchmark, compareFindings, formatReport, preferFull, runFindings, type Finding, type FindingsOptions, type FindingsReport,
 } from '../src/rpg/balance/findings';
 import { judge } from '../src/rpg/balance/findings/read';
 
@@ -232,9 +232,10 @@ describe('18.2', () => {
     expect(of(run([c(0.7)]), 'weak.fading').length).toBe(0);
   });
   test('weak.dominated: beaten on every measure by a branch of the same group', () => {
-    const d = (y2: number) => bench('invest.keystones', [table('k', [col('swarm', { unit: 'x', higherIsBetter: true }), col('tank', { unit: 'x', higherIsBetter: true })], [
-      row('e:fire/a', { swarm: iv(1.0, 0.98, 1.02), tank: iv(1.0, 0.98, 1.02) }, { group: 'fire' }),
-      row('e:fire/b', { swarm: iv(1.4, 1.38, 1.42), tank: iv(y2, y2 - 0.02, y2 + 0.02) }, { group: 'fire' }),
+    const d = (y2: number) => bench('invest.keystones', [table('k', [col('share:swarm', { unit: 'share', higherIsBetter: true }), col('share:tank', { unit: 'share', higherIsBetter: true }), col('total', { higherIsBetter: true })], [
+      row('e:fire/a', { 'share:swarm': iv(1.0, 0.98, 1.02), 'share:tank': iv(1.0, 0.98, 1.02), total: 9 }, { group: 'fire' }),
+      row('e:fire/b', { 'share:swarm': iv(1.4, 1.38, 1.42), 'share:tank': iv(y2, y2 - 0.02, y2 + 0.02), total: 1 }, { group: 'fire' }),
+      row('fire-none', { 'share:swarm': iv(2, 1.98, 2.02), 'share:tank': iv(2, 1.98, 2.02), total: 9 }, { group: 'fire' }), // the reference, not a branch
     ])]);
     expect(of(run([d(1.3)]), 'weak.dominated').map((f) => f.subject)).toEqual(['e:fire/a']);
     expect(of(run([d(0.8)]), 'weak.dominated').length).toBe(0); // a trade-off
@@ -375,5 +376,71 @@ describe('ids and reports', () => {
   test('asBenchmark refuses what is not a result', () => {
     expect(asBenchmark({ scenarios: {} }).ok).toBe(false);
     expect(asBenchmark(miss(8, [1], 'q')).ok).toBe(true);
+  });
+});
+
+/* ---------------- second pass: the real keys, zeros, kinds of wave, floods ---------------- */
+
+describe('second pass', () => {
+  test('wave.kind: one finding for boss waves far harder than every other kind; the steps into them are not listed again', () => {
+    const shares: Record<number, [string, number]> = {};
+    for (let w = 1; w <= 40; w++) shares[w] = w % 10 === 0 ? ['boss', 50 + (w / 10)] : [w % 3 ? 'normal' : w % 2 ? 'mixed' : 'elite', 100];
+    const r = run([bench('progress.waves', [table('curve', [col('kind'), col('share', { unit: '%', provenance: 'measured', higherIsBetter: true }), col('gateLost', { unit: 'gate', higherIsBetter: false })],
+      Object.entries(shares).map(([w, [k, v]]) => row(`w${w}`, { kind: k, share: iv(v, v - 1, v + 1), gateLost: k === 'boss' ? { value: 15, n: 8, sd: 2 } : { value: 0, n: 8, sd: 0 } })), 'curve')])]);
+    const k = of(r, 'wave.kind');
+    expect(k.length).toBe(1);
+    expect(k[0].seen).toContain('100% of all the gate lost');
+    expect(k[0].seen).toContain('4 of the 4 large steps');
+    expect(of(r, 'wave.step').length).toBe(0);
+  });
+  test('weak.zero: nothing in the intended situation is serious; a group of exact zero gains is one serious finding', () => {
+    const sit = ['crowd', 'boss', 'armour', 'fast'];
+    const f = bench('invest.forms', [table('forms', [col('intended'), ...sit.map((x) => col(`threatShare:${x}`, { unit: 'share', higherIsBetter: true }))],
+      [row('beam-focus', { intended: 'boss', ...Object.fromEntries(sit.map((x) => [`threatShare:${x}`, { value: x === 'crowd' ? 0.3 : 0, n: 3, sd: 0 }])) }),
+        row('beam-sweep', { intended: 'crowd', ...Object.fromEntries(sit.map((x) => [`threatShare:${x}`, { value: 0.5, n: 3, sd: 0.01 }])) })])]);
+    const z = of(run([f]), 'weak.zero');
+    expect(z.map((x) => [x.subject, x.severity])).toEqual([['beam-focus', 'serious']]);
+    const noNoise = { value: 0, n: 3, low: null, high: null, verdict: 'no-clear-difference', note: 'every one of 3 seeds gave the same difference: there is no noise' };
+    const k = (room: number) => bench('invest.keystones', [table('keystones', [col('rootIntended', { unit: 'share' }), col('damagePerPoint', { unit: 'damage' })], [
+      row('fire-a', { rootIntended: room, damagePerPoint: noNoise }, { group: 'fire' }), row('fire-b', { rootIntended: room, damagePerPoint: noNoise }, { group: 'fire' }),
+      row('frost-a', { rootIntended: room, damagePerPoint: iv(100, 80, 120) }, { group: 'frost' }),
+    ])]);
+    const g = of(run([k(0.65)]), 'weak.zero');
+    expect(g.length).toBe(1);
+    expect(g[0].severity).toBe('serious');
+    expect(g[0].subject).toBe('fire');
+    expect(of(run([k(1)]), 'weak.zero').length).toBe(0); // at the ceiling: nothing to add
+  });
+  test('threat.cost defence by defence: most defences on one side fires; a split portfolio does not', () => {
+    const t = (vals: number[]) => bench('progress.threat', [table('portfolio', [col('game', { provenance: 'game', unit: 'Grunts' }), ...['a', 'b', 'c', 'd'].map((d) => col(d, { provenance: 'measured', unit: 'Grunts' }))],
+      [row('revenant', { game: 2, ...Object.fromEntries(vals.map((v, i) => [['a', 'b', 'c', 'd'][i], { value: v, n: 3, sd: 0.1 }])) })])]);
+    expect(of(run([t([5, 6, 7, 8])]), 'threat.cost')[0].severity).toBe('serious');
+    expect(of(run([t([3.5, 6, 1, 1])]), 'threat.cost').length).toBe(0);
+  });
+  test('strong.cheap refuses a median of a group whose steps mostly add nothing', () => {
+    const mg = bench('invest.marginal', [table('steps', [col('efficiency', { unit: 'x' }), col('cost')],
+      [0, 0, 0, 0.01, 5].map((e, i) => row(`void/step${i}`, { efficiency: e ? iv(e, e * 0.9, e * 1.1) : { value: 0, n: 3, sd: 0 }, cost: 1 }, { group: 'void' })))]);
+    expect(of(run([mg]), 'strong.cheap').length).toBe(0);
+  });
+  test('a flood becomes one grouped finding with every member, and its id is stable', () => {
+    const rows = Array.from({ length: 20 }, (_, i) => row(`cannon/ranks/root@${i}`, { runner: iv(0.5, 0.42, 0.58, { target: '++', meets: false }) }, { group: 'level 20 plain' }));
+    const a = run([grades(rows)]), b = run([grades(rows.slice(0, 15))]);
+    const fa = of(a, 'target.counter');
+    expect(fa.length).toBe(1);
+    expect(fa[0].members!.length).toBe(20);
+    expect(fa[0].id).toBe(of(b, 'target.counter')[0].id);
+    const c = compareFindings(b, a).comparison!;
+    expect(c.counts['still-there']).toBe(1);
+    expect(c.gone.length).toBe(0);
+  });
+  test('a quick result is left out when a full one of the same kind is there', () => {
+    const q = bench('matrix.tower-enemy', [], { id: 'quick' }), f = bench('matrix.tower-enemy', [], { id: 'full' }), o = bench('support.limits', [], { id: 'quick' });
+    const p = preferFull([q, f, o]);
+    expect(p.kept.map((r) => r.id)).toEqual(['full', 'quick']);
+    expect(p.leftOut.map((r) => `${r.kind}/${r.id}`)).toEqual(['matrix.tower-enemy/quick']);
+  });
+  test('the game\'s own figures are marked game', () => {
+    const r = run([], { facts: { limits: [{ topic: '14.4 combined vulnerability cap', brief: { max: 50, words: '+50%' }, game: { path: 'sim.caps.damageTaken', value: 1, words: '+100%' }, within: false }] } });
+    expect(r.findings[0].figures[0].provenance).toBe('game');
   });
 });

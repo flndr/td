@@ -111,6 +111,14 @@ export interface ColumnAliases {
   without: string[];
   /** Support given the same pads as another damage tower: the support's result relative to the damage tower. */
   opportunity: string[];
+  /** weak.zero: a share of the threat eliminated per situation (`<family>:<situation>`), the build's intended
+   *  situations (a text cell, comma-separated), gains that may be exactly zero, the result before the gain (room to
+   *  add), and element damage with the row's element. */
+  zeroShareFamilies: string[];
+  intendedText: string[];
+  exactGain: string[];
+  room: string[];
+  elementDamage: string[];
   /** Formation columns: unrealistic (dense, stacked) and realistic (campaign spacing). */
   dense: string[];
   realistic: string[];
@@ -176,6 +184,11 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
     gainPoints: ['d_threat', 'dThreat', 'contributionThreat'],
     without: ['threatMuted', 'without', 'muted'],
     opportunity: ['opportunity', 'vsDamageTower', 'vsOther', 'againstDamageTower'],
+    zeroShareFamilies: ['threatShare', 'share'],
+    intendedText: ['intended'],
+    exactGain: ['damagePerPoint', 'gainIntended', 'gain'],
+    room: ['rootIntended', 'shareWithout'],
+    elementDamage: ['elementDamage'],
     dense: ['dense', 'stacked', 'packed', 'clumped'],
     realistic: ['realistic', 'campaign', 'spread', 'spaced', 'normal'],
   },

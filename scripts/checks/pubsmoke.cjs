@@ -30,7 +30,7 @@ L.run(C, async () => {
     await P.tapAt(at.x, at.y, 300);
     C.expect(await P.has('.rg-line-act'), 'placed again');
     if (await P.has('.rg-bar-x')) await P.tapEl('.rg-bar-x');
-    await P.tapAt(at.x, at.y - 8, 300);
+    await L.tapTowerNear(P, at);
     const row = await P.F(() => [...document.querySelectorAll('.rg-c2 > button')].map((b) => b.innerText.replace(/\s+/g, ' ').trim()));
     C.expect(row.length === 6 && /Skills/.test(row[0]) && /Sell/.test(row[5]), `a tap on the tower shows its card: ${row.join(' | ')}`);
     await P.shot('card');

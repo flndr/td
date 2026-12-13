@@ -62,8 +62,8 @@ sh scripts/checks/run.sh 8966 8967 http://127.0.0.1:8947/td/
 
 Environment: `PORT` (QA build, default 8966), `PUB_PORT` (published build, default 8967), `HOST` (default
 localhost), `SITE` (default `http://127.0.0.1:8947/td/`), `CHECK_SHOTS` (screenshots, default `bfg-checks` under the
-system temp directory), `CHECK_LOGS` (run.sh's logs, default `bfg-checks-logs` there). A whole run takes about
-half an hour.
+system temp directory), `CHECK_LOGS` (run.sh's logs, default `bfg-checks-logs` there). A whole run of the 21 takes about
+an hour on a busy four-core machine.
 
 ## Notes for reading the results
 

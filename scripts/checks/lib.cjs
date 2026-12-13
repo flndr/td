@@ -261,12 +261,27 @@ async function placeByTap(P, k) {
   for (const fy of [0.45, 0.6, 0.35, 0.7, 0.3]) {
     for (const fx of [0.2, 0.5, 0.8, 0.35, 0.65]) {
       const x = cv.x + cv.width * fx, y = Math.max(st.y + 60, Math.min(st.y + st.height - 20, cv.y + cv.height * fy));
+      const before = await hudGold(P);
       await P.tapAt(x, y, 250);
-      if (await P.has('.rg-line-act')) return { x, y };
+      // placed: the gold drops by the price (kills only ever add) and the line offers Undo
+      if ((await hudGold(P)) < before && (await P.has('.rg-line-act'))) return { x, y };
       if (!(await P.has('.rg-bar.is-place'))) await P.tapEl('.rg-wpn', k);
     }
   }
   return null;
+}
+
+/** Taps round a point (where a tower was placed by tap: it stands on the pad nearest the finger) until a tower's
+ *  card shows; true when it did. For a build without the QA handle. */
+async function tapTowerNear(P, at) {
+  const cv = await P.stillBox('canvas');
+  const t = cv.width / 11;
+  for (const [dx, dy] of [[0, -0.2], [0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.6], [0.5, 0.5], [-0.5, 0.5], [0.5, -0.5], [-0.5, -0.5]]) {
+    await P.tapAt(at.x + dx * t, at.y + dy * t, 300);
+    if (await P.has('.rg-tc')) return true;
+    await P.wait(400); // no double tap on the ground
+  }
+  return false;
 }
 
 /** Runs a check's body with the verdict and the exit code. */
@@ -281,4 +296,4 @@ async function run(C, body) {
   C.verdict();
 }
 
-module.exports = { W, H, PORT, PUB_PORT, HOST, SHOTS, LIFT, sleep, checker, phone, start, play, placeRaw, hudGold, placeByTap, run };
+module.exports = { W, H, PORT, PUB_PORT, HOST, SHOTS, LIFT, sleep, checker, phone, start, play, placeRaw, hudGold, placeByTap, tapTowerNear, run };

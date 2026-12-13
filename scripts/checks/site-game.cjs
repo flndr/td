@@ -48,7 +48,7 @@ L.run(C, async () => {
   C.expect(!!at, 'a tap on a lit pad places at once, with Undo');
   if (await P.has('.rg-bar-x')) await P.tapEl('.rg-bar-x');
   if (at) {
-    await P.tapAt(at.x, at.y - 8, 300);
+    await L.tapTowerNear(P, at);
     C.expect(await P.has('.rg-tc'), `a tap on the tower shows its card (${await P.text('.rg-c1')})`);
     await P.shot('card');
     await P.layout('card');

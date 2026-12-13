@@ -11,10 +11,10 @@ is not in git, so the site cannot make the page itself: this copy is what it sho
 | Made by | `bun scripts/balance.ts report --summary` |
 | Date of the report | 2026-12-13 |
 | Configuration | production |
-| Engine hash | 8998390834369afd |
-| Benchmarks, runs | 26 benchmarks, 121,770 runs |
+| Engine hash | 5893456a06d9ea71 |
+| Benchmarks, runs | 27 benchmarks, 121,773 runs |
 | Copied from | `balance/out/report/summary.html` on 2026-12-13 |
-| Size | 634 KB |
+| Size | 597 KB |
 
 `summary.json` holds the same facts for the landing page.
 

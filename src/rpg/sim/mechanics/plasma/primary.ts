@@ -4,11 +4,11 @@
 import type { Ctx, Hit, Shot } from '../../contract';
 import { defineMechanic, units } from '../../registry';
 import { SUNDER } from '../railgun/shared';
-import { FAN, disruptSeconds, isAttack, layField, payFields, pct, rangeTiles } from './shared';
+import { disruptSeconds, isAttack, layField, marks, payFields, pct, rangeTiles } from './shared';
 
 /** A hit of a Plasma shot: the attack (and its repeats) or a shot of a Storm fan. */
 function shotHit(ctx: Ctx<any>, hit: Hit): boolean {
-  return isAttack(hit.shot) || ctx.flagged(hit.shot, FAN);
+  return isAttack(hit.shot) || ctx.flagged(hit.shot, marks().FAN);
 }
 
 /** Per-hit memory of the shield before the hit (preHit and hit run back to back for one hit). */
@@ -54,7 +54,7 @@ export const field = defineMechanic({
   id: 'plasma.field',
   hooks: {
     land(ctx, l) {
-      if (!isAttack(l.shot) || ctx.flagged(l.shot, FAN)) return;
+      if (!isAttack(l.shot) || ctx.flagged(l.shot, marks().FAN)) return;
       const share = pct(ctx.stat('plasma.fieldDamage'));
       if (!(share > 0)) return;
       const at = l.enemy ?? null;
@@ -141,12 +141,12 @@ export const fanShot = defineMechanic({
         ctx.launch({
           kind: 'bullet', look: 'plasma.fanShot', delivery: 'projectile', cause: 'projectile',
           tx: t.x + Math.cos(a) * reach, ty: t.y + Math.sin(a) * reach,
-          damage: s.damage, speed: s.speed || units(ctx.stat('plasma.speed')), sweep: true, crit: 'roll', flags: [FAN], flagsFrom: s,
+          damage: s.damage, speed: s.speed || units(ctx.stat('plasma.speed')), sweep: true, crit: 'roll', flags: [marks().FAN], flagsFrom: s,
         });
       }
     },
     land(ctx, l) {
-      if (!l.enemy || !(isAttack(l.shot) || ctx.flagged(l.shot, FAN))) return;
+      if (!l.enemy || !(isAttack(l.shot) || ctx.flagged(l.shot, marks().FAN))) return;
       fanBlast(ctx, l.shot, l.x, l.y, l.enemy);
     },
   },

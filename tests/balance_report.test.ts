@@ -299,6 +299,10 @@ describe('the summary', () => {
     expect(html).toContain('F-example00001');
     expect(html).toMatch(/notes, by check/);
     expect(renderSummary(full)).toBe(html);
+    // long parts fold on a phone (open in the markup, folded by the script under 700 px); long words wrap
+    expect(html).toContain('<details class="fold" data-fold open>');
+    expect(html).toContain("matchMedia('(max-width: 700px)')");
+    expect(html).toContain('overflow-wrap:anywhere');
     const bare = renderSummary(bundleOf([], null));
     expect(bare).toContain('No headline: none of the results these headlines read was given.');
     expect(bare).toContain('Not in this summary: no result of kind <code>matrix.tower-enemy</code> was given.');

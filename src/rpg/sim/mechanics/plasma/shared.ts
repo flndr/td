@@ -15,10 +15,9 @@
 // the strongest of its fields counts there; and the fields of at most two towers count on one enemy at once (the
 // limit the elements' ground zones use: ELEMENT_LIMITS.zones.overlap). The two places are two shared tags on the
 // enemy holding the tower that pays (first come; a place frees half a second after its tower last paid).
-import type { Ctx, Foe, Shot, Zone } from '../../contract';
+import type { Ctx, Foe, Shot, ShotFlag, Tag, Zone } from '../../contract';
 import { ELEMENT_LIMITS } from '../../rules';
 import { defineTag, shotFlag, units } from '../../registry';
-import { CHARGE } from '../arc/tags';
 
 /* ---------- implementation constants (no stat: none of them is a design number) ---------- */
 
@@ -36,21 +35,44 @@ export const LOCK_FULL = 0.999;
 export const PASS_WINDOW = 0.6;
 
 /* ---------- flags and tags ---------- */
+// Declared LAZILY, on first use: the other guns' X+plasma files import this module (lendField) while their folders
+// load, before the Cannon's, Missile's, Railgun's ... own tags and flags exist. A tag's key and a flag's bit are given
+// in the order of declaration and are part of the fight's state hash, so declaring ours at module level would renumber
+// theirs and change the end state of fights that have no Plasma in them. Declared at first use, ours come after all
+// of them. For the same reason this module imports nothing from another weapon's folder (the Arc's charge tag is
+// looked up by its definition: defineTag returns the existing handle for the same id and definition).
 
-/** A shot of a Plasma Storm fan launched beside the main shot (the main shot is the attack itself). */
-export const FAN = shotFlag('plasma.fanShot');
-/** A hammer shot (plasma+gunner.hammer): its broken shield stays down {plasma+gunner.hammerDisrupt} longer. */
-export const HAMMER = shotFlag('plasma+gunner.hammer');
-/** A capacitor shot (plasma+arc.capacitor): it fills its target's Arc charge at once. */
-export const CAPACITOR = shotFlag('plasma+arc.capacitor');
-
-/** The two places on an enemy for towers whose fields count there (value: the tower's id + 1). */
-const PLACE_A = defineTag({ id: 'plasma.field.placeA', perTower: false, keep: HOLD });
-const PLACE_B = defineTag({ id: 'plasma.field.placeB', perTower: false, keep: HOLD });
-/** Clinging Plasma: the field damage a second an enemy keeps taking after it left this tower's fields. */
-export const CLING = defineTag({ id: 'plasma.cling', perTower: true });
-/** An enemy whose next discharge stuns (a capacitor shot filled it). */
-export const CAP_MARK = defineTag({ id: 'plasma+arc.capacitor', perTower: true, keep: 1 });
+interface Marks {
+  /** A shot of a Plasma Storm fan launched beside the main shot (the main shot is the attack itself). */
+  FAN: ShotFlag;
+  /** A hammer shot (plasma+gunner.hammer): its broken shield stays down {plasma+gunner.hammerDisrupt} longer. */
+  HAMMER: ShotFlag;
+  /** A capacitor shot (plasma+arc.capacitor): it fills its target's Arc charge at once. */
+  CAPACITOR: ShotFlag;
+  /** The two places on an enemy for towers whose fields count there (value: the tower's id + 1). */
+  PLACE_A: Tag;
+  PLACE_B: Tag;
+  /** Clinging Plasma: the field damage a second an enemy keeps taking after it left this tower's fields. */
+  CLING: Tag;
+  /** An enemy whose next discharge stuns (a capacitor shot filled it). */
+  CAP_MARK: Tag;
+  /** The Arc mastery's charge (mechanics/arc/tags.ts CHARGE: the same definition gives the same handle). */
+  CHARGE: Tag;
+}
+let MARKS: Marks | null = null;
+/** Plasma's flags and tags (declared on the first call). */
+export function marks(): Marks {
+  return MARKS ??= {
+    FAN: shotFlag('plasma.fanShot'),
+    HAMMER: shotFlag('plasma+gunner.hammer'),
+    CAPACITOR: shotFlag('plasma+arc.capacitor'),
+    PLACE_A: defineTag({ id: 'plasma.field.placeA', perTower: false, keep: HOLD }),
+    PLACE_B: defineTag({ id: 'plasma.field.placeB', perTower: false, keep: HOLD }),
+    CLING: defineTag({ id: 'plasma.cling', perTower: true }),
+    CAP_MARK: defineTag({ id: 'plasma+arc.capacitor', perTower: true, keep: 1 }),
+    CHARGE: defineTag({ id: 'arc.charge', perTower: true, max: 'arc.chargeMax', view: 'charge' }),
+  };
+}
 
 /* ---------- small helpers ---------- */
 
@@ -81,7 +103,7 @@ export function perTower<S>(make: () => S): { get(t: object): S; drop(t: object)
  *  {plasma+beam.lockDisrupt} more. Other guns with Plasma as their second weapon pass their own seconds. */
 export function disruptSeconds(ctx: Ctx<any>, shot: Shot | null): number {
   let s = ctx.stat('plasma.disrupt');
-  if (ctx.flagged(shot, HAMMER)) s += ctx.stat('plasma+gunner.hammerDisrupt');
+  if (ctx.flagged(shot, marks().HAMMER)) s += ctx.stat('plasma+gunner.hammerDisrupt');
   if (ctx.has('plasma+beam.lock') && ctx.tower.lock >= LOCK_FULL) s += ctx.stat('plasma+beam.lockDisrupt');
   return s;
 }
@@ -187,6 +209,7 @@ export function lendField(ctx: Ctx<any>, x: number, y: number, hitAmount: number
 
 /** Claims (or keeps) one of the two places on e for this tower; false when two other towers hold them. */
 function claim(ctx: Ctx<any>, e: Foe): boolean {
+  const { PLACE_A, PLACE_B } = marks();
   const me = ctx.tower.id + 1;
   const a = ctx.tag(e, PLACE_A), b = ctx.tag(e, PLACE_B);
   if (a === me || (a === 0 && b !== me)) { ctx.setTag(e, PLACE_A, me, HOLD); return true; }
@@ -248,7 +271,7 @@ export function payFields(ctx: Ctx<any>): void {
       const had = best.get(e.id);
       if (!had) { const p = S.pool.pop() ?? { e, dps: 0, sm: 1, name: '' }; p.e = e; p.dps = f.dps; p.sm = f.sm; p.name = f.name; best.set(e.id, p); }
       else if (f.dps > had.dps) { had.dps = f.dps; had.sm = f.sm; had.name = f.name; }
-      if (charge > 0 && !S.charged.has(e.id)) { S.charged.add(e.id); ctx.addTag(e, CHARGE, charge); }
+      if (charge > 0 && !S.charged.has(e.id)) { S.charged.add(e.id); ctx.addTag(e, marks().CHARGE, charge); }
     }
   }
   // 4. pay
@@ -256,12 +279,12 @@ export function payFields(ctx: Ctx<any>): void {
   for (const p of best.values()) {
     if (!p.e.alive || !claim(ctx, p.e)) continue;
     ctx.damage(p.e, p.dps * FIELD_TICK, { cause: 'zone', name: p.name, shieldMult: p.sm });
-    if (cling > 0) ctx.setTag(p.e, CLING, p.dps, cling + FIELD_TICK);
+    if (cling > 0) ctx.setTag(p.e, marks().CLING, p.dps, cling + FIELD_TICK);
   }
   // 5. Clinging Plasma: enemies that left every field of this tower keep taking its damage while the tag lasts
-  if (cling > 0) for (const e of ctx.tagged(CLING)) {
+  if (cling > 0) for (const e of ctx.tagged(marks().CLING)) {
     if (best.has(e.id) || !e.alive) continue;
-    const dps = ctx.tag(e, CLING);
+    const dps = ctx.tag(e, marks().CLING);
     if (dps > 0 && claim(ctx, e)) ctx.damage(e, dps * FIELD_TICK, { cause: 'dot', name: 'plasma.cling' });
   }
 }

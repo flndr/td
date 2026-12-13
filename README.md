@@ -20,12 +20,12 @@ BFG: big f***ing guns. The name is shooter players' old shorthand for the bigges
 to Doom). Here every tower can become one. The name is the only thing borrowed.
 
 - **Seven weapons, seven rhythms.** Gunner, Cannon, Missile Launcher, Railgun, Arc, Beam and Plasma. A tower
-  carries one for good. Each gun fires inside its own band of shots a second, from a hose of 12 small bullets a second (Gunner)
-  to one huge slug every two seconds (Railgun), whatever is bought: fire rate beyond the band becomes damage per
-  shot, and the Gunner as a second weapon gives a slow gun salvos, not a faster stream. Guns differ against
-  armour (some ignore part of it) and shields (the Plasma two and a half times, Arc and Beam double, the Railgun
-  half), and the Railgun winds up. A shield the Plasma breaks is Disrupted: it cannot regrow for a while, so the
-  towers further along the lane find the enemy bare.
+  carries one for good. Each gun fires inside its own band of shots a second, from a hose of 12 small bullets a
+  second (Gunner) to one huge slug every two seconds (Railgun), whatever is bought: fire rate beyond the band
+  becomes damage per shot, and the Gunner as a second weapon gives a slow gun salvos, not a faster stream.
+  Guns differ against armour (some ignore part of it) and shields (the Plasma two and a half times, Arc and
+  Beam double, the Railgun half), and the Railgun winds up. A shield the Plasma breaks is Disrupted: it cannot
+  regrow for a while, so the towers further along the lane find the enemy bare.
 - **Four lanes, the same on every tower.** Speed (fire rate), Power (damage), Reach (range) and Spread (hits
   more enemies, each weapon in its own way). Ten steps a lane, one point a step, one tap. A tower earns
   experience by fighting (gold can train it too) up to level 40, with one point per level: enough for about
@@ -36,8 +36,8 @@ to Doom). Here every tower can become one. The name is the only thing borrowed.
   own.
 - **A second weapon adds one thing.** From level 8 any other weapon can be fitted, and its name says what it
   adds: Rapid, Explosive, Homing, Piercing, Charged, Lock-on or Plasma. That makes 42 pairings, named for what
-  you get (Homing Rounds, Explosive Slugs, Plasma Shells), each with a bar to strengthen it. At level 20 a pairing offers two
-  synergies; you pick one, and it brings its own bar. The tower grows the hardware to show it.
+  you get (Homing Rounds, Explosive Slugs, Plasma Shells), each with a bar to strengthen it. At level 20 a
+  pairing offers two synergies; you pick one, and it brings its own bar. The tower grows the hardware to show it.
 - **Eight elements.** From level 14, after its form, a tower may take one of Fire, Frost, Poison, Corrosion,
   Electricity, Gravity, Radiation and Void. The choice is free and gives the element's base effect: a meter of
   its own (Heat, Chill, Toxicity, Corrosion, Voltage, Pressure, Contamination, Decay) that builds up on enemies.

@@ -6,9 +6,9 @@
 import type { Foe } from '../../contract';
 import { defineMechanic, units } from '../../registry';
 import { cannonExplosion, cappedRadius, hitDamage } from '../cannon/shared';
-import { CHAIN_DISCHARGE, CHARGE } from '../arc/tags';
+import { CHAIN_DISCHARGE } from '../arc/tags';
 import {
-  CAPACITOR, CAP_MARK, HAMMER, LINE_FIELD_W, LOCK_FULL, PASS_WINDOW, SALVO_GAP,
+  LINE_FIELD_W, marks, LOCK_FULL, PASS_WINDOW, SALVO_GAP,
   dist, fieldsOf, inside, isAttack, layField, pct, ref, live, type Ref,
 } from './shared';
 
@@ -82,7 +82,7 @@ export const hammer = defineMechanic<{ n: number; on: number }>({
       if (st.n >= every) {
         st.n = 0;
         shot.damage *= ctx.stat('plasma+gunner.hammerMult');
-        ctx.flag(shot, HAMMER);
+        ctx.flag(shot, marks().HAMMER);
         shot.look = 'plasma+gunner.hammer';
         shot.size = Math.max(shot.size, 1.4);
       }
@@ -258,18 +258,18 @@ export const capacitor = defineMechanic<{ n: number }>({
       if (s.cause !== 'attack') return;
       const every = Math.max(1, Math.floor(ctx.stat('plasma+arc.capEvery')));
       ctx.state.n++;
-      if (ctx.state.n >= every) { ctx.state.n = 0; ctx.flag(s, CAPACITOR); s.look = 'plasma+arc.capacitor'; }
+      if (ctx.state.n >= every) { ctx.state.n = 0; ctx.flag(s, marks().CAPACITOR); s.look = 'plasma+arc.capacitor'; }
       ctx.pips(ctx.state.n, every);
     },
     hit(ctx, hit) {
       const e = hit.enemy;
       if (hit.cause === 'discharge') {
-        if (hit.name === CHAIN_DISCHARGE && ctx.tag(e, CAP_MARK) > 0) { ctx.clearTag(e, CAP_MARK); ctx.stun(e, ctx.stat('plasma+arc.capStun')); }
+        if (hit.name === CHAIN_DISCHARGE && ctx.tag(e, marks().CAP_MARK) > 0) { ctx.clearTag(e, marks().CAP_MARK); ctx.stun(e, ctx.stat('plasma+arc.capStun')); }
         return;
       }
-      if (!ctx.flagged(hit.shot, CAPACITOR) || !e.alive || hit.pierced > 0) return;
-      ctx.setTag(e, CAP_MARK, 1, 1);
-      ctx.addTag(e, CHARGE, Math.max(0, ctx.stat('arc.chargeMax') - ctx.tag(e, CHARGE)));
+      if (!ctx.flagged(hit.shot, marks().CAPACITOR) || !e.alive || hit.pierced > 0) return;
+      ctx.setTag(e, marks().CAP_MARK, 1, 1);
+      ctx.addTag(e, marks().CHARGE, Math.max(0, ctx.stat('arc.chargeMax') - ctx.tag(e, marks().CHARGE)));
     },
     off(ctx) { ctx.pips(0, 0); },
   },

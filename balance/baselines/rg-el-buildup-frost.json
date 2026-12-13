@@ -7,9 +7,9 @@
   "section": "elements",
   "config": {
     "id": "production",
-    "hash": "697081ed79ae5454"
+    "hash": "2f2bb0047fcd69ef"
   },
-  "engine": "8998390834369afd",
+  "engine": "c8a9a0503b48a2f5",
   "detail": "totals",
   "figureDefs": [
     {
@@ -131,7 +131,7 @@
     {
       "seed": 1,
       "stateHash": "91b47dcf8a9e20ba",
-      "resultHash": "0b5c3c2f56bb8713",
+      "resultHash": "726f405e3ee977c4",
       "figures": {
         "time": 26.1166667,
         "cleared": 1,
@@ -157,7 +157,7 @@
     {
       "seed": 2,
       "stateHash": "e6de66264193b478",
-      "resultHash": "f4a360cd0139065a",
+      "resultHash": "96d0045839033406",
       "figures": {
         "time": 26.1,
         "cleared": 1,
@@ -183,7 +183,7 @@
     {
       "seed": 3,
       "stateHash": "3f066282a52d0471",
-      "resultHash": "58d28fc359a040ff",
+      "resultHash": "dcaa0d5daf7058fc",
       "figures": {
         "time": 26.1166667,
         "cleared": 1,
@@ -229,8 +229,8 @@
     "runner.movementLost.slow": 14.5398297
   },
   "made": {
-    "at": "2026-12-13T02:03:26.205Z",
-    "reason": "remade after the two defect fixes (a focusing tower keeps its target; element build-up follows the real firing rate) and the corrected point counts"
+    "at": "2026-12-13T16:49:52.026Z",
+    "reason": "Remade on the owner's word of 13 December 2026, after Plasma (the seventh gun) and the take-back and train-all commands: the state hash now covers tag ids (rg-base-armour, rg-el-armour-corrosion: every figure identical), the generalist policy also plays Plasma (rg-game-generalist), and eleven new Plasma scenarios get their first baselines"
   },
   "history": [
     {
@@ -423,6 +423,35 @@
           "to": 14.5398297
         }
       ]
+    },
+    {
+      "at": "2026-12-13T16:49:52.026Z",
+      "reason": "Remade on the owner's word of 13 December 2026, after Plasma (the seventh gun) and the take-back and train-all commands: the state hash now covers tag ids (rg-base-armour, rg-el-armour-corrosion: every figure identical), the generalist policy also plays Plasma (rg-game-generalist), and eleven new Plasma scenarios get their first baselines",
+      "engine": {
+        "from": "8998390834369afd",
+        "to": "c8a9a0503b48a2f5"
+      },
+      "config": {
+        "from": "697081ed79ae5454",
+        "to": "2f2bb0047fcd69ef"
+      },
+      "scenarioHash": {
+        "from": "37197ab0f3b4917c",
+        "to": "37197ab0f3b4917c"
+      },
+      "stateHashes": {
+        "from": [
+          "91b47dcf8a9e20ba",
+          "e6de66264193b478",
+          "3f066282a52d0471"
+        ],
+        "to": [
+          "91b47dcf8a9e20ba",
+          "e6de66264193b478",
+          "3f066282a52d0471"
+        ]
+      },
+      "changes": []
     }
   ]
 }

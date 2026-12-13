@@ -663,15 +663,23 @@ Every benchmark was rerun on the game with seven guns: 18 benchmarks, 129,335 ru
 
 These wait for the owner's word ("after that we might react on the balance lab findings").
 
-### Open: the regression references
+### The regression references: remade on the owner's word
 
-`bun scripts/balance.ts regress` fails 3 of 66 scenarios and `stress` 2 of 11. Three of the five differ only in
-their end-state hash, all figures identical (the hash now covers tag ids). Two differ because the generalist policy
-now also plays Plasma (`rg-game-generalist`, `st-long-game`). Eleven new Plasma scenarios wait in
-`balance/scenarios/regress/plasma.json` (`PLASMA_PENDING` in `src/rpg/balance/regress/suite.ts`) without a
+At first `regress` failed 3 of 66 scenarios and `stress` 2 of 11, and eleven new Plasma scenarios had no
 reference. Remaking references was refused to the agent by the permission system, so the lead did not do it either
-and asked the owner. Until the owner says yes, `tests/balance_regress.test.ts` has one failing test, and the deploy
-workflow runs the tests: **no publish is possible before that.**
+and asked the owner. The owner's word, 13 December 2026: "Do the fixes, remake the regression and stress
+references." Done the same hour:
+
+- The eleven Plasma scenarios joined the suite (`SUITE` in `src/rpg/balance/regress/suite.ts`: 77 scenarios).
+- Of the 66 older references, 63 kept every end state and every figure. `rg-base-armour` and
+  `rg-el-armour-corrosion` kept every figure and changed only their end-state hash (the hash now covers tag ids).
+  `rg-game-generalist` changed because the generalist policy now also plays Plasma. In the stress suite
+  `st-late-waves` changed its hash only, `st-long-game` for the generalist's reason.
+- `regress`: PASS, 77 scenarios, 3,141 checks. `stress`: PASS, 11 scenarios. `tests/balance_regress.test.ts` passes.
+- One finding on the way: in `rg-syn-railgun-plasma` (Plasma Slugs) the limit of eight zones a tower drops six of
+  the pairing's fields. The suite refuses a reference for a scenario that drops effects unless the entry says so;
+  the entry now says so and the count is guarded as a figure. Whether a Railgun with Plasma should lose fields to
+  that limit is a game question for the owner.
 
 ### The workshop pages (in the source, not live)
 

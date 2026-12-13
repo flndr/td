@@ -27,10 +27,11 @@
 .sk-msg.is-bad { border-color: var(--bad); color: #ffd0d6; }
 
 /* tabs: four of 2.3 and a narrow More */
-.sk-tabs { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) 44px; gap: 4px; }
-.sk-drawer button.sk-tab { height: 44px; min-width: 0; border-radius: 9px; border: 1.5px solid var(--edge); background: #0b1424; display: grid; justify-items: center; align-content: center; line-height: 1.15; padding: 0 2px; }
+/* "2nd weapon" is the longest name: its tab gets a little more of the width */
+.sk-tabs { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr) 44px; gap: 4px; }
+.sk-drawer button.sk-tab { height: 44px; min-width: 0; border-radius: 9px; border: 1.5px solid var(--edge); background: #0b1424; display: grid; justify-items: center; align-content: center; line-height: 1.15; padding: 0 1px; }
 .sk-tab b { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
-.sk-tab em { font-style: normal; font-size: 11px; font-weight: 700; color: var(--muted2); display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; max-width: 100%; overflow: hidden; }
+.sk-tab em { font-style: normal; font-size: 11px; font-weight: 700; color: var(--muted2); display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; max-width: 100%; }
 .sk-tab.is-on { border-color: var(--cyan); background: #0f2238; } .sk-tab.is-on b { color: var(--text); }
 .sk-tab em.is-gold { color: var(--gold); } .sk-tab em.is-el { color: var(--c); } .sk-tab em.is-ok { color: var(--good); } .sk-tab em.is-sec { color: var(--sec); }
 .sk-more b { font-size: 14px; letter-spacing: 0.1em; line-height: 0.9; }
@@ -43,7 +44,7 @@
 .sk-ic svg { width: 20px; height: 20px; }
 .sk-mid { display: grid; gap: 2px; min-width: 0; }
 .sk-nm { display: flex; align-items: center; gap: 7px; min-width: 0; }
-.sk-nm b { font-size: 12.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--c); white-space: nowrap; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
+.sk-nm b { font-size: 12.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--c); line-height: 1.1; min-width: 0; overflow-wrap: anywhere; }
 .sk-nm i { font-style: normal; font-size: 11px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sk-mid > em { font-style: normal; font-size: 11.5px; line-height: 1.2; color: var(--muted); }
 .sk-pips { flex: 1; min-width: 40px; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; }
@@ -59,17 +60,17 @@
 
 .sk-hint { font-size: 11.5px; line-height: 1.25; color: var(--muted); padding: 0 2px; }
 .sk-hint b { color: var(--gold); }
-.sk-say { font-size: 12px; line-height: 1.3; color: var(--text); min-height: 47px; padding: 0 2px; overflow: hidden; }
+.sk-say { font-size: 12px; line-height: 1.3; color: var(--text); min-height: 47px; padding: 0 2px; }
 .sk-say.is-short { min-height: 32px; }
 .sk-say small { display: block; font-size: 11.5px; color: var(--bad); }
 .sk-say.is-muted { color: var(--muted); }
-.sk-mine { display: flex; align-items: baseline; gap: 8px; padding: 1px 2px 0; min-width: 0; }
-.sk-mine b { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sk-mine em { font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sk-mine { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; padding: 1px 2px 0; min-width: 0; }
+.sk-mine b { font-size: 13.5px; }
+.sk-mine em { font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gold); }
 .sk-mine em.is-sec { color: var(--sec); }
 
 /* the wide button under a choice */
-.sk-drawer button.sk-take { flex: none; width: 100%; min-height: 46px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; border-radius: 10px; font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border: 1.5px solid var(--edge2); background: linear-gradient(180deg, #17233c, #0e172a); box-shadow: inset 0 1px 0 var(--hi); }
+.sk-drawer button.sk-take { flex: none; width: 100%; min-height: 46px; padding: 3px 8px; display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 4px; border-radius: 10px; font-weight: 700; font-size: 14px; line-height: 1.15; text-align: center; border: 1.5px solid var(--edge2); background: linear-gradient(180deg, #17233c, #0e172a); box-shadow: inset 0 1px 0 var(--hi); }
 .sk-drawer button.sk-take.is-off { opacity: 0.45; }
 .sk-drawer button.sk-take.is-gold { color: #241700; border-color: #ffe08a; background: linear-gradient(180deg, #ffe07a, #f2ad1f 55%, #d8900f); box-shadow: 0 0 14px rgba(255, 190, 50, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.6); }
 .sk-drawer button.sk-take.is-el { color: #0b1018; border-color: var(--c); background: var(--c); }
@@ -79,49 +80,49 @@
 .sk-drawer button.sk-take:active { transform: scale(0.98); filter: brightness(1.2); }
 .sk-wide { justify-content: flex-start !important; padding: 0 12px !important; }
 .sk-2l { display: grid; line-height: 1.15; min-width: 0; text-align: left; }
-.sk-2l b { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sk-2l b { font-size: 13.5px; }
 .sk-2l em { font-style: normal; font-size: 11px; font-weight: 600; color: var(--muted); }
 .sk-two { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 
 /* forms */
 .sk-forms { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
-.sk-drawer button.sk-form { height: 92px; min-width: 0; border-radius: 10px; border: 1.5px solid var(--edge); background: linear-gradient(180deg, #131f37, #0d1729); display: grid; justify-items: center; align-content: end; padding: 0 2px 5px; position: relative; overflow: hidden; }
+.sk-drawer button.sk-form { min-height: 92px; min-width: 0; border-radius: 10px; border: 1.5px solid var(--edge); background: linear-gradient(180deg, #131f37, #0d1729); display: grid; justify-items: center; align-content: end; padding: 0 2px 5px; position: relative; overflow: hidden; }
 .sk-form-pic { position: absolute !important; left: 50%; top: -2px; width: 74px; height: 58px; margin-left: -37px; }
 .sk-form b { font-size: 12px; line-height: 1.1; text-align: center; position: relative; }
-.sk-form em { font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gold); position: relative; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.sk-form em { font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gold); position: relative; line-height: 1.1; text-align: center; max-width: 100%; overflow-wrap: anywhere; }
 .sk-drawer button.sk-form.is-on { border-color: var(--gold); box-shadow: 0 0 10px rgba(255, 201, 64, 0.3); }
 .sk-form.is-lock { opacity: 0.55; }
 
 /* chips: the six second weapons, the two synergies */
 .sk-chips { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
 .sk-chips.is-two { grid-template-columns: 1fr 1fr; }
-.sk-drawer button.sk-chip { height: 44px; min-width: 0; border-radius: 9px; border: 1.5px solid var(--edge); background: #0b1424; display: grid; justify-items: center; align-content: center; line-height: 1.15; padding: 0 3px; }
-.sk-chip b { font-size: 12.5px; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.sk-chip em { font-style: normal; font-size: 11px; color: var(--muted); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.sk-drawer button.sk-chip { min-height: 44px; min-width: 0; border-radius: 9px; border: 1.5px solid var(--edge); background: #0b1424; display: grid; justify-items: center; align-content: center; line-height: 1.15; padding: 0 3px; }
+.sk-chip b { font-size: 12.5px; text-align: center; max-width: 100%; }
+.sk-chip em { font-style: normal; font-size: 11px; color: var(--muted); text-align: center; max-width: 100%; }
 .sk-drawer button.sk-chip.is-on { border-color: var(--sec); background: #1a1430; }
 .sk-drawer button.sk-chip.is-goldon { border-color: var(--gold); background: #231c0b; }
 .sk-chip.is-lock { opacity: 0.55; }
 
 /* element: the eight, the head line, three branch rows, the look before a keystone */
 .sk-els { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
-.sk-drawer button.sk-elb { height: 44px; min-width: 0; border-radius: 9px; border: 1.5px solid var(--edge); background: #0b1424; display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 700; color: var(--c); padding: 0 2px; }
-.sk-elb span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sk-drawer button.sk-elb { min-height: 44px; min-width: 0; border-radius: 9px; border: 1.5px solid var(--edge); background: #0b1424; display: flex; flex-wrap: wrap; align-content: center; align-items: center; justify-content: center; gap: 0 4px; line-height: 1.15; font-size: 12px; font-weight: 700; color: var(--c); padding: 0 2px; }
+.sk-elb span { white-space: nowrap; }
 .sk-drawer button.sk-elb.is-on { border-color: var(--c); background: color-mix(in srgb, var(--c) 14%, #0b1424); }
 .sk-elb.is-lock { opacity: 0.55; }
 .sk-tree, .sk-look, .sk-ask { display: flex; flex-direction: column; gap: 4px; min-height: 0; }
-.sk-elhead { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--c); padding: 0 2px; min-height: 20px; min-width: 0; }
+.sk-elhead { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; font-size: 12.5px; color: var(--c); padding: 0 2px; min-height: 20px; min-width: 0; }
 .sk-elhead b { white-space: nowrap; }
-.sk-elhead span { color: var(--muted); font-size: 11.5px; margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.sk-elhead span { color: var(--muted); font-size: 11.5px; margin-left: auto; }
 .sk-drawer button.sk-br { flex: none; min-height: 56px; display: grid; grid-template-columns: minmax(0, 1fr) 50px; align-items: center; gap: 6px; padding: 0 0 0 8px; border-radius: 10px; border: 1.5px solid var(--edge); background: linear-gradient(180deg, #131f37, #0d1729); }
 .sk-br-t { display: grid; gap: 2px; min-width: 0; padding: 2px 0; }
-.sk-br-t b { font-size: 12.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--c); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sk-br-t em { font-style: normal; font-size: 11.5px; line-height: 1.2; color: var(--muted); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.sk-br-t b { font-size: 12.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--c); }
+.sk-br-t em { font-style: normal; font-size: 11.5px; line-height: 1.2; color: var(--muted); }
 .sk-nodes { display: flex; gap: 3px; }
 .sk-nodes i { flex-basis: 0; height: 5px; border-radius: 2px; background: #2a3550; position: relative; overflow: hidden; }
 .sk-nodes i::after { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: var(--f, 0%); background: var(--c); }
 .sk-br .sk-plus { font-size: 20px; }
-.sk-lookh { display: flex; align-items: center; gap: 6px; color: var(--c); padding: 2px 2px 0; min-width: 0; }
-.sk-lookh b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sk-lookh { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; color: var(--c); padding: 2px 2px 0; min-width: 0; }
+.sk-lookh b { font-size: 14px; }
 .sk-lookh em { margin-left: auto; font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
 .sk-look .sk-say { min-height: 0; flex: 1; }
 .sk-askh { font-size: 14px; font-weight: 700; padding: 4px 2px 0; }
@@ -130,8 +131,8 @@
 /* More */
 .sk-four { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
 .sk-stat { min-width: 0; border-radius: 9px; border: 1px solid var(--edge); background: #0b1424; padding: 4px 6px; display: grid; line-height: 1.2; }
-.sk-stat span { font-size: 11px; color: var(--muted2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sk-stat b { font-size: 13.5px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sk-stat span { font-size: 11px; color: var(--muted2); }
+.sk-stat b { font-size: 13.5px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 
 /* the card's "All nine" in the drawer's frame */
 .sk-aimhead { flex: none; display: flex; align-items: center; gap: 6px; height: 44px; }

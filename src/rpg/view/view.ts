@@ -23,7 +23,7 @@ import { route } from './events';
 import { elIndex, ElementLayer, type EffectsQuality } from './elements';
 import { BOSS_IDS } from '../contract';
 import { ELEMENT_TINT } from './palette';
-import { blinkAlpha, fitTile, laneTilesIn, liftNeed, MarkArt, markPlan, popScale, MARK, type MarkNeeds, type MarksSource, type Rim } from './marks';
+import { blinkAlpha, fitTile, laneTilesIn, liftNeed, MarkArt, markPlan, popScale, stackFor, type Cell, type MarkNeeds, type MarksSource, type Rim } from './marks';
 
 /** What the view reads: the fight's read side and its events, through its own reader when the fight offers
  *  subscribe() (so the interface can read events too), else the default drainEvents(). */
@@ -1794,6 +1794,34 @@ export class View implements Cam {
     }
   }
 
+  /** This frame's tabs (device px): the cell, its centre x and bottom y, the pointer's x and tip y, colour, pop. */
+  private tabs: { cell: Cell; x: number; y: number; px: number; tip: number; el: number; s: number }[] = [];
+  private tabN = 0;
+  private tabAdd(cell: Cell, x: number, y: number, tip: number, el: number, s: number): void {
+    let q = this.tabs[this.tabN];
+    if (!q) { q = { cell, x, y, px: x, tip, el, s }; this.tabs.push(q); }
+    else { q.cell = cell; q.x = x; q.y = y; q.px = x; q.tip = tip; q.el = el; q.s = s; }
+    this.tabN++;
+  }
+  /** Push apart tabs that share a row and overlap (sorted by x; a few passes of halving each overlap). */
+  private tabSpread(k: number): void {
+    const n = this.tabN, L = this.tabs;
+    if (n < 2) return;
+    const live = L.slice(0, n).sort((a, b) => a.y - b.y || a.x - b.x);
+    for (let i = 0; i < n; i++) L[i] = live[i];
+    for (let pass = 0; pass < 4; pass++) {
+      let moved = false;
+      for (let i = 1; i < n; i++) {
+        const a = L[i - 1], b = L[i];
+        if (Math.abs(a.y - b.y) > 4 * k) continue;
+        const over = a.x + a.cell.bw / 2 + k - (b.x - b.cell.bw / 2);
+        if (over > 0.5) { a.x -= over / 2; b.x += over / 2; moved = true; }
+      }
+      if (!moved) break;
+      for (let i = 1; i < n; i++) if (Math.abs(L[i - 1].y - L[i].y) <= 4 * k && L[i].x < L[i - 1].x) { const t = L[i - 1]; L[i - 1] = L[i]; L[i] = t; }
+    }
+  }
+
   /** The screen offset of this frame's transform (shake, and the lift as a negative y), device px. */
   private shx = 0;
   private shy = 0;
@@ -1805,10 +1833,15 @@ export class View implements Cam {
     const S = this.S, z = this.zoom, k = this.dpr, now = this.now, art = this.markArt, src = this.markSrc;
     const calm = reducedMotion();
     art.begin(k);
+    // the stack of pill, pointer and tab fits one row pitch (small tiles: a shorter stack, the text stays 11 px)
+    const st = stackFor((S * z) / k);
     g.setTransform(1, 0, 0, 1, 0, 0);
     const cx = this.camX + this.shx, cy = this.camY + this.shy;
-    const tabUp = MARK.tabGap * k, W = this.W, H = this.H, pad = 40 * k;
-    for (const t of this.fight.towers) {
+    const W = this.W, H = this.H, pad = 40 * k;
+    const towers = this.fight.towers;
+    this.tabN = 0;
+    // pass 1: what each tower shows, its pops, and its tabs (all tabs first: a tab never covers any pill)
+    for (const t of towers) {
       const v = this.tvs.get(t.id);
       if (!v || !v.look) continue;
       // the source is asked again only when the tower changed (or every half second)
@@ -1823,20 +1856,42 @@ export class View implements Cam {
       if (v.mEl === 0 && plan.el > 0) v.mElT = now;
       if (v.mGem === 0 && plan.gem) v.mGemT = now;
       v.mLv = t.level; v.mGold = plan.gold; v.mEl = plan.el; v.mGem = plan.gem ? 1 : 0;
+      if (!plan.gold && !plan.el) continue;
       const gx = this.ox + t.x * S, gy = this.oy + t.y * S - v.lift * S * 0.08;
-      const px = (gx + S * 0.3 * v.grow) * z + cx, ex = (gx - S * 0.3 * v.grow) * z + cx, my = (gy + S * 0.3) * z + cy;
+      let px = (gx + S * 0.3 * v.grow) * z + cx, ex = (gx - S * 0.3 * v.grow) * z + cx;
+      const my = (gy + S * 0.3) * z + cy;
       if (px < -pad || ex > W + pad || my < -pad || my > H + pad) continue;
-      const ps = calm ? 1 : popScale(now - v.mLvT);
-      const rim: Rim = t.sheet.synergy ? 2 : t.build.secondary ? 1 : 0;
-      art.put(g, art.pill(LEVEL_TEXT[t.level] ?? String(t.level), rim, !!(t.sheet.spec || t.sheet.synergy)), px, my, ps);
-      if (v.el >= 0) art.put(g, art.element(v.el), ex, my);
-      else if (plan.gem) {
-        g.globalAlpha = calm ? 1 : blinkAlpha(now + t.id * 0.17);
-        art.put(g, art.gem(), ex, my, calm ? 1 : popScale(now - v.mGemT));
-        g.globalAlpha = 1;
+      const tip = my - (st.pillH / 2) * k, base = tip - st.pointer * k;
+      if (plan.el > 0) this.tabAdd(art.tab(plan.el, false, v.el, st), ex, base, tip, v.el, calm ? 1 : popScale(now - v.mElT));
+      if (plan.gold > 0) this.tabAdd(art.tab(plan.gold, plan.star, -1, st), px, base, tip, -1, calm ? 1 : popScale(now - v.mGoldT));
+    }
+    // tabs on one row never cover each other: pushed apart sideways (their pointers stay on their pills)
+    this.tabSpread(k);
+    const L = this.tabs;
+    for (let i = 0; i < this.tabN; i++) {
+      const q = L[i];
+      if (st.pointer > 0) art.put(g, art.pointer(q.el, st.pointer), q.px, q.tip, q.s);
+      art.put(g, q.cell, q.x, q.y, q.s);
+    }
+    // pass 2: the element marks and the gems; pass 3: the pills over everything (a level is never covered)
+    for (let pass = 2; pass <= 3; pass++) {
+      for (const t of towers) {
+        const v = this.tvs.get(t.id);
+        if (!v || !v.look) continue;
+        if (pass === 2 && v.el < 0 && v.mGem !== 1) continue;
+        const gx = this.ox + t.x * S, gy = this.oy + t.y * S - v.lift * S * 0.08;
+        const px = (gx + S * 0.3 * v.grow) * z + cx, ex = (gx - S * 0.3 * v.grow) * z + cx, my = (gy + S * 0.3) * z + cy;
+        if (px < -pad || ex > W + pad || my < -pad || my > H + pad) continue;
+        if (pass === 3) {
+          const rim: Rim = t.sheet.synergy ? 2 : t.build.secondary ? 1 : 0;
+          art.put(g, art.pill(LEVEL_TEXT[t.level] ?? String(t.level), rim, !!(t.sheet.spec || t.sheet.synergy), st.pillH), px, my, calm ? 1 : popScale(now - v.mLvT));
+        } else if (v.el >= 0) art.put(g, art.element(v.el, st.pillH), ex, my);
+        else {
+          g.globalAlpha = calm ? 1 : blinkAlpha(now + t.id * 0.17);
+          art.put(g, art.gem(st.pillH), ex, my, calm ? 1 : popScale(now - v.mGemT));
+          g.globalAlpha = 1;
+        }
       }
-      if (plan.gold > 0) art.put(g, art.tab(plan.gold, plan.star, -1), px, my - tabUp + MARK.tabPointer * k, calm ? 1 : popScale(now - v.mGoldT));
-      if (plan.el > 0) art.put(g, art.tab(plan.el, false, v.el), ex, my - tabUp + MARK.tabPointer * k, calm ? 1 : popScale(now - v.mElT));
     }
     g.setTransform(z, 0, 0, z, cx, cy);
   }

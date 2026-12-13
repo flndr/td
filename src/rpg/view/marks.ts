@@ -103,10 +103,45 @@ export function liftNeed(groundY: number, coverTop: number, maxPx: number): numb
 /** The tab's text: "+N", or "N" after a star. */
 export const tabText = (n: number, star: boolean): string => (star ? String(n) : '+' + n);
 
+/** The sizes of one tower's stack (CSS px): its pill, the tab over it, the pointer between them, the tab's dark
+ *  line, the tab's glow. Full on big tiles; on small ones the stack shrinks to fit one row pitch (text stays 11 px). */
+export interface Stack { pillH: number; tabH: number; pointer: number; tabLine: number; glow: number }
+export const FULL_STACK: Stack = { pillH: MARK.pillH, tabH: MARK.tabH, pointer: MARK.tabPointer, tabLine: 1.5, glow: 8 };
+
+/** Height of the stack from the top of the tab's dark line to the bottom of the pill's dark line. */
+export function stackHeight(s: Stack): number { return s.pillH + MARK.pillLine + s.pointer + s.tabH + s.tabLine; }
+
+/** The stack for a row pitch of rowPx CSS px: the full stack when it fits with 1 px to spare; else, in this order,
+ *  the pointer goes (the tab then sits on its own pill), the tab's dark line thins to 1, the tab shrinks to 11 px
+ *  and the pill to 12 px (both still holding an 11 px number). Smallest: 25 px (fits a 26 px tile). */
+export function stackFor(rowPx: number): Stack {
+  const st: Stack = { ...FULL_STACK };
+  let over = stackHeight(st) - (rowPx - 1);
+  const cut = (k: 'pointer' | 'tabLine' | 'tabH' | 'pillH', min: number): void => {
+    if (over <= 0) return;
+    const d = Math.min(over, st[k] - min);
+    st[k] -= d; over -= d;
+  };
+  cut('pointer', 0);
+  if (st.pointer < 2) { over -= st.pointer; st.pointer = 0; }
+  cut('tabLine', 1); cut('tabH', 11); cut('pillH', 12);
+  // half pixels only: a pinch zoom bakes a handful of sizes, not one a frame
+  st.tabH = Math.floor(st.tabH * 2) / 2; st.pillH = Math.floor(st.pillH * 2) / 2; st.tabLine = Math.floor(st.tabLine * 2) / 2;
+  if (st.pointer < MARK.tabPointer) st.glow = 3;
+  return st;
+}
+
+/** Push two tabs of one tower apart when they would overlap (centres a < b, widths wa, wb): new centres. */
+export function spread2(a: number, wa: number, b: number, wb: number, gap = 1): [number, number] {
+  const over = a + wa / 2 + gap - (b - wb / 2);
+  if (over <= 0) return [a, b];
+  return [a - over / 2, b + over / 2];
+}
+
 /* ------------------------------------------------------------------ the baked pictures (browser only) */
 
-/** One picture in the atlas: its rectangle and its anchor (the mark's centre). */
-export interface Cell { x: number; y: number; w: number; h: number; ax: number; ay: number }
+/** One picture in the atlas: its rectangle, its anchor, and the width of the visible body (no glow). */
+export interface Cell { x: number; y: number; w: number; h: number; ax: number; ay: number; bw: number }
 
 const STAR = 'M12 2.5L14.9 8.6L21.5 9.3L16.6 13.8L17.9 20.4L12 17.1L6.1 20.4L7.4 13.8L2.5 9.3L9.1 8.6Z';
 const FONT = "'Chakra Petch', ui-rounded, system-ui, sans-serif";
@@ -132,8 +167,11 @@ function loadImages(): void {
   g.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(elementMarkSvg(NODE_MARKS.elementPoint, '#E8FBFF', 96));
 }
 
+type Plan = { w: number; h: number; ax?: number; ay?: number; bw?: number; draw: (x: number, y: number) => void };
+
 /** The marks' pictures at one device scale, packed on shelves into one canvas (one GPU texture for all of them).
- *  Baked on first use; thrown away when the device scale changes, an image or the font arrives, or it is full. */
+ *  Each picture is drawn clipped to its own cell with room round it, so no glow reaches a neighbour. Baked on first
+ *  use; thrown away when the device scale changes, an image or the font arrives, or the canvas is full. */
 export class MarkArt {
   private c: HTMLCanvasElement | null = null;
   private g: CanvasRenderingContext2D | null = null;
@@ -162,13 +200,13 @@ export class MarkArt {
 
   clear(): void { this.cells.clear(); this.sx = 0; this.sy = 0; this.sh = 0; if (this.g && this.c) this.g.clearRect(0, 0, this.c.width, this.c.height); }
 
-  /** The level pill with this text and rim (`deep`: the darker fill of a tower with a form or synergy). */
-  pill(text: string, rim: Rim, deep: boolean): Cell {
-    const key = 'p' + rim + (deep ? 'd' : '') + text;
+  /** The level pill with this text and rim (`deep`: the darker fill of a tower with a form or synergy), ph tall. */
+  pill(text: string, rim: Rim, deep: boolean, ph: number): Cell {
+    const key = 'p' + rim + (deep ? 'd' : '') + ph + '|' + text;
     return this.cells.get(key) ?? this.bake(key, (g, k, measure) => {
       g.font = `700 ${MARK.pillFont * k}px ${FONT}`;
       const tw = measure(text);
-      const h = MARK.pillH * k, w = Math.max(h, tw + 2 * MARK.pillPad * k), o = MARK.pillLine * k;
+      const h = ph * k, w = Math.max(h, tw + 2 * MARK.pillPad * k), o = MARK.pillLine * k;
       return {
         w: w + 2 * o, h: h + 2 * o,
         draw: (x, y) => {
@@ -184,11 +222,11 @@ export class MarkArt {
     });
   }
 
-  /** The element mark of element k (ELEMENT_IDS index). */
-  element(el: number): Cell {
-    const key = 'e' + el;
+  /** The element mark of element el (ELEMENT_IDS index), d across. */
+  element(el: number, dd: number): Cell {
+    const key = 'e' + el + '|' + dd;
     return this.cells.get(key) ?? this.bake(key, (g, k) => {
-      const d = MARK.elD * k, o = MARK.pillLine * k, col = ELEMENT_TINT[el].main;
+      const d = dd * k, o = MARK.pillLine * k, col = ELEMENT_TINT[el].main;
       return {
         w: d + 2 * o, h: d + 2 * o,
         draw: (x, y) => {
@@ -196,7 +234,7 @@ export class MarkArt {
           g.fillStyle = '#04070D'; g.beginPath(); g.arc(cx, cy, d / 2 + o, 0, Math.PI * 2); g.fill();
           g.fillStyle = '#0B1220'; g.beginPath(); g.arc(cx, cy, d / 2, 0, Math.PI * 2); g.fill();
           g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); g.arc(cx, cy, d / 2 - lw / 2, 0, Math.PI * 2); g.stroke();
-          const img = markImgs[el], m = MARK.elMark * k;
+          const img = markImgs[el], m = Math.min(MARK.elMark, dd - 4) * k;
           if (img) { g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(img, cx - m / 2, cy - m / 2, m, m); }
           else { g.fillStyle = col; g.beginPath(); g.arc(cx, cy, m * 0.3, 0, Math.PI * 2); g.fill(); }
         },
@@ -204,52 +242,67 @@ export class MarkArt {
     });
   }
 
-  /** A tab with its pointer: gold (el < 0; `star` before the number) or in the colour of element el. The anchor
-   *  is the tip of the pointer. */
-  tab(n: number, star: boolean, el: number): Cell {
-    const key = 't' + el + (star ? '*' : '') + n;
+  /** A tab's body: gold (el < 0; `star` before the number) or in the colour of element el. The anchor is the middle
+   *  of its bottom edge; `bw` the body's width with its dark line. */
+  tab(n: number, star: boolean, el: number, st: Stack): Cell {
+    const key = 't' + el + (star ? '*' : '') + n + '|' + st.tabH + '|' + st.tabLine + '|' + st.glow;
     return this.cells.get(key) ?? this.bake(key, (g, k, measure) => {
       const text = tabText(n, star);
       g.font = `700 ${MARK.tabFont * k}px ${FONT}`;
-      const st = star ? MARK.star * k + 1 * k : 0;
-      const h = MARK.tabH * k, w = Math.max(MARK.tabMinW * k, measure(text) + st + 2 * MARK.tabPad * k);
-      const p = MARK.tabPointer * k, o = 1.5 * k, glow = 6 * k;
+      const compact = st.tabH < MARK.tabH;
+      const pad = (compact ? 2 : MARK.tabPad) * k, sg = (compact ? 0.5 : 1) * k;
+      const sw = star ? MARK.star * k + sg : 0;
+      const h = st.tabH * k, w = Math.max(MARK.tabMinW * k, measure(text) + sw + 2 * pad);
+      const o = st.tabLine * k, glow = Math.ceil(st.glow * 1.5 * k + 2);
       const col = el < 0 ? '#F5B425' : ELEMENT_TINT[el].main;
+      const r = Math.min(MARK.tabR * k, h / 2);
       return {
-        w: w + 2 * glow, h: h + p + 2 * glow, ax: glow + w / 2, ay: glow + h + p,
+        w: w + 2 * o + 2 * glow, h: h + 2 * o + 2 * glow, ax: glow + o + w / 2, ay: glow + o + h, bw: w + 2 * o,
         draw: (x, y) => {
-          const x0 = x + glow, y0 = y + glow;
-          const shape = (grow: number) => {
-            g.beginPath();
-            roundRectPath(g, x0 - grow, y0 - grow, w + 2 * grow, h + 2 * grow, MARK.tabR * k + grow);
-            g.moveTo(x0 + w / 2 - p - grow, y0 + h); g.lineTo(x0 + w / 2, y0 + h + p + grow * 1.2); g.lineTo(x0 + w / 2 + p + grow, y0 + h); g.closePath();
-          };
-          // glow, then the dark line round it, then the fill
+          const x0 = x + glow + o, y0 = y + glow + o;
           g.save();
-          g.shadowColor = el < 0 ? 'rgba(255,201,64,0.65)' : col; g.shadowBlur = 8 * k;
-          g.fillStyle = el < 0 ? '#1B1100' : '#04070D'; shape(o); g.fill();
+          g.shadowColor = el < 0 ? 'rgba(255,201,64,0.65)' : col; g.shadowBlur = st.glow * k;
+          g.fillStyle = el < 0 ? '#1B1100' : '#04070D'; roundRect(g, x0 - o, y0 - o, w + 2 * o, h + 2 * o, r + o); g.fill();
           g.restore();
           if (el < 0) { const gr = g.createLinearGradient(0, y0, 0, y0 + h); gr.addColorStop(0, '#FFE58C'); gr.addColorStop(1, '#F5B425'); g.fillStyle = gr; }
           else g.fillStyle = col;
-          shape(0); g.fill();
-          const ink = el < 0 ? '#241700' : '#06110A';
-          g.fillStyle = ink; g.textAlign = 'left'; g.textBaseline = 'middle';
+          roundRect(g, x0, y0, w, h, r); g.fill();
+          g.fillStyle = el < 0 ? '#241700' : '#06110A'; g.textAlign = 'left'; g.textBaseline = 'middle';
           g.font = `700 ${MARK.tabFont * k}px ${FONT}`;
-          const tw = measure(text), left = x0 + (w - tw - st) / 2;
+          const tw = measure(text), left = x0 + (w - tw - sw) / 2;
           if (star) {
             const s = MARK.star * k;
             g.save(); g.translate(left, y0 + h / 2 - s / 2); g.scale(s / 24, s / 24); g.fill(new Path2D(STAR)); g.restore();
           }
-          g.fillText(text, left + st, y0 + h / 2 + 0.5 * k);
+          g.fillText(text, left + sw, y0 + h / 2 + 0.5 * k);
         },
       };
     });
   }
 
-  /** The "element ready" box: a dashed light outline with the gem in it. */
-  gem(): Cell {
-    return this.cells.get('g') ?? this.bake('g', (g, k) => {
-      const w = MARK.gemW * k, h = MARK.gemH * k, o = 1.5 * k;
+  /** The pointer under a tab (p px long), gold or in element el's colour; the anchor is its tip. */
+  pointer(el: number, p: number): Cell {
+    const key = 'v' + el + '|' + p;
+    return this.cells.get(key) ?? this.bake(key, (g, k) => {
+      const q = p * k, w = 2 * q + 2 * k, h = q + 2 * k;
+      return {
+        w, h, ax: w / 2, ay: h - k,
+        draw: (x, y) => {
+          const cx = x + w / 2;
+          g.fillStyle = el < 0 ? '#1B1100' : '#04070D';
+          g.beginPath(); g.moveTo(cx - q - k, y); g.lineTo(cx, y + q + k); g.lineTo(cx + q + k, y); g.closePath(); g.fill();
+          g.fillStyle = el < 0 ? '#F5B425' : ELEMENT_TINT[el].main;
+          g.beginPath(); g.moveTo(cx - q, y); g.lineTo(cx, y + q); g.lineTo(cx + q, y); g.closePath(); g.fill();
+        },
+      };
+    });
+  }
+
+  /** The "element ready" box, h tall: a dashed light outline with the gem in it. */
+  gem(hh: number): Cell {
+    const key = 'g' + hh;
+    return this.cells.get(key) ?? this.bake(key, (g, k) => {
+      const w = MARK.gemW * k, h = hh * k, o = 1.5 * k;
       return {
         w: w + 2 * o, h: h + 2 * o,
         draw: (x, y) => {
@@ -258,7 +311,7 @@ export class MarkArt {
           g.fillStyle = '#0B1220'; roundRect(g, x0, y0, w, h, 4 * k); g.fill();
           g.strokeStyle = '#E8FBFF'; g.lineWidth = 1.5 * k; g.setLineDash([2.5 * k, 2 * k]);
           roundRect(g, x0 + 0.75 * k, y0 + 0.75 * k, w - 1.5 * k, h - 1.5 * k, 3.5 * k); g.stroke(); g.setLineDash([]);
-          const m = MARK.gem * k;
+          const m = Math.min(MARK.gem, hh - 4) * k;
           if (gemImg) { g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(gemImg, x0 + w / 2 - m / 2, y0 + h / 2 - m / 2, m, m); }
           else { g.fillStyle = '#E8FBFF'; g.beginPath(); g.arc(x0 + w / 2, y0 + h / 2, m * 0.35, 0, Math.PI * 2); g.fill(); }
         },
@@ -266,7 +319,7 @@ export class MarkArt {
     });
   }
 
-  private bake(key: string, plan: (g: CanvasRenderingContext2D, k: number, measure: (s: string) => number) => { w: number; h: number; ax?: number; ay?: number; draw: (x: number, y: number) => void }): Cell {
+  private bake(key: string, plan: (g: CanvasRenderingContext2D, k: number, measure: (s: string) => number) => Plan): Cell {
     if (!this.c) {
       this.c = document.createElement('canvas');
       this.c.width = MarkArt.SIZE; this.c.height = MarkArt.SIZE;
@@ -274,13 +327,17 @@ export class MarkArt {
     }
     const g = this.g!, k = this.k || 1;
     const p = plan(g, k, (s) => g.measureText(s).width);
-    const w = Math.ceil(p.w) + 2, h = Math.ceil(p.h) + 2;
+    // 2 px of air round every cell: nothing of one picture is ever copied with another
+    const w = Math.ceil(p.w) + 4, h = Math.ceil(p.h) + 4;
     if (this.sx + w > MarkArt.SIZE) { this.sx = 0; this.sy += this.sh; this.sh = 0; }
-    if (this.sy + h > MarkArt.SIZE) { this.clear(); }
+    if (this.sy + h > MarkArt.SIZE) this.clear();
     const x = this.sx, y = this.sy;
     this.sx += w; this.sh = Math.max(this.sh, h);
-    g.save(); p.draw(x + 1, y + 1); g.restore();
-    const cell: Cell = { x, y, w, h, ax: 1 + (p.ax ?? p.w / 2), ay: 1 + (p.ay ?? p.h / 2) };
+    g.save();
+    g.beginPath(); g.rect(x + 1, y + 1, w - 2, h - 2); g.clip();
+    p.draw(x + 2, y + 2);
+    g.restore();
+    const cell: Cell = { x: x + 1, y: y + 1, w: w - 2, h: h - 2, ax: 1 + (p.ax ?? p.w / 2), ay: 1 + (p.ay ?? p.h / 2), bw: p.bw ?? p.w };
     this.cells.set(key, cell);
     return cell;
   }

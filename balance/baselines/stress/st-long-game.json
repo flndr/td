@@ -7,9 +7,9 @@
   "section": "stress",
   "config": {
     "id": "production",
-    "hash": "697081ed79ae5454"
+    "hash": "2f2bb0047fcd69ef"
   },
-  "engine": "8998390834369afd",
+  "engine": "c8a9a0503b48a2f5",
   "detail": "full",
   "figureDefs": [
     {
@@ -178,93 +178,93 @@
   "seeds": [
     {
       "seed": 1,
-      "stateHash": "43a3608c8bd779e9",
-      "resultHash": "8b85049bdbc5f0bf",
+      "stateHash": "2e08493e482a4e86",
+      "resultHash": "87290dd30f97fb65",
       "figures": {
-        "time": 1150.95,
+        "time": 1169.18333,
         "cleared": 1,
-        "eliminated": 4440,
+        "eliminated": 4392,
         "escaped": 1,
         "remaining": 0,
-        "offspring": 1032,
+        "offspring": 984,
         "threatEliminated": 6483.78,
         "threatEscaped": 610.5,
-        "gateLost": 16.6,
-        "dealt": 27457916.3,
-        "kills": 4440,
+        "gateLost": 11.2,
+        "dealt": 26874124.4,
+        "kills": 4392,
         "goldEarned": 9076.93043,
         "wavesCleared": 50,
-        "dropped": 6,
-        "ticks": 69057,
-        "peakEnemies": 137,
-        "peakProjectiles": 70,
-        "peakFields": 1,
+        "dropped": 14,
+        "ticks": 70151,
+        "peakEnemies": 207,
+        "peakProjectiles": 46,
+        "peakFields": 13,
         "peakElementZones": 0,
-        "peakStatuses": 26,
-        "peakQueue": 47,
-        "peakDelayed": 0,
+        "peakStatuses": 23,
+        "peakQueue": 31,
+        "peakDelayed": 1,
         "peakElementQueue": 0,
         "peakOffspringWaiting": 0,
-        "dropped:area targets": 6,
-        "perf.ratio": 4.73039496,
-        "perf.worstRatio": 1039.30967
+        "dropped:area targets": 14,
+        "perf.ratio": 3.17791855,
+        "perf.worstRatio": 1303.96434
       }
     }
   ],
   "figures": {
-    "time": 1150.95,
+    "time": 1169.18333,
     "cleared": 1,
-    "eliminated": 4440,
+    "eliminated": 4392,
     "escaped": 1,
     "remaining": 0,
-    "offspring": 1032,
+    "offspring": 984,
     "threatEliminated": 6483.78,
     "threatEscaped": 610.5,
-    "gateLost": 16.6,
-    "dealt": 27457916.3,
-    "kills": 4440,
+    "gateLost": 11.2,
+    "dealt": 26874124.4,
+    "kills": 4392,
     "goldEarned": 9076.93043,
     "wavesCleared": 50,
-    "dropped": 6,
-    "ticks": 69057,
-    "peakEnemies": 137,
-    "peakProjectiles": 70,
-    "peakFields": 1,
+    "dropped": 14,
+    "ticks": 70151,
+    "peakEnemies": 207,
+    "peakProjectiles": 46,
+    "peakFields": 13,
     "peakElementZones": 0,
-    "peakStatuses": 26,
-    "peakQueue": 47,
-    "peakDelayed": 0,
+    "peakStatuses": 23,
+    "peakQueue": 31,
+    "peakDelayed": 1,
     "peakElementQueue": 0,
     "peakOffspringWaiting": 0,
-    "dropped:area targets": 6,
-    "perf.ratio": 4.73039496,
-    "perf.worstRatio": 1039.30967
+    "dropped:area targets": 14,
+    "perf.ratio": 3.17791855,
+    "perf.worstRatio": 1303.96434
   },
   "perf": {
     "calibration": {
       "scenario": "st-calibration",
-      "msPerTick": 0.003494,
+      "msPerTick": 0.005525,
       "repeats": 15
     },
     "repeats": 3,
-    "msPerTick": 0.016528,
-    "maxTickMs": 3.631348,
-    "ratio": 4.73039496,
-    "worstRatio": 1039.30967,
-    "heapPeakMb": 26.7,
-    "heapGrowthMb": 7.9,
+    "msPerTick": 0.017558,
+    "maxTickMs": 7.204403,
+    "ratio": 3.17791855,
+    "worstRatio": 1303.96434,
+    "heapPeakMb": 30.8,
+    "heapGrowthMb": 10.7,
     "machine": {
       "cpus": 4,
       "model": "Intel(R) Xeon(R) Processor @ 2.30GHz",
       "platform": "linux",
       "runtime": "Bun 1.4.4",
-      "loadPerCore": 0.09,
-      "note": "load 0.13 per core at the end; 9.7 s in all"
+      "loadPerCore": 1.78,
+      "note": "load 1.83 per core at the end; 14.0 s in all"
     }
   },
   "made": {
-    "at": "2026-12-13T02:09:13.477Z",
-    "reason": "remade after the two defect fixes, on a quiet machine"
+    "at": "2026-12-13T16:51:35.257Z",
+    "reason": "Remade on the owner's word of 13 December 2026, after Plasma (the seventh gun): the state hash now covers tag ids (st-late-waves: every figure identical) and the generalist policy also plays Plasma (st-long-game)"
   },
   "history": [
     {
@@ -529,6 +529,117 @@
           "figure": "perf.worstRatio",
           "from": 1556.89475,
           "to": 1039.30967
+        }
+      ]
+    },
+    {
+      "at": "2026-12-13T16:51:35.257Z",
+      "reason": "Remade on the owner's word of 13 December 2026, after Plasma (the seventh gun): the state hash now covers tag ids (st-late-waves: every figure identical) and the generalist policy also plays Plasma (st-long-game)",
+      "engine": {
+        "from": "8998390834369afd",
+        "to": "c8a9a0503b48a2f5"
+      },
+      "config": {
+        "from": "697081ed79ae5454",
+        "to": "2f2bb0047fcd69ef"
+      },
+      "scenarioHash": {
+        "from": "ecceedec73cc7c25",
+        "to": "ecceedec73cc7c25"
+      },
+      "stateHashes": {
+        "from": [
+          "43a3608c8bd779e9"
+        ],
+        "to": [
+          "2e08493e482a4e86"
+        ]
+      },
+      "changes": [
+        {
+          "figure": "time",
+          "from": 1150.95,
+          "to": 1169.18333
+        },
+        {
+          "figure": "eliminated",
+          "from": 4440,
+          "to": 4392
+        },
+        {
+          "figure": "offspring",
+          "from": 1032,
+          "to": 984
+        },
+        {
+          "figure": "gateLost",
+          "from": 16.6,
+          "to": 11.2
+        },
+        {
+          "figure": "dealt",
+          "from": 27457916.3,
+          "to": 26874124.4
+        },
+        {
+          "figure": "kills",
+          "from": 4440,
+          "to": 4392
+        },
+        {
+          "figure": "dropped",
+          "from": 6,
+          "to": 14
+        },
+        {
+          "figure": "ticks",
+          "from": 69057,
+          "to": 70151
+        },
+        {
+          "figure": "peakEnemies",
+          "from": 137,
+          "to": 207
+        },
+        {
+          "figure": "peakProjectiles",
+          "from": 70,
+          "to": 46
+        },
+        {
+          "figure": "peakFields",
+          "from": 1,
+          "to": 13
+        },
+        {
+          "figure": "peakStatuses",
+          "from": 26,
+          "to": 23
+        },
+        {
+          "figure": "peakQueue",
+          "from": 47,
+          "to": 31
+        },
+        {
+          "figure": "peakDelayed",
+          "from": 0,
+          "to": 1
+        },
+        {
+          "figure": "dropped:area targets",
+          "from": 6,
+          "to": 14
+        },
+        {
+          "figure": "perf.ratio",
+          "from": 4.73039496,
+          "to": 3.17791855
+        },
+        {
+          "figure": "perf.worstRatio",
+          "from": 1039.30967,
+          "to": 1303.96434
         }
       ]
     }

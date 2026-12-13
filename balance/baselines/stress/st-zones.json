@@ -7,9 +7,9 @@
   "section": "stress",
   "config": {
     "id": "production",
-    "hash": "697081ed79ae5454"
+    "hash": "2f2bb0047fcd69ef"
   },
-  "engine": "8998390834369afd",
+  "engine": "c8a9a0503b48a2f5",
   "detail": "full",
   "figureDefs": [
     {
@@ -221,7 +221,7 @@
     {
       "seed": 1,
       "stateHash": "32e5cd772b30be96",
-      "resultHash": "b019ba0fc41fc2e1",
+      "resultHash": "9e7aa8013cb915b5",
       "figures": {
         "time": 45.3833333,
         "cleared": 1,
@@ -255,8 +255,8 @@
         "peakDelayed": 1,
         "peakElementQueue": 0,
         "peakOffspringWaiting": 0,
-        "perf.ratio": 6.30022896,
-        "perf.worstRatio": 532.285919
+        "perf.ratio": 5.05502262,
+        "perf.worstRatio": 1180.07529
       }
     }
   ],
@@ -293,34 +293,34 @@
     "peakDelayed": 1,
     "peakElementQueue": 0,
     "peakOffspringWaiting": 0,
-    "perf.ratio": 6.30022896,
-    "perf.worstRatio": 532.285919
+    "perf.ratio": 5.05502262,
+    "perf.worstRatio": 1180.07529
   },
   "perf": {
     "calibration": {
       "scenario": "st-calibration",
-      "msPerTick": 0.003494,
+      "msPerTick": 0.005525,
       "repeats": 15
     },
     "repeats": 3,
-    "msPerTick": 0.022013,
-    "maxTickMs": 1.859807,
-    "ratio": 6.30022896,
-    "worstRatio": 532.285919,
-    "heapPeakMb": 21.5,
-    "heapGrowthMb": 1.2,
+    "msPerTick": 0.027929,
+    "maxTickMs": 6.519916,
+    "ratio": 5.05502262,
+    "worstRatio": 1180.07529,
+    "heapPeakMb": 22.9,
+    "heapGrowthMb": 3.8,
     "machine": {
       "cpus": 4,
       "model": "Intel(R) Xeon(R) Processor @ 2.30GHz",
       "platform": "linux",
       "runtime": "Bun 1.4.4",
-      "loadPerCore": 0.09,
-      "note": "load 0.13 per core at the end; 9.7 s in all"
+      "loadPerCore": 1.78,
+      "note": "load 1.83 per core at the end; 14.0 s in all"
     }
   },
   "made": {
-    "at": "2026-12-13T02:09:13.477Z",
-    "reason": "remade after the two defect fixes, on a quiet machine"
+    "at": "2026-12-13T16:51:35.257Z",
+    "reason": "Remade on the owner's word of 13 December 2026, after Plasma (the seventh gun): the state hash now covers tag ids (st-late-waves: every figure identical) and the generalist policy also plays Plasma (st-long-game)"
   },
   "history": [
     {
@@ -550,6 +550,42 @@
           "figure": "perf.worstRatio",
           "from": 1223.52767,
           "to": 532.285919
+        }
+      ]
+    },
+    {
+      "at": "2026-12-13T16:51:35.257Z",
+      "reason": "Remade on the owner's word of 13 December 2026, after Plasma (the seventh gun): the state hash now covers tag ids (st-late-waves: every figure identical) and the generalist policy also plays Plasma (st-long-game)",
+      "engine": {
+        "from": "8998390834369afd",
+        "to": "c8a9a0503b48a2f5"
+      },
+      "config": {
+        "from": "697081ed79ae5454",
+        "to": "2f2bb0047fcd69ef"
+      },
+      "scenarioHash": {
+        "from": "b90468e7ebb7cb0b",
+        "to": "b90468e7ebb7cb0b"
+      },
+      "stateHashes": {
+        "from": [
+          "32e5cd772b30be96"
+        ],
+        "to": [
+          "32e5cd772b30be96"
+        ]
+      },
+      "changes": [
+        {
+          "figure": "perf.ratio",
+          "from": 6.30022896,
+          "to": 5.05502262
+        },
+        {
+          "figure": "perf.worstRatio",
+          "from": 532.285919,
+          "to": 1180.07529
         }
       ]
     }

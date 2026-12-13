@@ -41,17 +41,17 @@ nice -n 15 bun scripts/balance.ts stress       # every stress scenario, three re
 A whole run prints (measured, this machine):
 
 ```
-regress: 66 scenarios, 196 runs in 11.6 s (2 jobs); configuration production 697081ed79ae5454
-engine ac21b1518eceb557, the same as every baseline's: ANY difference of an end state is a determinism failure
-  base      7 scenarios: 7 pass, 0 warn, 0 fail
-  forms     21 scenarios: 21 pass, 0 warn, 0 fail
-  elements  13 scenarios: 13 pass, 0 warn, 0 fail
+regress: 77 scenarios, 229 runs in 4.8 s (2 jobs); configuration production 2f2bb0047fcd69ef
+engine c8a9a0503b48a2f5, the same as every baseline's: ANY difference of an end state is a determinism failure
+  base      10 scenarios: 10 pass, 0 warn, 0 fail
+  forms     28 scenarios: 28 pass, 0 warn, 0 fail
+  elements  14 scenarios: 14 pass, 0 warn, 0 fail
   enemies   9 scenarios: 9 pass, 0 warn, 0 fail
   balance   16 scenarios: 16 pass, 0 warn, 0 fail
 
-every one of 2688 checks passed (1564 exact checks, 1124 figures and relations within their warn limits)
+every one of 3141 checks passed (1825 exact checks, 1316 figures and relations within their warn limits)
 
-result: PASS (66 pass, 0 warn, 0 fail; 0 failed and 0 warned checks of 2688)
+result: PASS (77 pass, 0 warn, 0 fail; 0 failed and 0 warned checks of 3141)
 ```
 
 ## What the suite covers
@@ -68,18 +68,25 @@ is `SUITE` in `src/rpg/balance/regress/suite.ts`.
 | Enemy mechanics | `rg-en-healing`, `-regeneration`, `-protection`, `-cloaking`, `-spawning`, `-modifiers`, `-boss-harvester`, `-boss-colossus`, `-boss-hive` | healing received; regeneration and shield return; damage protection took; cloaking (targets lost, seconds without a target); offspring released per parent; every modifier and the three tiers; three bosses (seconds alive, damage taken, the Colossus's phases, the Hive's young) |
 | Balance | `rg-ctr-*` (three counter pairs), `rg-inv-*` (two equal-investment pairs), `rg-wave-05`, `-15`, `-25`, `-35`, `rg-game-generalist`, `rg-game-economy` | natural counters and equal investment as **relations** (below); campaign waves 5, 15, 25 and 35 against a defence of their level; gold over waves 1 to 8 played by two policies (gold at the end, spent on towers and training, towers built) |
 
-**Plasma, the seventh gun (13 December 2026): eleven scenarios PENDING.** `balance/scenarios/regress/plasma.json`
-holds `rg-base-plasma-shot` (the shot and its misses), `rg-base-plasma-shields` (shields at x2.5: shield removed and
-regained), `rg-base-plasma-disrupted` (a plain Plasma beside the top of the straight lane and a plain Gunner further
-down against Sentinels: the shield and health the Gunner removes, the shield the Sentinels regain), `rg-form-plasma-lance`,
-`-field`, `-storm` (the standard form scenario), `rg-form-plasma-lance-shields` (the Lance against Sentinels and
-Guardians), `rg-lend-plasma` (a Missile Launcher with Plasma Mastery and its lane, no synergy: the damage of the
-second weapon), `rg-syn-plasma-arc` (Charged Plasma), `rg-syn-railgun-plasma` (Plasma Slugs) and
-`rg-el-plasma-frost-field` (Frost on the Plasma Field: build-up, freezes, zones, frost damage). Their entries are
-`PLASMA_PENDING` in `src/rpg/balance/regress/suite.ts`, outside `SUITE`, so `regress` runs the 66 of before until
-the gun's forms and pairings have landed; then they join `SUITE` and get their baselines
-(`regress --update --only=<ids> --reason="new scenario: ..."`), and the suite has 77 scenarios. Until then
-`bun scripts/balance.ts simulate rg-form-plasma-field` (or `run regress`) runs them without a baseline.
+**Plasma, the seventh gun: eleven scenarios, in the suite since 13 December 2026.**
+`balance/scenarios/regress/plasma.json` holds `rg-base-plasma-shot` (the shot and its misses),
+`rg-base-plasma-shields` (shields at x2.5: shield removed and regained), `rg-base-plasma-disrupted` (a plain Plasma
+beside the top of the straight lane and a plain Gunner further down against Sentinels: the shield and health the
+Gunner removes, the shield the Sentinels regain), `rg-form-plasma-lance`, `-field`, `-storm` (the standard form
+scenario), `rg-form-plasma-lance-shields` (the Lance against Sentinels and Guardians), `rg-lend-plasma` (a Missile
+Launcher with Plasma Mastery and its lane, no synergy: the damage of the second weapon), `rg-syn-plasma-arc`
+(Charged Plasma), `rg-syn-railgun-plasma` (Plasma Slugs) and `rg-el-plasma-frost-field` (Frost on the Plasma Field:
+build-up, freezes, zones, frost damage). Their entries are the `PLASMA` block of
+`src/rpg/balance/regress/suite.ts`; `SUITE` is the 66 scenarios of the six older guns followed by these eleven, 77
+in all. In `rg-syn-railgun-plasma` the limit of eight zones a tower drops six of the pairing's fields, so that entry
+has `noDrops: false` and the count is guarded as a figure.
+
+**The references were remade on 13 December 2026, on the owner's word**, after Plasma and the take-back and
+train-all commands. Of the 66 older scenarios, 63 kept every end state and every figure. `rg-base-armour` and
+`rg-el-armour-corrosion` kept every figure and changed only their end-state hash (the state hash now covers tag ids
+instead of the order tags were registered in). `rg-game-generalist` changed because the generalist policy now also
+plays Plasma (time to stop 108.29 to 143.93). In the stress suite `st-late-waves` changed its hash only and
+`st-long-game` changed for the same reason as the generalist's game.
 
 **Standard figures** of every scenario (means over its seeds): time to stop, cleared (share of seeds), enemies
 eliminated, escaped and left, offspring born, threat eliminated and escaped, gate lost, damage dealt, kills, gold

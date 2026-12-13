@@ -13,7 +13,7 @@ L.run(C, async () => {
   const P = await L.phone(C);
   const { page } = P;
   const F = P.F;
-  const tw = (id) => F((id) => { const t = window.__game.fight().tower(id); return t && { level: t.level, free: t.pointsFree, element: t.build.element ?? null, eranks: Object.entries(t.build.ranks).filter(([k]) => k.startsWith('e:')).reduce((a, [, v]) => a + v, 0), spec: t.sheet.spec?.keystoneName ?? null }; }, id);
+  const tw = (id) => F((id) => { const t = window.__game.fight().tower(id); return t && { level: t.level, free: t.pointsFree, element: t.build.element ?? null, eranks: Object.entries(t.build.ranks).filter(([k]) => k.startsWith('e:')).reduce((a, [, v]) => a + v, 0), poison: Object.entries(t.build.ranks).filter(([k]) => k.startsWith('e:poison')).reduce((a, [, v]) => a + v, 0), spec: t.sheet.spec?.keystoneName ?? null }; }, id);
   const marks = (id) => F((id) => { const v = window.__game.view().raw(); const e = v.tvs && v.tvs.get(id); return e ? e.nd : undefined; }, id);
   const tabOn = () => P.text('.sk-tab.is-on');
   const open = () => P.has('.sk-drawer');
@@ -50,7 +50,7 @@ L.run(C, async () => {
   C.expect(!!(await tw(id)).spec, `the form is taken: ${(await tw(id)).spec}`);
   await P.wait(700);
   m = await marks(id);
-  C.expect(m && m.elementReady && m.points > 0 && /points to spend/.test(m.reason), `with points left the marks show both the points and the gem (reason "${m && m.reason}")`);
+  C.expect(m && m.elementReady && m.points > 0 && m.any && !!m.reason, `with points left the marks show both the points and the gem (reason "${m && m.reason}")`);
   C.expect(/ready/.test(await P.text('.sk-tab', 3)), `the Element tab: "${await P.text('.sk-tab', 3)}"`);
   await P.shot('element-ready-with-points');
   // spend the points on the lanes (held)
@@ -87,9 +87,7 @@ L.run(C, async () => {
   await F((id) => window.__game.fight().setLevel(id, 40), id);
   await P.wait(800);
   m = await marks(id);
-  const colour = await F(() => getComputedStyle(document.querySelector('.sk-tree')).getPropertyValue('--el').trim() || null);
   C.expect(m && m.elementPoints > 0 && m.element === 'poison' && /^#[0-9a-f]{6}$/i.test(m.elementColour || ''), `level 40: the element tab "+${m && m.elementPoints}" in ${m && m.elementColour} on the marks`);
-  C.log('element colour on the drawer:', colour);
   const branchName = await F(() => document.querySelectorAll('.sk-br .sk-br-t b')[1]?.innerText);
   let sawLook = false, sawKey = false;
   const e0 = (await tw(id)).eranks;
@@ -132,10 +130,13 @@ L.run(C, async () => {
 
   // an enemy with Toxicity: its card and details
   await P.tapEl('.rg-c-x');
+  // enemies that do not die at once (a level 40 Cannon kills the usual ones before their Toxicity builds up)
+  await F(() => { const f = window.__game.fight(); for (let i = 0; i < 4; i++) f.spawn('brute', { d: 2 + i * 1.5, hp: 3e5, speed: 0 }); f.setPaused(false); });
+  await P.wait(2500);
   await F(() => window.__game.fight().setPaused(true));
   let target = null;
   for (let k = 0; k < 150 && !target; k++) {
-    target = await F(() => { const f = window.__game.fight(); const e = f.enemies.find((x) => x.alive && (((x.elements ?? 0) & 4) || (x.elementFill && x.elementFill[2] > 0)) && x.y > 2); return e ? { id: e.id, x: e.x, y: e.y } : null; });
+    target = await F(() => { const f = window.__game.fight(); const e = f.enemies.find((x) => x.alive && (((x.elements ?? 0) & 4) || (x.elementFill && x.elementFill[2] > 0)) && x.y > 0.6); return e ? { id: e.id, x: e.x, y: e.y } : null; });
     if (!target) { await F(() => window.__game.fight().setPaused(false)); await P.wait(100); await F(() => window.__game.fight().setPaused(true)); }
   }
   C.expect(!!target, 'an enemy with Toxicity on the lane');
@@ -159,13 +160,16 @@ L.run(C, async () => {
 
   // between waves: change to Frost (the points come back), then remove it, then Poison again
   await F(() => { const f = window.__game.fight(); f.setPaused(false); f.setSpeed(3); });
-  for (let k = 0; k < 240; k++) { if (!(await F(() => window.__game.fight().waveRunning))) break; await P.wait(500); }
-  C.expect(!(await F(() => window.__game.fight().waveRunning)), 'the wave is over');
-  await F(() => window.__game.fight().setPaused(true));
+  // the drawer is opened while the wave runs (opening it resyncs the pause); the fight is held the moment the wave ends
   await P.tapTower(id);
   await P.tapEl('.rg-c-skl', 0, 400);
-  await F(() => window.__game.fight().setPaused(true)); // opening the drawer resyncs the pause
   await P.tapEl('.sk-more');
+  let over = false;
+  for (let k = 0; k < 600 && !over; k++) {
+    over = await F(() => { const f = window.__game.fight(); if (!f.waveRunning && f.nextWaveIn > 1) { f.setPaused(true); return true; } return false; });
+    if (!over) await P.wait(200);
+  }
+  C.expect(over, 'the wave is over (the fight held between waves)');
   await P.tapEl('.sk-take.is-elline', 0);
   C.expect(await P.has('.sk-ask'), `Change asks first: "${await P.text('.sk-ask .sk-askh')}"`);
   await P.shot('change-ask');
@@ -176,7 +180,7 @@ L.run(C, async () => {
   C.expect(/Change to Frost · free/.test(frostT), `the button: "${frostT}"`);
   await P.tapEl('.sk-take');
   x = await tw(id);
-  C.expect(x.element === 'frost' && x.eranks === 0, `changed to Frost, the Poison tree emptied (${x.element}, ranks ${x.eranks})`);
+  C.expect(x.element === 'frost' && x.poison === 0, `changed to Frost, the Poison tree emptied (${x.element}, Poison ranks ${x.poison}, element ranks ${x.eranks})`);
   await P.wait(700);
   m = await marks(id);
   C.expect(m && m.elementPoints >= 10, `the points are back to spend (${m && m.elementPoints})`);

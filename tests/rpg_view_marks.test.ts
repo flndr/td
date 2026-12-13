@@ -2,7 +2,7 @@
 // renderer, checked without a canvas. Sizes are CSS px; the pictures themselves are judged in a browser.
 import { describe, expect, test } from 'bun:test';
 import { createTestFight } from '../src/rpg/sim';
-import { blinkAlpha, fitTile, laneTilesIn, liftNeed, MARK, markPlan, popScale, tabText, type MarkNeeds, type MarksSource } from '../src/rpg/view/marks';
+import { blinkAlpha, fitTile, FULL_STACK, laneTilesIn, liftNeed, MARK, markPlan, popScale, spread2, stackFor, stackHeight, tabText, type MarkNeeds, type MarksSource } from '../src/rpg/view/marks';
 import type * as Needs from '../src/rpg/game/needs';
 
 const needs = (o: Partial<MarkNeeds>): MarkNeeds => ({ points: 0, choice: null, elementPoints: 0, elementReady: false, ...o });
@@ -23,6 +23,30 @@ describe('marks: sizes of 2.1', () => {
     expect(MARK.gem).toBe(10);
     // the tab's pointer ends on the pill's top edge
     expect(MARK.tabGap - MARK.tabPointer).toBe(MARK.pillH / 2);
+  });
+});
+
+describe('marks: the stack of pill, pointer and tab fits one row', () => {
+  test('a big tile keeps the full stack (13 px tab, 3 px pointer, 14 px pill)', () => {
+    expect(stackHeight(FULL_STACK)).toBe(32.5);
+    expect(stackFor(35.3)).toEqual(FULL_STACK);
+  });
+  test('360 x 520 (tile 26), 390 x 590 (tile 31): never taller than the row pitch less 1 px, and never smaller than 11 px boxes', () => {
+    for (const P of [26, 28, 31, 33]) {
+      const st = stackFor(P);
+      expect(stackHeight(st)).toBeLessThanOrEqual(P - 1);
+      expect(st.tabH).toBeGreaterThanOrEqual(11);
+      expect(st.pillH).toBeGreaterThanOrEqual(12);
+    }
+    // 31: only the pointer goes; the tab and the pill keep their sizes
+    expect(stackFor(31)).toMatchObject({ pointer: 0, tabH: 13, pillH: 14 });
+    expect(stackFor(26)).toMatchObject({ pointer: 0, tabH: 11, pillH: 12, tabLine: 1 });
+  });
+  test('two tabs of one tower that would overlap are pushed apart', () => {
+    const [a, b] = spread2(0, 20, 15, 20);
+    expect(b - a).toBeGreaterThanOrEqual(21 - 1e-9);
+    expect((a + b) / 2).toBeCloseTo(7.5, 9);
+    expect(spread2(0, 10, 30, 10)).toEqual([0, 30]);
   });
 });
 

@@ -7,9 +7,9 @@
   "section": "elements",
   "config": {
     "id": "production",
-    "hash": "697081ed79ae5454"
+    "hash": "2f2bb0047fcd69ef"
   },
-  "engine": "8998390834369afd",
+  "engine": "c8a9a0503b48a2f5",
   "detail": "totals",
   "figureDefs": [
     {
@@ -113,7 +113,7 @@
     {
       "seed": 1,
       "stateHash": "85fdfa0b1de84fb7",
-      "resultHash": "b38f5f3915cdf34c",
+      "resultHash": "6dfa51791f56eeb5",
       "figures": {
         "time": 15.1,
         "cleared": 1,
@@ -136,7 +136,7 @@
     {
       "seed": 2,
       "stateHash": "18c55d5d5dfe2007",
-      "resultHash": "aee16195d5452fda",
+      "resultHash": "0bc357d2ad6b88d6",
       "figures": {
         "time": 14.6666667,
         "cleared": 1,
@@ -159,7 +159,7 @@
     {
       "seed": 3,
       "stateHash": "df109b8cac2a04f4",
-      "resultHash": "f59a989ab005a6ea",
+      "resultHash": "76b924aeb4a5ba27",
       "figures": {
         "time": 14.6666667,
         "cleared": 1,
@@ -199,8 +199,8 @@
     "void.thresholds": 9.33333333
   },
   "made": {
-    "at": "2026-12-13T02:03:26.205Z",
-    "reason": "remade after the two defect fixes (a focusing tower keeps its target; element build-up follows the real firing rate) and the corrected point counts"
+    "at": "2026-12-13T16:49:52.026Z",
+    "reason": "Remade on the owner's word of 13 December 2026, after Plasma (the seventh gun) and the take-back and train-all commands: the state hash now covers tag ids (rg-base-armour, rg-el-armour-corrosion: every figure identical), the generalist policy also plays Plasma (rg-game-generalist), and eleven new Plasma scenarios get their first baselines"
   },
   "history": [
     {
@@ -319,6 +319,35 @@
       "config": {
         "from": "697081ed79ae5454",
         "to": "697081ed79ae5454"
+      },
+      "scenarioHash": {
+        "from": "7dfff22ff29afe5f",
+        "to": "7dfff22ff29afe5f"
+      },
+      "stateHashes": {
+        "from": [
+          "85fdfa0b1de84fb7",
+          "18c55d5d5dfe2007",
+          "df109b8cac2a04f4"
+        ],
+        "to": [
+          "85fdfa0b1de84fb7",
+          "18c55d5d5dfe2007",
+          "df109b8cac2a04f4"
+        ]
+      },
+      "changes": []
+    },
+    {
+      "at": "2026-12-13T16:49:52.026Z",
+      "reason": "Remade on the owner's word of 13 December 2026, after Plasma (the seventh gun) and the take-back and train-all commands: the state hash now covers tag ids (rg-base-armour, rg-el-armour-corrosion: every figure identical), the generalist policy also plays Plasma (rg-game-generalist), and eleven new Plasma scenarios get their first baselines",
+      "engine": {
+        "from": "8998390834369afd",
+        "to": "c8a9a0503b48a2f5"
+      },
+      "config": {
+        "from": "697081ed79ae5454",
+        "to": "2f2bb0047fcd69ef"
       },
       "scenarioHash": {
         "from": "7dfff22ff29afe5f",

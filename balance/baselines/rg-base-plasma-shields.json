@@ -1,0 +1,328 @@
+{
+  "format": "bfg-regress-baseline",
+  "version": 1,
+  "kind": "regress",
+  "scenario": "rg-base-plasma-shields",
+  "scenarioHash": "815a4f2061dba423",
+  "section": "base",
+  "config": {
+    "id": "production",
+    "hash": "2f2bb0047fcd69ef"
+  },
+  "engine": "c8a9a0503b48a2f5",
+  "detail": "totals",
+  "figureDefs": [
+    {
+      "key": "time",
+      "label": "time to stop",
+      "unit": "s",
+      "path": "outcome.time"
+    },
+    {
+      "key": "cleared",
+      "label": "cleared (share of seeds)",
+      "unit": "share",
+      "path": "outcome.cleared"
+    },
+    {
+      "key": "eliminated",
+      "label": "enemies eliminated",
+      "unit": "enemies",
+      "path": "outcome.enemies.eliminated"
+    },
+    {
+      "key": "escaped",
+      "label": "enemies escaped",
+      "unit": "enemies",
+      "path": "outcome.enemies.escaped"
+    },
+    {
+      "key": "remaining",
+      "label": "enemies left at the stop",
+      "unit": "enemies",
+      "path": "outcome.enemies.remaining"
+    },
+    {
+      "key": "offspring",
+      "label": "offspring born",
+      "unit": "enemies",
+      "path": "outcome.enemies.offspring"
+    },
+    {
+      "key": "threatEliminated",
+      "label": "threat eliminated",
+      "unit": "threat",
+      "path": "outcome.threat.eliminated"
+    },
+    {
+      "key": "threatEscaped",
+      "label": "threat escaped",
+      "unit": "threat",
+      "path": "outcome.threat.escaped"
+    },
+    {
+      "key": "gateLost",
+      "label": "gate lost",
+      "unit": "gate",
+      "path": "outcome.gate.lost"
+    },
+    {
+      "key": "dealt",
+      "label": "damage dealt",
+      "unit": "damage",
+      "path": "outcome.dealt"
+    },
+    {
+      "key": "kills",
+      "label": "kills",
+      "unit": "enemies",
+      "path": "outcome.kills"
+    },
+    {
+      "key": "goldEarned",
+      "label": "gold earned",
+      "unit": "gold",
+      "path": "outcome.gold.earned"
+    },
+    {
+      "key": "wavesCleared",
+      "label": "waves cleared",
+      "unit": "waves",
+      "path": "outcome.wavesCleared"
+    },
+    {
+      "key": "dropped",
+      "label": "effects dropped by the limits",
+      "unit": "count",
+      "path": "outcome.dropped"
+    },
+    {
+      "key": "t0.attacks.performed",
+      "label": "tower 0: attacks",
+      "unit": "count",
+      "path": "telemetry.towers.0.attacks.performed"
+    },
+    {
+      "key": "shieldDamage",
+      "label": "shield removed",
+      "unit": "damage",
+      "path": "telemetry.damage.total.shield"
+    },
+    {
+      "key": "sentinel.repair.shield",
+      "label": "sentinel: shield regained",
+      "unit": "damage",
+      "path": "telemetry.enemies.sentinel.repair.shield"
+    }
+  ],
+  "seeds": [
+    {
+      "seed": 1,
+      "stateHash": "2e215a2e0030fda9",
+      "resultHash": "f2aac834b4e2397b",
+      "figures": {
+        "time": 48.2833333,
+        "cleared": 1,
+        "eliminated": 0,
+        "escaped": 6,
+        "remaining": 0,
+        "offspring": 0,
+        "threatEliminated": 0,
+        "threatEscaped": 18,
+        "gateLost": 11.8,
+        "dealt": 36734.91,
+        "kills": 0,
+        "goldEarned": 0,
+        "wavesCleared": 0,
+        "dropped": 0,
+        "t0.attacks.performed": 47,
+        "shieldDamage": 36332.85,
+        "sentinel.repair.shield": 36332.85
+      }
+    },
+    {
+      "seed": 2,
+      "stateHash": "48a471cdebe3ea54",
+      "resultHash": "28568780b56daad6",
+      "figures": {
+        "time": 48.2833333,
+        "cleared": 1,
+        "eliminated": 0,
+        "escaped": 6,
+        "remaining": 0,
+        "offspring": 0,
+        "threatEliminated": 0,
+        "threatEscaped": 18,
+        "gateLost": 11.8,
+        "dealt": 37496.91,
+        "kills": 0,
+        "goldEarned": 0,
+        "wavesCleared": 0,
+        "dropped": 0,
+        "t0.attacks.performed": 47,
+        "shieldDamage": 37094.85,
+        "sentinel.repair.shield": 37094.85
+      }
+    },
+    {
+      "seed": 3,
+      "stateHash": "b6339124e9e5404a",
+      "resultHash": "54cf1185a0ecca41",
+      "figures": {
+        "time": 48.2833333,
+        "cleared": 1,
+        "eliminated": 0,
+        "escaped": 6,
+        "remaining": 0,
+        "offspring": 0,
+        "threatEliminated": 0,
+        "threatEscaped": 18,
+        "gateLost": 11.6,
+        "dealt": 37417.215,
+        "kills": 0,
+        "goldEarned": 0,
+        "wavesCleared": 0,
+        "dropped": 0,
+        "t0.attacks.performed": 47,
+        "shieldDamage": 36454.025,
+        "sentinel.repair.shield": 36454.025
+      }
+    }
+  ],
+  "figures": {
+    "time": 48.2833333,
+    "cleared": 1,
+    "eliminated": 0,
+    "escaped": 6,
+    "remaining": 0,
+    "offspring": 0,
+    "threatEliminated": 0,
+    "threatEscaped": 18,
+    "gateLost": 11.7333333,
+    "dealt": 37216.345,
+    "kills": 0,
+    "goldEarned": 0,
+    "wavesCleared": 0,
+    "dropped": 0,
+    "t0.attacks.performed": 47,
+    "shieldDamage": 36627.2417,
+    "sentinel.repair.shield": 36627.2417
+  },
+  "made": {
+    "at": "2026-12-13T16:49:52.026Z",
+    "reason": "Remade on the owner's word of 13 December 2026, after Plasma (the seventh gun) and the take-back and train-all commands: the state hash now covers tag ids (rg-base-armour, rg-el-armour-corrosion: every figure identical), the generalist policy also plays Plasma (rg-game-generalist), and eleven new Plasma scenarios get their first baselines"
+  },
+  "history": [
+    {
+      "at": "2026-12-13T16:49:52.026Z",
+      "reason": "Remade on the owner's word of 13 December 2026, after Plasma (the seventh gun) and the take-back and train-all commands: the state hash now covers tag ids (rg-base-armour, rg-el-armour-corrosion: every figure identical), the generalist policy also plays Plasma (rg-game-generalist), and eleven new Plasma scenarios get their first baselines",
+      "engine": {
+        "from": null,
+        "to": "c8a9a0503b48a2f5"
+      },
+      "config": {
+        "from": null,
+        "to": "2f2bb0047fcd69ef"
+      },
+      "scenarioHash": {
+        "from": null,
+        "to": "815a4f2061dba423"
+      },
+      "stateHashes": {
+        "from": null,
+        "to": [
+          "2e215a2e0030fda9",
+          "48a471cdebe3ea54",
+          "b6339124e9e5404a"
+        ]
+      },
+      "changes": [
+        {
+          "figure": "time",
+          "from": null,
+          "to": 48.2833333
+        },
+        {
+          "figure": "cleared",
+          "from": null,
+          "to": 1
+        },
+        {
+          "figure": "eliminated",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "escaped",
+          "from": null,
+          "to": 6
+        },
+        {
+          "figure": "remaining",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "offspring",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "threatEliminated",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "threatEscaped",
+          "from": null,
+          "to": 18
+        },
+        {
+          "figure": "gateLost",
+          "from": null,
+          "to": 11.7333333
+        },
+        {
+          "figure": "dealt",
+          "from": null,
+          "to": 37216.345
+        },
+        {
+          "figure": "kills",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "goldEarned",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "wavesCleared",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "dropped",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "t0.attacks.performed",
+          "from": null,
+          "to": 47
+        },
+        {
+          "figure": "shieldDamage",
+          "from": null,
+          "to": 36627.2417
+        },
+        {
+          "figure": "sentinel.repair.shield",
+          "from": null,
+          "to": 36627.2417
+        }
+      ]
+    }
+  ]
+}

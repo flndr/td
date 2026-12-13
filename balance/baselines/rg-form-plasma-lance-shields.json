@@ -1,0 +1,343 @@
+{
+  "format": "bfg-regress-baseline",
+  "version": 1,
+  "kind": "regress",
+  "scenario": "rg-form-plasma-lance-shields",
+  "scenarioHash": "b8992406ef05caa6",
+  "section": "forms",
+  "config": {
+    "id": "production",
+    "hash": "2f2bb0047fcd69ef"
+  },
+  "engine": "c8a9a0503b48a2f5",
+  "detail": "totals",
+  "figureDefs": [
+    {
+      "key": "time",
+      "label": "time to stop",
+      "unit": "s",
+      "path": "outcome.time"
+    },
+    {
+      "key": "cleared",
+      "label": "cleared (share of seeds)",
+      "unit": "share",
+      "path": "outcome.cleared"
+    },
+    {
+      "key": "eliminated",
+      "label": "enemies eliminated",
+      "unit": "enemies",
+      "path": "outcome.enemies.eliminated"
+    },
+    {
+      "key": "escaped",
+      "label": "enemies escaped",
+      "unit": "enemies",
+      "path": "outcome.enemies.escaped"
+    },
+    {
+      "key": "remaining",
+      "label": "enemies left at the stop",
+      "unit": "enemies",
+      "path": "outcome.enemies.remaining"
+    },
+    {
+      "key": "offspring",
+      "label": "offspring born",
+      "unit": "enemies",
+      "path": "outcome.enemies.offspring"
+    },
+    {
+      "key": "threatEliminated",
+      "label": "threat eliminated",
+      "unit": "threat",
+      "path": "outcome.threat.eliminated"
+    },
+    {
+      "key": "threatEscaped",
+      "label": "threat escaped",
+      "unit": "threat",
+      "path": "outcome.threat.escaped"
+    },
+    {
+      "key": "gateLost",
+      "label": "gate lost",
+      "unit": "gate",
+      "path": "outcome.gate.lost"
+    },
+    {
+      "key": "dealt",
+      "label": "damage dealt",
+      "unit": "damage",
+      "path": "outcome.dealt"
+    },
+    {
+      "key": "kills",
+      "label": "kills",
+      "unit": "enemies",
+      "path": "outcome.kills"
+    },
+    {
+      "key": "goldEarned",
+      "label": "gold earned",
+      "unit": "gold",
+      "path": "outcome.gold.earned"
+    },
+    {
+      "key": "wavesCleared",
+      "label": "waves cleared",
+      "unit": "waves",
+      "path": "outcome.wavesCleared"
+    },
+    {
+      "key": "dropped",
+      "label": "effects dropped by the limits",
+      "unit": "count",
+      "path": "outcome.dropped"
+    },
+    {
+      "key": "t0.attacks.performed",
+      "label": "tower 0: attacks",
+      "unit": "count",
+      "path": "telemetry.towers.0.attacks.performed"
+    },
+    {
+      "key": "t0.effectiveDps",
+      "label": "tower 0: effective damage a second",
+      "unit": "damage",
+      "path": "telemetry.towers.0.effectiveDps"
+    },
+    {
+      "key": "shieldDamage",
+      "label": "shield removed",
+      "unit": "damage",
+      "path": "telemetry.damage.total.shield"
+    },
+    {
+      "key": "sentinel.repair.shield",
+      "label": "sentinel: shield regained",
+      "unit": "damage",
+      "path": "telemetry.enemies.sentinel.repair.shield"
+    }
+  ],
+  "seeds": [
+    {
+      "seed": 1,
+      "stateHash": "9f160d2495610bbb",
+      "resultHash": "18749613262350e0",
+      "figures": {
+        "time": 26.8,
+        "cleared": 1,
+        "eliminated": 10,
+        "escaped": 0,
+        "remaining": 0,
+        "offspring": 0,
+        "threatEliminated": 39,
+        "threatEscaped": 0,
+        "gateLost": 0,
+        "dealt": 80851.25,
+        "kills": 10,
+        "goldEarned": 10,
+        "wavesCleared": 0,
+        "dropped": 0,
+        "t0.attacks.performed": 18,
+        "t0.effectiveDps": 3016.83769,
+        "shieldDamage": 46771.25,
+        "sentinel.repair.shield": 13046.25
+      }
+    },
+    {
+      "seed": 2,
+      "stateHash": "479c0addec231860",
+      "resultHash": "fee6ff4ba121e23f",
+      "figures": {
+        "time": 26.8,
+        "cleared": 1,
+        "eliminated": 10,
+        "escaped": 0,
+        "remaining": 0,
+        "offspring": 0,
+        "threatEliminated": 39,
+        "threatEscaped": 0,
+        "gateLost": 0,
+        "dealt": 80851.25,
+        "kills": 10,
+        "goldEarned": 10,
+        "wavesCleared": 0,
+        "dropped": 0,
+        "t0.attacks.performed": 18,
+        "t0.effectiveDps": 3016.83769,
+        "shieldDamage": 46771.25,
+        "sentinel.repair.shield": 13046.25
+      }
+    },
+    {
+      "seed": 3,
+      "stateHash": "a2510bae2cb1f362",
+      "resultHash": "e39e5daa8cc3bfc7",
+      "figures": {
+        "time": 26.8,
+        "cleared": 1,
+        "eliminated": 10,
+        "escaped": 0,
+        "remaining": 0,
+        "offspring": 0,
+        "threatEliminated": 39,
+        "threatEscaped": 0,
+        "gateLost": 0,
+        "dealt": 80851.25,
+        "kills": 10,
+        "goldEarned": 10,
+        "wavesCleared": 0,
+        "dropped": 0,
+        "t0.attacks.performed": 18,
+        "t0.effectiveDps": 3016.83769,
+        "shieldDamage": 46771.25,
+        "sentinel.repair.shield": 13046.25
+      }
+    }
+  ],
+  "figures": {
+    "time": 26.8,
+    "cleared": 1,
+    "eliminated": 10,
+    "escaped": 0,
+    "remaining": 0,
+    "offspring": 0,
+    "threatEliminated": 39,
+    "threatEscaped": 0,
+    "gateLost": 0,
+    "dealt": 80851.25,
+    "kills": 10,
+    "goldEarned": 10,
+    "wavesCleared": 0,
+    "dropped": 0,
+    "t0.attacks.performed": 18,
+    "t0.effectiveDps": 3016.83769,
+    "shieldDamage": 46771.25,
+    "sentinel.repair.shield": 13046.25
+  },
+  "made": {
+    "at": "2026-12-13T16:49:52.026Z",
+    "reason": "Remade on the owner's word of 13 December 2026, after Plasma (the seventh gun) and the take-back and train-all commands: the state hash now covers tag ids (rg-base-armour, rg-el-armour-corrosion: every figure identical), the generalist policy also plays Plasma (rg-game-generalist), and eleven new Plasma scenarios get their first baselines"
+  },
+  "history": [
+    {
+      "at": "2026-12-13T16:49:52.026Z",
+      "reason": "Remade on the owner's word of 13 December 2026, after Plasma (the seventh gun) and the take-back and train-all commands: the state hash now covers tag ids (rg-base-armour, rg-el-armour-corrosion: every figure identical), the generalist policy also plays Plasma (rg-game-generalist), and eleven new Plasma scenarios get their first baselines",
+      "engine": {
+        "from": null,
+        "to": "c8a9a0503b48a2f5"
+      },
+      "config": {
+        "from": null,
+        "to": "2f2bb0047fcd69ef"
+      },
+      "scenarioHash": {
+        "from": null,
+        "to": "b8992406ef05caa6"
+      },
+      "stateHashes": {
+        "from": null,
+        "to": [
+          "9f160d2495610bbb",
+          "479c0addec231860",
+          "a2510bae2cb1f362"
+        ]
+      },
+      "changes": [
+        {
+          "figure": "time",
+          "from": null,
+          "to": 26.8
+        },
+        {
+          "figure": "cleared",
+          "from": null,
+          "to": 1
+        },
+        {
+          "figure": "eliminated",
+          "from": null,
+          "to": 10
+        },
+        {
+          "figure": "escaped",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "remaining",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "offspring",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "threatEliminated",
+          "from": null,
+          "to": 39
+        },
+        {
+          "figure": "threatEscaped",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "gateLost",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "dealt",
+          "from": null,
+          "to": 80851.25
+        },
+        {
+          "figure": "kills",
+          "from": null,
+          "to": 10
+        },
+        {
+          "figure": "goldEarned",
+          "from": null,
+          "to": 10
+        },
+        {
+          "figure": "wavesCleared",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "dropped",
+          "from": null,
+          "to": 0
+        },
+        {
+          "figure": "t0.attacks.performed",
+          "from": null,
+          "to": 18
+        },
+        {
+          "figure": "t0.effectiveDps",
+          "from": null,
+          "to": 3016.83769
+        },
+        {
+          "figure": "shieldDamage",
+          "from": null,
+          "to": 46771.25
+        },
+        {
+          "figure": "sentinel.repair.shield",
+          "from": null,
+          "to": 13046.25
+        }
+      ]
+    }
+  ]
+}

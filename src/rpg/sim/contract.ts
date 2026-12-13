@@ -897,6 +897,12 @@ export interface FightOptions {
   /** A telemetry recorder the fight writes into (./telemetry.ts createTelemetry). Absent or null: no telemetry and
    *  no work for it. It never changes an outcome. One recorder per fight. */
   telemetry?: import('./telemetry').TelemetryRecorder | null;
+  /** Balancing scenarios: after wave `lastWave` has been sent, no further wave goes out by itself (callWave still
+   *  sends one). Default 0: no last wave. */
+  lastWave?: number;
+  /** Balancing scenarios: the gate cannot end the run. A leak still costs its whole gate value (FightStats, the
+   *  'leak' event, telemetry); the gate stays at 0 at worst and wins back as usual. Default false. */
+  noDefeat?: boolean;
 }
 
 /* ======================================================================================================

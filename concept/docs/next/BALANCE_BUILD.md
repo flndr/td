@@ -232,3 +232,42 @@ independent parts first and look again.
 4. Every edit you made outside your own folders (engine, data, old scripts), and the proof that outcomes did not
    change.
 5. Anything in the game that looked wrong while you measured (a finding, not a fix).
+
+## The second wave (in parallel, on the first wave's foundations)
+
+The first wave is in the tree. Read its guides before you write a line: `concept/docs/balance/SCENARIOS.md` (how to
+run one scenario and a batch, how to add a command; the "how to build on this" examples), `CONFIG.md` (configurations
+and targets), `STATS.md` (every comparison function), `POLICIES.md` (the players), `TELEMETRY.md` (what every field
+of the telemetry means; ENGINE is finishing it, and its types are in `src/rpg/balance/telemetry/types.ts` and
+`src/rpg/sim/telemetry.ts`).
+
+**One shape for every benchmark: `src/rpg/balance/bench/types.ts` (`BenchmarkResult`).** Every benchmark command
+- runs its scenarios through `runScenario` / `runBatch` (never a fight of its own making, so the cache, the hashes
+  and the reproduction commands work),
+- compares with STATS' functions (never its own arithmetic for means, intervals, ratios, verdicts),
+- returns one `BenchmarkResult` from a pure function (browser-safe: the Balance Lab page will call it), and in its
+  command writes it to `balance/out/bench/<kind>/<id>.json` and prints its tables,
+- marks every column measured, derived, target or hypothesis, and gives the reproduction command for its numbers,
+- takes `--seeds`, `--jobs`, `--config`, `--out`, `--json`, and a `--quick` setting that finishes in under a minute
+  on this machine (few seeds, a sample of the space) beside the full setting.
+
+A benchmark states facts. It never says "raise this" or "lower that". Whether something deserves a person's
+attention is FINDINGS' job, from the same results.
+
+| Agent | Builds | Kinds of result |
+| --- | --- | --- |
+| MATRIX | Every gun (plain, each form, at several levels) and every element (root, each branch to its keystone) against every enemy archetype, alone and in formations; the scenario generators and the variation of lanes, spacing, density and seeds; the grades against the targets (the owner's table, the bands of section 13). Sections 6.2 (micro, formation), 8.1, 8.2, 8.4, 13. | `matrix.tower-enemy`, `matrix.element-enemy`, `matrix.formation` |
+| INVEST | Comparisons at equal investment: many cheap towers against few trained ones, the 18 forms, the 24 element keystones (in their intended scenarios and in unrelated ones, and per point spent), marginal value of each upgrade step, sampling of the build space (representative builds, pairwise coverage, seeded samples, a search for builds that dominate). Sections 3.2, 6.2 (equal investment), 8.3, 8.5, 10.5, 16.1, 16.2. | `invest.equal`, `invest.forms`, `invest.keystones`, `invest.marginal`, `invest.search` |
+| SUPPORT | What a tower adds beyond its own damage: with-and-without comparisons (ENGINE's switch that mutes one tower's element or mechanics), the same pads given to another damage tower instead, the measurements of section 11.1 to 11.4 for Frost, Gravity, Corrosion and Radiation, and the interaction value of 11.5 for pairs of towers and elements across several enemy mixes. Sections 3.3, 11. | `support.counterfactual`, `support.opportunity`, `support.synergy` |
+| PROGRESS | Whole waves and whole games: each campaign wave against several plausible defences (wave difficulty, sensitivity to placement, targeting and element choice), full games by every policy over seeds, threat calibration against a portfolio of defences (the game's threat costs beside what the measurements suggest, and formations against the sum of their parts), the economy (gold and experience over the waves, when each unlock is reachable, surplus and shortage, buying against training). Sections 6.2 (wave, full game), 12, 15, 16, 17. | `progress.waves`, `progress.game`, `progress.threat`, `progress.economy` |
+| FINDINGS | Reads `BenchmarkResult`s and flags candidates for a person to look at: the lists of 18.1 and 18.2, intended counters that fail, weaknesses that vanish, branches that are strictly dominated, mechanics that rarely trigger, difficulty steps between waves, gold piling up. Each finding with the configuration, scenario, baseline, figures, seed, severity and the command that reproduces it (18.3). Never changes a number and never proposes one. | findings (its own type, `src/rpg/balance/findings/types.ts`) |
+| REPORTS | Machine-readable output (JSON with a schema version, CSV per table) and the human-readable report: one self-contained HTML file (no outside hosts) with the matrices as heat maps, the comparisons, curves, findings, and a comparison of two configurations or of today against a stored earlier run (section 21); `balance/history/` summaries. | reports |
+| REGRESS | Stable regression scenarios with stored baselines and tolerances (functional invariants fail at once; balance drift warns), explicit baseline updates, the stress and performance benchmarks of sections 6.2 and 23, and a way to run it all without a person (one command with an exit code; a manual workflow file). Sections 23, 24. | `regress.balance`, `regress.stress` |
+
+Each second-wave agent owns `src/rpg/balance/<its folder>/**`, its command files
+(`src/rpg/balance/commands/<name>.ts`), `tests/balance_<area>.test.ts`, `concept/docs/balance/<AREA>.md`, and (REGRESS)
+`balance/baselines/**`. FINDINGS and REPORTS start from `bench/types.ts` and hand-made example results, and plug in
+the real ones as the benchmark agents write them to `balance/out/bench/`.
+
+Time: a full matrix is thousands of runs. Build with `--quick`, prove the full setting once at the end with
+`nice -n 15` and at most 2 jobs, and say in your report how long the full setting takes on this machine.

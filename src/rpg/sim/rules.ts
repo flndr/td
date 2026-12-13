@@ -167,6 +167,18 @@ export const CURVES = {
   /** HP_SECONDS and LATE (comments at waveHp). */
   hpSeconds: 20, late: 1.05,
 };
+/** How the core's deliveries fly (moved from fight.ts with the same values; ENGINE). Read by the fight at every use,
+ *  so a configuration that changes one needs no syncRules(). Speeds in tiles a second. */
+export const PROJECTILES = {
+  /** A flying bullet (the Gunner's plain shot, and a mechanic's launch without a speed of its own). */
+  bulletSpeed: 30,
+  /** A lobbed shell's flight: shellBase seconds + distance / shellSpeed. */
+  shellBase: 0.35,
+  shellSpeed: 9,
+  /** A missile turns this many radians a second, plus turnGrowth for every second it has flown. */
+  missileTurn: 5,
+  missileTurnGrowth: 12,
+};
 /** Copies the tunable objects into the old exports (CONFIG calls it after changing an object). */
 export function syncRules(): void {
   ARMOR_FLOOR = ENEMY_RULES.armourFloor; GRUNT_SPEED = ENEMY_RULES.gruntSpeed; REPAIR_CAP = ENEMY_RULES.repairCap;

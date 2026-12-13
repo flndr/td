@@ -40,7 +40,7 @@ import { buildRegistry, tagDefByKey, units } from './registry';
 import { ALL_MECHANICS } from './mechanics';
 import {
   AREA_WEAPONS, ARMOR_FLOOR, ASSIST, BEAM_PACKET, CAMPAIGN, GRUNT_SPEED, OFFSPRING, REJUDGE, SHIELD_MULT, WINDUP_PAUSE, gruntHp, PROTECT_CAP, TOUGH, GATE_REGEN, LEAK, CALL_BONUS, CAPS, GATE, HARD_CAP, KILL_XP, LIMITS, MAX_LIVE_CALL, MAX_SPAWNING, SHARED, catchUp,
-  MAX_TOWERS, MOVE, PRICE, PROC, RESPEC_COST, ROAD, SELL, SHIELD, SPREAD, START_GOLD, STATUS_RULE, WAVE_GAP, refHit, speedScale, trainRate,
+  MAX_TOWERS, MOVE, PRICE, PROC, PROJECTILES, RESPEC_COST, ROAD, SELL, SHIELD, SPREAD, START_GOLD, STATUS_RULE, WAVE_GAP, refHit, speedScale, trainRate,
   xpBetween,
 } from './rules';
 import { ElementCore, type ElementHost, type ElementImpl, type ElemState, type TowerElement } from './elements/core';
@@ -61,13 +61,8 @@ const DOT_LIKE = bit('dot') | bit('zone') | bit('link');
 /** Places of a boss's guard in its formation: tiles ahead (+) or behind (-) of the boss, in spawn order. */
 const GUARD_SLOTS = [0.7, -0.5, 0.35, -0.9, 1, -0.2, 0.5, -0.7];
 const SHELL_FLIGHT = 0.6;
-const SHELL_BASE = 0.35;    // a shell's flight: 0.35 s + distance / SHELL_SPEED
-const SHELL_SPEED = 9;
 const SHELL_HEIGHT = 1.2;
-const MISSILE_TURN = 5;     // rad/s, growing with age so a missile never circles its target for ever
-const MISSILE_TURN_GROWTH = 12;
 const PJ_RADIUS = 0.06;
-const BULLET_SPEED = 30;
 const HIT_EVENTS_PER_TICK = 64;
 const EVENT_MASK = EVENT_RING - 1;   // EVENT_RING is a power of two
 const MAX_TAGS = LIMITS.tagsPerEnemy;
@@ -578,6 +573,9 @@ class Fight implements FightTest {
   private seed = 1;
   private difficulty = 1;
   private defaultTargeting = true;
+  /** FightOptions.lastWave (0 none) and noDefeat. */
+  private lastWave = 0;
+  private noDefeat = false;
   /** The enemy framework's runtime (src/rpg/sim/enemies/core/runtime.ts). */
   private readonly rt: EnemyRuntime;
   /** Ticks per quarter-second packet of the damage being resolved when it is beam damage from ctx.damage (beamTicks). */
@@ -654,6 +652,8 @@ class Fight implements FightTest {
     this.gold = opts.startGold ?? START_GOLD;
     this.difficulty = opts.difficulty ?? 1;
     this.defaultTargeting = opts.defaultTargeting ?? true;
+    this.lastWave = Math.max(0, Math.floor(opts.lastWave ?? 0));
+    this.noDefeat = !!opts.noDefeat;
     this.reg = buildRegistry(opts.mechanics ?? ALL_MECHANICS);
     this.ctx = new CtxImpl(this);
     this.main = new Reader(this);
@@ -1399,7 +1399,7 @@ class Fight implements FightTest {
     this.tick++;
     this.hitEvents = 0;
     this.actionsThisTick = 0;
-    if (this.started && !this.holding()) {
+    if (this.started && !this.holding() && !(this.lastWave > 0 && this.wave >= this.lastWave)) {
       this.nextWaveIn -= dt;
       if (this.nextWaveIn <= 0) {
         const nextCount = this.waveDef(this.wave + 1).spawns.length;
@@ -1520,12 +1520,13 @@ class Fight implements FightTest {
     if (e.run) e.run.leaked = true;
     const left = Math.max(0, Math.min(1, (e.hp + e.shield) / Math.max(1e-9, e.maxHp + e.maxShield)));
     const cost = Math.max(0.1, Math.round(e.edef.gate * (LEAK.floor + (1 - LEAK.floor) * left) * 10) / 10);
-    const lost = Math.min(this.gate, cost);
+    // FightOptions.noDefeat: the whole cost counts (the gate stays at 0 at worst) and the run goes on
+    const lost = this.noDefeat ? cost : Math.min(this.gate, cost);
     if (this.tm) this.tm.leak(e.id, e.arch, e.wave, Math.max(0, e.hp), e.shield, lost, this.time - e.bornAt, e.walk);
     this.gate = Math.max(0, Math.round((this.gate - lost) * 10) / 10);
     const ev = this.emit('leak', e.x, e.y);
     if (ev) { ev.enemy = e.id; ev.amount = lost; }
-    if (this.gate <= 0) {
+    if (this.gate <= 0 && !this.noDefeat) {
       this.over = true; this.canCall = false; this.nextWaveIn = Infinity;
       const g = this.emit('gameOver', BOARD_COLS / 2, BOARD_ROWS / 2);
       if (g) g.amount = this.wave;
@@ -1897,7 +1898,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     shot.crit = Math.min(CAPS.crit, (s.crit ?? 0) / 100 + live.crit);
     shot.critMult = (s.critMult ?? 2) + live.critMult;
     shot.armorIgnore = live.armorIgnore;
-    shot.speed = delivery === 'projectile' ? BULLET_SPEED : delivery === 'homing' ? units(s['missile.speed'] ?? 16) : 0;
+    shot.speed = delivery === 'projectile' ? PROJECTILES.bulletSpeed : delivery === 'homing' ? units(s['missile.speed'] ?? 16) : 0;
     shot.homing = delivery === 'homing';
     shot.lineage = lineage; shot.depth = depth;
     if (from) {
@@ -2027,7 +2028,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
       A.x = target ? target.x : shot.tx; A.y = target ? target.y : shot.ty;
       let flight = SHELL_FLIGHT;
       for (let k = 0; k < 2; k++) {
-        flight = SHELL_BASE + Math.hypot(A.x - ox, A.y - oy) / SHELL_SPEED;
+        flight = PROJECTILES.shellBase + Math.hypot(A.x - ox, A.y - oy) / PROJECTILES.shellSpeed;
         if (target && !shot.homing) this.lead(target, flight, A);
       }
       p.flight = flight;
@@ -2116,7 +2117,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
         p.alive = true; p.x0 = p.x = p.tx; p.y0 = p.y = p.ty; p.age = 0; p.t = 0; p.target = nt; p.targetId = nt.id;
         const A = this.aimPt;
         A.x = nt.x; A.y = nt.y;
-        for (let k = 0; k < 2; k++) { p.flight = SHELL_BASE + Math.hypot(A.x - p.x0, A.y - p.y0) / SHELL_SPEED; if (!shot.homing) this.lead(nt, p.flight, A); }
+        for (let k = 0; k < 2; k++) { p.flight = PROJECTILES.shellBase + Math.hypot(A.x - p.x0, A.y - p.y0) / PROJECTILES.shellSpeed; if (!shot.homing) this.lead(nt, p.flight, A); }
         p.tx = A.x; p.ty = A.y; p.lx = nt.x; p.ly = nt.y;
       }
     }
@@ -2138,7 +2139,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
       let diff = Math.atan2(tg.y - p.y, tg.x - p.x) - p.angle;
       while (diff > Math.PI) diff -= 2 * Math.PI;
       while (diff < -Math.PI) diff += 2 * Math.PI;
-      const turn = (MISSILE_TURN + p.age * MISSILE_TURN_GROWTH) * dt;
+      const turn = (PROJECTILES.missileTurn + p.age * PROJECTILES.missileTurnGrowth) * dt;
       p.angle += Math.max(-turn, Math.min(turn, diff));
     }
     // Before its first hit a shot aimed at an enemy can only hit that enemy. If it died, the shot flies on to
@@ -2725,7 +2726,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
         shot.target = lt && !(lt as En).hidden ? lt : null;
         const ox = L.x ?? t.x, oy = L.y ?? t.y;
         shot.tx = L.tx ?? (lt ? lt.x : ox); shot.ty = L.ty ?? (lt ? lt.y : oy);
-        shot.damage = L.damage; shot.speed = L.speed ?? BULLET_SPEED; shot.homing = !!L.homing;
+        shot.damage = L.damage; shot.speed = L.speed ?? PROJECTILES.bulletSpeed; shot.homing = !!L.homing;
         shot.pierce = L.pierce ?? 0; shot.pierceLoss = L.pierceLoss ?? 0; shot.retargets = L.retargets ?? 0; shot.reach = L.reach ?? 0;
         shot.carry = L.carry ?? 0; shot.carryOnHit = !!L.carryOnHit; shot.armorIgnore = L.armorIgnore ?? 0;
         shot.carryShare = L.carryShare ?? 1; shot.retargetBonus = L.retargetBonus ?? 0; shot.sweep = !!L.sweep;
@@ -3046,7 +3047,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     const H = new StateHasher();
     const S = this.stats;
     H.num(this.time).int(this.tick).int(this.wave).num(this.gold).num(this.gate).num(this.rng.state).int(this.nextId).int(this.seed)
-      .bool(this.over).bool(this.started).num(this.nextWaveIn).num(this.countdownFull).num(this.acc).bool(this.canCall).num(this.difficulty)
+      .bool(this.over).bool(this.started).num(this.nextWaveIn).num(this.countdownFull).bool(this.canCall).num(this.difficulty)
       .num(S.kills).num(S.leaked).num(S.goldEarned).num(S.dealt).num(S.dropped).bool(this.campaign.won).bool(this.campaign.endless)
       .int(this.dotT).int(this.rootSeq).int(this.groupSeq).int(this.evSeq);
     for (const k of Object.keys(S.droppedBy).sort()) H.str(k).num(S.droppedBy[k]);

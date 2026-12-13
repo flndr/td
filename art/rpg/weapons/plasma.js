@@ -246,24 +246,24 @@ function field() {
   L.add(R.zTube(rt, t0 + 0.06, t1, M.steel, 0, 0, 24));
   for (const z of [t0 + 0.085, t1 - 0.05]) { L.add(R.zRing(rt + 0.014, 0.026, z, M.dark, 0, 0, 24, 0.006)); L.add(rimBolts(rt + 0.014, z + 0.013, 10, 0)); }
   L.add(noSh(R.zRing(rt + 0.004, 0.012, t1 - 0.075, pl(3.4), 0, 0, 32, 0.002)));
-  // the bowl: a wide flared cup, octagonal outside, with a bolted rim and a glowing ring inside the lip
-  const rb = 0.2, b0 = t1 - 0.005, b1 = t1 + 0.1;
-  const cup = turned([[rt * 0.9, b0], [rt + 0.02, b0], [rb - 0.03, b1 - 0.03], [rb, b1 - 0.012], [rb - 0.008, b1], [rb - 0.03, b1], [rb - 0.04, b1 - 0.014], [rt * 0.8, b0 + 0.03], [0, b0 + 0.03]], M.plate2, 0, 0, 8);
+  // the bowl: a flared cup, octagonal outside, with a bolted rim and a glowing ring inside the lip
+  const rb = 0.165, b0 = t1 - 0.005, b1 = t1 + 0.07;
+  const cup = turned([[rt * 0.9, b0], [rt + 0.02, b0], [rb - 0.025, b1 - 0.025], [rb, b1 - 0.012], [rb - 0.008, b1], [rb - 0.028, b1], [rb - 0.036, b1 - 0.012], [rt * 0.8, b0 + 0.03], [0, b0 + 0.03]], M.plate2, 0, 0, 8);
   cup.rotation.z = Math.PI / 8; L.add(cup);
-  L.add(zPrism(rb + 0.012, b1 - 0.03, b1 - 0.006, 0, M.dark, 8, rb + 0.012, 0, 0.006));
-  L.add(rimBolts((rb + 0.012) * Math.cos(Math.PI / 8) + 0.001, b1 - 0.018, 8, 0, 0, 0.0058));
-  L.add(noSh(R.zRing(rb - 0.035, 0.008, b1 - 0.012, pl(4), 0, 0, 32, 0.002)));
-  // the sphere: a big glowing plasma ball with a hot core, held by four claws
-  const rs = 0.125, zs = b1 - 0.02;
-  L.add(noSh(K.sphere(rs, pl(2.6), 0, 0, zs, 28)));
-  L.add(noSh(K.sphere(rs * 0.6, hot(5.2), 0, rs * 0.12, zs + rs * 0.5, 20)));
-  // containment rings around the sphere: an equator band and a meridian hoop, dark steel with bright edges
-  { const eq = K.torus(rs + 0.006, 0.009, M.dark, 32); eq.position.set(0, 0, zs + 0.01); L.add(eq);
-    const mer = K.torus(rs + 0.012, 0.008, M.steelLight, 32); mer.rotation.y = Math.PI / 2; mer.position.set(0, 0, zs); L.add(mer); }
+  L.add(zPrism(rb + 0.012, b1 - 0.028, b1 - 0.006, 0, M.dark, 8, rb + 0.012, 0, 0.006));
+  L.add(rimBolts((rb + 0.012) * Math.cos(Math.PI / 8) + 0.001, b1 - 0.017, 8, 0, 0, 0.0058));
+  L.add(noSh(R.zRing(rb - 0.03, 0.008, b1 - 0.01, pl(4), 0, 0, 32, 0.002)));
+  // the sphere: a big plasma ball sitting high in the bowl, a hot core breaking out at its front, a lattice of
+  // three dark meridian hoops and an equator band (they show its roundness), held by four claws
+  const rs = 0.135, zs = b1 + 0.035;
+  L.add(noSh(K.sphere(rs, pl(2.2), 0, 0, zs, 32)));
+  L.add(noSh(K.sphere(rs * 0.55, hot(5.2), 0, rs * 0.1, zs + rs * 0.56, 20)));
+  for (let i = 0; i < 3; i++) { const h = K.torus(rs + 0.004, 0.0065, i ? M.dark : M.steelLight, 40); h.rotation.set(0, Math.PI / 2, 0); const w = K.group(h); w.rotation.z = i / 3 * Math.PI + Math.PI / 2; w.position.set(0, 0, zs); L.add(w); }
+  { const eq = K.torus(rs + 0.006, 0.009, M.dark, 40); eq.position.set(0, 0, zs); L.add(eq); }
   for (let i = 0; i < 4; i++) {
     const a = i / 4 * Math.PI * 2 + Math.PI / 4;
     const cx = Math.cos(a), cy = Math.sin(a);
-    const p0 = [cx * (rb - 0.02), cy * (rb - 0.02), b1 - 0.02], p1 = [cx * (rs + 0.02), cy * (rs + 0.02), zs + rs * 0.55], p2 = [cx * (rs * 0.62), cy * (rs * 0.62), zs + rs * 0.95];
+    const p0 = [cx * (rb - 0.02), cy * (rb - 0.02), b1 - 0.02], p1 = [cx * (rs + 0.018), cy * (rs + 0.018), zs + rs * 0.2], p2 = [cx * (rs * 0.78), cy * (rs * 0.78), zs + rs * 0.72];
     L.add(K.rod(p0, p1, 0.013, M.plate2, 8));
     L.add(K.rod(p1, p2, 0.01, M.steelLight, 8));
     L.add(K.at(K.sphere(0.016, M.dark, 0, 0, 0, 10), ...p1));

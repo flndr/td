@@ -66,6 +66,7 @@ and id, the later one is used and the other is named.
 | `--date` | the report's date (YYYY-MM-DD) | today |
 | `--against` | an earlier `report.json`: also writes `compare.html` and `compare.json` | none |
 | `--no-history` | do not write the summary to `balance/history/` | writes it |
+| `--summary` | also write `summary.html`, the owner's short page | no |
 
 ### `compare-configs`
 
@@ -80,6 +81,42 @@ by id with the configuration's id taken out of it, or from two bundles). Run the
 for each side first. Today, with no candidate results, it prints the two numbers that differ and
 `no benchmark has results for both configurations: run them with --config=production and --config=example-cheaper-towers`.
 It writes `compare-<baseline>-<candidate>.html` and `.json`.
+
+## The summary (`report --summary`)
+
+`bun scripts/balance.ts report --summary` also writes `summary.html`: the owner's page, one self-contained HTML
+document of about 0.6 MB (13 December 2026, from 47 results), read top to bottom on a phone. It shows one result
+per kind (on the report's configuration, the one with the most runs) and, in this order:
+
+1. **What was found**: up to eight headline sentences, each with its number, its provenance and the result and
+   table it comes from. Each is computed by a small pure function in `src/rpg/balance/report/summary.ts`
+   (`headlineGames`, `headlineClosest`, `headlineCounters`, `headlineForms`, `headlineKeystones`,
+   `headlineSynergy`, `headlineThreat`, `headlineGold`), never typed by hand; one whose table or columns are
+   missing is left out, and the kinds not given are named in one line.
+2. The guns against enemies and the elements against enemies as compact heat maps: the measured band in the cell
+   (its colour follows it), the target as a small `◎` mark, `✕` and a dashed frame where they disagree.
+3. Forms and keystones in their short form; the wave difficulty curve over the waves with boss waves marked; the
+   policies; the threat (the game's cost, the brief's hypothesis, the measurement with its range); the gold in hand
+   in one chart and the unlock waves; the support contributions and the synergy interactions.
+4. The serious and look findings (at most three per check in full, with three figures and four reproduction
+   commands each, each command with a Copy button), the notes as counts per check.
+5. What it cannot tell, and the command for the full report.
+
+No full cell table, per-seed figure or scenario definition is in it: those are "in the full report". The page
+starts `<!DOCTYPE html>`, carries a `<meta name="claude:search">` description right after its title, and loads
+nothing from another host. Charts draw `BenchTable.chart` columns when a table names them, else the guess above.
+
+## A large full report on a phone
+
+Tables of more than 20 rows, long bar charts and the findings of each check go into the page as JSON; the page's
+script builds them when they are opened or scrolled near (sorting and filtering build them first). Measured in
+headless Chromium on 13 December 2026 (47 results, 90,345 runs, three loads each):
+
+| | weight | elements at load | DOMContentLoaded (390 px / 1280 px) | first paint |
+| --- | --- | --- | --- | --- |
+| before | 26.7 MB | 462,094 | 2.6 to 2.9 s / 2.7 to 2.9 s | 0.12 to 0.26 s |
+| after | 9.1 MB | 50,758 | 0.76 to 0.79 s / 0.67 to 0.72 s | 0.12 to 0.16 s |
+| summary | 0.64 MB | 9,121 | 0.17 to 0.20 s / 0.14 to 0.21 s | about 0.2 s |
 
 ## The bundle (`report.json`, schema 1)
 
@@ -187,9 +224,9 @@ the mean, spread and run count the cells carry: `clearly-higher`, `clearly-lower
 that turned (met then, missed now) is named. Benchmarks on one side only, and findings new and gone (by FINDINGS'
 stable id), are listed. The page shades a clear change or a turned target and marks it `▲`, `▼` or `=`.
 
-The cells keep no per-seed values, so the paired comparison that the same seeds would allow cannot be made from a
-report: the verdicts are on the cautious side (a change STATS would call clear when paired may show here as "no
-clear difference"). The page and `compare.json` say so.
+Where both cells keep their per-seed values (`BenchCell.values`), the change is judged by STATS' `comparePaired`
+over the seeds both ran. Otherwise the verdict is unpaired and on the cautious side (a change STATS would call
+clear when paired may show here as "no clear difference"); the page and `compare.json` say so.
 
 ## History
 
@@ -218,9 +255,9 @@ EXAMPLE, numbers made up) for tests and for trying the page; `tests/balance_repo
 
 - It does not run anything: it reads results the benchmarks wrote. A missing kind is named, not made.
 - It does not judge what is good for the game; it never proposes a number.
-- It cannot compare paired seeds (the cells keep no per-seed values) and makes no correction for many comparisons
-  at once (the "what this report cannot tell" section counts the clear verdicts).
+- It compares paired seeds only where the cells keep their per-seed values, and makes no correction for many
+  comparisons at once (the "what this report cannot tell" section counts the clear verdicts).
 - The bench format names no main figure for a chart; the page chooses (the most complete measured column for bars,
   the most common named unit for curves) and keeps every column in the table.
-- The page is large: every cell of every table is in it (the real report of 29 benchmarks is about 8 MB, most of it
-  the element and tower matrices' full cell tables, folded). It opens in a phone's browser, slowly.
+- The full page is large (every cell of every table is in it, 9 MB for 47 results); the summary is the page to
+  read on a phone.

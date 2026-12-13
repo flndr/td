@@ -601,3 +601,102 @@ The owner's orders of the same hour, in work: the Balance Lab, the balance repor
 source and onto the landing page; Plasma added to the game (`concept/docs/next/PLASMA_BUILD.md`); and a rework of the
 in-fight tower interface (no points button in the corner, an indicator on each tower, points spent in the tower's
 own sheet, targeting and training rethought), first as proposals for the owner to try.
+
+## 2026-12-13: Plasma, the seventh gun; the workshop pages; the tower interface proposals
+
+**What the owner asked**, in one message after the Plasma preview: "Put the balance lab and the plasma review from
+artifact into our source code. Could we also add this to the landing page so you can reuse it later? While you are
+working on that, publish the current version of the game. Then add the plasma, and after that we might react on the
+balance lab findings." And, while that was in work, a rework of the tower interface in a fight, as proposals first
+(their words are quoted in `concept/docs/next/TOWER_UI.md`).
+
+**Standing rules that held.** No balance passes: Plasma's numbers went in as the proposal wrote them and nothing
+was tuned afterwards. The live site was not touched after the publish of `4779cfa`.
+
+### Plasma (brief: `concept/docs/next/PLASMA_BUILD.md`)
+
+Built by eight agents to the lead's brief: the gun, its twelve pairings in two halves, the screens, the effects and
+sounds, the art, the book, the balancing framework.
+
+- **The gun.** Id `plasma`; glow rose-pink `#ff3a8c`. A plain gun (240 damage, 1.6 shots a second, 2.5 times damage
+  to shields) and three forms: Plasma Lance (path `heavy`, keystone `lance`), Plasma Field (`containment`, `field`),
+  Plasma Storm (`flurry`, `storm`). New status **Disrupted**: a shield Plasma breaks cannot regrow for 2 s, bosses
+  included (`EnemyView.disrupted`, status bit `ST_DISRUPTED`). Its default targeting is Shielded, as the proposal has
+  it. Data `src/rpg/data/weapons/plasma.ts`, fight code `src/rpg/sim/mechanics/plasma/`, 48 tests in
+  `tests/rpg_sim_plasma.test.ts`.
+- **Pairings: 42 now** (7 x 6). Six with Plasma first (Rapid, Explosive, Homing, Piercing, Charged and Lock-on
+  Plasma) and six with Plasma second (Plasma Rounds, Shells, Missiles, Slugs, Bolts and Plasma Beam), each with its
+  lane of five and two synergies.
+- **Decisions the lead took** (the owner may overrule any): seven dock buttons in one row; the shield role shared
+  with the Arc, no Arc number changed; the strongest field of each tower counts on an enemy, from at most two towers;
+  "Lance" stands; Plasma's texts say "shot", never "bolt" or "overcharged"; the later candidate "Field" was renamed
+  "Barrier" because Plasma Field took the word.
+- **A lent field is never automatic.** The first design had every hit of a Plasma pairing leave a field, which would
+  have counted damage twice. Ruling: one helper, `lendField` in `src/rpg/sim/mechanics/plasma/shared.ts`, called only
+  by a pairing's own mechanic.
+- **Nothing else moved.** The reference outputs of the six older guns are identical line for line before and after.
+  Two things had to be fixed for that: the old bots took their second weapon from the list of all guns, so a seventh
+  gun changed their games (they now keep an explicit list of six, `BOT_WEAPONS` in `scripts/rpg-bots.ts`); and the
+  fight's state hash depended on the order in which tags were registered (it now hashes tag ids).
+
+### What the measurements say about Plasma (facts, not advice; nothing tuned)
+
+Every benchmark was rerun on the game with seven guns: 18 benchmarks, 129,335 runs, engine `b62be33338cc6cb5`.
+
+- **Full games:** 40 of 40 won. Lowest gate 54.3 (the swarm policy). Wave 70 stays the closest call (19.3 gate lost
+  on average).
+- **The owner's table**, now 364 cells: 123 meet the grade, 99 miss by one, 101 by two or more, 41 have no verdict.
+- **Plasma is weak on the proposal's numbers.** The plain gun at level 20 meets 2 of its 13 cells. The Plasma Lance
+  shows no clear gain over the plain gun in its intended situation and eliminates nothing in the shield and boss
+  situations. The plain gun and the Lance sit below comparable builds in every scenario compared. Plasma Field and
+  Plasma Storm clear crowds and columns and do nothing against armour, shields and bosses. A lone Plasma on its
+  default Shielded targeting killed 0 of 28 Sentinels (on First: 4). In a team, Disrupted's breaking hit landed on 13
+  of 800 Sentinels.
+- **Findings:** 149 (49 serious, 79 to look at, 21 notes); 30 mention Plasma, 10 of them serious.
+
+These wait for the owner's word ("after that we might react on the balance lab findings").
+
+### Open: the regression references
+
+`bun scripts/balance.ts regress` fails 3 of 66 scenarios and `stress` 2 of 11. Three of the five differ only in
+their end-state hash, all figures identical (the hash now covers tag ids). Two differ because the generalist policy
+now also plays Plasma (`rg-game-generalist`, `st-long-game`). Eleven new Plasma scenarios wait in
+`balance/scenarios/regress/plasma.json` (`PLASMA_PENDING` in `src/rpg/balance/regress/suite.ts`) without a
+reference. Remaking references was refused to the agent by the permission system, so the lead did not do it either
+and asked the owner. Until the owner says yes, `tests/balance_regress.test.ts` has one failing test, and the deploy
+workflow runs the tests: **no publish is possible before that.**
+
+### The workshop pages (in the source, not live)
+
+`scripts/site-assemble.ts --build` now also builds the Balance Lab to `lab/`, the latest balance summary to
+`lab/report/` (from the tracked snapshot `balance/published/summary.html`; refresh it with
+`bun scripts/balance.ts report --summary`, then `bun scripts/balance-publish.ts`), and the Plasma preview to
+`preview/plasma/` (source `src/site/preview/`, guide `concept/docs/PREVIEWS.md`). The landing page has a
+"Workshop" section and a menu group for them. The snapshot was remade from the seven-gun run.
+
+### The tower interface: three proposals, waiting for the owner's pick
+
+A designer agent measured today's fight screen (6 of a selected tower's 11 buttons are off screen; the mark for
+unspent points is a dot under 4 px wide; giving a tower its form takes 5 taps and a scroll with the fight stopped)
+and built three working mock-ups: A, the dock turns into the tower's card and the skills open above it; B, a tag
+at the tower; C, a full page for the tower. All three drop the corner points button and put a `+N` tab on each
+tower. Recommendation: A, with B's placing by tap. Notes: `concept/docs/next/TOWER_UI.md`; the page's source:
+`concept/docs/next/tower-ui/`. Four decisions are with the owner (direction; a one-tap "next step" button; whether
+the fight goes on while spending; placing at once with Undo). Nothing is built before the pick.
+
+### Checks
+
+The commit `615a86c` in a clean clone with its own install: typecheck clean; 2,505 tests pass, 4 skipped, 1 fails
+(the regression references, above); the site builds (59.3 MB with the three workshop pages); the reference outputs
+identical; in the game's test build the play, drag, zoom, element and enemy screen checks pass at 390 x 590 and
+360 x 520; the assembled site passes its check (landing page at three widths, the game placing a tower by touch,
+the book, the three workshop pages at 390 and 360 px, the removed pages answering "not found").
+
+### Where things are
+
+- Artifacts (private): "BFG – playable (early)" has Plasma; "BFG – balance report" and "BFG – Balance Lab" show the
+  seven-gun run; "BFG – Plasma gun preview"; "BFG – tower interface proposals".
+- Not tried on a real iPhone.
+- Seen and not resolved: Crowd targeting is not offered on Plasma though Field and Storm are area forms; the limit
+  of eight zones a tower drops some pairing fields; the Balance Lab opened as a file cannot start its worker (over
+  http it works).

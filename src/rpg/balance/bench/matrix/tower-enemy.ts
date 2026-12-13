@@ -10,11 +10,11 @@ import { OFFSPRING_IDS, type WeaponId } from '../../../contract';
 import { scenarioHash } from '../../scenario/validate';
 import type { BalanceScenario } from '../../scenario/types';
 import { BENCH_SCHEMA, type BenchCell, type BenchColumn, type BenchmarkResult, type BenchRow, type Repro } from '../types';
-import { cellFigures, firstRuns, optionsTag, r6, relative, reproOf, samplesByCell, scenarioFileOf, seal, type CellFigures } from './cells';
+import { cellFigures, firstRuns, relativeCell, optionsTag, relative, reproOf, samplesByCell, scenarioFileOf, seal, type CellFigures } from './cells';
 import { ENEMIES_13, GUNS, buildLabel, formKeys, isOffspring, plainKey, scenarioId, streamCount, streamScenario, variationTag, variations, waveForLevel } from './generate';
 import { MATRIX_BANDS, briefTarget, gradeMeets, ownerTarget, verdict, type MeasuredGrade } from './grade';
 import { panelOf, runPlan } from './run';
-import { MIN_REFERENCE, type MatrixCommon, type MatrixPlan, type PlannedRun, type RunSample, type VariationPanel } from './types';
+import { MIN_REFERENCE, type AssembleOptions, type MatrixCommon, type MatrixPlan, type PlannedRun, type RunSample, type VariationPanel } from './types';
 
 export const TOWER_ENEMY_KIND = 'matrix.tower-enemy';
 
@@ -106,7 +106,7 @@ export function planTowerEnemy(o: TowerEnemyOptions = {}): MatrixPlan<TowerEnemy
 const MARK = (m: boolean | null | undefined) => (m === true ? 'meets' : m === false ? 'misses' : 'no verdict');
 
 /** The benchmark from a plan and its samples (in plan order). */
-export function assembleTowerEnemy(plan: MatrixPlan<TowerEnemyCell>, samples: readonly RunSample[], o: { engine?: string; configHash?: string; scenarioFile?: string } = {}): BenchmarkResult {
+export function assembleTowerEnemy(plan: MatrixPlan<TowerEnemyCell>, samples: readonly RunSample[], o: AssembleOptions = {}): BenchmarkResult {
   const byCell = samplesByCell(plan, samples);
   const first = firstRuns(plan);
   const file = o.scenarioFile ?? scenarioFileOf(plan.kind, plan.id);
@@ -155,10 +155,9 @@ export function assembleTowerEnemy(plan: MatrixPlan<TowerEnemyCell>, samples: re
     const cells: Record<string, BenchCell> = {};
     for (const { c, i } of xs) {
       const v = verdicts[i], f = figs[i], rel = rels[i];
-      const low = rel.ratio.ok && f.share.low !== null ? r6(f.share.low / rel.ratio.reference) : null;
-      const high = rel.ratio.ok && f.share.high !== null ? r6(f.share.high / rel.ratio.reference) : null;
+      const rc = relativeCell(rel, f);
       cells[c.enemy] = {
-        value: rel.ratio.ok ? r6(rel.ratio.value) : null, n: f.seeds.length, low, high,
+        value: rc.value, n: rc.n, low: rc.low, high: rc.high, sd: rc.sd,
         ...(v.grade ? { band: v.grade } : {}), target: v.target?.grade ?? null, meets: joint[i].meets,
         note: v.target?.note ? `${joint[i].note}` : rel.ratio.ok ? v.note : rel.ratio.message,
         ...(reproIndex[i] >= 0 ? { repro: [reproIndex[i]] } : {}),
@@ -181,8 +180,9 @@ export function assembleTowerEnemy(plan: MatrixPlan<TowerEnemyCell>, samples: re
     { key: 'escaped', label: 'escaped', unit: 'bodies', provenance: 'measured', higherIsBetter: false, description: 'Bodies that reached the gate, mean per run.' },
     { key: 'escapedThreat', label: 'threat escaped', unit: 'threat', provenance: 'measured', higherIsBetter: false, description: 'Threat that reached the gate, mean per run.' },
     { key: 'clear', label: 'time to clear', unit: 's', provenance: 'measured', higherIsBetter: false, description: 'Seconds until the last body was gone, over the runs in which every body was eliminated; null when none was.' },
-    { key: 'sheetDps', label: 'sheet DPS', unit: 'dps', provenance: 'measured', description: 'The tower sheet\'s direct DPS (theoretical, the game\'s model: section 10.1), read from the fight.' },
+    { key: 'sheetDps', label: 'sheet DPS', unit: 'dps', provenance: 'game', description: 'The tower sheet\'s direct DPS (theoretical, the game\'s own model: section 10.1), read from the fight.' },
     { key: 'effectiveDps', label: 'effective DPS', unit: 'dps', provenance: 'measured', higherIsBetter: true, description: 'Effective damage over the seconds the tower stood, mean per run.' },
+    { key: 'lastingShare', label: 'lasting share', unit: '%', provenance: 'derived', description: 'Damage over time (causes dot and link, elements\' dot) plus zone damage (cause zone, elements\' zone) over the tower\'s effective damage, per seed over its runs (telemetry damage by cause).' },
     { key: 'relative', label: 'relative', unit: 'x', provenance: 'derived', higherIsBetter: true, description: 'Share over the median share of the comparable builds in this column (STATS relativeEffectiveness), or no ratio with the reason.' },
     { key: 'grade', label: 'grade', provenance: 'derived', description: 'The band of the relative effectiveness (BRIEF_BANDS, a hypothesis).' },
     { key: 'target', label: 'owner target', provenance: 'target', description: 'The owner\'s table of guns against enemies (gunTable(), BFG_ENEMY_SYSTEM_OWNER_SPEC.md 6.1).' },
@@ -193,19 +193,16 @@ export function assembleTowerEnemy(plan: MatrixPlan<TowerEnemyCell>, samples: re
   const longRows: BenchRow[] = shown.map(({ c, i }) => {
     const f = figs[i], v = verdicts[i], rel = rels[i];
     const bt = briefTarget(c.weapon, c.enemy);
-    const bodies = byCell[i].length ? r6(byCell[i].reduce((a, s) => a + s.bodies.introduced, 0) / byCell[i].length) : null;
     const repro = reproIndex[i] >= 0 ? { repro: [reproIndex[i]] } : {};
     return {
       key: `${c.row}|${c.enemy}`, label: `${c.label} against ${c.enemy}`, group: `level ${c.level} ${c.kind}`,
       cells: {
-        level: c.level, kind: c.kind, enemy: c.enemy, wave: c.wave, bodies,
-        effective: { value: f.effective, n: f.runs, ...repro }, overkill: f.overkill,
-        efficiency: f.efficiency === null ? { value: null, note: 'no ratio: no damage was attempted' } : f.efficiency,
-        share: { value: f.share.mean, n: f.seeds.length, low: f.share.low, high: f.share.high, sd: f.share.sd, note: `counted in ${f.share.basis}`, ...repro },
-        escaped: f.escaped, escapedThreat: f.escapedThreat,
-        clear: f.timeToClear === null ? { value: null, note: 'no run eliminated every body' } : { value: f.timeToClear, n: f.clearedRuns },
-        sheetDps: f.sheetDps, effectiveDps: f.effectiveDps,
-        relative: rel.ratio.ok ? { value: r6(rel.ratio.value), n: f.seeds.length, note: rel.classification?.note ?? '' } : { value: null, note: rel.ratio.message },
+        level: c.level, kind: c.kind, enemy: c.enemy, wave: c.wave, bodies: f.stat.bodies,
+        effective: { ...f.stat.effective, ...repro }, overkill: f.stat.overkill, efficiency: f.stat.efficiency,
+        share: { ...f.stat.share, ...repro },
+        escaped: f.stat.escaped, escapedThreat: f.stat.escapedThreat, clear: f.stat.clear,
+        sheetDps: f.stat.sheetDps, effectiveDps: f.stat.effectiveDps, lastingShare: f.stat.lastingShare,
+        relative: relativeCell(rel, f),
         grade: v.grade, target: v.target?.grade ?? null,
         meets: { value: joint[i].meets === null ? null : joint[i].meets ? 'yes' : 'no', meets: joint[i].meets, note: joint[i].note },
         brief: bt, briefMeets: bt && v.grade ? { value: gradeMeets(v.grade as MeasuredGrade, bt) ? 'yes' : 'no', meets: gradeMeets(v.grade as MeasuredGrade, bt) } : { value: null, meets: null, note: bt ? 'no grade' : 'not in the brief\'s table' },
@@ -234,7 +231,7 @@ export function assembleTowerEnemy(plan: MatrixPlan<TowerEnemyCell>, samples: re
 
   return seal({
     schema: BENCH_SCHEMA, kind: plan.kind, id: plan.id, title: plan.title, summary, command: plan.command,
-    engine: o.engine ?? '', config: { id: plan.configId, hash: o.configHash ?? '' }, seeds: plan.seeds, runs: plan.runs.length,
+    engine: o.engine ?? '', config: { id: plan.configId, hash: o.configHash ?? '', ...(o.configVersion !== undefined ? { version: o.configVersion } : {}) }, seeds: plan.seeds, runs: plan.runs.length,
     tables: [
       { id: 'grades', title: 'Grades against the owner\'s table', rowLabel: 'build', view: 'heatmap', columns: gradeColumns, rows: gradeRows,
         description: 'Each cell: the relative effectiveness (x) of the build\'s share of threat eliminated against the median of the comparable builds in the column, its band (grade), the owner\'s target grade and whether it meets it. It does not say which numbers to change.' },

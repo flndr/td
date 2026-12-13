@@ -58,7 +58,7 @@ export function makeBundle(input: BundleInput): ReportBundle {
   for (const r of results) {
     const k = `${r.config.id}\u0000${r.config.hash}`;
     const e = configCount.get(k);
-    if (e) e.n++; else configCount.set(k, { ref: { id: r.config.id, hash: r.config.hash }, n: 1 });
+    if (e) e.n++; else configCount.set(k, { ref: { id: r.config.id, hash: r.config.hash, ...(typeof r.config.version === 'number' ? { version: r.config.version } : {}) }, n: 1 });
   }
   const configs = [...configCount.values()].map((x) => x.ref);
   let config: ConfigRef | null = null;
@@ -257,7 +257,7 @@ export function readFindings(v: unknown): Omit<NonNullable<ReportBundle['finding
     list,
     ...(typeof r.hash === 'string' ? { hash: r.hash } : {}),
     skipped: Array.isArray(r.rulesSkipped) ? r.rulesSkipped.map((x) => ({ rule: x.rule, title: x.title, reason: x.reason })) : [],
-    luck: Array.isArray(r.rulesRan) ? r.rulesRan.filter((x) => x.luck && x.fired > 0).map((x) => `${x.title}: ${x.luck!.text}`) : [],
+    rules: Array.isArray(r.rulesRan) ? r.rulesRan.map((x) => ({ rule: x.rule, title: x.title, section: x.section, side: x.side, checked: x.checked, fired: x.fired, luck: x.luck ? x.luck.text : null, note: x.note ?? null })) : [],
     gone: r.comparison && Array.isArray(r.comparison.gone) ? r.comparison.gone.map(normaliseFinding) : [],
   };
 }

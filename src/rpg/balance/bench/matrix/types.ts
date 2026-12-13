@@ -70,7 +70,9 @@ export interface RunSample {
     elementEffective: number;
   };
   /** The fight's damage categories (TELEMETRY.md), effective damage of each. */
-  categories: { direct: number; overTime: number; area: number; chain: number; triggered: number; percentHealth: number; secondary: number };
+  categories: { direct: number; overTime: number; area: number; chain: number; triggered: number; percentHealth: number; secondary: number;
+    /** Damage over time (causes dot and link, elements' dot) plus zone damage (cause zone, elements' zone). */
+    lasting: number };
   /** The element section of the telemetry for the tower's element (null without one, or when it did nothing). */
   element: {
     id: string; applications: number; statusOn: number; statusSeconds: number; thresholds: number;
@@ -124,3 +126,12 @@ export interface MatrixCommon {
 /** The smallest median a relative effectiveness accepts as a reference (a share of threat eliminated): below it
  *  STATS refuses the ratio ("no ratio: the reference is at or below 0.05"). */
 export const MIN_REFERENCE = 0.05;
+
+/** What an assembly needs besides the plan and the samples (all optional; the command passes them). */
+export interface AssembleOptions {
+  engine?: string;
+  configHash?: string;
+  /** The configuration file's own version (BenchmarkResult.config.version). */
+  configVersion?: number;
+  scenarioFile?: string;
+}

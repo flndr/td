@@ -47,6 +47,7 @@ export function sampleOf(r: RunResult): RunSample {
     categories: {
       direct: c.direct.effective, overTime: c.overTime.effective, area: c.area.effective, chain: c.chain.effective,
       triggered: c.triggeredElemental.effective, percentHealth: c.percentHealth.effective, secondary: c.secondary.effective,
+      lasting: c.overTime.effective + (t.damage.byCause.zone?.effective ?? 0) + sum(Object.keys(t.elements).sort().map((k) => t.elements[k].damageBy.zone.effective)),
     },
     element: el && elId ? {
       id: elId, applications: el.applications, statusOn: el.status.on, statusSeconds: el.status.enemySeconds, thresholds: el.thresholds,

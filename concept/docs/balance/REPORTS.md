@@ -141,6 +141,7 @@ and (folded) the command that made it and the commands that run its numbers agai
 | `△` derived | computed from measured numbers (a ratio, a share, a band, a verdict) |
 | `◎` target | what the design hopes for; in a heat map it sits on its own line under the measurement; italics in tables |
 | `◇` hypothesis | a starting guess from the owner's brief; italics |
+| `□` game | the game's own number today (a threat cost, a price, a limit, read from its data): neither measured nor a target |
 | `✓` and `✕` | the measurement meets, or does not meet, the target beside it; a heat cell that misses also has a dashed frame |
 | `12.1 to 14.0` | the small line under a value: its confidence interval |
 
@@ -161,8 +162,20 @@ Every column heading carries its provenance chip (a heat map whose columns all s
 - `table`: a sortable table. Tables of more than 60 rows start folded.
 
 Click a heading to sort (again for the other way); type in a filter box to keep matching rows; hover or tab to a
-cell for everything about it (runs, spread, band, target, STATS' verdict, note). The findings can be filtered by
-severity and by text.
+cell for everything about it (runs, spread, band, target, STATS' verdict, note).
+
+**Findings** come grouped by FINDINGS' severity: every serious and look finding in full; the notes (mostly one-seed
+cells marked "run more seeds", source differences and limits) folded by check, each fold with its count. A finding
+shows its figures (each with its provenance and interval), subject, configuration (with its version when given),
+scenario, baseline, seeds, check and section, why it has its severity, how sure it is, where it was read, and its
+reproduction commands as selectable text with a Copy button. Below: every check that ran (comparisons made, how
+many fired, and how many flags luck alone would give, its note), the checks that could not run and why, and
+findings gone since FINDINGS' own earlier report. Filter by severity and by text.
+
+**Regression checks** (`regress.balance`, `regress.stress`, from `bun scripts/balance.ts regress` and `stress`)
+open with the counts of their scenarios' status and of their figures' verdicts (fail, warn, changed, pass), then
+REGRESS' tables; the stress table sits in "Performance". A benchmark's configuration version is shown beside its
+id when the result gives one.
 
 ## Comparisons
 

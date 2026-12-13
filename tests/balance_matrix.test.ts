@@ -10,7 +10,7 @@ import { gunTable } from '../src/rpg/balance/targets';
 import { validateScenario } from '../src/rpg/balance/scenario/validate';
 import type { BenchCell, BenchmarkResult } from '../src/rpg/balance/bench/types';
 
-const tiny = { levels: [20], kinds: ['plain' as const], enemies: ['swarm', 'bulwark'], lanes: ['straight' as const], densities: [4], seeds: [1] };
+const tiny = { levels: [20], kinds: ['plain' as const], enemies: ['swarm', 'bulwark'], lanes: ['straight' as const], densities: [4], seeds: [1, 2, 3] };
 const cell = (b: BenchmarkResult, row: string, col: string): BenchCell => {
   const r = b.tables.find((t) => t.id === 'grades')!.rows.find((x) => x.key === row)!;
   return r.cells[col] as BenchCell;
@@ -48,12 +48,12 @@ describe('matrix.tower-enemy', () => {
   const first = assembleTowerEnemy(plan, runPlan(plan));
 
   test('a tiny matrix is reproducible: same seeds, same hash', () => {
-    expect(plan.runs.length).toBe(12);
+    expect(plan.runs.length).toBe(36);
     const again = assembleTowerEnemy(plan, runPlan(plan));
     expect(again.hash).toBe(first.hash);
     expect(again.repro[0].resultHash).toBe(first.repro[0].resultHash);
     expect(first.kind).toBe('matrix.tower-enemy');
-    expect(first.runs).toBe(12);
+    expect(first.runs).toBe(36);
   });
 
   test('a known strong pair beats a known weak pair in the game as it is', () => {
@@ -83,6 +83,21 @@ describe('matrix.tower-enemy', () => {
     const v = first.tables.find((t) => t.id === 'verdicts')!.rows[0].cells;
     expect(Number(v.meets) + Number(v.misses) + Number(v.noVerdict)).toBe(Number(v.cells));
     expect(JSON.stringify(first)).not.toMatch(/Infinity|NaN/);
+    expect(cols.find((c) => c.key === 'lastingShare')!.provenance).toBe('derived');
+    expect(cols.find((c) => c.key === 'sheetDps')!.provenance).toBe('game');
+  });
+
+  test('every measured or derived figure carries its spread over the seeds (STATS)', () => {
+    const t = first.tables.find((x) => x.id === 'cells')!;
+    for (const key of ['share', 'effective', 'overkill', 'efficiency', 'escaped', 'effectiveDps', 'lastingShare', 'relative']) {
+      for (const r of t.rows) {
+        const c = r.cells[key] as BenchCell;
+        expect(c && typeof c === 'object').toBe(true);
+        for (const k of ['n', 'low', 'high', 'sd']) expect(k in c).toBe(true);
+      }
+    }
+    const s = t.rows.map((r) => r.cells.share as BenchCell).find((c) => c.sd !== 0)!;
+    expect(s.n).toBe(3);
   });
 });
 
@@ -91,7 +106,7 @@ describe('zero references are refused', () => {
     resultHash: 'x', scenarioHash: 'y', seed: 1, stoppedBy: 'cleared', time: 10,
     threat: { introduced: 10, eliminated, escaped: 10 - eliminated, remaining: 0 }, bodies: { introduced: 10, eliminated, escaped: 10 - eliminated, remaining: 0 }, gateLost: 0,
     tower: { raw: 0, effective: 0, health: 0, shield: 0, overkill: 0, armour: 0, protected: 0, kills: 0, attacks: 0, successful: 0, acquired: 0, switched: 0, firing: 0, noTarget: 0, seconds: 1, missedDamage: 0, sheetDps: 0, threatEliminated: 0, elementEffective: 0 },
-    categories: { direct: 0, overTime: 0, area: 0, chain: 0, triggered: 0, percentHealth: 0, secondary: 0 },
+    categories: { direct: 0, overTime: 0, area: 0, chain: 0, triggered: 0, percentHealth: 0, secondary: 0, lasting: 0 },
     element: null, enemies: { slowTiles: 0, stunTiles: 0, healed: 0, regen: 0, shieldRegained: 0 }, grouping: null,
   });
   test('a median of comparables at zero or below the minimum gives no ratio, no grade and no verdict', () => {
@@ -122,7 +137,8 @@ describe('matrix.element-enemy and matrix.formation', () => {
     expect(rows.map((r) => r.cells.variant)).toEqual(['none', 'root']);
     const el = rows[1].cells;
     expect(el.element).toBe('corrosion');
-    expect(typeof el.statusSeconds).toBe('number');
+    expect(typeof (el.statusSeconds as BenchCell).value).toBe('number');
+    expect((el.lastingShare as BenchCell).n).toBe(1);
     expect((el.shareAdded as BenchCell).verdict).toBe('too-few-samples');
     expect(b.tables.find((t) => t.id === 'effects')!.columns.find((c) => c.key === 'expected')!.provenance).toBe('hypothesis');
   });
@@ -132,9 +148,12 @@ describe('matrix.element-enemy and matrix.formation', () => {
     expect(b.runs).toBe(3);
     const rows = b.tables.find((t) => t.id === 'cells')!.rows;
     for (const r of rows) {
-      expect(typeof r.cells.areaShare === 'number' || r.cells.areaShare === null).toBe(true);
-      expect(r.cells.grouping).not.toBeUndefined();
+      const area = r.cells.areaShare as BenchCell;
+      expect(typeof area.value === 'number' || area.value === null).toBe(true);
+      expect((r.cells.grouping as BenchCell).value).not.toBeNull();   // full detail: the telemetry samples grouping
     }
     expect(b.repro[0].command).toContain('simulate balance/out/bench/matrix.formation/');
+    const sp = b.tables.find((t) => t.id === 'spacing')!;
+    expect(sp.columns.map((c) => c.key)).toEqual(['dense', 'realistic']);
   });
 });

@@ -29,6 +29,9 @@ const nextId = (p: string) => `${p}${++uid}`;
 /** JSON inside a script element: `<` written as < so no text can close the element. */
 const scriptJson = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, (c) => (c === '\u2028' ? '\\u2028' : '\\u2029'));
 
+/** A command line a person can select and copy (the button copies it where the browser allows). */
+const cmdBlock = (c: string) => `<div class="cmd"><pre>${esc(c)}</pre><button type="button" class="copy" aria-label="Copy the command">Copy</button></div>`;
+
 /* ---------------- the sections ---------------- */
 
 export interface SectionSpec { id: string; title: string; kinds: string[]; intro: string }
@@ -313,11 +316,11 @@ function tableBlock(r: BenchmarkResult, t: BenchTable): string {
 
 function resultBlock(r: BenchmarkResult): string {
   const seeds = r.seeds.length > 6 ? `${r.seeds.length} seeds (${r.seeds[0]} to ${r.seeds[r.seeds.length - 1]})` : `seed${r.seeds.length === 1 ? '' : 's'} ${r.seeds.join(', ')}`;
-  const meta = `<p class="meta"><code>${esc(r.kind)}</code> · <code>${esc(r.id)}</code> · configuration <code>${esc(r.config.id)}</code> (${esc(r.config.hash)}) · engine <code>${esc(r.engine || 'not given')}</code> · ${esc(seeds)} · ${r.runs} runs · result ${esc(r.hash)}</p>`;
+  const meta = `<p class="meta"><code>${esc(r.kind)}</code> · <code>${esc(r.id)}</code> · configuration <code>${esc(r.config.id)}</code>${typeof r.config.version === 'number' ? ` version ${r.config.version}` : ''} (${esc(r.config.hash)}) · engine <code>${esc(r.engine || 'not given')}</code> · ${esc(seeds)} · ${r.runs} runs · result ${esc(r.hash)}</p>`;
   const notes = r.notes.length ? `<p class="notes"><b>Limits of this benchmark:</b></p><ul class="tight notes">${r.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : '';
   const shown = r.repro.slice(0, 12);
-  const repro = `<details class="repro"><summary>How to make this again (${r.repro.length} reproduction command${r.repro.length === 1 ? '' : 's'})</summary><p class="notes">The whole benchmark:</p><pre>${esc(r.command)}</pre>${shown.map((x) => `<pre>${esc(x.command)}</pre>`).join('')}${r.repro.length > shown.length ? `<p class="notes">${r.repro.length - shown.length} more are in the JSON bundle.</p>` : ''}</details>`;
-  return `<article class="res" id="r-${esc(r.kind)}-${esc(r.id)}"><h3>${esc(r.title)}</h3>${meta}<p class="sum">${esc(r.summary)}</p>${r.tables.map((t) => tableBlock(r, t)).join('')}${notes}${repro}</article>`;
+  const repro = `<details class="repro"><summary>How to make this again (${r.repro.length} reproduction command${r.repro.length === 1 ? '' : 's'})</summary><p class="notes">The whole benchmark:</p>${cmdBlock(r.command)}${shown.map((x) => cmdBlock(x.command)).join('')}${r.repro.length > shown.length ? `<p class="notes">${r.repro.length - shown.length} more are in the JSON bundle.</p>` : ''}</details>`;
+  return `<article class="res" id="r-${esc(r.kind)}-${esc(r.id)}"><h3>${esc(r.title)}</h3>${meta}<p class="sum">${esc(r.summary)}</p>${r.kind.startsWith('regress.') ? regressCounts(r) : ''}${r.tables.map((t) => tableBlock(r, t)).join('')}${notes}${repro}</article>`;
 }
 
 /* ---------------- findings ---------------- */
@@ -336,7 +339,7 @@ function findingBlock(f: ReportFinding): string {
   if (f.confidence) fields.push(['how sure', f.confidence]);
   if (f.source) fields.push(['read from', f.source]);
   const figs = f.figures.length ? `<ul class="tight">${f.figures.map((x) => `<li>${esc(x.label)}: <b>${esc(x.value)}</b>${x.provenance ? ` ${pvChip(x.provenance)}` : ''}${x.detail ? ` <span class="notes">${esc(x.detail)}</span>` : ''}</li>`).join('')}</ul>` : '';
-  const cmds = f.commands.length ? `<p class="notes">To reproduce:</p>${f.commands.map((c) => `<pre>${esc(c)}</pre>`).join('')}` : '<p class="notes">No reproduction command was given with this finding.</p>';
+  const cmds = f.commands.length ? `<p class="notes">To reproduce:</p>${f.commands.map(cmdBlock).join('')}` : '<p class="notes">No reproduction command was given with this finding.</p>';
   return `<div class="finding" data-severity="${esc(f.severity)}" data-row="${esc(`${f.title} ${f.text} ${f.rule ?? ''} ${f.subject ?? ''} ${f.scenario ?? ''} ${f.source ?? ''} ${f.side ?? ''} ${f.id}`)}">${sevBadge(f.severity)} <code class="meta">${esc(f.id)}</code><h4>${esc(f.title)}</h4>${f.text && f.text !== f.title ? `<p>${esc(f.text)}</p>` : ''}${figs}${fields.length ? `<dl>${fields.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : ''}${cmds}</div>`;
 }
 
@@ -344,20 +347,61 @@ const SIDE_TEXT: Record<string, string> = {
   strong: 'potentially overpowered (18.1)', weak: 'potentially underpowered (18.2)', target: 'a target the measurement misses', fact: 'a fact for the owner, not a defect',
 };
 
+const SEV_TEXT: Record<string, string> = {
+  serious: 'clear and large, and not one cell\'s luck', look: 'a clear measured difference against a target or a band', note: 'a fact for the owner, or a weak signal (often one seed: run more seeds)',
+};
+
 function findingsSection(b: ReportBundle): string {
   if (!b.findings) return '<p class="missingline">Not in this report: no findings file was given (FINDINGS writes balance/out/findings.json with <code>bun scripts/balance.ts findings</code>).</p>';
   const F = b.findings;
   const list = [...F.list].sort((x, y) => severityRank(x.severity) - severityRank(y.severity) || (x.id < y.id ? -1 : 1));
-  const extra: string[] = [];
-  extra.push(`<p class="meta">From ${esc(F.source ?? 'the findings report')}${F.hash ? ` (hash ${esc(F.hash)})` : ''}. Severity words are FINDINGS': serious (clear and large), look (a clear measured difference), note (a fact or a weak signal).</p>`);
-  if (F.luck.length) extra.push(`<div class="warnbox"><b>Luck:</b> some checks made many comparisons at once.<ul class="tight">${F.luck.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>`);
-  if (F.skipped.length) extra.push(`<details class="repro"><summary>${F.skipped.length} check${F.skipped.length === 1 ? '' : 's'} could not run (their input is missing)</summary><ul class="tight notes">${F.skipped.map((x) => `<li>${esc(x.title)} <code>${esc(x.rule)}</code>: ${esc(x.reason)}</li>`).join('')}</ul></details>`);
-  if (F.gone.length) extra.push(`<details class="repro"><summary>${F.gone.length} finding${F.gone.length === 1 ? '' : 's'} gone since FINDINGS' earlier report</summary>${F.gone.map(findingBlock).join('')}</details>`);
-  if (!list.length) return `${extra.join('')}<p class="missingline">The findings file lists no finding.</p>`;
-  const id = nextId('f');
-  const counts = findingCounts(list);
-  const ctl = `<div class="ctl"><span>Show:</span>${counts.map(([s, n]) => `<label><input type="checkbox" checked data-sev="${esc(s)}"> ${sevBadge(s)} ${n}</label>`).join('')}<label>Filter <input type="search" data-filter-for="${id}" placeholder="type to filter" aria-label="Filter findings"></label><span id="${id}-n" aria-live="polite">${list.length} findings</span></div>`;
-  return `${extra.join('')}${ctl}<div id="${id}">${list.map(findingBlock).join('')}</div>`;
+  const ruleTitle = new Map(F.rules.map((r) => [r.rule, r.title]));
+  const parts: string[] = [];
+  parts.push(`<p class="meta">From ${esc(F.source ?? 'the findings report')}${F.hash ? ` (hash ${esc(F.hash)})` : ''}. Severity words are FINDINGS': ${['serious', 'look', 'note'].map((x) => `${sevBadge(x)} ${esc(SEV_TEXT[x])}`).join('; ')}.</p>`);
+  if (!list.length) parts.push('<p class="missingline">The findings file lists no finding.</p>');
+  else {
+    const id = nextId('f');
+    const counts = findingCounts(list);
+    parts.push(`<div class="ctl"><span>Show:</span>${counts.map(([s, n]) => `<label><input type="checkbox" checked data-sev="${esc(s)}"> ${sevBadge(s, n)}</label>`).join('')}<label>Filter <input type="search" data-filter-for="${id}" placeholder="type to filter" aria-label="Filter findings"></label><span id="${id}-n" aria-live="polite">${list.length} findings</span></div>`);
+    const groups: string[] = [];
+    for (const [sev, n] of counts) {
+      const fs = list.filter((f) => f.severity === sev);
+      if (sev !== 'note') { groups.push(`<h3>${sevBadge(sev)} ${n} finding${n === 1 ? '' : 's'}</h3>${fs.map(findingBlock).join('')}`); continue; }
+      // Notes are many (one-seed cells, facts): grouped by check, each group folded with its count.
+      const byRule = new Map<string, ReportFinding[]>();
+      for (const f of fs) { const k = f.rule ?? 'other'; byRule.set(k, [...(byRule.get(k) ?? []), f]); }
+      const rules = [...byRule].sort((x, y) => y[1].length - x[1].length || (x[0] < y[0] ? -1 : 1));
+      groups.push(`<h3>${sevBadge(sev)} ${n} note${n === 1 ? '' : 's'}, by check</h3>${rules.map(([rule, xs]) => `<details class="fgroup" data-row="${esc(`${rule} ${ruleTitle.get(rule) ?? ''} ${xs.map((f) => `${f.title} ${f.subject ?? ''}`).join(' ')}`)}"><summary><b>${xs.length}</b> ${esc(ruleTitle.get(rule) ?? rule)} <code class="meta">${esc(rule)}</code></summary>${xs.map(findingBlock).join('')}</details>`).join('')}`);
+    }
+    parts.push(`<div id="${id}">${groups.join('')}</div>`);
+  }
+  if (F.rules.length) {
+    const rows = F.rules.map((r) => `<tr data-row="${esc(`${r.rule} ${r.title}`)}"><td class="t">${esc(r.title)}<span class="grp">${esc(r.rule)}, section ${esc(r.section)}</span></td><td data-v="${r.checked}">${r.checked}</td><td data-v="${r.fired}">${r.fired}</td><td class="t">${esc(r.luck ?? 'no statistical comparison')}</td><td class="t">${esc(r.note ?? '')}</td></tr>`).join('');
+    const th = (l: string, cls = '') => `<th scope="col" class="${cls}"><button type="button" class="sort">${esc(l)}<span class="arrow" aria-hidden="true"></span></button></th>`;
+    parts.push(`<details class="repro"><summary>The ${F.rules.length} checks that ran: how many comparisons each made, how many fired, and how many flags luck alone would give</summary><div class="scroll"><table class="g" id="${nextId('r')}"><thead><tr>${th('check', 't')}${th('compared')}${th('fired')}${th('luck alone', 't')}${th('note', 't')}</tr></thead><tbody>${rows}</tbody></table></div></details>`);
+  }
+  if (F.skipped.length) parts.push(`<details class="repro"><summary>${F.skipped.length} check${F.skipped.length === 1 ? '' : 's'} could not run (their input is missing)</summary><ul class="tight notes">${F.skipped.map((x) => `<li>${esc(x.title)} <code>${esc(x.rule)}</code>: ${esc(x.reason)}</li>`).join('')}</ul></details>`);
+  if (F.gone.length) parts.push(`<details class="repro"><summary>${F.gone.length} finding${F.gone.length === 1 ? '' : 's'} gone since FINDINGS' earlier report</summary>${F.gone.map(findingBlock).join('')}</details>`);
+  return parts.join('');
+}
+
+/** Pass, warn, fail (and other status words) of a regression result: scenarios (its `status` columns) and figures
+ *  (its `verdict` columns), counted. */
+function regressCounts(r: BenchmarkResult): string {
+  const order = ['fail', 'warn', 'changed', 'pass'];
+  const glyph: Record<string, string> = { fail: '✕', warn: '▲', changed: '≠', pass: '✓' };
+  const line = (label: string, key: string) => {
+    const m = new Map<string, number>();
+    for (const t of r.tables) for (const row of t.rows) {
+      if (!t.columns.some((c) => c.key === key)) continue;
+      const v = cellOf(row.cells[key]).value;
+      if (typeof v === 'string' && v) m.set(v, (m.get(v) ?? 0) + 1);
+    }
+    if (!m.size) return '';
+    const items = [...m].sort((a, b) => (order.indexOf(a[0]) + 1 || 9) - (order.indexOf(b[0]) + 1 || 9));
+    return `<p class="regress"><b>${label}:</b> ${items.map(([k, n]) => `<span class="sev"><i aria-hidden="true">${glyph[k] ?? '○'}</i>${n} ${esc(k)}</span>`).join(' ')}</p>`;
+  };
+  return line('Scenarios', 'status') + line('Figures checked', 'verdict');
 }
 
 /* ---------------- summary, legend, limits ---------------- */
@@ -372,7 +416,7 @@ function summarySection(b: ReportBundle): string {
     tile('Benchmarks', String(b.results.length), `${b.results.reduce((a, r) => a + r.tables.length, 0)} tables`),
     tile('Runs of the game\'s fight', b.runs.toLocaleString('en-GB'), 'measured'),
     tile('Findings', b.findings ? String(b.findings.list.length) : 'none given', f.map(([s, n]) => sevBadge(s, n)).join(' ')),
-    tile('Configuration', esc(b.config?.id ?? 'none'), b.config ? `hash ${esc(b.config.hash)}` : '', (b.config?.id.length ?? 0) > 14),
+    tile('Configuration', esc(b.config?.id ?? 'none'), b.config ? `${typeof b.config.version === 'number' ? `version ${b.config.version}, ` : ''}hash ${esc(b.config.hash)}` : '', (b.config?.id.length ?? 0) > 14),
     tile('Engine', esc(b.engines.length === 1 ? b.engines[0] || 'not given' : b.engines.length ? `${b.engines.length} different` : 'none'), 'hash of src/rpg/{sim,data,model}', true),
   ].join('');
   const warn: string[] = [];
@@ -382,7 +426,7 @@ function summarySection(b: ReportBundle): string {
   const order = (k: string) => { const i = SECTIONS.findIndex((x) => x.kinds.includes(k)); return i < 0 ? SECTIONS.length : i; };
   const sorted = [...b.results].sort((x, y) => order(x.kind) - order(y.kind));
   const list = b.results.length
-    ? `<ul class="tight">${sorted.map((r) => `<li><a href="#r-${esc(r.kind)}-${esc(r.id)}">${esc(r.title)}</a> <span class="meta">(${esc(r.kind)}, ${r.runs} runs, ${r.seeds.length} seed${r.seeds.length === 1 ? '' : 's'})</span></li>`).join('')}</ul>`
+    ? `<ul class="tight">${sorted.map((r) => `<li><a href="#r-${esc(r.kind)}-${esc(r.id)}">${esc(r.title)}</a> <span class="meta">(${esc(r.kind)} <code>${esc(r.id)}</code>, ${r.runs} runs, ${r.seeds.length} seed${r.seeds.length === 1 ? '' : 's'})</span></li>`).join('')}</ul>`
     : '<p class="missingline">No benchmark result was given.</p>';
   const made = `<p class="meta">Made ${b.meta.date ? `on ${esc(b.meta.date)} ` : ''}by <code>${esc(b.meta.command || 'renderReport')}</code> · bundle ${esc(b.hash)} · report format ${b.schema}, benchmark format ${b.benchSchema}</p>`;
   return `<div class="tiles">${tiles}</div>${warn.map((w) => `<div class="warnbox">${w}</div>`).join('')}<p><b>What was run</b></p>${list}${made}`;

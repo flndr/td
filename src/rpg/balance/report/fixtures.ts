@@ -124,8 +124,8 @@ export function exampleResults(): BenchmarkResult[] {
   simpleTable('unlocks', 'Wave at which each unlock was reached', 'unlock', 'table', [col('wave', 'Wave reached', 'measured', 'waves'), col('target', 'Intended', 'target', 'waves')],
     [['second', 'Second weapon (level 8)', { wave: m(6, 0.5), target: 6 }], ['form', 'Form (level 12)', { wave: { ...m(11, 1), target: 9, meets: false }, target: 9 }], ['element', 'Element (level 14)', { wave: m(13, 1), target: 12 }]])]));
   out.push(result('regress.balance', 'regress-quick', 'Regression scenarios against their baselines', [simpleTable('checks', 'Stored baselines against today', 'scenario', 'table',
-    [col('baseline', 'Baseline', 'measured', 'threat'), col('now', 'Now', 'measured', 'threat'), col('check', 'Check', 'derived')],
-    [['gunner-vs-grunt', 'gunner-vs-grunt', { baseline: 1, now: 1, check: 'pass' }], ['wave-15-vs-defence', 'wave-15-vs-defence', { baseline: 54.2, now: 53.1, check: 'warn' }]])]));
+    [col('baseline', 'Baseline', 'measured', 'threat'), col('now', 'Now', 'measured', 'threat'), col('verdict', 'Verdict', 'derived')],
+    [['gunner-vs-grunt', 'gunner-vs-grunt', { baseline: 1, now: 1, verdict: 'pass' }], ['wave-15-vs-defence', 'wave-15-vs-defence', { baseline: 54.2, now: 53.1, verdict: 'warn' }]])]));
   out.push(result('regress.stress', 'stress-quick', 'Stress and performance', [simpleTable('perf', 'Time per tick under load', 'scenario', 'bars',
     [col('msTick', 'Time per tick', 'measured', 'ms'), col('peak', 'Peak enemies', 'measured')],
     [['late-swarm', 'late-game swarm', { msTick: m(0.09, 0.01), peak: 400 }], ['towers40', 'forty towers', { msTick: m(0.05, 0.004), peak: 120 }]])]));

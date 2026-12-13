@@ -14,7 +14,8 @@ export const REPORT_SCHEMA = 1;
 export const REPORT_FORMAT = 'bfg-balance-report';
 
 /** A configuration as reports name it. */
-export interface ConfigRef { id: string; hash: string }
+/** A configuration as reports name it; `version` is the configuration file's own version, when the result gave it. */
+export interface ConfigRef { id: string; hash: string; version?: number }
 
 /** One finding as a report shows it: FINDINGS' finding read into the fields of the owner's brief 18.3 (configuration,
  *  scenario, baseline, observed figures, version, seed, severity, reproduction). The bundle keeps FINDINGS' own
@@ -78,11 +79,13 @@ export interface ReportBundle {
   /** FINDINGS' report, unchanged (`raw`), and the normalised list. null when no findings were given. */
   findings: {
     raw: unknown; list: ReportFinding[]; source: string | null;
-    /** FINDINGS' report hash, the rules that could not run (and why), the luck notes of rules that made many
+    /** FINDINGS' report hash, the rules that ran (what they compared, how many fired, how many flags luck alone
+     *  would give, their note), the rules that could not run (and why), and findings gone since FINDINGS' own earlier
+     *  report, when its report has them. Older wording: the luck notes of rules that made many
      *  comparisons, and findings gone since FINDINGS' own earlier report, when its report has them. */
     hash?: string;
     skipped: { rule: string; title: string; reason: string }[];
-    luck: string[];
+    rules: { rule: string; title: string; section: string; side: string; checked: number; fired: number; luck: string | null; note: string | null }[];
     gone: ReportFinding[];
   } | null;
   /** Every scenario named by the results: its hash, the results that used it, its definition when a result

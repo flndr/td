@@ -7,8 +7,11 @@ full-game benchmarks), 10.4, 10.6, 12, 15, 16 and 17.
 
 Everything here **measures**. No benchmark changes a number of the game or says which number should change. Every
 column is marked **measured** (out of runs of the game's fight), **derived** (computed from measured numbers),
-**target** (the game's own numbers, or a design target) or **hypothesis** (the owner's brief); the printed tables
-show it as `[M]`, `[D]`, `[T]`, `[H]`. Every run goes through RUNNER's `runScenario` / `runBatch` (the one combat
+**game** (a number of the game's own data as it stands: a threat cost, a wave's gold, a price), **target** (a design
+target) or **hypothesis** (the owner's brief); the printed tables show it as `[M]`, `[D]`, `[G]`, `[T]`, `[H]`.
+A cell from more than one run carries `n`, `low`, `high` and `sd`: for a mean, `low` and `high` are STATS' 95% t
+interval; for a median, a lowest or a highest, the range of the sample; for a paired difference, the interval of the
+difference. Every run goes through RUNNER's `runScenario` / `runBatch` (the one combat
 engine, the cache, the hashes); every mean, interval and verdict is STATS'.
 
 ## What it gives
@@ -135,7 +138,7 @@ until the bracket is within the tolerance (quick 15%, full 5%; at least one body
 **measured threat** of one body is then the Grunt's capacity over the kind's on the same defence and seed: how many
 Grunts one of them costs that defence. Each defence's figure is the median over the seeds; the table's
 "measured" is the median over the portfolio, with the lowest, the highest and their ratio (the spread: an enemy
-whose cost depends wildly on the defence shows a wide spread).
+whose cost depends wildly on the defence shows a wide spread); the measured cell's `low` and `high` are the lowest and highest defence.
 
 The portfolio (12.2), three towers each:
 
@@ -150,7 +153,7 @@ The portfolio (12.2), three towers each:
 | control | Frost Gatling, Gravity Chain Lightning, Cluster Cannon |
 | elements | Fire Cluster Cannon, Poison Swarm Launcher, Electricity Chain Lightning |
 
-The three columns side by side, never merged: **game** (target: the threat the wave generator spends on one,
+The three columns side by side, never merged: **game** (the game's own data: the threat the wave generator spends on one,
 `unitThreat`, so a modifier's and a tier's threat are included), **brief** (hypothesis: the table of 12.1;
 modifiers, tiers and formations have none there), **measured**. Kinds: the 13 archetypes, a Grunt with each of the 8
 modifiers, a Grunt of each tier without modifiers.

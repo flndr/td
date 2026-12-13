@@ -11,7 +11,7 @@ import { ELEMENTS, PAIRS } from '../../../data';
 import { allCombinations, combinationCount, createRng, dominates, latinSample, nonDominated, pairwiseCoverage, shuffle } from '../../stats';
 import type { BenchColumn, BenchRow, BenchTable, BenchmarkResult } from '../types';
 import { benchId, finish, measureArms, ReproBook, round, type Arm, type CommonOptions, type Measured, type Runner } from './common';
-import { Grid } from './grid';
+import { Grid, relativeCell } from './grid';
 import { paceWave, situation, situationScenario } from './palette';
 
 /** The choices of a build, each an index into its options. */
@@ -163,14 +163,19 @@ export async function investSearch(o: SearchOptions, runner: Runner): Promise<Be
   const cols: BenchColumn[] = [
     { key: 'source', label: 'found by', provenance: 'measured', description: 'representative, pairwise, random, exhaustive or climb n.' },
     ...sits.map((s): BenchColumn => ({ key: `share:${s}`, label: s, unit: 'share', provenance: 'derived', higherIsBetter: true, description: `Threat share against ${situation(s).label}, mean over seeds.` })),
+    ...sits.map((s): BenchColumn => ({ key: `rel:${s}`, label: `rel ${s}`, unit: 'x', provenance: 'derived', higherIsBetter: true, description: `NEUTRAL: threat share against ${situation(s).label} over the median share of every evaluated build (the same level: equal investment) in that situation (STATS relativeEffectiveness, seed by seed). The search has no intended situation.` })),
+    { key: 'relNeutral', label: 'rel all', unit: 'x', provenance: 'derived', higherIsBetter: true, description: 'NEUTRAL: the same over the mean share of every situation.' },
     { key: 'mean', label: 'mean share', unit: 'share', provenance: 'derived', higherIsBetter: true, description: 'Mean of the situation shares.' },
     { key: 'min', label: 'lowest share', unit: 'share', provenance: 'derived', higherIsBetter: true, description: 'The lowest situation share (its weakest situation).' },
     { key: 'dominates', label: 'dominates', unit: 'builds', provenance: 'derived', description: `How many evaluated builds it is at least as good as in every situation and better in one, beyond ${tol} (STATS dominates).` },
     { key: 'front', label: 'on the front', provenance: 'derived', description: 'No evaluated build dominates it (STATS nonDominated).' },
   ];
+  const allKeys = ev.map((e) => e.key);
   const rowOf = (e: Evaluated): BenchRow => {
     const cells: BenchRow['cells'] = { source: e.source };
     sits.forEach((s) => { cells[`share:${s}`] = grid.cell(e.key, [s], 'threatShare'); });
+    for (const s of sits) cells[`rel:${s}`] = relativeCell(grid, e.key, allKeys, [s]);
+    cells.relNeutral = relativeCell(grid, e.key, allKeys, sits);
     cells.mean = round(e.mean); cells.min = round(e.min); cells.dominates = domCount.get(e.key) ?? 0; cells.front = front.front.includes(e.key) ? 'yes' : 'no';
     return { key: e.key, label: e.key, group: e.key.split('/')[0], cells };
   };

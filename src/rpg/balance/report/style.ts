@@ -137,6 +137,10 @@ ul.tight li{margin:2px 0}
 #tip b{font-size:14px}
 #tip .r{color:var(--ink2)}
 details.tw{margin:4px 0 8px}
+.cmd{position:relative}.cmd pre{padding-right:58px}
+.cmd .copy{position:absolute;top:4px;right:4px;font:inherit;font-size:11.5px;border:1px solid var(--axis);border-radius:6px;background:var(--surface);color:var(--ink2);padding:2px 7px;cursor:pointer}
+details.fgroup{border:1px solid var(--grid);border-radius:8px;padding:4px 10px;margin:6px 0}details.fgroup summary{cursor:pointer;font-size:14px}
+.regress{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13.5px}
 details.tw summary{cursor:pointer;font-size:13px;color:var(--ink2)}
 details.repro summary{cursor:pointer;font-size:13px;color:var(--ink2)}
 .notes{font-size:13px;color:var(--ink2)}
@@ -211,6 +215,11 @@ d.addEventListener('pointerout',function(e){if(tipTarget(e))hideTip();});
 d.addEventListener('focusin',function(e){var el=tipTarget(e);if(!el||el.tagName==='BUTTON'||el.tagName==='INPUT')return;var r=el.getBoundingClientRect();showTip(tipHtml(el),r.right,r.bottom);});
 d.addEventListener('focusout',hideTip);
 window.addEventListener('scroll',hideTip,{passive:true});
+// copy buttons
+d.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('button.copy');if(!b)return;var pre=b.parentNode.querySelector('pre');var t=pre.textContent;
+ function done(ok){b.textContent=ok?'Copied':'Select';setTimeout(function(){b.textContent='Copy';},1500);}
+ function sel(){var r=d.createRange();r.selectNodeContents(pre);var s=window.getSelection();s.removeAllRanges();s.addRange(r);}
+ if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(function(){done(true);},function(){sel();done(false);});else{sel();done(false);}});
 // curves
 function nice(lo,hi,n){if(lo===hi){lo-=1;hi+=1;}var span=hi-lo,step=Math.pow(10,Math.floor(Math.log10(span/n))),err=span/n/step;
  if(err>=7.5)step*=10;else if(err>=3.5)step*=5;else if(err>=1.5)step*=2;var a=Math.floor(lo/step)*step,b=Math.ceil(hi/step)*step,t=[];

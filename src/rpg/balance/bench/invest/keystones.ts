@@ -13,7 +13,7 @@ import { marginalUpgradeEfficiency, strictlyDominatedBranches } from '../../stat
 import type { Scored } from '../../stats/types';
 import type { BenchCell, BenchColumn, BenchRow, BenchTable, BenchmarkResult } from '../types';
 import { benchId, finish, measureArms, ReproBook, round, slug, type Arm, type CommonOptions, type Runner } from './common';
-import { comparisonCell, Grid } from './grid';
+import { comparisonCell, Grid, relativeCell, relativeColumns } from './grid';
 import { allKeystones, carrierWithElement, elementCost, elementRanks } from './keys';
 import { paceWave, SITUATION_IDS, situation, situationScenario } from './palette';
 
@@ -144,8 +144,13 @@ export async function investKeystones(o: KeystoneOptions, runner: Runner): Promi
     { key: 'gainUnrelated', label: 'gain unrelated', unit: 'share', provenance: 'derived', higherIsBetter: true, description: 'Keystone minus root, mean over the probe situations that are not intended.' },
     { key: 'threatPerPoint', label: 'threat per point', unit: 'threat', provenance: 'derived', higherIsBetter: true, description: 'Threat eliminated added over the root, per element point, in the intended situation (STATS marginalUpgradeEfficiency, paired).' },
     { key: 'damagePerPoint', label: 'damage per point', unit: 'damage', provenance: 'derived', higherIsBetter: true, description: 'Effective damage added over the root per element point, intended situation.' },
-    { key: 'elementPoints', label: 'element points', unit: 'points', provenance: 'derived', description: 'Element points the keystone path costs (the nodes\' own costs).' },
+    { key: 'relIntended', label: 'rel intended', unit: 'x', provenance: 'derived', higherIsBetter: true, description: 'INTENDED: threat share of the keystone in its intended situation over the median of the keystones run in that situation on the same carrier (STATS relativeEffectiveness, seed by seed).' },
+    { key: 'relUnrelated', label: 'rel unrelated', unit: 'x', provenance: 'derived', higherIsBetter: true, description: 'UNRELATED (neutral): the same over the probe situations that are not its intended one.' },
+    ...relativeColumns(probes, 'the keystones on the same carrier'),
+    { key: 'elementPoints', label: 'element points', unit: 'points', provenance: 'game', description: 'Element points the keystone path costs (the nodes\' own costs).' },
   ];
+  // the keystones on the main carrier that were run in every one of these situations (the comparables)
+  const ksRowsAt = (ss: readonly string[]) => ks.filter((k) => ss.every((x) => sitsOf(k.node.id).includes(x))).map((k) => rowKey(main, `${k.element}-${k.branch}`, L));
   const ksRows: BenchRow[] = ks.map((k) => {
     const row = rowKey(main, `${k.element}-${k.branch}`, L), root = rowKey(main, `${k.element}-root`, L), none = rowKey(main, 'none', L);
     const intended = [...(KEYSTONE_INTENDED[k.node.id] ?? [])];
@@ -167,7 +172,11 @@ export async function investKeystones(o: KeystoneOptions, runner: Runner): Promi
         shareIntended: grid.cell(row, intended, 'threatShare'), rootIntended: grid.cell(root, intended, 'threatShare'), noneIntended: grid.cell(none, intended, 'threatShare'),
         gainIntended: comparisonCell(grid.compare(row, root, intended, 'threatShare'), grid.repro(row, intended)),
         gainUnrelated: comparisonCell(grid.compare(row, root, unrelated, 'threatShare'), grid.repro(row, unrelated)),
-        threatPerPoint: eff('threatKilled'), damagePerPoint: eff('effective'), elementPoints: ep,
+        threatPerPoint: eff('threatKilled'), damagePerPoint: eff('effective'),
+        relIntended: relativeCell(grid, row, ksRowsAt(intended), intended),
+        relUnrelated: relativeCell(grid, row, ksRowsAt(unrelated), unrelated),
+        ...Object.fromEntries(probes.map((s) => [`rel:${s}`, relativeCell(grid, row, ksRowsAt([s]), [s])])),
+        elementPoints: ep,
       },
     };
   });

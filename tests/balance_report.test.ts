@@ -55,7 +55,8 @@ describe('the bundle', () => {
     expect(first.figures[1]).toEqual({ label: 'median ratio', value: '1.42 x', provenance: 'derived', detail: 'interval 1.35 to 1.5, 5 runs' });
     expect(f.list[1].figures.find((x) => x.label === "owner's grade")!.provenance).toBe('target');
     expect(f.skipped[0].rule).toBe('strong.boss');
-    expect(f.luck[0]).toMatch(/luck alone/);
+    expect(f.rules[0]).toMatchObject({ rule: 'strong.across', checked: 312, fired: 1 });
+    expect(f.rules[0].luck).toMatch(/luck alone/);
   });
 });
 
@@ -137,6 +138,9 @@ describe('the HTML page', () => {
     expect(html).toContain('EXAMPLE DATA');
     expect(html).toContain('F-example00001');
     expect(html).toContain('bun scripts/balance.ts simulate tower-enemy-railgun-juggernaut --seeds=5');
+    expect(html).toContain('<details class="fgroup"'); // notes folded by check
+    expect(html).toContain('class="copy"'); // commands can be copied
+    expect(html).toContain('<b>Figures checked:</b>'); // regression counts
     expect(renderReport(full)).toBe(html); // pure
   });
 

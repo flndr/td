@@ -20,11 +20,11 @@ import { ELEMENTS } from '../../../data';
 import { BRIEF_ELEMENT_EXPECTATIONS } from '../../targets';
 import type { BalanceScenario } from '../../scenario/types';
 import { BENCH_SCHEMA, type BenchCell, type BenchColumn, type BenchmarkResult, type BenchRow, type Repro } from '../types';
-import { cellFigures, firstRuns, optionsTag, pairedAgainst, perSeed, r6, relative, reproOf, runShare, samplesByCell, scenarioFileOf, seal } from './cells';
+import { bySeed, cellFigures, firstRuns, relativeCell, seedCell, optionsTag, pairedAgainst, perSeed, r6, relative, reproOf, runShare, samplesByCell, scenarioFileOf, seal } from './cells';
 import { ENEMIES_13, buildLabel, scenarioId, streamScenario, variationTag, variations, waveForLevel } from './generate';
 import { verdict } from './grade';
 import { panelOf, runPlan } from './run';
-import { MIN_REFERENCE, type MatrixCommon, type MatrixPlan, type PlannedRun, type RunSample, type VariationPanel } from './types';
+import { MIN_REFERENCE, type AssembleOptions, type MatrixCommon, type MatrixPlan, type PlannedRun, type RunSample, type VariationPanel } from './types';
 import { mean } from '../../stats';
 
 export const ELEMENT_ENEMY_KIND = 'matrix.element-enemy';
@@ -129,7 +129,7 @@ export function planElementEnemy(o: ElementEnemyOptions = {}): MatrixPlan<Elemen
   };
 }
 
-export function assembleElementEnemy(plan: MatrixPlan<ElementEnemyCell>, samples: readonly RunSample[], o: { engine?: string; configHash?: string; scenarioFile?: string } = {}): BenchmarkResult {
+export function assembleElementEnemy(plan: MatrixPlan<ElementEnemyCell>, samples: readonly RunSample[], o: AssembleOptions = {}): BenchmarkResult {
   const byCell = samplesByCell(plan, samples);
   const first = firstRuns(plan);
   const file = o.scenarioFile ?? scenarioFileOf(plan.kind, plan.id);
@@ -151,8 +151,9 @@ export function assembleElementEnemy(plan: MatrixPlan<ElementEnemyCell>, samples
   });
   const enemies = [...new Set(plan.cells.map((c) => c.enemy))];
   const rows = [...new Set(plan.cells.map((c) => c.row))];
-  const elMean = (i: number, f: (e: NonNullable<RunSample['element']>) => number): number => r6(mean(byCell[i].map((s) => (s.element ? f(s.element) : 0))) ?? 0) ?? 0;
-  const enMean = (i: number, f: (s: RunSample) => number): number => r6(mean(byCell[i].map(f)) ?? 0) ?? 0;
+  /** A measured figure of the element section with its spread over seeds (mean per run within a seed). */
+  const elCell = (i: number, f: (e: NonNullable<RunSample['element']>) => number, note?: string): BenchCell =>
+    seedCell(bySeed(byCell[i], plan.seeds, (runs) => mean(runs.map((s) => (s.element ? f(s.element) : 0)))), note);
 
   const gradeRows: BenchRow[] = rows.map((row) => {
     const xs = plan.cells.map((c, i) => ({ c, i })).filter((x) => x.c.row === row);
@@ -161,7 +162,7 @@ export function assembleElementEnemy(plan: MatrixPlan<ElementEnemyCell>, samples
       const rel = rels[i], v = verdict(rel, null);
       const exp = c.element ? expectedArchetypes(c.element).includes(c.enemy as ArchetypeId) : false;
       cells[c.enemy] = {
-        value: rel.ratio.ok ? r6(rel.ratio.value) : null, n: figs[i].seeds.length, ...(v.grade ? { band: v.grade } : {}),
+        ...relativeCell(rel, figs[i]), ...(v.grade ? { band: v.grade } : {}),
         target: c.element ? (exp ? 'expected' : null) : null, meets: null,
         note: rel.ratio.ok ? `${v.note}${exp ? '; one of the archetypes the element\'s picker text names (hypothesis)' : ''}` : rel.ratio.message,
         ...(reproIndex[i] >= 0 ? { repro: [reproIndex[i]] } : {}),
@@ -186,9 +187,10 @@ export function assembleElementEnemy(plan: MatrixPlan<ElementEnemyCell>, samples
     { key: 'armourRemoved', label: 'armour removed', unit: 'damage', provenance: 'measured', description: 'Damage regained through the element\'s shred.' },
     { key: 'vulnerability', label: 'vulnerability', unit: 'damage', provenance: 'measured', description: 'Damage added through the element\'s exposed.' },
     { key: 'healingPrevented', label: 'healing prevented', unit: 'hp', provenance: 'measured', description: 'Healing and regeneration the element\'s cuts held back.' },
-    { key: 'triggers', label: 'spreads / explosions / chains', provenance: 'measured', description: 'Counts per run (mean).' },
+    { key: 'lastingShare', label: 'lasting share', unit: '%', provenance: 'derived', description: 'Damage over time plus zone damage over the tower\'s effective damage (telemetry damage by cause), per seed over its runs.' },
+    { key: 'triggers', label: 'triggers', provenance: 'measured', description: 'The element\'s spreads, explosions and chains together per run (mean; each apart in the note).' },
     { key: 'walkLost', label: 'walking lost', unit: 'tiles', provenance: 'measured', description: 'Tiles of walking all enemies lost to slows and stuns, mean per run.' },
-    { key: 'walkLostAdded', label: 'walking lost added', unit: 'tiles', provenance: 'derived', description: 'Minus the carrier alone\'s (mean per run).' },
+    { key: 'walkLostAdded', label: 'walking lost added', unit: 'tiles', provenance: 'derived', description: 'Minus the carrier alone\'s, paired over seeds (STATS comparePaired).' },
     { key: 'relative', label: 'relative', unit: 'x', provenance: 'derived', description: 'Share over the median of the comparable rows (root or branch rows of the same carrier) in the column.' },
     { key: 'grade', label: 'grade', provenance: 'derived', description: 'Band of the relative effectiveness (BRIEF_BANDS, hypothesis).' },
     { key: 'expected', label: 'expected', provenance: 'hypothesis', description: 'Whether the element\'s picker text names this archetype (data counters as read here).' },
@@ -201,20 +203,22 @@ export function assembleElementEnemy(plan: MatrixPlan<ElementEnemyCell>, samples
     const cmp = (g: (s: RunSample) => number | null) => isBase ? null : pairedAgainst(perSeed(byCell[i], plan.seeds, g), perSeed(byCell[b], plan.seeds, g));
     const sc = cmp((s) => runShare(s, 'threat'));
     const ec = cmp((s) => s.tower.effective);
-    const cmpCell = (x: ReturnType<typeof cmp>): BenchCell => (x ? { value: r6(x.difference), verdict: x.verdict, low: r6(x.interval.low), high: r6(x.interval.high), n: x.a.n, note: x.reason } : { value: null, note: 'the reference row' });
-    const walk = enMean(i, (s) => s.enemies.slowTiles + s.enemies.stunTiles);
+    const cmpCell = (x: ReturnType<typeof cmp>): BenchCell => (x
+      ? { value: r6(x.difference), verdict: x.verdict, low: r6(x.interval.low), high: r6(x.interval.high), sd: r6(x.differences?.sd ?? null), n: x.a.n, note: x.reason }
+      : { value: null, note: 'the reference row' });
+    const wc = cmp((s) => s.enemies.slowTiles + s.enemies.stunTiles);
     return {
       key: `${c.row}|${c.enemy}`, label: `${c.label} against ${c.enemy}`, group: c.carrier,
       cells: {
         carrier: c.carrier, element: c.element ?? 'none', variant: c.variant, enemy: c.enemy,
-        share: { value: f.share.mean, n: f.seeds.length, low: f.share.low, high: f.share.high, ...repro },
-        shareAdded: cmpCell(sc), effective: f.effective, effectiveAdded: cmpCell(ec),
-        elementDamage: elMean(i, (e) => e.effective), statusSeconds: elMean(i, (e) => e.statusSeconds), freezeSeconds: elMean(i, (e) => e.freezeSeconds),
-        pullTiles: elMean(i, (e) => e.pullTiles), armourRemoved: elMean(i, (e) => e.armourRemoved), vulnerability: elMean(i, (e) => e.vulnerability),
-        healingPrevented: elMean(i, (e) => e.healingPrevented + e.regenerationPrevented),
-        triggers: `${elMean(i, (e) => e.spreads)} / ${elMean(i, (e) => e.explosions)} / ${elMean(i, (e) => e.chains)}`,
-        walkLost: walk, walkLostAdded: isBase ? null : r6(walk - enMean(b, (s) => s.enemies.slowTiles + s.enemies.stunTiles)),
-        relative: rel.ratio.ok ? r6(rel.ratio.value) : { value: null, note: rel.ratio.message }, grade: v.grade,
+        share: { ...f.stat.share, ...repro },
+        shareAdded: cmpCell(sc), effective: f.stat.effective, effectiveAdded: cmpCell(ec), lastingShare: f.stat.lastingShare,
+        elementDamage: elCell(i, (e) => e.effective), statusSeconds: elCell(i, (e) => e.statusSeconds), freezeSeconds: elCell(i, (e) => e.freezeSeconds),
+        pullTiles: elCell(i, (e) => e.pullTiles), armourRemoved: elCell(i, (e) => e.armourRemoved), vulnerability: elCell(i, (e) => e.vulnerability),
+        healingPrevented: elCell(i, (e) => e.healingPrevented + e.regenerationPrevented),
+        triggers: elCell(i, (e) => e.spreads + e.explosions + e.chains, `spreads ${elCell(i, (e) => e.spreads).value} / explosions ${elCell(i, (e) => e.explosions).value} / chains ${elCell(i, (e) => e.chains).value} a run`),
+        walkLost: f.stat.walkLost, walkLostAdded: cmpCell(wc),
+        relative: relativeCell(rel, f), grade: v.grade,
         expected: c.element ? (expectedArchetypes(c.element).includes(c.enemy as ArchetypeId) ? 'yes' : 'no') : null,
         brief: c.element ? BRIEF_ELEMENT_EXPECTATIONS[c.element] : null,
       },
@@ -244,7 +248,7 @@ export function assembleElementEnemy(plan: MatrixPlan<ElementEnemyCell>, samples
   ].join(' ');
   return seal({
     schema: BENCH_SCHEMA, kind: plan.kind, id: plan.id, title: plan.title, summary, command: plan.command,
-    engine: o.engine ?? '', config: { id: plan.configId, hash: o.configHash ?? '' }, seeds: plan.seeds, runs: plan.runs.length,
+    engine: o.engine ?? '', config: { id: plan.configId, hash: o.configHash ?? '', ...(o.configVersion !== undefined ? { version: o.configVersion } : {}) }, seeds: plan.seeds, runs: plan.runs.length,
     tables: [
       { id: 'grades', title: 'Elements against enemies: relative effectiveness', rowLabel: 'carrier and element', view: 'heatmap', rows: gradeRows,
         columns: enemies.map((e) => ({ key: e, label: e, unit: 'x', provenance: 'derived' as const, higherIsBetter: true, description: `Share of ${e}'s threat eliminated over the median of the comparable rows; band; 'expected' when the element's picker text names it (hypothesis).` })),

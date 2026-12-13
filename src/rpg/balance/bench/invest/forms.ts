@@ -6,10 +6,10 @@
 // Browser-safe: a pure function of its options and the runner's results.
 import { PATHS, WEAPON_IDS, type WeaponId } from '../../../contract';
 import { WEAPONS } from '../../../data';
-import { pairwiseCoverage, latinSample, perInvestment, ratio, relativeEffectiveness } from '../../stats';
+import { pairwiseCoverage, latinSample, perInvestment, ratio } from '../../stats';
 import type { BenchColumn, BenchRow, BenchTable, BenchmarkResult } from '../types';
 import { benchId, finish, measureArms, ReproBook, round, type CommonOptions, type Measured, type Runner } from './common';
-import { comparisonCell, Grid, gridArms, situationColumns, splitSituations, type GridRow } from './grid';
+import { comparisonCell, Grid, gridArms, relativeCell, relativeColumns, situationColumns, splitSituations, type GridRow } from './grid';
 import { allForms, allSynergies, formKey, plainKey } from './keys';
 import { investmentOf, type DefenceInvestment } from './measure';
 import { intendedOfBest, paceWave, SITUATION_IDS } from './palette';
@@ -87,15 +87,17 @@ export async function investForms(o: FormsOptions, runner: Runner): Promise<Benc
   // the forms table
   const cols: BenchColumn[] = [
     { key: 'key', label: 'build key', provenance: 'measured', description: 'The build key the tower was placed with (RUNNER\'s keys); its points spent by the game\'s own rules.' },
-    { key: 'best', label: 'chip', provenance: 'target', description: 'What the game says the form is best against (the node\'s `best` chip).' },
+    { key: 'best', label: 'chip', provenance: 'game', description: 'What the game says the form is best against (the node\'s `best` chip).' },
     { key: 'intended', label: 'intended', provenance: 'hypothesis', description: 'The situations INVEST reads the chip as (palette.ts intendedOfBest).' },
     ...situationColumns(sits, 'threatShare', 'share', 'derived', 'Threat eliminated over threat introduced, mean over seeds'),
     { key: 'intendedShare', label: 'intended', unit: 'share', provenance: 'derived', higherIsBetter: true, description: 'Threat share, mean over the intended situations (per seed, then over seeds).' },
     { key: 'unrelatedShare', label: 'unrelated', unit: 'share', provenance: 'derived', higherIsBetter: true, description: 'Threat share, mean over the other situations.' },
-    { key: 'specialisation', label: 'intended / unrelated', unit: 'x', provenance: 'derived', description: 'Intended share over unrelated share (STATS ratio; no ratio when the unrelated share is 0).' },
+    { key: 'specialisation', label: 'intended / unrelated', unit: 'ratio', provenance: 'derived', description: 'Intended share over unrelated share (STATS ratio; no ratio when the unrelated share is 0).' },
     { key: 'vsPlainIntended', label: 'vs no form, intended', unit: 'share', provenance: 'derived', higherIsBetter: true, description: 'Paired difference in threat share against the same gun with the same points in its lanes and no form, over the intended situations (STATS comparePaired; verdict word).' },
     { key: 'vsPlainUnrelated', label: 'vs no form, unrelated', unit: 'share', provenance: 'derived', higherIsBetter: true, description: 'The same over the unrelated situations.' },
-    { key: 'relIntended', label: 'vs median form, intended', unit: 'x', provenance: 'derived', higherIsBetter: true, description: 'Threat share in the intended situations over the median share of the forms of this table in the same situations (STATS relativeEffectiveness).' },
+    { key: 'relIntended', label: 'rel intended', unit: 'x', provenance: 'derived', higherIsBetter: true, description: 'INTENDED: threat share in the row\'s intended situations over the median share of the forms of this table in the same situations (STATS relativeEffectiveness, seed by seed).' },
+    { key: 'relUnrelated', label: 'rel unrelated', unit: 'x', provenance: 'derived', higherIsBetter: true, description: 'UNRELATED (neutral): threat share in the situations the row\'s chip does not name over the median share of the forms in the same situations (STATS relativeEffectiveness, seed by seed).' },
+    ...relativeColumns(sits, 'the forms of this table'),
     { key: 'effIntended', label: 'damage intended', unit: 'damage', provenance: 'measured', higherIsBetter: true, description: 'Effective damage (shield and health removed, no overkill), mean over the intended situations.' },
     { key: 'effUnrelated', label: 'damage unrelated', unit: 'damage', provenance: 'measured', higherIsBetter: true, description: 'Effective damage, mean over the other situations.' },
     { key: 'escapedAll', label: 'escaped', unit: 'enemies', provenance: 'measured', higherIsBetter: false, description: 'Enemies that reached the gate, mean over every situation.' },
@@ -116,11 +118,10 @@ export async function investForms(o: FormsOptions, runner: Runner): Promise<Benc
     cells.specialisation = ra === null ? { value: null, note: 'no intended situation in this setting' } : ra.ok ? round(ra.value) : { value: null, note: ra.message };
     cells.vsPlainIntended = isPlain || !intended.length ? { value: null, note: isPlain ? 'the reference itself' : 'no intended situation in this setting' } : comparisonCell(grid.compare(r.row, plain, intended, 'threatShare'), grid.repro(r.row, intended));
     cells.vsPlainUnrelated = isPlain ? { value: null, note: 'the reference itself' } : comparisonCell(grid.compare(r.row, plain, unrelated, 'threatShare'), grid.repro(r.row, unrelated));
-    if (!isPlain && intended.length) {
-      const others = formsOnly.map((x) => mean(grid.perSeed(x.row, intended, 'threatShare'))).filter((x): x is number => x !== null);
-      const re = relativeEffectiveness(mean(iv)!, others);
-      cells.relIntended = re.ratio.ok ? round(re.ratio.value) : { value: null, note: re.ratio.message };
-    } else cells.relIntended = { value: null, note: isPlain ? 'no form' : 'no intended situation in this setting' };
+    const comps = formsOnly.map((x) => x.row);
+    cells.relIntended = !isPlain && intended.length ? relativeCell(grid, r.row, comps, intended) : { value: null, note: isPlain ? 'no form' : 'no intended situation in this setting' };
+    cells.relUnrelated = relativeCell(grid, r.row, comps, isPlain ? sits : unrelated);
+    for (const s of sits) cells[`rel:${s}`] = relativeCell(grid, r.row, comps, [s]);
     cells.effIntended = intended.length ? grid.cell(r.row, intended, 'effective', 5) : { value: null, note: 'no intended situation' };
     cells.effUnrelated = grid.cell(r.row, isPlain ? sits : unrelated, 'effective', 5);
     cells.escapedAll = grid.cell(r.row, sits, 'escaped');
@@ -165,7 +166,7 @@ export async function investForms(o: FormsOptions, runner: Runner): Promise<Benc
   if (synRows.length) {
     const synCols: BenchColumn[] = [
       { key: 'key', label: 'build key', provenance: 'measured', description: 'The hybrid build key (second weapon and synergy at the same level).' },
-      { key: 'best', label: 'chip', provenance: 'target', description: 'What the game says the synergy is best against.' },
+      { key: 'best', label: 'chip', provenance: 'game', description: 'What the game says the synergy is best against.' },
       { key: 'intended', label: 'intended', provenance: 'hypothesis', description: 'The situations INVEST reads the chip as.' },
       ...situationColumns(sits, 'threatShare', 'share', 'derived', 'Threat share, mean over seeds'),
       { key: 'vsFormIntended', label: 'vs form alone, intended', unit: 'share', provenance: 'derived', higherIsBetter: true, description: 'Paired difference in threat share against the same form at the same level with no second weapon (its points in lanes and upgrades instead), over the intended situations.' },

@@ -36,6 +36,13 @@ export function gini(values: readonly number[]): number | null {
   return (2 * cum) / (n * tot) - (n + 1) / n;
 }
 
+/** The lowest gate of a game: at the sending of a wave (its number) or at the end (wave 0). */
+export function low(r: GameRecord): { gate: number; wave: number } {
+  let best = { gate: r.result.outcome.gate.end, wave: 0 };
+  for (const m of r.moments) if (m.gate < best.gate) best = { gate: m.gate, wave: m.wave };
+  return best;
+}
+
 export const gameCommand = (policy: string, seed: number, toWave: number, config: string) =>
   `bun scripts/balance.ts progress-game --policies=${policy} --seeds=${seed} --to=${toWave}${config !== 'production' ? ` --config=${config}` : ''}`;
 
@@ -61,7 +68,7 @@ export function assembleGame(o: GameOptions, records: GameRecord[]): BenchmarkRe
     col('firstLeak', 'first leak', 'measured', 'wave', `First wave whose enemies took gate strength (median; ${neverLeak} = none).`, true),
     col('firstLeakMin', 'earliest leak', 'measured', 'wave', 'The earliest first leak over the seeds.', true),
     col('lowestGate', 'lowest gate', 'measured', 'gate', 'The lowest gate at the sending of any wave or at the end, over every seed.', true),
-    col('lowestAt', 'at wave', 'measured', 'wave', 'The wave sent when that lowest gate was seen.'),
+    col('lowestAt', 'at wave', 'measured', 'wave', "The wave sent when that lowest gate was seen ('end': at the end of the game)."),
     col('endGate', 'end gate', 'measured', 'gate', 'Gate at the end (mean).', true),
     col('leaked', 'leaked', 'measured', 'bodies', 'Enemies that reached the gate over the game (mean).', false),
     col('towers', 'towers', 'measured', '', 'Towers at the end (mean).'),
@@ -75,7 +82,7 @@ export function assembleGame(o: GameOptions, records: GameRecord[]): BenchmarkRe
   const rows: BenchRow[] = o.policies.map((p) => {
     const L = of(p);
     const rp = ids(L);
-    const lowest = L.slice().sort((a, b) => a.lowestGate.gate - b.lowestGate.gate)[0];
+    const lowest = L.slice().sort((a, b) => low(a).gate - low(b).gate)[0];
     const e = (r: GameRecord) => r.result.telemetry!.economy;
     return {
       key: p, label: p,
@@ -83,8 +90,8 @@ export function assembleGame(o: GameOptions, records: GameRecord[]): BenchmarkRe
         games: L.length, won: L.filter((r) => r.result.outcome.stoppedBy === 'won' || (r.result.outcome.wavesCleared >= o.toWave && !r.result.outcome.defeated)).length,
         reached: sampleCell(L.map((r) => r.result.outcome.wavesSent), { repro: rp }),
         firstLeak: sampleCell(L.map((r) => r.firstLeak || neverLeak), { stat: 'median' }), firstLeakMin: sampleCell(L.map((r) => r.firstLeak || neverLeak), { stat: 'min' }),
-        lowestGate: lowest ? { value: r6(lowest.lowestGate.gate), n: L.length, repro: [repro.add(gameScenario(lowest.policy, lowest.toWave).id, lowest.result)] } : null,
-        lowestAt: lowest ? lowest.lowestGate.wave : null,
+        lowestGate: lowest ? sampleCell(L.map((r) => low(r).gate), { stat: 'min', repro: [repro.add(gameScenario(lowest.policy, lowest.toWave).id, lowest.result)] }) : null,
+        lowestAt: lowest ? (low(lowest).wave || 'end') : null,
         endGate: sampleCell(L.map((r) => r.result.outcome.gate.end)), leaked: sampleCell(L.map((r) => r.result.telemetry?.fight.leaked ?? r.result.outcome.enemies.escaped)),
         towers: sampleCell(L.map((r) => r.result.towers.length)), level: sampleCell(L.map((r) => { const l = endLevels(r); return l.length ? l.reduce((a, b) => a + b, 0) / l.length : 0; })),
         earned: sampleCell(L.map((r) => e(r).earned.total)), placing: sampleCell(L.map((r) => e(r).spent.towers)), training: sampleCell(L.map((r) => e(r).spent.training)),
@@ -138,7 +145,7 @@ export function assembleGame(o: GameOptions, records: GameRecord[]): BenchmarkRe
   const base = o.baseline ?? (o.policies.includes('reference') ? 'reference' : o.policies[0]);
   const metrics: { key: string; label: string; unit: string; f: (r: GameRecord) => number; better: boolean }[] = [
     { key: 'endGate', label: 'end gate', unit: 'gate', f: (r) => r.result.outcome.gate.end, better: true },
-    { key: 'lowestGate', label: 'lowest gate', unit: 'gate', f: (r) => r.lowestGate.gate, better: true },
+    { key: 'lowestGate', label: 'lowest gate', unit: 'gate', f: (r) => low(r).gate, better: true },
     { key: 'firstLeak', label: 'first leak', unit: 'wave', f: (r) => r.firstLeak || neverLeak, better: true },
     { key: 'earned', label: 'gold earned', unit: 'gold', f: (r) => r.result.telemetry!.economy.earned.total, better: true },
     { key: 'unspent', label: 'unspent', unit: 'gold', f: (r) => r.result.telemetry!.economy.remaining, better: false },
@@ -186,11 +193,11 @@ export function assembleGame(o: GameOptions, records: GameRecord[]): BenchmarkRe
     description: `The difference (policy minus ${base}) over the same seeds, its 95% interval and STATS' verdict; with fewer than three seeds the verdict is "too few samples".` });
 
   const won = records.filter((r) => r.result.outcome.stoppedBy === 'won' || (r.result.outcome.wavesCleared >= o.toWave && !r.result.outcome.defeated)).length;
-  const lowest = records.slice().sort((a, b) => a.lowestGate.gate - b.lowestGate.gate)[0];
+  const lowest = records.slice().sort((a, b) => low(a).gate - low(b).gate)[0];
   const rich = records.slice().sort((a, b) => b.result.telemetry!.economy.remaining - a.result.telemetry!.economy.remaining)[0];
   const summary = [
     `${records.length} games: ${o.policies.length} policies x ${o.seeds.length} seed(s) (${o.seeds.join(', ')}), waves 1 to ${o.toWave}. ${won} of ${records.length} cleared every wave${records.some((r) => r.result.outcome.defeated) ? `; ${records.filter((r) => r.result.outcome.defeated).length} lost the gate` : ''}.`,
-    lowest ? `The lowest gate seen in any game: ${r2(lowest.lowestGate.gate)} (${lowest.policy}, seed ${lowest.seed}, when wave ${lowest.lowestGate.wave} was sent).` : '',
+    lowest ? `The lowest gate seen in any game: ${r2(low(lowest).gate)} (${lowest.policy}, seed ${lowest.seed}, ${low(lowest).wave ? `when wave ${low(lowest).wave} was sent` : 'at the end of the game'}).` : '',
     close.length ? `The waves that took the most gate (mean over all games): ${close.slice(0, 3).map((x) => `wave ${x.w} (${facts.get(x.w)!.kind}) ${r2(x.mean)}`).join(', ')}.` : 'No wave took gate strength in any game.',
     rich ? `Most gold never spent: ${Math.round(rich.result.telemetry!.economy.remaining)} (${rich.policy}, seed ${rich.seed}).` : '',
   ].filter(Boolean).join(' ');

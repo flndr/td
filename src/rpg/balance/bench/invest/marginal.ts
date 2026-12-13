@@ -12,7 +12,7 @@ import { xpBetween } from '../../../sim/rules';
 import { hashOf } from '../../run/hash';
 import { marginalUpgradeEfficiency, perInvestment } from '../../stats';
 import type { BenchCell, BenchColumn, BenchRow, BenchTable, BenchmarkResult } from '../types';
-import { benchId, finish, measureArms, ReproBook, round, type Arm, type CommonOptions, type Runner } from './common';
+import { benchId, finish, measureArms, ReproBook, round, sampleCell, type Arm, type CommonOptions, type Runner } from './common';
 import { comparisonCell, Grid } from './grid';
 import { trainingGold } from './equal';
 import { allocationOf, branchNodes, carrierWithElement, formKey, ranksKey, type Allocation } from './keys';
@@ -60,7 +60,7 @@ export function laneSteps(gun: WeaponId, ranks: readonly number[]): Step[] {
   for (const lane of ['speed', 'power', 'reach', 'spread'] as LaneId[]) for (const k of ranks) {
     const node = `p:${gun}/${lane}`;
     const a = (r: number) => ranksKey({ weapon: gun, ranks: r > 0 ? { [node]: r } : {}, secondary: null, element: null });
-    out.push({ id: `${gun}-${lane}-${k}`, label: `${WEAPONS[gun].name} ${lane} step ${k}`, group: gun, kind: 'lane', node, rank: k, level: LANE_LEVEL, without: a(k - 1), with: a(k), weaponPoints: 1, elementPoints: 0 });
+    out.push({ id: `${gun}-${lane}-${k}`, label: `${WEAPONS[gun].name} ${lane} step ${k}`, group: `${gun} lanes`, kind: 'lane', node, rank: k, level: LANE_LEVEL, without: a(k - 1), with: a(k), weaponPoints: 1, elementPoints: 0 });
   }
   return out;
 }
@@ -102,7 +102,7 @@ export function elementSteps(carrier: string, el: ElementId, allRanks: boolean):
       for (const r of ranks) {
         const without = { ...prefix, ...(r > 1 ? { [n.id]: r - 1 } : {}) };
         out.push({
-          id: `${el}-${b.id}-${n.id.split('/')[1]}-${r}`, label: `${ELEMENTS[el].name} ${b.name}: ${n.name}${n.ranks.length > 1 ? ` rank ${r}` : ''}`, group: el, kind: 'element', node: n.id, rank: r, level: ELEMENT_LEVEL,
+          id: `${el}-${b.id}-${n.id.split('/')[1]}-${r}`, label: `${ELEMENTS[el].name} ${b.name}: ${n.name}${n.ranks.length > 1 ? ` rank ${r}` : ''}`, group: `${carrier} ${el}`, kind: 'element', node: n.id, rank: r, level: ELEMENT_LEVEL,
           without: carrierWithElement(carrier, ELEMENT_LEVEL, el, without), with: carrierWithElement(carrier, ELEMENT_LEVEL, el, { ...prefix, [n.id]: r }), weaponPoints: 0, elementPoints: n.cost[r - 1],
         });
       }
@@ -150,12 +150,14 @@ export async function investMarginal(o: MarginalOptions, runner: Runner): Promis
     { key: 'kind', label: 'kind', provenance: 'measured', description: 'lane, form, upgrade or element step.' },
     { key: 'with', label: 'build key with the step', provenance: 'measured', description: 'The tower with the step (the one without differs by this step only, its point left unspent).' },
     { key: 'level', label: 'level', provenance: 'measured', description: 'The level of both towers (the same gold and experience).' },
-    { key: 'cost', label: 'points', unit: 'points', provenance: 'derived', description: 'Points the step costs (weapon points, or element points for an element step), the node\'s own cost.' },
+    { key: 'cost', label: 'points', unit: 'points', provenance: 'game', description: 'Points the step costs (weapon points, or element points for an element step), the node\'s own cost.' },
     { key: 'shareWithout', label: 'share without', unit: 'share', provenance: 'derived', higherIsBetter: true, description: 'Threat share without the step, mean over the situations.' },
     { key: 'gain', label: 'gain', unit: 'share', provenance: 'derived', higherIsBetter: true, description: 'Threat share with minus without, paired by seed (STATS comparePaired; verdict word).' },
+    { key: 'efficiency', label: 'efficiency', unit: 'threat/point', provenance: 'derived', higherIsBetter: true, description: 'Gain per cost: threat eliminated added per point the step costs (weapon points, or element points for an element step), seed by seed, mean over the situations; verdict from STATS comparePaired of with against without.' },
+    { key: 'gainShare', label: 'gain share', unit: 'share', provenance: 'derived', higherIsBetter: true, description: 'Threat eliminated added as a share of the threat eliminated without the step, seed by seed (no value on a seed where nothing was eliminated without it).' },
     { key: 'threatPerPoint', label: 'threat per point', unit: 'threat', provenance: 'derived', higherIsBetter: true, description: 'Threat eliminated added per point the step costs (STATS marginalUpgradeEfficiency, paired by seed; its verdict says whether the gain is clear).' },
     { key: 'damagePerPoint', label: 'damage per point', unit: 'damage', provenance: 'derived', higherIsBetter: true, description: 'Effective damage added per point.' },
-    { key: 'levelGold', label: 'gold of its level', unit: 'gold', provenance: 'derived', description: 'The game\'s training price, at the wave of the level, of the level that brings the point (two levels for an element point): what the point costs in gold when it is bought.' },
+    { key: 'levelGold', label: 'gold of its level', unit: 'gold', provenance: 'game', description: 'The game\'s training price, at the wave of the level, of the level that brings the point (two levels for an element point): what the point costs in gold when it is bought.' },
     { key: 'levelXp', label: 'experience of its level', unit: 'xp', provenance: 'derived', description: 'The experience of that level (or two), the game\'s curve.' },
     { key: 'threatPerKGold', label: 'threat per 1000 gold of its level', unit: 'threat', provenance: 'derived', higherIsBetter: true, description: 'The threat added over the gold of the level that brings the point (STATS perInvestment, one dimension).' },
   ];
@@ -169,6 +171,17 @@ export async function investMarginal(o: MarginalOptions, runner: Runner): Promis
       const v = r.perDimension[dim];
       return v.ok ? { value: round(v.value), verdict: r.gainComparison?.verdict, note: r.gainComparison?.reason, repro: grid.repro(a, sits) } : { value: null, note: v.message };
     };
+    const ta = grid.perSeed(a, sits, 'threatKilled'), tb = grid.perSeed(b, sits, 'threatKilled');
+    const efficiencyCell = (): BenchCell => {
+      if (!ta.length || !tb.length || !cost) return { value: null, note: 'not run or no cost' };
+      const c = sampleCell(ta.map((x, i) => (x - tb[i]) / cost), grid.repro(a, sits));
+      const cmp = grid.compare(a, b, sits, 'threatKilled');
+      return { ...c, verdict: cmp?.verdict, note: cmp?.reason };
+    };
+    const gainShareCell = (): BenchCell => {
+      const v = ta.map((x, i) => (tb[i] > 0 ? (x - tb[i]) / tb[i] : null)).filter((x): x is number => x !== null);
+      return v.length ? sampleCell(v, grid.repro(a, sits)) : { value: null, note: 'nothing eliminated without the step' };
+    };
     const span = st.elementPoints ? 2 : 1;
     const W = paceWave(st.level);
     const levelGold = trainingGold(st.level, W) - trainingGold(st.level - span, W);
@@ -181,6 +194,7 @@ export async function investMarginal(o: MarginalOptions, runner: Runner): Promis
         kind: st.kind, with: st.with, level: st.level, cost,
         shareWithout: grid.cell(b, sits, 'threatShare'),
         gain: comparisonCell(grid.compare(a, b, sits, 'threatShare'), grid.repro(a, sits)),
+        efficiency: efficiencyCell(), gainShare: gainShareCell(),
         threatPerPoint: me('threatKilled'), damagePerPoint: me('effective'),
         levelGold, levelXp,
         threatPerKGold: added <= 0 ? { value: null, note: 'no threat added' } : pk.ok ? round(pk.value) : { value: null, note: pk.message },

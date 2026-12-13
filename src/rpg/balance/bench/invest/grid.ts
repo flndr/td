@@ -3,7 +3,7 @@
 //
 // Browser-safe.
 import type { BenchCell, BenchColumn, BenchValue } from '../types';
-import { comparePaired } from '../../stats';
+import { comparePaired, relativeEffectiveness } from '../../stats';
 import type { Comparison } from '../../stats/types';
 import { round, sampleCell, slug, type Arm, type Measured } from './common';
 import type { RunMetrics } from './measure';
@@ -92,4 +92,28 @@ export function situationColumns(sits: readonly string[], metric: string, unit: 
 export function splitSituations(row: GridRow, sits: readonly string[]): { intended: string[]; unrelated: string[] } {
   const intended = row.intended.filter((s) => sits.includes(s));
   return { intended, unrelated: sits.filter((s) => !row.intended.includes(s)) };
+}
+
+/** Relative effectiveness of a row against the median of comparable rows (STATS relativeEffectiveness), seed by seed
+ *  over the mean threat share of `sits`, as a sample cell (unit x: 1 is the median). Seeds where the median is zero
+ *  give no ratio and are left out (the note says how many). */
+export function relativeCell(grid: Grid, row: string, comparables: readonly string[], sits: readonly string[]): BenchCell {
+  const own = grid.perSeed(row, sits, 'threatShare');
+  if (!own.length) return { value: null, note: 'not run in this setting' };
+  const others = comparables.map((c) => grid.perSeed(c, sits, 'threatShare')).filter((v) => v.length);
+  const vals: number[] = [];
+  let refused = '';
+  own.forEach((v, i) => {
+    const re = relativeEffectiveness(v, others.map((o) => o[i]).filter((x) => x !== undefined));
+    if (re.ratio.ok) vals.push(re.ratio.value); else refused = re.ratio.message;
+  });
+  if (!vals.length) return { value: null, note: refused || 'no ratio' };
+  const c = sampleCell(vals, grid.repro(row, sits));
+  if (vals.length < own.length) c.note = `${own.length - vals.length} seed(s) without a ratio: ${refused}`;
+  return c;
+}
+
+/** One relative column per situation (unit x), with the reading in its description. */
+export function relativeColumns(sits: readonly string[], what: string): BenchColumn[] {
+  return sits.map((s) => ({ key: `rel:${s}`, label: `rel ${s}`, unit: 'x', provenance: 'derived', higherIsBetter: true, description: `Threat share against ${situation(s).label} over the median share of ${what} in the same situation (STATS relativeEffectiveness, seed by seed; 1 is the median). Whether this situation is the row's intended one or an unrelated one is in its relIntended and relUnrelated columns.` }));
 }

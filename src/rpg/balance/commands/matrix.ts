@@ -12,7 +12,7 @@ import { DIRS, fromRoot, userPath } from '../io/paths';
 import { BENCH_DIR, type BenchmarkResult } from '../bench/types';
 import {
   PLACEMENTS, SIZINGS, SPACINGS, addedText, assembleElementEnemy, assembleFormation, assembleTowerEnemy, gradeText, planElementEnemy,
-  planFormation, planTowerEnemy, sampleOf, scenarioFileOf, towerEnemyText, type MatrixPlan, type RunSample,
+  planFormation, planTowerEnemy, sampleOf, scenarioFileOf, towerEnemyText, type AssembleOptions, type MatrixPlan, type RunSample,
 } from '../bench/matrix';
 import type { BalanceCommand } from '../run/types';
 import { LANE_SHAPES, type BalanceScenario, type LaneShape } from '../scenario/types';
@@ -98,7 +98,7 @@ Examples:
     };
 
     let plan: MatrixPlan<unknown>;
-    let assemble: (samples: RunSample[], o: { engine: string; configHash: string; scenarioFile: string }) => BenchmarkResult;
+    let assemble: (samples: RunSample[], o: AssembleOptions) => BenchmarkResult;
     if (type === 'tower-enemy') {
       const p = planTowerEnemy({ ...common, guns: flags.gun as WeaponId[] | undefined, levels: flags.level, kinds: flags.kind as ('plain' | 'form')[] | undefined, enemies: flags.enemy, offspring: !!flags.offspring });
       plan = p; assemble = (s, o) => assembleTowerEnemy(p, s, o);
@@ -134,7 +134,7 @@ Examples:
     }
     const engine = engineHash();
     const cHash = configHash(config ?? productionConfig());
-    const bench: BenchmarkResult = { ...assemble(samples, { engine, configHash: cHash, scenarioFile }), meta: { ms: Math.round(performance.now() - t0), jobs, cached: sum.cached } };
+    const bench: BenchmarkResult = { ...assemble(samples, { engine, configHash: cHash, scenarioFile, ...(config ? { configVersion: config.version } : {}) }), meta: { ms: Math.round(performance.now() - t0), jobs, cached: sum.cached } };
     const out = flags.out ? userPath(flags.out) : `${DIRS.out}/${BENCH_DIR}/${plan.kind}/${plan.id}.json`;
     writeJson(out, bench);
     if (flags.json) { console.log(JSON.stringify(bench, null, 2)); return 0; }

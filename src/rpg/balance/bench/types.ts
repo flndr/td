@@ -44,6 +44,9 @@ export interface BenchCell {
   note?: string;
   /** How to run exactly this number again (indices into BenchmarkResult.repro). */
   repro?: number[];
+  /** The value per seed behind `value`, when the benchmark keeps them: lets a later comparison of two results pair
+   *  the seeds (STATS comparePaired) instead of comparing two means. Optional; leave out for big tables. */
+  values?: { seed: number; value: number }[];
 }
 
 export type BenchValue = BenchCell | number | string | null;
@@ -80,6 +83,8 @@ export interface BenchTable {
   columns: BenchColumn[];
   rows: BenchRow[];
   view?: BenchView;
+  /** Which columns a chart of this table should draw (keys, the main one first). Without it a report guesses. */
+  chart?: { columns: string[] };
 }
 
 /** Everything needed to run one number again by hand. */

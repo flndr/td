@@ -64,7 +64,7 @@ export const PROVENANCE_TEXT: Readonly<Record<Provenance, string>> = {
   derived: 'computed from measured numbers (a ratio, a share, a difference, a band)',
   target: 'what the design hopes for (the owner\'s tables); not a measurement',
   hypothesis: 'a starting guess from the owner\'s brief that nothing has confirmed; not a measurement',
-  game: 'a number of the game\'s own data as it stands (a threat cost, a price, a limit): read, not measured and not a target',
+  game: 'the game\'s own number today (a threat cost, a price, a limit, read from its data): neither measured nor a target',
 };
 
 /** Columns that carry measurements (measured or derived). */

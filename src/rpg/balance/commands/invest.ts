@@ -142,13 +142,14 @@ function cellText(v: BenchValue): string | number | null {
 export function printBenchmark(r: BenchmarkResult, maxRows?: number): string {
   const out: string[] = [`${r.title}`, '', r.summary, ''];
   for (const t of r.tables) {
-    const cols = t.columns.filter((c) => !LONG.has(c.key));
+    const cols = t.columns.filter((c) => !LONG.has(c.key) && !c.key.startsWith('rel:'));
     out.push(`## ${t.title}`, '');
     const rows = t.rows.slice(0, maxRows ?? t.rows.length).map((row) => [row.label, ...cols.map((c) => cellText(row.cells[c.key] ?? null))]);
     out.push(table([t.rowLabel, ...cols.map((c) => c.label)], rows));
     if (maxRows !== undefined && t.rows.length > maxRows) out.push(`(${t.rows.length - maxRows} more rows in the JSON)`);
     out.push('');
   }
+  out.push('Per-situation relative columns (rel:<situation>) are in the JSON only.');
   out.push('Marks: + clearly higher, - clearly lower, = no clear difference, ? too few seeds (STATS, paired by seed). Shares are threat eliminated over threat introduced.');
   return out.join('\n');
 }

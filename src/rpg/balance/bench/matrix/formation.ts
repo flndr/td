@@ -7,18 +7,27 @@
 //
 // Browser-safe.
 import { ELEMENT_IDS, type ElementId, type WeaponId } from '../../../contract';
+import { FORMATIONS } from '../../../data/waves';
 import { ELEMENTS } from '../../../data';
 import type { BalanceScenario } from '../../scenario/types';
 import { mean } from '../../stats';
 import { BENCH_SCHEMA, type BenchCell, type BenchColumn, type BenchmarkResult, type BenchRow, type Repro } from '../types';
-import { cellFigures, firstRuns, optionsTag, r6, relative, reproOf, samplesByCell, scenarioFileOf, seal } from './cells';
+import { bySeed, cellFigures, firstRuns, relativeCell, seedCell, optionsTag, relative, reproOf, samplesByCell, scenarioFileOf, seal } from './cells';
 import { CARRIERS, ELEMENT_LEVEL } from './element-enemy';
 import { FORMATION_KEYS, GUNS, HAND_FORMATIONS, WILDCARDS, buildLabel, formKeys, formationName, formationScenario, scenarioId, variationTag, variations, waveForLevel } from './generate';
 import { verdict } from './grade';
 import { panelOf, runPlan } from './run';
-import { MIN_REFERENCE, type MatrixCommon, type MatrixPlan, type PlannedRun, type RunSample, type VariationPanel } from './types';
+import { MIN_REFERENCE, type AssembleOptions, type MatrixCommon, type MatrixPlan, type PlannedRun, type RunSample, type VariationPanel } from './types';
 
 export const FORMATION_KIND = 'matrix.formation';
+
+/** Formations packed tighter than the game spaces them (hand-made): the "dense" columns for FINDINGS. */
+export const DENSE_FORMATIONS: readonly string[] = ['dense-swarm'];
+/** dense, realistic (a game formation laid out by the wave generator's rule) or hand-made (neither). */
+export function spacingOf(f: string): 'dense' | 'realistic' | 'hand-made' {
+  if (DENSE_FORMATIONS.includes(f)) return 'dense';
+  return (FORMATIONS as Record<string, unknown>)[f] ? 'realistic' : 'hand-made';
+}
 
 export interface FormationOptions extends MatrixCommon {
   guns?: WeaponId[];
@@ -99,7 +108,7 @@ export function planFormation(o: FormationOptions = {}): MatrixPlan<FormationCel
   };
 }
 
-export function assembleFormation(plan: MatrixPlan<FormationCell>, samples: readonly RunSample[], o: { engine?: string; configHash?: string; scenarioFile?: string } = {}): BenchmarkResult {
+export function assembleFormation(plan: MatrixPlan<FormationCell>, samples: readonly RunSample[], o: AssembleOptions = {}): BenchmarkResult {
   const byCell = samplesByCell(plan, samples);
   const first = firstRuns(plan);
   const file = o.scenarioFile ?? scenarioFileOf(plan.kind, plan.id);
@@ -119,21 +128,20 @@ export function assembleFormation(plan: MatrixPlan<FormationCell>, samples: read
   });
   const formations = [...new Set(plan.cells.map((c) => c.formation))];
   const rows = [...new Set(plan.cells.map((c) => c.row))];
-  const m = (i: number, f: (s: RunSample) => number) => r6(mean(byCell[i].map(f)) ?? 0);
-  const share = (num: number, den: number): number | null => (den > 0 ? r6(num / den) : null);
 
   const gradeRows: BenchRow[] = rows.map((row) => {
     const xs = plan.cells.map((c, i) => ({ c, i })).filter((x) => x.c.row === row);
     const cells: Record<string, BenchCell> = {};
     for (const { c, i } of xs) {
       const rel = rels[i], v = verdict(rel, null);
-      cells[c.formation] = { value: rel.ratio.ok ? r6(rel.ratio.value) : null, n: figs[i].seeds.length, ...(v.grade ? { band: v.grade } : {}), target: null, meets: null,
+      cells[c.formation] = { ...relativeCell(rel, figs[i]), ...(v.grade ? { band: v.grade } : {}), target: null, meets: null,
         note: rel.ratio.ok ? v.note : rel.ratio.message, ...(reproIndex[i] >= 0 ? { repro: [reproIndex[i]] } : {}) };
     }
     return { key: row, label: xs[0].c.label, group: xs[0].c.group, cells };
   });
   const cols: BenchColumn[] = [
     { key: 'formation', label: 'formation', provenance: 'measured' },
+    { key: 'spacing', label: 'spacing', provenance: 'game', description: 'dense: packed tighter than the game spaces it (hand-made); realistic: the game\'s own formation laid out by its wave generator\'s rule; hand-made: neither.' },
     { key: 'bodies', label: 'bodies', provenance: 'measured', description: 'Bodies introduced per run (offspring included), mean.' },
     { key: 'share', label: 'threat eliminated', unit: '%', provenance: 'derived', higherIsBetter: true },
     { key: 'escaped', label: 'escaped', unit: 'bodies', provenance: 'measured', higherIsBetter: false },
@@ -146,31 +154,39 @@ export function assembleFormation(plan: MatrixPlan<FormationCell>, samples: read
     { key: 'grouping', label: 'grouping', provenance: 'measured', description: 'Mean other enemies within one tile of an enemy (telemetry, sampled, full detail).' },
     { key: 'areaShare', label: 'area share', unit: '%', provenance: 'derived', description: 'Area damage (explosions and zones) over all effective damage.' },
     { key: 'chainShare', label: 'chain share', unit: '%', provenance: 'derived', description: 'Chain damage over all effective damage.' },
-    { key: 'triggers', label: 'spreads / explosions / chains', provenance: 'measured', description: 'The element\'s triggered effects per run (mean); none without an element.' },
+    { key: 'lastingShare', label: 'lasting share', unit: '%', provenance: 'derived', description: 'Damage over time plus zone damage over the tower\'s effective damage.' },
+    { key: 'triggers', label: 'triggers', provenance: 'measured', description: 'The element\'s spreads, explosions and chains per run (mean); 0 without an element.' },
     { key: 'relative', label: 'relative', unit: 'x', provenance: 'derived' },
     { key: 'grade', label: 'grade', provenance: 'derived', description: 'Band of the relative effectiveness (BRIEF_BANDS, hypothesis).' },
   ];
   const longRows: BenchRow[] = plan.cells.map((c, i) => {
     const f = figs[i], rel = rels[i], v = verdict(rel, null);
     const repro = reproIndex[i] >= 0 ? { repro: [reproIndex[i]] } : {};
-    const eff = m(i, (s) => s.tower.effective) ?? 0;
-    const g = byCell[i].map((s) => s.grouping).filter((x): x is number => x !== null);
-    const el = (k: 'spreads' | 'explosions' | 'chains') => m(i, (s) => (s.element ? s.element[k] : 0));
+    const el = (g: (e: NonNullable<RunSample['element']>) => number, note?: string) => seedCell(bySeed(byCell[i], plan.seeds, (runs) => mean(runs.map((s) => (s.element ? g(s.element) : 0)))), note);
     return {
       key: `${c.row}|${c.formation}`, label: `${c.label} against ${formationName(c.formation)}`, group: c.group,
       cells: {
-        formation: c.formation, bodies: m(i, (s) => s.bodies.introduced),
-        share: { value: f.share.mean, n: f.seeds.length, low: f.share.low, high: f.share.high, ...repro },
-        escaped: f.escaped, clear: f.timeToClear === null ? { value: null, note: 'no run eliminated every body' } : { value: f.timeToClear, n: f.clearedRuns },
-        effective: f.effective, overkill: f.overkill,
-        overkillShare: f.overkill !== null && f.raw ? share(f.overkill, f.raw) : null, efficiency: f.efficiency,
-        switches: f.switched, grouping: g.length ? r6(mean(g)) : null,
-        areaShare: share(m(i, (s) => s.categories.area) ?? 0, eff), chainShare: share(m(i, (s) => s.categories.chain) ?? 0, eff),
-        triggers: `${el('spreads')} / ${el('explosions')} / ${el('chains')}`,
-        relative: rel.ratio.ok ? r6(rel.ratio.value) : { value: null, note: rel.ratio.message }, grade: v.grade,
+        formation: c.formation, spacing: spacingOf(c.formation), bodies: f.stat.bodies,
+        share: { ...f.stat.share, ...repro },
+        escaped: f.stat.escaped, clear: f.stat.clear, effective: f.stat.effective, overkill: f.stat.overkill,
+        overkillShare: f.stat.overkillShare, efficiency: f.stat.efficiency,
+        switches: f.stat.switched, grouping: f.stat.grouping,
+        areaShare: f.stat.areaShare, chainShare: f.stat.chainShare, lastingShare: f.stat.lastingShare,
+        triggers: el((e) => e.spreads + e.explosions + e.chains, 'spreads, explosions and chains of the element together; 0 without an element'),
+        relative: relativeCell(rel, f), grade: v.grade,
       },
     };
   });
+  const best = (row: string, set: readonly string[]): BenchCell => {
+    let pick: BenchCell | null = null, from = '';
+    for (const r of gradeRows) if (r.key === row) for (const f of set) {
+      const c = r.cells[f] as BenchCell | undefined;
+      if (c && typeof c.value === 'number' && (!pick || (pick.value as number) < c.value)) { pick = c; from = f; }
+    }
+    return pick ? { ...pick, note: `${formationName(from)}: ${pick.note ?? ''}` } : { value: null, note: 'no formation of this kind in the run, or no ratio in any' };
+  };
+  const realisticSet = formations.filter((f) => spacingOf(f) === 'realistic'), denseSet = formations.filter((f) => spacingOf(f) === 'dense');
+  const spacingRows: BenchRow[] = gradeRows.map((r) => ({ key: r.key, label: r.label, group: r.group, cells: { dense: best(r.key, denseSet), realistic: best(r.key, realisticSet) } }));
   const summary = [
     `Measured: ${plan.runs.length} runs, ${rows.length} rows against ${formations.length} formations (${formations.map(formationName).join(', ')}), ${plan.seeds.length} seed(s).`,
     'Each cell has the share of threat eliminated and its relative effectiveness against the comparable rows, and what the formation tests: target switches, grouping, area and chain shares, overkill and the element\'s triggered effects.',
@@ -178,13 +194,19 @@ export function assembleFormation(plan: MatrixPlan<FormationCell>, samples: read
   ].join(' ');
   return seal({
     schema: BENCH_SCHEMA, kind: plan.kind, id: plan.id, title: plan.title, summary, command: plan.command,
-    engine: o.engine ?? '', config: { id: plan.configId, hash: o.configHash ?? '' }, seeds: plan.seeds, runs: plan.runs.length,
+    engine: o.engine ?? '', config: { id: plan.configId, hash: o.configHash ?? '', ...(o.configVersion !== undefined ? { version: o.configVersion } : {}) }, seeds: plan.seeds, runs: plan.runs.length,
     tables: [
       { id: 'grades', title: 'Formations: relative effectiveness', rowLabel: 'build', view: 'heatmap', rows: gradeRows,
-        columns: formations.map((f) => ({ key: f, label: formationName(f), unit: 'x', provenance: 'derived' as const, higherIsBetter: true, description: `Share of the ${formationName(f)} formation's threat eliminated over the median of the comparable rows.` })),
+        columns: formations.map((f) => ({ key: f, label: formationName(f), unit: 'x', provenance: 'derived' as const, higherIsBetter: true, description: `Share of the ${formationName(f)} formation's threat eliminated over the median of the comparable rows. Spacing: ${spacingOf(f)}.` })),
         description: 'Each cell: the share of threat eliminated relative to the median of the comparable rows (forms of one level, or element rows of one carrier), and its band.' },
       { id: 'cells', title: 'Targeting, density, overkill and triggered effects', rowLabel: 'build against formation', view: 'table', columns: cols, rows: longRows,
         description: 'Measured and derived figures of every cell.' },
+      { id: 'spacing', title: 'Dense against realistic formations', rowLabel: 'build', view: 'table', rows: spacingRows,
+        columns: [
+          { key: 'dense', label: 'best dense', unit: 'x', provenance: 'derived', higherIsBetter: true, description: `The highest relative effectiveness of the row over the dense formations (${DENSE_FORMATIONS.join(', ')}: packed tighter than the game spaces them); the formation in the note.` },
+          { key: 'realistic', label: 'best realistic', unit: 'x', provenance: 'derived', higherIsBetter: true, description: 'The highest relative effectiveness of the row over the game\'s own formations (realistic spacing: laid out by the wave generator\'s rule); the formation in the note.' },
+        ],
+        description: 'For each row, its best relative effectiveness in a dense formation beside its best in a realistic one: a row strong only where enemies are packed tighter than the game sends them shows here.' },
     ],
     notes: plan.notes, scenarios, repro,
   });

@@ -36,7 +36,42 @@ export interface CellFigures {
   effectiveDps: number | null;
   kills: number | null;
   switched: number | null;
+  /** Every figure as a cell with its spread over seeds: for each seed the figure over that seed's runs, then STATS
+   *  summarise and tInterval over the seeds (value = mean, n seeds, low and high of the t interval, sd). */
+  stat: Record<StatKey, BenchCell>;
 }
+
+export type StatKey = 'share' | 'bodies' | 'effective' | 'overkill' | 'overkillShare' | 'efficiency' | 'escaped' | 'escapedThreat' | 'clear' | 'sheetDps'
+  | 'effectiveDps' | 'switched' | 'lastingShare' | 'areaShare' | 'chainShare' | 'grouping' | 'walkLost';
+
+/** Per seed, `agg` over that seed's runs (null leaves the seed out). */
+export function bySeed(samples: readonly RunSample[], seeds: readonly number[], agg: (runs: RunSample[]) => number | null): { seeds: number[]; values: number[] } {
+  const outS: number[] = [], outV: number[] = [];
+  for (const seed of seeds) {
+    const runs = samples.filter((s) => s.seed === seed);
+    if (!runs.length) continue;
+    const v = agg(runs);
+    if (v !== null && Number.isFinite(v)) { outS.push(seed); outV.push(v); }
+  }
+  return { seeds: outS, values: outV };
+}
+
+/** A cell from per-seed values: STATS summarise (mean, sd) and tInterval (low, high) over the seeds. */
+export function seedCell(ps: { values: number[] }, note?: string): BenchCell {
+  const s = summarise(ps.values, { percentiles: [] });
+  if (s.mean === null) return { value: null, n: 0, low: null, high: null, sd: null, note: note ?? 'no run gave a value' };
+  const iv = tInterval(ps.values);
+  return { value: r6(s.mean), n: s.n, low: r6(iv.low), high: r6(iv.high), sd: r6(s.sd), ...(note ? { note } : {}) };
+}
+
+const sumOf = (runs: readonly RunSample[], f: (s: RunSample) => number) => runs.reduce((a, s) => a + f(s), 0);
+/** A ratio of two sums over a seed's runs (STATS ratio; null when the reference is 0). */
+const sumRatio = (f: (s: RunSample) => number, g: (s: RunSample) => number) => (runs: RunSample[]) => {
+  const r = ratio(sumOf(runs, f), sumOf(runs, g));
+  return r.ok ? r.value : null;
+};
+/** The mean per run of a seed's runs. */
+const perRun = (f: (s: RunSample) => number) => (runs: RunSample[]) => mean(runs.map(f));
 
 const r6 = (x: number | null): number | null => (x === null ? null : Math.round(x * 1e6) / 1e6);
 
@@ -85,6 +120,35 @@ export function cellFigures(samples: readonly RunSample[], seeds: readonly numbe
     effectiveDps: r6(mean(samples.map((s) => s.tower.seconds > 0 ? s.tower.effective / s.tower.seconds : 0))),
     kills: m((s) => s.tower.kills),
     switched: m((s) => s.tower.switched),
+    stat: statCells(samples, seeds, basis),
+  };
+}
+
+/** The spread cells of every figure (see CellFigures.stat). */
+export function statCells(samples: readonly RunSample[], seeds: readonly number[], basis: ShareBasis): Record<StatKey, BenchCell> {
+  const c = (agg: (runs: RunSample[]) => number | null, note?: string) => seedCell(bySeed(samples, seeds, agg), note);
+  const eff = (runs: RunSample[]) => {
+    const d = damageEfficiency({ toHealth: sumOf(runs, (s) => s.tower.health), toShield: sumOf(runs, (s) => s.tower.shield), attempted: sumOf(runs, (s) => s.tower.raw) });
+    return d.total.ok ? d.total.value : null;
+  };
+  return {
+    share: c((runs) => mean(runs.map((s) => runShare(s, basis)).filter((x): x is number => x !== null)), `counted in ${basis}`),
+    bodies: c(perRun((s) => s.bodies.introduced)),
+    effective: c(perRun((s) => s.tower.effective)),
+    overkill: c(perRun((s) => s.tower.overkill)),
+    overkillShare: c(sumRatio((s) => s.tower.overkill, (s) => s.tower.raw), 'no ratio where no damage was attempted'),
+    efficiency: c(eff, 'no ratio where no damage was attempted'),
+    escaped: c(perRun((s) => s.bodies.escaped)),
+    escapedThreat: c(perRun((s) => s.threat.escaped)),
+    clear: c((runs) => mean(runs.filter((s) => s.bodies.escaped === 0 && s.bodies.remaining === 0).map((s) => s.time)), 'over the runs in which every body was eliminated; none where no run did'),
+    sheetDps: c(perRun((s) => s.tower.sheetDps)),
+    effectiveDps: c(perRun((s) => (s.tower.seconds > 0 ? s.tower.effective / s.tower.seconds : 0))),
+    switched: c(perRun((s) => s.tower.switched)),
+    lastingShare: c(sumRatio((s) => s.categories.lasting, (s) => s.tower.effective), 'damage over time and zone damage over effective damage; no ratio without damage'),
+    areaShare: c(sumRatio((s) => s.categories.area, (s) => s.tower.effective), 'no ratio without damage'),
+    chainShare: c(sumRatio((s) => s.categories.chain, (s) => s.tower.effective), 'no ratio without damage'),
+    grouping: c((runs) => mean(runs.map((s) => s.grouping).filter((x): x is number => x !== null)), 'sampled at full detail only'),
+    walkLost: c(perRun((s) => s.enemies.slowTiles + s.enemies.stunTiles)),
   };
 }
 
@@ -99,6 +163,16 @@ export function relative(fig: CellFigures, comparables: readonly (number | null)
     bands: MATRIX_BANDS, neutral, minReference: MIN_REFERENCE,
     ...(fig.share.low !== null && fig.share.high !== null ? { interval: { low: fig.share.low, high: fig.share.high } } : {}),
   });
+}
+
+/** The relative effectiveness as a cell: the ratio with n, low, high and sd over seeds (the share's per-seed figures
+ *  over the same median: STATS' interval of the share, divided by the reference), or no ratio with the reason. */
+export function relativeCell(rel: RelativeEffectiveness, f: CellFigures): BenchCell {
+  if (!rel.ratio.ok) return { value: null, n: f.seeds.length, low: null, high: null, sd: null, note: rel.ratio.message };
+  const ref = rel.ratio.reference;
+  const sc = f.stat.share;
+  const by = (x: number | null | undefined) => (x === null || x === undefined ? null : r6(x / ref));
+  return { value: r6(rel.ratio.value), n: f.seeds.length, low: by(sc.low), high: by(sc.high), sd: by(sc.sd), ...(rel.classification?.band ? { band: rel.classification.band } : {}), note: rel.classification?.note ?? '' };
 }
 
 /** A paired comparison over seeds of a cell against a reference cell (STATS comparePaired), on the seeds both have. */

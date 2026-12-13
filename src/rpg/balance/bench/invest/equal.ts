@@ -23,7 +23,7 @@ import type { TowerSpec } from '../../scenario/types';
 import { perInvestment, ratio } from '../../stats';
 import type { BenchCell, BenchColumn, BenchRow, BenchTable, BenchmarkResult } from '../types';
 import { benchId, finish, measureArms, ReproBook, round, slug, type Arm, type CommonOptions, type Runner } from './common';
-import { comparisonCell, Grid } from './grid';
+import { comparisonCell, Grid, relativeCell } from './grid';
 import { formKey, lateFormKey, plainKey, ranksKey } from './keys';
 import { investmentOf, type DefenceInvestment } from './measure';
 import { densityAt, paceWave, situation, situationScenario } from './palette';
@@ -232,6 +232,8 @@ export async function investEqual(o: EqualOptions, runner: Runner): Promise<Benc
     { key: 'effective', label: 'effective damage', unit: 'damage', provenance: 'measured', higherIsBetter: true, description: 'Shield and health removed (no overkill), mean over the situations.' },
     { key: 'escaped', label: 'escaped', unit: 'enemies', provenance: 'measured', higherIsBetter: false, description: 'Enemies that reached the gate, mean over the situations.' },
     { key: 'coverage', label: 'coverage', unit: 'share', provenance: 'derived', higherIsBetter: true, description: 'Share of the enemies\' time alive spent inside some tower\'s range (telemetry, sampled), mean over the situations.' },
+    ...sits.map((s): BenchColumn => ({ key: `rel:${s}`, label: `rel ${s}`, unit: 'x', provenance: 'derived', higherIsBetter: true, description: `NEUTRAL: threat share against ${situation(s).label} over the median share of the family's alternatives (equal investment) in the same situation (STATS relativeEffectiveness, seed by seed; 1 is the median). No alternative has an intended situation.` })),
+    { key: 'relNeutral', label: 'rel all', unit: 'x', provenance: 'derived', higherIsBetter: true, description: 'NEUTRAL: the same over the mean share of every situation.' },
     { key: 'vsFirst', label: 'vs first row', unit: 'share', provenance: 'derived', higherIsBetter: true, description: 'Threat share (mean over situations) minus that of the family\'s first alternative, paired by seed (STATS comparePaired; verdict word).' },
     { key: 'threatPerKGold', label: 'threat / 1000 gold', unit: 'threat', provenance: 'derived', higherIsBetter: true, description: 'Threat eliminated per 1000 gold (STATS perInvestment, one dimension).' },
     { key: 'threatPerKXp', label: 'threat / 1000 xp', unit: 'threat', provenance: 'derived', higherIsBetter: true, description: 'Threat eliminated per 1000 experience (no value when no level was bought).' },
@@ -257,6 +259,9 @@ export async function investEqual(o: EqualOptions, runner: Runner): Promise<Benc
       cells.effective = grid.cell(row, sits, 'effective', 5);
       cells.escaped = grid.cell(row, sits, 'escaped');
       cells.coverage = grid.cell(row, sits, 'coverage');
+      const comps = set.alts.map((x) => rowId(set, x));
+      for (const s of sits) cells[`rel:${s}`] = relativeCell(grid, row, comps, [s]);
+      cells.relNeutral = relativeCell(grid, row, comps, sits);
       cells.vsFirst = row === first ? { value: null, note: 'the reference of this family' } : comparisonCell(grid.compare(row, first, sits, 'threatShare'), grid.repro(row, sits));
       cells.threatPerKGold = val(per.perDimension.gold);
       cells.threatPerKXp = val(per.perDimension.experience);

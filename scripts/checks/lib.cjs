@@ -249,6 +249,26 @@ async function placeRaw(P, weapon, c, r) {
   return P.F(([w, c, r]) => { const f = window.__game.fight(); const x = f.place(w, c, r); if (!x.ok) throw new Error('place: ' + x.reason); if (!f.started) f.callWave(); return x.tower.id; }, [weapon, c, r]);
 }
 
+/** The gold the top bar shows (for a build without the QA handle). */
+function hudGold(P) { return P.F(() => { const b = document.querySelector('.rg-hud-gold b'); return b ? +b.innerText.replace(/[^\d]/g, '') : NaN; }); }
+
+/** Taps points over the board with a weapon in the hand until one places (the message line offers Undo). */
+async function placeByTap(P, k) {
+  await P.tapEl('.rg-wpn', k);
+  if (!(await P.has('.rg-bar.is-place'))) return null;
+  const cv = await P.stillBox('canvas');
+  const st = await P.stillBox('.rg-stage');
+  for (const fy of [0.45, 0.6, 0.35, 0.7, 0.3]) {
+    for (const fx of [0.2, 0.5, 0.8, 0.35, 0.65]) {
+      const x = cv.x + cv.width * fx, y = Math.max(st.y + 60, Math.min(st.y + st.height - 20, cv.y + cv.height * fy));
+      await P.tapAt(x, y, 250);
+      if (await P.has('.rg-line-act')) return { x, y };
+      if (!(await P.has('.rg-bar.is-place'))) await P.tapEl('.rg-wpn', k);
+    }
+  }
+  return null;
+}
+
 /** Runs a check's body with the verdict and the exit code. */
 async function run(C, body) {
   try {
@@ -261,4 +281,4 @@ async function run(C, body) {
   C.verdict();
 }
 
-module.exports = { W, H, PORT, PUB_PORT, HOST, SHOTS, LIFT, sleep, checker, phone, start, play, placeRaw, run };
+module.exports = { W, H, PORT, PUB_PORT, HOST, SHOTS, LIFT, sleep, checker, phone, start, play, placeRaw, hudGold, placeByTap, run };

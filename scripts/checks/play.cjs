@@ -432,4 +432,19 @@ L.run(C, async () => {
     `a tower with nothing to spend: no tab on its marks (points ${m && m.points}), Skills plain ("${sk}")`);
   await P.shot('card-plain');
   await P.layout('card plain');
+
+  // ---------------------------------------------------------------- the setting "The fight waits": the drawer then holds the fight
+  await P.tapEl('button[aria-label="Pause"]');
+  await P.tapEl('.rg-pause button:has-text("Settings")', 0, 300);
+  const seg = await F(() => [...document.querySelectorAll('.rg-seg[aria-label="While you spend points"] button')].map((b) => `${b.innerText}:${b.getAttribute('aria-checked')}`));
+  C.expect(seg.length === 2 && seg[0] === 'The fight goes on:true', `the setting's default is "the fight goes on" (${seg.join(', ')})`);
+  await P.tapEl('.rg-seg[aria-label="While you spend points"] button', 1);
+  await P.shot('setting-waits');
+  await P.tapEl('.rg-sheet-foot .rg-btn', 0, 300);
+  await P.tapEl('button[aria-label="Resume"]');
+  if (!(await P.has('.rg-tc'))) await P.tapTower(arc.id);
+  await P.tapEl('.rg-c-skl', 0, 400);
+  C.expect(await F(() => window.__game.fight().paused) && /paused/i.test(await P.text('.rg-hud-wave')), `with "The fight waits" the open drawer holds the fight (top bar: "${await P.text('.rg-hud-wave')}")`);
+  await P.tapEl('.rg-c-skl', 0, 300);
+  C.expect(!(await F(() => window.__game.fight().paused)), 'closing the drawer lets it go on');
 });

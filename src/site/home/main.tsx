@@ -23,8 +23,8 @@ import { WipSign } from './wip';
 import boardShot from '../assets/rpg/board.webp';
 import bossShot from '../assets/rpg/boss.webp';
 import meterShot from '../assets/rpg/meter.webp';
-import panelShot from '../assets/rpg/panel.webp';
-import buildShot from '../assets/rpg/build.webp';
+import cardShot from '../assets/rpg/card.webp';
+import skillsShot from '../assets/rpg/skills.webp';
 import formShot from '../assets/rpg/form.webp';
 import logo from '../../rpg/art/logo.webp';
 import { ARCHETYPE_IDS, BOSS_IDS, ELEMENT_IDS, ELEMENT_RULES, elementPointsAt } from '../../rpg/contract';
@@ -83,7 +83,7 @@ function Hero() {
             <li><b class="s-num">{R.levelCap}</b><span>levels</span></li>
           </ul>
         </div>
-        <Phone class="hero-ph" src={boardShot} alt="The game on a phone: a board of level 40 towers firing beams, lightning and shells at a boss and its swarm at wave 101." />
+        <Phone class="hero-ph" src={boardShot} alt="The game on a phone at wave 57: towers from level 12 to 40 along the lane fire beams, lightning and shells into the wave; gold tabs mark the towers with points to spend." />
       </div>
     </header>
   );
@@ -164,7 +164,7 @@ function Growth() {
                   </div>
                 ))}
               </div>
-              <p>One tap, one step, {words(sh.laneSteps)} steps a lane. Spread is each weapon's own way to hit more enemies: {g.spread ? `on a ${g.name}, ${g.spread.charAt(0).toLowerCase() + g.spread.slice(1)}` : 'bullets bounce, blasts grow, lightning jumps further'}.</p>
+              <p>A tap on a lane's plus in the tower's skills buys one step, {words(sh.laneSteps)} steps a lane. Spread is each weapon's own way to hit more enemies: {g.spread ? `on a ${g.name}, ${g.spread.charAt(0).toLowerCase() + g.spread.slice(1)}` : 'bullets bounce, blasts grow, lightning jumps further'}.</p>
             </div>
             <div class="gstep">
               <em>Level {R.keystoneLevel}</em>
@@ -194,8 +194,8 @@ function Growth() {
             </div>
           </div>
           <div class="grow-r">
-            <Phone src={buildShot} alt="The Build screen of a Gatling with Homing Rounds: four lanes, its form, its upgrades, all on one screen." />
-            <Phone src={formShot} alt="Choosing a form: the Autocannon's picture, what it does, what it is best against, its price, and the tower's numbers before and after." />
+            <Phone src={skillsShot} alt="A Cannon's skills open above its card: the lanes Speed, Power, Reach and Spread, each with its plus, and the tabs Form, 2nd weapon, Element and More." />
+            <Phone src={formShot} alt="Choosing a form in a Cannon's skills: its three forms with their pictures and what each is best against; the Cluster Cannon picked, what it does, and Take for 3 points." />
           </div>
         </div>
         <p class="grow-more"><a class="s-btn" href={BOOK}>Every form, pairing and element in the design book</a></p>
@@ -206,12 +206,12 @@ function Growth() {
 
 function Run() {
   const cards: { src: string; alt: string; h: string; p: string }[] = [
-    { src: bossShot, alt: 'A boss, the Harvester, walks the lane under fire with its health bar at the top of the screen.',
+    { src: bossShot, alt: 'The Hive, the boss of wave 60, walks the lane under fire, its health bar at the top of the screen.',
       h: `${cap(words(BOSS_IDS.length))} bosses`, p: `A boss every ${RPG.boss.every} waves, each with its own trick: ${BOSS_IDS.map((b) => `the ${BOSSES[b].name}`).join(', ')}. It walks the whole lane under every tower's fire; if it gets through, the gate loses up to ${RPG.boss.gate} of its ${RPG.gate}.` },
-    { src: meterShot, alt: 'The damage meter of an Arc tower: 93 percent from the Arc, 7 percent from its second weapon, and the mechanics that dealt it.',
-      h: 'See what a build really does', p: 'Every tower counts the damage it dealt in the fight: its own weapon, its second weapon, its keystones, and which mechanic did the work.' },
-    { src: panelShot, alt: 'A selected tower under the board: four lane buttons to spend a point with one tap, and a note that its form is ready.',
-      h: 'A point is one tap', p: 'Select a tower and its four lanes are right under the board. The star at the top jumps to the next tower with points, and a tower can copy the build of another one with the same weapon.' },
+    { src: meterShot, alt: 'The full page of an Arc tower: the damage it dealt in the fight, 96 percent from the Arc and 2 percent from its second weapon, the mechanics that dealt it, and Copy build.',
+      h: 'See what a build really does', p: 'Every tower counts the damage it dealt in the fight: its own weapon, its second weapon, its keystones, and which mechanic did the work. It is on the tower\'s full page, behind More in its skills, where it can also copy the build of another tower with the same weapon.' },
+    { src: cardShot, alt: 'A Cannon tapped in the fight: under the board its card with Skills, Train +1, Max, Aim, Move and Sell, and gold tabs on the towers with points to spend.',
+      h: 'A tap on a tower', p: 'The bar under the board becomes the tower\'s card: Skills, Train +1, Max, Aim, Move and Sell. A gold tab on a tower counts its points to spend, with a star when a form, a second weapon or a synergy is ready, and Next jumps to the next tower with something to spend.' },
   ];
   return (
     <section class="s-sec run" id="run">

@@ -112,9 +112,10 @@ L.run(C, async () => {
   // ---------------------------------------------------------------- an enemy card: a real enemy, fields patched (synthetic) where the fight lacks them
   await F(() => { const f = window.__game.fight(); f.setPaused(false); f.callWave(); });
   let target = null;
-  for (let k = 0; k < 40 && !target; k++) {
+  for (let k = 0; k < 80 && !target; k++) {
     await P.wait(250);
-    target = await F(() => { const f = window.__game.fight(); const e = f.enemies.find((x) => x.alive && x.y > 1); return e ? { id: e.id } : null; });
+    // an enemy clear of the towers (a tap near a tower selects the tower)
+    target = await F(() => { const f = window.__game.fight(); const e = f.enemies.find((x) => x.alive && x.y > 1 && f.towers.every((t) => Math.hypot(t.x - x.x, t.y - x.y) > 1.4)); return e ? { id: e.id } : null; });
   }
   await F(() => window.__game.fight().setPaused(true));
   C.expect(!!target, 'an enemy on the lane');

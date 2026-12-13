@@ -10,7 +10,7 @@
   <img src="src/site/assets/rpg/wip-sign.png" width="876" alt="Work in progress, an early build: playable from the first wave on; numbers, art and sound are still moving. Lanes, forms and pairings: in. Balance: tuning. Second-weapon hardware: rendering. On a real phone: plays.">
 </p>
 
-![A late fight on the phone: a board of level 40 towers fires beams, lightning and shells at a boss and its swarm at wave 101.](src/site/assets/rpg/hero-wide.webp)
+![A late fight on the phone at wave 57: towers up to level 40 fire beams, lightning and shells into the wave along the lane.](src/site/assets/rpg/hero-wide.webp)
 
 A tower defense game for the phone browser, built portrait-first for the iPhone, in which **every tower is a
 build**. Towers level up like characters, and every tower grows the same way: four lanes to push, a form to
@@ -27,7 +27,8 @@ to Doom). Here every tower can become one. The name is the only thing borrowed.
   Beam double, the Railgun half), and the Railgun winds up. A shield the Plasma breaks is Disrupted: it cannot
   regrow for a while, so the towers further along the lane find the enemy bare.
 - **Four lanes, the same on every tower.** Speed (fire rate), Power (damage), Reach (range) and Spread (hits
-  more enemies, each weapon in its own way). Ten steps a lane, one point a step, one tap. A tower earns
+  more enemies, each weapon in its own way). Ten steps a lane, one point a step: a tap on the lane's plus in the
+  tower's skills. A tower earns
   experience by fighting (gold can train it too) up to level 40, with one point per level: enough for about
   two full lanes, not for everything.
 - **Twenty-one forms.** At level 12 you choose one of the weapon's three forms, and you see the tower you will
@@ -59,8 +60,8 @@ to Doom). Here every tower can become one. The name is the only thing borrowed.
   new enemy always comes alone first. Clearing wave 100 wins; endless play goes on after it.
 - **Nine targeting modes.** First, Last, Strongest, Weakest, Fastest, Support, Shielded, Armoured, and Crowd for
   the area guns; each gun starts on a sensible one.
-- **Numbers you can trust.** Every choice shows the tower's numbers before and after, and every tower counts
-  the damage it really dealt in the fight: its weapon, its second weapon, its synergy.
+- **Numbers you can trust.** Every choice says what it changes before you take it, and every tower counts the
+  damage it really dealt in the fight: its weapon, its second weapon, its synergy.
 
 **Early and playable.** Every lane, form, pairing, synergy and element is in the game, and so are the thirteen
 enemies, the six bosses and the campaign. Nothing is tuned yet: the numbers are the design's. Some enemies and
@@ -71,9 +72,10 @@ combinations. The direction is written down in
 [`concept/docs/TOWER_RPG_DESIGN.md`](concept/docs/TOWER_RPG_DESIGN.md).
 
 <p>
-  <img src="src/site/assets/rpg/build.webp" width="240" alt="A tower's Build screen on the phone: the four lanes Speed, Power, Reach and Spread, its form and its upgrades, on one screen.">
-  <img src="src/site/assets/rpg/form.webp" width="240" alt="Choosing a form: the Autocannon's picture, what it does, what it is best against, its price, and the tower's numbers before and after.">
-  <img src="src/site/assets/rpg/meter.webp" width="240" alt="The damage meter of an Arc tower: 93 percent from the Arc, 7 percent from its second weapon, and the mechanics that dealt it.">
+  <img src="src/site/assets/rpg/card.webp" width="200" alt="A Cannon tapped in the fight: under the board its card with Skills, Train +1, Max, Aim, Move and Sell, and gold tabs on the towers with points to spend.">
+  <img src="src/site/assets/rpg/skills.webp" width="200" alt="A Cannon's skills open above its card: the lanes Speed, Power, Reach and Spread, each with its plus, and the tabs Form, 2nd weapon, Element and More.">
+  <img src="src/site/assets/rpg/form.webp" width="200" alt="Choosing a form in a Cannon's skills: its three forms with their pictures and what each is best against; the Cluster Cannon picked, what it does, and Take for 3 points.">
+  <img src="src/site/assets/rpg/meter.webp" width="200" alt="The full page of an Arc tower: the damage it dealt in the fight, 96 percent from the Arc and 2 percent from its second weapon, the mechanics that dealt it, and Copy build.">
 </p>
 
 ## Where to play
@@ -169,9 +171,9 @@ engine, no server: the whole game is static files.
 | `src/rpg/data/` | The game's content: `rules.ts`, one file per weapon (`weapons/<weapon>.ts`) with its lanes, forms and upgrades, what it adds as a second weapon, and the six pairings it leads, one file per element (`elements/<element>.ts`) with its meter and tree, one file per enemy and boss (`enemies/<id>.ts`, the modifiers and tiers in `enemies/modifiers.ts`), and the campaign's formations and phases (`waves/index.ts`). Texts print their numbers from the stats, and a lint checks it. |
 | `src/rpg/model.ts`, `src/rpg/model/` | The rules engine: what a build is allowed to buy, the tower's sheet, and the before/after offer of every node. |
 | `src/rpg/sim/` | The fight: a combat core (deliveries, triggers, effects, events), `rules.ts` for the fight's numbers, `waves/` for the campaign's 100 waves (`campaignWave(n)`), `enemies/` for the enemies' abilities, and `mechanics/<weapon>/` for every mechanic of the forms, upgrades and pairings. Deterministic, no browser needed. |
-| `src/rpg/view/` | The board's renderer: sprites drawn down from larger sources at the device's real resolution, attacks, damage numbers, the boss. |
-| `src/rpg/ui/` | The tower's screens: its page and its Build screen (lanes, forms with the tower's picture, upgrades, second weapon, synergy), the damage meter, copying a build. |
-| `src/rpg/game/` | The game around them: title, HUD, placing, the tower panel with its four lane buttons, pause, saving, the end of a run. |
+| `src/rpg/view/` | The board's renderer: sprites drawn down from larger sources at the device's real resolution, attacks, damage numbers, the boss, and the marks on every tower (its level, its element, a gold tab for points to spend). |
+| `src/rpg/ui/` | The tower's skills, a drawer above its card (lanes, forms with the tower's picture, upgrades, second weapon, synergy, element), and its full page behind More: every stat, the damage meter, copying a build. |
+| `src/rpg/game/` | The game around them: title, the top bar (its gold opens Train every tower), placing with Undo, the tower's card with its six buttons, pause, saving, the end of a run. |
 | `src/rpg/audio/` | Sound, synthesized in the browser (no sound files). |
 | `src/rpg/book/` | The design book, generated from the data (and the plan for the next update from `concept/docs/next/data/`); the concept art it shows is in `src/rpg/book/public/img/`. |
 | `art/rpg/`, `public/art/rpg/` | The art pipeline and its output (below). |

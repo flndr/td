@@ -58,6 +58,23 @@ export function lockOrExit(what: string) {
   return l.release;
 }
 
+/** Run fn while holding a short named lock (a directory), waiting for it if another process holds it. For steps
+ *  that rewrite shared files (the enemies' world.ts and the removal of unused images) while bakes run side by side. */
+export function withMutex<T>(name: string, fn: () => T): T {
+  mkdirSync(STATE, { recursive: true });
+  const d = join(STATE, name + '.lock');
+  for (let i = 0; ; i++) {
+    try { mkdirSync(d); writeFileSync(join(d, 'pid'), String(process.pid)); break; } catch (e: any) {
+      if (e?.code !== 'EEXIST') throw e;
+      let pid = 0; try { pid = Number(readFileSync(join(d, 'pid'), 'utf8')); } catch { /* being created */ }
+      if (pid && !alive(pid)) { rmSync(d, { recursive: true, force: true }); continue; }
+      if (i > 3000) throw new Error('waited 5 minutes for ' + d + '; delete it if no bake runs');
+      Bun.sleepSync(100);
+    }
+  }
+  try { return fn(); } finally { rmSync(d, { recursive: true, force: true }); }
+}
+
 // ------------------------------------------------------------------------------------------------- Chromium
 export type RendererChoice = { gpu: boolean; angle: string | null; headed: boolean };
 /** From the command line: --gpu (the machine's graphics chip), --angle <backend> (metal, d3d11, vulkan, gl, ...),

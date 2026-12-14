@@ -2,11 +2,12 @@
 // high resolution for the new game. Drives headless Chromium with the shared bake page (art/bake/page.html)
 // and runs functions of art/rpg/world/*.js in it. The old game's files are only read, never written.
 //
-// ALWAYS run behind the shared lock (one bake at a time across all agents), one part per call:
-//   flock /tmp/claude-0/s/158573741181/scratchpad/bake.lock bun art/rpg/world/bake.ts board
-//   flock /tmp/claude-0/s/158573741181/scratchpad/bake.lock bun art/rpg/world/bake.ts unit mite
-//   flock /tmp/claude-0/s/158573741181/scratchpad/bake.lock bun art/rpg/world/bake.ts boss
-// Commands (from /home/user/td):
+// One part per call. A bake takes the repository's bake lock itself (.bake/lock, art/rpg/bakelib.ts): one bake
+// or one bake runner (art/rpg/pool.ts) at a time; the runner's own bakes share its lock.
+//   bun art/rpg/world/bake.ts board
+//   bun art/rpg/world/bake.ts unit grunt
+//   bun art/rpg/world/bake.ts boss
+// Commands (from the repository's root folder):
 //   board [--ppt 156]              the garden board (the live one) and its front-scenery overlay
 //   board-dark [--ppt 156]         the dark industrial board (art/rpg/world/foundry.js), NOT used by WORLD_ART
 //                                  until `data --board dark`
@@ -16,17 +17,23 @@
 //   review [--v2]                  the owner's phone pictures (no lock needed: 2D canvas only); --v2: the dark
 //                                  board next to the garden board, and the v2 army
 //   run <module> <fn> [json]       any exported function under /art/ (labs); data: URLs written under --out
+//                                  (default <system temp>/bfg-bake/rpg-world)
+// Options of unit and boss: --facings N, --frames N (more than the model's registry says; art/rpg/world/variant.js;
+// the bosses of next/bosses.js keep 8 facings); --gpu [--angle <backend>] [--headed]: the machine's graphics chip.
+// Each piece's record (.cache) notes the renderer that made it; src/rpg/art/world.ts does not carry it.
 // Every bake checks its frames (no missing facing or frame, no empty 1 x 1 frame) and exits 1 on a failure.
 import { chromium, type Page } from 'playwright';
 import { mkdirSync, writeFileSync, existsSync, readFileSync, readdirSync, unlinkSync, statSync } from 'fs';
 import { join, dirname, extname } from 'path';
+import { SCRATCH as BAKE_SCRATCH, lockOrExit, rendererChoice, launchOptions, encodeWebp, withMutex, exitSafely, type RendererInfo } from '../bakelib';
 
 const ROOT = join(import.meta.dir, '../../..');
-const SCRATCH = '/tmp/claude-0/s/158573741181/scratchpad/rpg-world';
+const SCRATCH = join(BAKE_SCRATCH, 'rpg-world');
 const CACHE = join(ROOT, 'art/rpg/world/.cache');
 const args = process.argv.slice(2);
 const flagVal = (name: string, def: string | null = null) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : def; };
-const valued = new Set(['--out', '--ppt', '--ss', '--board']);
+const valued = new Set(['--out', '--ppt', '--ss', '--board', '--facings', '--frames', '--angle']);
+const choice = rendererChoice(args);
 const pos = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && valued.has(args[i - 1])));
 // The ids of the enemy system (concept/docs/next/ENEMIES_BUILD.md; models in art/rpg/world/army.js, kept in step)
 export const UNIT_IDS = ['grunt', 'swarm', 'runner', 'juggernaut', 'bulwark', 'sentinel', 'revenant', 'phantom', 'splitter', 'carrier', 'broodmother', 'medic', 'guardian', 'splitling', 'drone', 'hatchling', 'spark'];
@@ -73,20 +80,18 @@ function writeDataUrl(file: string, url: string) {
   mkdirSync(dirname(file), { recursive: true });
   const buf = Buffer.from(url.slice(url.indexOf(',') + 1), 'base64');
   if (file.endsWith('.webp') && url.startsWith('data:image/png')) {
-    const tmp = file + '.tmp.png';
-    writeFileSync(tmp, buf);
-    const aq = file.endsWith('.shadow.webp') ? 60 : WEBP.alphaQuality;
-    const r = Bun.spawnSync(['convert', tmp, '-quality', String(WEBP.quality), '-define', `webp:alpha-quality=${aq}`, '-define', `webp:method=${WEBP.method}`, '-define', 'webp:exact=false', file]);
-    unlinkSync(tmp);
-    if (r.exitCode !== 0) { failed = true; console.log('WEBP ENCODE FAILED for', file, r.stderr.toString()); }
+    // the same settings as WEBP above (art/rpg/bakelib.ts: ImageMagick, `magick` or `convert`)
+    const err = encodeWebp(buf, file, file.endsWith('.shadow.webp'));
+    if (err) { failed = true; console.log('WEBP ENCODE FAILED for', file, err); }
     return;
   }
   writeFileSync(file, buf);
 }
 
+let renderer: RendererInfo | null = null;
 async function withPage<T>(fn: (page: Page) => Promise<T>): Promise<T> {
   // a fresh browser per step: a lost WebGL context cannot leak into the next step
-  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--js-flags=--max-old-space-size=8192'] });
+  const browser = await chromium.launch(launchOptions(choice, ['--js-flags=--max-old-space-size=8192']));
   const page = await browser.newPage();
   page.on('console', (m) => {
     const t = m.text();
@@ -98,7 +103,12 @@ async function withPage<T>(fn: (page: Page) => Promise<T>): Promise<T> {
   page.on('crash', () => { failed = true; console.log('PAGE CRASHED (out of memory?)'); });
   await page.goto(`http://localhost:${server.port}/art/bake/page.html`);
   await page.waitForFunction(() => (window as any).artReady, null, { timeout: 60000 });
-  try { return await fn(page); } finally { await browser.close(); }
+  try {
+    const r = await fn(page);
+    // what rendered it (asked after the bake: the bake itself runs exactly as before)
+    renderer = JSON.parse(((await page.evaluate(async () => (window as any).artRun('/art/rpg/boardn.js', 'rendererInfo', {}))) as { json: string }).json);
+    return r;
+  } finally { await browser.close(); }
 }
 
 /** Run a page function; write its data: URLs (keys are paths relative to `out`); return its other values. */
@@ -133,6 +143,10 @@ function saveCache(name: string, d: any) {
  */
 function publish(cacheName: string, files: Record<string, string>, d: any) {
   if (failed) { console.log(`NOT PUBLISHED: ${cacheName} had errors; the live files and data are unchanged`); return; }
+  if (renderer) d.renderer = renderer;
+  withMutex('world-publish', () => publishNow(cacheName, files, d));
+}
+function publishNow(cacheName: string, files: Record<string, string>, d: any) {
   let json = JSON.stringify(d);
   for (const [path, url] of Object.entries(files)) {
     const png = Buffer.from(url.slice(url.indexOf(',') + 1), 'base64');
@@ -169,9 +183,9 @@ function data() {
   const overlays: Record<string, any> = {};
   for (const k of OVERLAY_IDS) { const u = read('overlay-' + k); if (u) overlays[k] = u; }
   const all = [...Object.values(units), ...Object.values(bosses), ...Object.values(overlays)];
-  // bake times stay in the cache only (the README reports them)
-  for (const e of [board, ...all]) if (e) delete e.seconds;
-  for (const b of [garden, dark]) if (b) { delete b.seconds; b.bytes = size(b.image); if (b.front) b.front.bytes = size(b.front.image); }
+  // bake times and renderers stay in the cache only (the README reports them)
+  for (const e of [board, ...all]) if (e) { delete e.seconds; delete e.renderer; }
+  for (const b of [garden, dark]) if (b) { delete b.seconds; delete b.renderer; b.bytes = size(b.image); if (b.front) b.front.bytes = size(b.front.image); }
   for (const u of all) { u.bytes = size(u.image); u.shadowBytes = u.shadowImage ? size(u.shadowImage) : 0; }
   const complete = board && bosses.harvester && REQUIRED.every((k) => units[k]);
   let total = 0;
@@ -336,6 +350,7 @@ async function main() {
       const [, mod, fn, a] = pos;
       await run(mod, fn, a ? JSON.parse(a) : {}, flagVal('--out', SCRATCH)!);
     } else if (cmd === 'board' || cmd === 'board-dark') {
+      lockOrExit('world/bake.ts ' + args.join(' '));
       const r = await run('/art/rpg/world/board.js', 'bakeBoard', { ppt: Number(flagVal('--ppt', '156')), style: cmd === 'board' ? 'garden' : 'dark' }, ROOT, true);
       for (const w of JSON.parse(r.warnings || '[]')) console.log('WARNING', w);
       if (!failed) {
@@ -353,6 +368,7 @@ async function main() {
         publish(cmd, r.files, { ...d, seconds: r.seconds });
       }
     } else if (cmd === 'unit' || cmd === 'boss') {
+      lockOrExit('world/bake.ts ' + args.join(' '));
       // unit <id> (an id, an old kind name, or a boss id); boss [id] (default harvester)
       let id = cmd === 'boss' ? (pos[1] ?? 'harvester') : pos[1];
       if (id === 'boss') id = 'harvester';
@@ -362,7 +378,9 @@ async function main() {
       if (flagVal('--ss')) arg.ss = Number(flagVal('--ss'));
       const [mod, fn] = args.includes('--plain') ? ['/art/rpg/world/bakeunits.js', 'bakeKind'] : BAKER[id] ?? ['/art/rpg/world/bakeunits.js', 'bakeKind'];
       if (fn === 'bakeB' || fn === 'bakeBoss') { arg.id = id; delete arg.kind; }
-      const r = await run(mod, fn, arg, ROOT, true);
+      // more facings or walk frames than the model's registry: art/rpg/world/variant.js changes them for this bake
+      const facings = flagVal('--facings') ? Number(flagVal('--facings')) : null, frames = flagVal('--frames') ? Number(flagVal('--frames')) : null;
+      const r = facings || frames ? await run('/art/rpg/world/variant.js', 'bakeWith', { mod, fn, arg, facings, frames }, ROOT, true) : await run(mod, fn, arg, ROOT, true);
       if (r.result) console.log(r.result);
       // only the game's images are published (a model's bake may return proof pictures or a JSON copy too)
       for (const k of Object.keys(r.files)) if (!k.startsWith('public/art/rpg/world/')) delete r.files[k];
@@ -387,4 +405,6 @@ async function main() {
     server.stop(true);
   }
 }
+process.on('SIGINT', () => exitSafely(130));
+process.on('SIGTERM', () => exitSafely(143));
 main().catch((e) => { console.error(e); process.exit(1); });

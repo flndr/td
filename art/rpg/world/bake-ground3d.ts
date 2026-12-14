@@ -1,7 +1,7 @@
 // Bakes the ground of the 3D board (Bun CLI): art/rpg/world/ground3d.js in headless Chromium through the shared
 // bake page, then one WebP under public/art/rpg/world/ named by its content, and src/rpg/fight3d/ground-art.ts
 // (the picture's name and size, which the 3D board imports). The painter is 2D canvas only (no WebGL), so no
-// bake lock is needed. From /home/user/td:
+// bake lock is needed. From the repository's root folder:
 //
 //   bun art/rpg/world/bake-ground3d.ts [--ppt 128] [--quality 95]
 //
@@ -10,13 +10,14 @@ import { chromium } from 'playwright';
 import { writeFileSync, unlinkSync, readdirSync, statSync, mkdirSync } from 'fs';
 import { join, extname } from 'path';
 import { createHash } from 'crypto';
+import { tmpdir } from 'os';
 
 const ROOT = join(import.meta.dir, '../../..');
 const args = process.argv.slice(2);
 const flag = (n: string, d: string): string => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
 const ppt = Number(flag('--ppt', '128'));
 const quality = Number(flag('--quality', '95'));
-const TMP = '/tmp/claude-0/s/158573741181/scratchpad/world3d/ground';
+const TMP = join(tmpdir(), 'bfg-bake', 'world3d-ground');
 mkdirSync(TMP, { recursive: true });
 
 const tsx = new Bun.Transpiler({ loader: 'ts' });

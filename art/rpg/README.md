@@ -20,7 +20,7 @@ hardware (`secondary/arc.js`) are the pilot: read them before you model anything
 | Board sprites | **312 px per tile** (four times the 78 px of the board image), rendered with 2 x 2 samples per pixel (624 px per tile) and box-filtered down. Drawn at k = tilePx / 312, always DOWN: 0.25 on a 39 CSS px tile at DPR 2, 0.375 at DPR 3, 0.5 on a 156 px desktop tile |
 | Footprint | the base stays inside its tile (feet at radius 0.47); with the weapon sideways a tower covers 1.2 (Gunner) to 1.45 (Sniper) tiles: the weapon is the dominant mass and reaches well past the base |
 | Height | head top about 0.9 tile above the tile centre on screen (about 280 px at 312 px/tile); coils of a secondary up to 1.05 |
-| Facings | 16, index 0 = east, clockwise on screen (4 = south, 8 = west, 12 = north), as `src/art/manifest.ts` |
+| Facings | 16, index 0 = east, clockwise on screen (4 = south, 8 = west, 12 = north), as `src/art/manifest.ts`. The bake runner can bake 32 or 64 instead (`--facings`, per gun `--facings-for`); such a piece's manifest entry then carries `facings` (absent means 16), and its hardware always has its head's count |
 | Anchor | every frame (base, head, hardware, shadows) is anchored at the centre of the tower's ground tile |
 | Pivot | every head turns about `PIVOT` = (0, 0.33, 0), the centre of the collar's top face (`base.js`) |
 | Shadows | soft alpha masks at half size (`shadowScale` 2), one per facing: the WHOLE tower's shadow at that facing |
@@ -136,17 +136,52 @@ hard points, at the cost of fitting worse.
 
 ## 5. Commands
 
-Run from `/home/user/td`, **always behind the shared lock** (one bake at a time across all agents):
+Run from the repository's root folder, on any system (macOS, Linux, Windows). **The bake runner is the way to bake
+the roster**; the owner's step-by-step guide is `concept/docs/BAKE_ON_YOUR_MACHINE.md`:
 
 | What | Command |
 |---|---|
-| Bake a weapon (board heads, hardware of every secondary that has a module, portraits, manifest) | `flock /tmp/claude-0/s/158573741181/scratchpad/bake.lock bun art/rpg/bake.ts weapon gunner` |
+| Is this machine ready (Bun, dependencies, Chromium, ImageMagick with WebP, graphics chip)? `--bench` also measures its speed | `bun run bake:check` (`art/rpg/check.ts`) |
+| What is missing or out of date, what it costs (time, files, MB, largest atlas, renderers mixed or not), for 16, 32 and 64 facings and for the enemies' options; bakes nothing | `bun run bake:plan` (`art/rpg/pool.ts --plan`; takes the bake's options) |
+| **Bake it**, several pieces at once, with a progress line and a summary | `bun run bake [--workers N] [--gpu] [--rebake-all] [--facings 32] [--facings-for railgun=64] [--weapons ..] [--specs ..] [--secondaries ..] [--only board,hardware,portrait] [--max N]` |
+| A first piece in a trial folder, and its pictures against the repository's (pixel for pixel) | `bun run bake:trial [--gpu]`, then `bun run bake:compare` (`art/rpg/compare.ts`; pictures in `.bake/compare/`) |
+
+How the runner works (`art/rpg/pool.ts`, shared parts in `art/rpg/bakelib.ts`):
+
+- **One bake at a time per repository.** Every bake takes the lock `.bake/lock` itself (a folder made atomically,
+  with the owner's process id; `flock` and the old lock in a cloud scratch folder are gone). The runner holds it for
+  its whole run, and the bakes it starts share it. A lock whose process is dead is taken over.
+- **Workers**: each piece is one `bake.ts` process with its own Chromium; by default one worker per two cores, at most
+  one per 2.5 GB of memory. Longest pieces first. Measured on the cloud container (4 cores, software): see the table
+  below this list.
+- **Resumable**: a piece is written only when every frame is good, into a staging folder, then renamed into place,
+  images first and its record (`.cache`) last; Ctrl-C and the runner's stop never cut a rename in half, and a journal
+  makes the next run bake again a piece whose rename was cut by a crash. The plan reads the records, so a finished
+  piece is never baked twice and an unfinished one is simply baked again. The manifest is rewritten once at the end
+  (also after Ctrl-C).
+- **Renderers**: by default software (SwiftShader), as every piece so far. `--gpu` uses the machine's graphics chip
+  (ANGLE Metal on macOS, D3D11 on Windows, Vulkan on Linux; `--angle` to choose, `--headed` for a visible window if
+  headless falls back to software). Each piece's record notes what rendered it (`renderer`: kind, WebGL renderer
+  string, 16-bit float path); the manifest does not carry it. The plan says whether a run would MIX renderers;
+  `--rebake-all` bakes again every piece not made with this run's renderer.
+- **Facings**: `--facings 32|64` (all heads) or `--facings-for <weapon>=N,<weapon>/<spec>=N`; heads and hardware are
+  baked by `art/rpg/boardn.js` (board.js's steps with the facing count as a parameter: at 16 the output is byte for
+  byte board.js's, proved on gunner/plain and gunner/plain+arc). No atlas may pass 4096 px a side: the plan shows the
+  largest per option, the bake refuses a larger one.
+- **Logs**: `.bake/bake.log` (the runs), `.bake/logs/<run>/<piece>.log` (each bake's own output), `.bake/times.json`.
+
+The single steps underneath (each takes the lock itself; while a runner or another bake runs, a step does not wait: it
+says so and stops):
+
+| What | Command |
+|---|---|
+| Bake a weapon (board heads, hardware of every secondary that has a module, portraits, manifest) | `bun art/rpg/bake.ts weapon gunner` (`--facings N`, `--gpu`, `--out <dir>` for a trial, `--no-manifest`) |
 | Only some heads / secondaries | `... weapon gunner --only rapid,heavy --secondary none,arc` (`none` = the head itself) |
 | Skip portraits while iterating | `... weapon gunner --only plain --no-portraits` |
 | The shared base (board and portrait) | `... bun art/rpg/bake.ts base` |
 | Regenerate `src/rpg/art/manifest.ts` from the cached pieces | `bun art/rpg/bake.ts manifest` (no lock needed) |
-| Lab: one tower at one facing / the four heads with and without a secondary | `... bun art/rpg/bake.ts run /art/rpg/lab.js shot '{"spec":"rapid","secondary":"arc","facing":1}'`, `... lineup '{"weapon":"gunner","facing":4}'` (PNGs to the scratch folder `rpg-art/`) |
-| **Bake queue: everything missing or out of date**, in priority order, one piece at a time (each behind the lock) | `bun art/rpg/queue.ts --dry-run` (what it would do), `bun art/rpg/queue.ts [--weapons cannon,beam] [--specs plain] [--secondaries field] [--only hardware] [--by kind] [--max 5]` (`--secondaries none`: no hardware); progress in `/tmp/claude-0/s/158573741181/scratchpad/rpg-art/queue.log`; stop with Ctrl-C or `kill`, start again any time |
+| Lab: one tower at one facing / the four heads with and without a secondary | `... bun art/rpg/bake.ts run /art/rpg/lab.js shot '{"spec":"rapid","secondary":"arc","facing":1}'`, `... lineup '{"weapon":"gunner","facing":4}'` (PNGs to `<system temp folder>/bfg-bake/rpg-art/`, or `--out <dir>`) |
+| The old bake queue: the same plan as the runner at default settings, one piece at a time | `bun art/rpg/queue.ts --dry-run` (what it would do), `bun art/rpg/queue.ts [--weapons cannon,beam] [--specs plain] [--secondaries field] [--only hardware] [--by kind] [--max 5]` (`--secondaries none`: no hardware); progress in `.bake/queue.log`; stop with Ctrl-C or `kill`, start again any time |
 | Hard point check of every head (no lock: no rendering) | `bun art/rpg/bake.ts run /art/rpg/lab.js hpcheck '{}'` (must print only `ok`) |
 | All heads of all weapons with a secondary, one frame each | `... bun art/rpg/bake.ts run /art/rpg/lab.js hwgrid '{"secondary":"arc","facing":1}'` (and `"facing":9` for the other side) |
 | Fill portrait boxes of layers baked before boxes existed, from the baked files (no re-render, no lock) | `bun art/rpg/bake.ts run /art/rpg/boxes.js measure '{"files":["portrait-beam-plain.json"]}' --out /home/user/td`, then `bun art/rpg/bake.ts manifest` (agrees with bake-time boxes within 2 px) |
@@ -158,7 +193,7 @@ Run from `/home/user/td`, **always behind the shared lock** (one bake at a time 
 
 `art/rpg/bake.ts` starts a fresh Chromium for every step (a lost WebGL context cannot spoil the next one),
 checks every frame (no missing facing, no empty 1 x 1 frame, portraits not touching the canvas edge) and exits 1
-with `FRAME ERROR` / `FAILED` lines when something is wrong: never ship such a bake. Bakes are deterministic
+with `FRAME ERROR` / `FAILED` lines when something is wrong; such a step writes nothing (`NOT WRITTEN`). Bakes are deterministic
 (no `Math.random`, no clock; use `K.rng(seed)`). Every piece writes its own cache file in `art/rpg/.cache/`,
 so re-baking one head replaces only that head's entry in the manifest.
 

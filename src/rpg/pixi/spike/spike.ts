@@ -1,0 +1,239 @@
+// The page's controller: one late fight, two drawings of it (A "Today": the game's 2D board view; B "Pixi"), the
+// frame loop, the switches, the read-out and the measured runs. The page (./main.tsx) only shows it.
+import { signal } from '@preact/signals';
+import type { Fight } from '../../view/view';
+import { createLateFight, Crowd, LATE_SPEED, LATE_WAVE, type LateFight } from './fight';
+import { Frames, ms, summarise, type FrameRec, type RunStats } from './measure';
+import { PixiDrawing } from './pixi/drawing';
+import { TodayDrawing } from './today';
+
+export type DrawingId = 'today' | 'pixi';
+export type Sharp = 'auto' | 1 | 2 | 3;
+
+export interface Settings { drawing: DrawingId; richer: boolean; turned: boolean; mult: 1 | 2 | 3; sharp: Sharp; zoom: 1 | 2; paused: boolean }
+
+export interface RunRow { label: string; drawing: DrawingId; richer: boolean; ratio: number; mult: number; enemies: number; stats: RunStats }
+
+const dpr = (): number => Math.max(1, Math.min(3, typeof devicePixelRatio === 'number' ? devicePixelRatio : 1));
+
+export class Spike {
+  readonly settings = signal<Settings>({ drawing: 'pixi', richer: false, turned: false, mult: 1, sharp: 'auto', zoom: 1, paused: false });
+  readonly readout = signal<string[]>(['Setting up the fight…']);
+  readonly status = signal<string>('');
+  readonly runs = signal<RunRow[]>([]);
+  readonly busy = signal<string>('');
+  lf!: LateFight;
+  crowd!: Crowd;
+  today!: TodayDrawing;
+  pixi!: PixiDrawing;
+  private frames = new Frames();
+  private last = 0;
+  private fixedDt = false;
+  private recording: FrameRec[] | null = null;
+  private lastSprites = 0; private lastCalls = 0;
+  error = '';
+
+  constructor(readonly canvasA: HTMLCanvasElement, readonly canvasB: HTMLCanvasElement) {}
+
+  /** The pixel ratio a setting gives on this device: auto is 2 for the whole board and the device's own zoomed in. */
+  ratioOf(s: Settings): number {
+    const d = dpr();
+    if (s.sharp === 'auto') return s.zoom > 1 ? d : Math.min(2, d);
+    return Math.min(s.sharp, d);
+  }
+
+  async start(): Promise<void> {
+    this.pixi = new PixiDrawing(this.canvasB);
+    await this.pixi.init();
+    this.today = new TodayDrawing(this.canvasA);
+    this.newFight();
+    this.apply();
+    this.last = performance.now();
+    const loop = (t: number): void => { requestAnimationFrame(loop); this.tick(t); };
+    requestAnimationFrame(loop);
+    setInterval(() => this.updateReadout(), 250);
+  }
+
+  /** The same fight from the start: same seed, same towers, same moment of wave 92. */
+  newFight(): void {
+    this.lf = createLateFight();
+    this.crowd = new Crowd(this.lf.fight);
+    const s = this.settings.value;
+    this.crowd.extra = s.mult - 1;
+    this.crowd.refresh();
+    const view = this.fightView();
+    this.today.make(view, this.ratioOf(s), s.zoom);
+    this.pixi.setFight(view);
+    this.pixi.layout(this.ratioOf(s), s.zoom);
+  }
+
+  private fightView(): Fight { return (this.settings.value.mult > 1 ? this.crowd.view : this.lf.fight) as unknown as Fight; }
+
+  set(p: Partial<Settings>): void {
+    const old = this.settings.value;
+    const s = { ...old, ...p };
+    this.settings.value = s;
+    if (s.mult !== old.mult) { this.crowd.extra = s.mult - 1; this.crowd.refresh(); const v = this.fightView(); this.today.setView(v); this.pixi.setView(v); }
+    if (this.ratioOf(s) !== this.ratioOf(old)) this.today.make(this.fightView(), this.ratioOf(s), s.zoom);
+    else if (s.zoom !== old.zoom) this.today.setZoom(s.zoom);
+    if (s.drawing !== old.drawing) { if (s.drawing === 'today') this.today.skipEvents(); else this.pixi.skipEvents(); this.frames.clear(); }
+    if (s.turned !== old.turned || s.richer !== old.richer) this.pixi.resetBarrelStats();
+    this.apply();
+  }
+
+  private apply(): void {
+    const s = this.settings.value;
+    this.canvasA.style.visibility = s.drawing === 'today' ? 'visible' : 'hidden';
+    this.canvasB.style.visibility = s.drawing === 'pixi' ? 'visible' : 'hidden';
+    this.pixi.opts = { richer: s.richer, turned: s.turned };
+    this.pixi.layout(this.ratioOf(s), s.zoom);
+    // a paused frame is drawn again at once so the switch shows the same moment
+    this.drawOnce(0);
+  }
+
+  private drawOnce(dt: number): number {
+    const s = this.settings.value;
+    const t0 = performance.now();
+    if (s.drawing === 'today') { this.today.draw(dt); this.today.noteBarrels(this.fightView()); this.lastSprites = this.today.pictures; this.lastCalls = this.today.calls; }
+    else { this.pixi.draw(dt); const i = this.pixi.info(); this.lastSprites = i.sprites; this.lastCalls = i.drawCalls; }
+    return performance.now() - t0;
+  }
+
+  private tick(t: number): void {
+    const gap = t - this.last;
+    this.last = t;
+    const s = this.settings.value;
+    let fightMs = 0;
+    const dt = this.fixedDt ? 1 / 60 : Math.min(0.1, gap / 1000);
+    if (!s.paused) {
+      const t0 = performance.now();
+      try { this.lf.step(dt); if (s.mult > 1) this.crowd.refresh(); } catch (e) { this.error = String(e); }
+      fightMs = performance.now() - t0;
+    }
+    let drawMs = 0;
+    try { drawMs = this.drawOnce(s.paused ? 0 : dt); } catch (e) { this.error = String(e && (e as Error).stack || e); }
+    const rec = { t, gap, fight: fightMs, draw: drawMs, sprites: this.lastSprites, calls: this.lastCalls };
+    this.frames.push(rec);
+    this.recording?.push(rec);
+  }
+
+  /** What each drawing really uses now. */
+  sizes(): { today: string; pixi: string } {
+    const a = this.today.info(), b = this.pixi;
+    return {
+      today: a ? `pixel ratio ${a.dpr}, canvas ${a.W} x ${a.H}, tile ${a.S} px` : 'not made',
+      pixi: `pixel ratio ${b.ratio}, canvas ${b.W} x ${b.H}, tile ${Math.round(b.S)} px`,
+    };
+  }
+
+  private updateReadout(): void {
+    const s = this.settings.value, f = this.frames.now(performance.now());
+    const fight = this.lf.fight;
+    const drawn = this.fightView().enemies.reduce((n, e) => n + (e.alive ? 1 : 0), 0);
+    const pi = this.pixi.info(), sz = this.sizes();
+    const name = s.drawing === 'today' ? 'Today, 2D canvas' : `Pixi, ${pi.renderer.split(',')[0] || 'WebGL'}`;
+    void sz;
+    const ta = this.today.info();
+    const lines = [
+      `${name}${s.drawing === 'pixi' ? `, effects ${s.richer ? 'richer' : 'as today'}, barrels ${s.turned ? 'turned' : '16 pictures'}` : ''}${s.paused ? ', paused' : ''}`,
+      `Frames a second ${f.fps}, slowest frame ${ms(f.slowest)} ms`,
+      `JavaScript a frame: fight ${ms(f.fight)} ms, drawing ${ms(f.draw)} ms`,
+      s.drawing === 'today' ? `${Math.round(f.sprites)} pictures, ${Math.round(f.calls)} canvas calls` : `${Math.round(f.sprites)} sprites, ${Math.round(f.calls)} draw calls, ${pi.textures} textures`,
+      `Pixel ratio: Today ${ta ? ta.dpr : '?'}x, Pixi ${this.pixi.ratio}x (device ${dpr()}x)`,
+      `Enemies ${this.lf.alive}${s.mult > 1 ? ` (drawn ${drawn})` : ''}, wave ${fight.wave}`,
+    ];
+    if (this.error) lines.push(`Error: ${this.error.split('\n')[0]}`);
+    this.readout.value = lines;
+  }
+
+  /** The numbers to copy: the read-out, the device, the measured runs. */
+  text(): string {
+    const nav = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+    const sc = typeof screen !== 'undefined' ? `${screen.width} x ${screen.height} at ${dpr()}` : '';
+    const pi = this.pixi.info(), tb = this.today.barrels();
+    const out = [
+      `BFG: the late fight drawn two ways (${__SPIKE_BUILT__})`,
+      `Device: ${nav}`,
+      `Screen: ${sc}; renderer: ${pi.renderer}`,
+      `Fight: ${this.lf.placed} towers, wave ${LATE_WAVE} at speed ${LATE_SPEED}, same seed every run`,
+      '',
+      'Now:',
+      ...this.readout.value,
+      `Today: ${this.sizes().today}; Pixi: ${this.sizes().pixi}`,
+      `Barrel off the shot when firing: Today mean ${tb.mean} deg, most ${tb.max} deg (${tb.n} shots); Pixi mean ${pi.barrelErrDeg.mean} deg, most ${pi.barrelErrDeg.max} deg (${pi.barrelErrDeg.n} shots)`,
+      `Pixi pictures: ${pi.pages} pages (${pi.pageMB} MB on the graphics chip), made in ${pi.buildMs} ms`,
+    ];
+    const runs = this.runs.value;
+    if (runs.length) {
+      out.push('', 'Measured runs (each from the same start, 1/60 s of fight a frame):');
+      out.push('drawing | ratio | enemies | frames a second | frame p50/p95/slowest ms | JS fight ms | JS drawing ms (p95) | sprites | calls');
+      for (const r of runs) {
+        const x = r.stats;
+        out.push(`${r.label} | ${r.ratio}x | ${r.enemies} | ${x.fps.toFixed(1)} | ${ms(x.p50)}/${ms(x.p95)}/${ms(x.slowest)} | ${ms(x.fight)} | ${ms(x.draw)} (${ms(x.draw95)}) | ${Math.round(x.sprites)} | ${Math.round(x.calls)}`);
+      }
+    }
+    return out.join('\n');
+  }
+
+  /** The measured runs: each from the same start of the fight, warmed up, then `secs` of frames recorded. */
+  async measure(secs = 5, which: 'all' | 'quick' = 'all'): Promise<void> {
+    if (this.busy.value) return;
+    const keep = this.settings.value;
+    const d = dpr();
+    const plan: { label: string; s: Partial<Settings> }[] = [];
+    for (const mult of which === 'quick' ? [1] as const : [1, 3] as const) {
+      plan.push({ label: `Today at ${d}x (as the game draws now)`, s: { drawing: 'today', sharp: d as Sharp, mult } });
+      if (d > 2) plan.push({ label: 'Today at 2x', s: { drawing: 'today', sharp: 2, mult } });
+      plan.push({ label: 'Pixi at 2x, effects as today', s: { drawing: 'pixi', sharp: 2, richer: false, mult } });
+      plan.push({ label: 'Pixi at 2x, richer effects', s: { drawing: 'pixi', sharp: 2, richer: true, mult } });
+      if (d > 2 && which === 'all') plan.push({ label: `Pixi at ${d}x, effects as today`, s: { drawing: 'pixi', sharp: d as Sharp, richer: false, mult } });
+    }
+    const rows: RunRow[] = [];
+    this.runs.value = [];
+    try {
+      for (let i = 0; i < plan.length; i++) {
+        const p = plan[i];
+        this.busy.value = `Run ${i + 1} of ${plan.length}: ${p.label}${p.s.mult === 3 ? ', three times the enemies' : ''}`;
+        this.set({ ...p.s, zoom: 1, paused: true, turned: false });
+        this.newFight();
+        this.apply();
+        // warm up: every picture in, the drawing settled (the fight held still)
+        const t0 = performance.now();
+        for (let k = 0; ; k++) {
+          await frame();
+          const pending = this.settings.value.drawing === 'today' ? this.today.pending() : this.pixi.pics.pending;
+          if ((pending === 0 && k > 30) || performance.now() - t0 > 20000) break;
+        }
+        this.fixedDt = true;
+        this.recording = [];
+        this.set({ paused: false });
+        const until = performance.now() + secs * 1000;
+        while (performance.now() < until) await frame();
+        const recs = this.recording;
+        this.recording = null;
+        this.fixedDt = false;
+        this.set({ paused: true });
+        rows.push({ label: p.label, drawing: p.s.drawing!, richer: !!p.s.richer, ratio: this.ratioOf(this.settings.value), mult: p.s.mult ?? 1, enemies: this.fightView().enemies.reduce((n, e) => n + (e.alive ? 1 : 0), 0), stats: summarise(recs.slice(1)) });
+        this.runs.value = rows.slice();
+      }
+    } finally {
+      this.fixedDt = false; this.recording = null;
+      this.busy.value = '';
+      this.newFight();
+      this.set({ ...keep, paused: false });
+    }
+  }
+
+  /** For checks: the read-out and the state as plain data. */
+  info(): Record<string, unknown> {
+    const f = this.frames.now(performance.now());
+    return {
+      settings: this.settings.value, readout: this.readout.value, frame: f, sizes: this.sizes(),
+      today: { ...this.today.info(), calls: this.today.calls, pictures: this.today.pictures, pending: this.today.pending(), barrels: this.today.barrels() },
+      pixi: this.pixi.info(), alive: this.lf.alive, wave: this.lf.fight.wave, problems: this.lf.problems, runs: this.runs.value, error: this.error,
+    };
+  }
+}
+
+declare const __SPIKE_BUILT__: string;
+const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => r()));

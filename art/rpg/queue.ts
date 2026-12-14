@@ -1,5 +1,5 @@
 // Bake queue for the tower RPG art: bakes everything the manifest lacks or has out of date, in a priority order,
-// one piece at a time, each behind the shared bake lock (so other agents' bakes interleave), checking every frame
+// ONE piece at a time (each bake takes the repository's bake lock itself, so other bakes interleave), checking every frame
 // (art/rpg/bake.ts exits 1 on a missing or empty frame; the queue retries once, then logs the failure and goes on).
 //
 //   bun art/rpg/queue.ts --dry-run                        list what would be baked, with estimated times
@@ -20,17 +20,19 @@
 // Up to date = the cached piece has the model's current fingerprint (art/rpg/fingerprint.js) and the current
 // pipeline version (BOARD_VERSION / PORTRAIT_VERSION), and its images exist. Stop it at any time (Ctrl-C or kill):
 // a job that was cut off left the old piece in place and is simply done again on the next start. Only one queue
-// runs at a time (a pid file guards it). Run from /home/user/td.
+// runs at a time (a pid file guards it). Run from the repository's root folder.
+// The bake runner art/rpg/pool.ts (`bun run bake`) does the same with several pieces at once, more facings, the
+// graphics chip and a cost plan; this queue stays for baking one piece after another at default settings.
 import { existsSync, readFileSync, writeFileSync, readdirSync, appendFileSync, mkdirSync, unlinkSync } from 'fs';
 import { join, dirname } from 'path';
+import { STATE } from './bakelib';
 
 const ROOT = join(import.meta.dir, '../..');
-const LOCK = '/tmp/claude-0/s/158573741181/scratchpad/bake.lock';
 const PIDFILE = join(ROOT, 'art/rpg/.cache/queue.pid');
 const args = process.argv.slice(2);
 const val = (n: string, d: string | null = null) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
 const list = (n: string) => (val(n) ? val(n)!.split(',').filter(Boolean) : null);
-const LOG = val('--log', '/tmp/claude-0/s/158573741181/scratchpad/rpg-art/queue.log')!;
+const LOG = val('--log', join(STATE, 'queue.log'))!;
 const CACHE = join(ROOT, 'art/rpg/.cache');
 /** Measured bake times (s), for estimates. */
 const EST = { base: 45, head: 135, hardware: 140, portraitHead: 55, portraitHw: 50 };
@@ -105,7 +107,7 @@ const label = (j: Job) => j.kind === 'base' ? `base (${[j.boardBase ? 'board' : 
   : `portrait ${j.weapon}/${j.spec} (${[j.portraitHead ? 'head' : '', ...(j.portraitSecs ?? []).map((s) => '+' + s)].filter(Boolean).join(' ')})`;
 
 function command(j: Job): string[] {
-  const b = ['flock', LOCK, 'bun', 'art/rpg/bake.ts'];
+  const b = ['bun', 'art/rpg/bake.ts'];
   if (j.kind === 'base') return [...b, 'base', ...(j.boardBase && !j.portraitBase ? ['--board-only'] : !j.boardBase ? ['--portrait-only'] : [])];
   if (j.kind === 'head') return [...b, 'weapon', j.weapon!, '--only', j.spec!, '--secondary', 'none', '--no-portraits'];
   if (j.kind === 'hardware') return [...b, 'weapon', j.weapon!, '--only', j.spec!, '--secondary', j.secondary!, '--no-portraits'];

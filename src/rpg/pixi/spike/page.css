@@ -1,0 +1,25 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #070c17; color: #dfe7f5; font: 15px/1.4 system-ui, -apple-system, sans-serif; overflow-x: hidden; }
+.sp { max-width: 520px; margin: 0 auto; padding: 8px 8px 40px; }
+h1 { font-size: 17px; margin: 4px 2px 6px; font-weight: 650; }
+.sp-out { font: 12px/1.35 ui-monospace, Menlo, monospace; background: #0d1526; border: 1px solid #1d2a44; border-radius: 8px; padding: 6px 8px; margin-bottom: 6px; min-height: 120px; overflow-wrap: anywhere; }
+.sp-board { position: relative; width: 100%; aspect-ratio: 11 / 15; background: #060b16; border-radius: 8px; overflow: hidden; }
+.sp-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: manipulation; }
+.sp-flag { position: absolute; top: 6px; right: 6px; background: rgba(5, 8, 15, 0.8); color: #ffd45a; font-size: 12px; padding: 2px 8px; border-radius: 6px; pointer-events: none; }
+.sp-busy { position: absolute; left: 6px; right: 6px; bottom: 6px; background: rgba(5, 8, 15, 0.85); color: #dfe7f5; font-size: 13px; padding: 6px 8px; border-radius: 6px; pointer-events: none; }
+.sp-controls { margin-top: 8px; }
+.sp-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; }
+.sp-label { width: 100%; font-size: 13px; color: #9fabc4; }
+.sp-seg { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
+.sp-btn { flex: 1 1 auto; min-height: 44px; min-width: 44px; padding: 8px 10px; border-radius: 10px; border: 1px solid #2a3a5c; background: #111b30; color: #dfe7f5; font: inherit; font-size: 14px; cursor: pointer; }
+.sp-btn.is-on { background: #1f3a66; border-color: #5ce8ff; color: #fff; }
+.sp-btn:disabled { opacity: 0.5; }
+.sp-wide { flex: 1 1 40%; }
+.sp-gold { background: #3a2a08; border-color: #ffd45a; color: #ffe9a8; }
+.sp-hint { font-size: 12.5px; color: #9fabc4; margin: 2px 2px 8px; }
+.sp-fine { font-size: 11.5px; color: #7d89a3; margin-top: 14px; }
+.sp-table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin: 6px 0; table-layout: fixed; }
+.sp-table th, .sp-table td { border-bottom: 1px solid #1d2a44; padding: 4px 3px; text-align: left; overflow-wrap: anywhere; }
+.sp-text { width: 100%; height: 180px; font: 11px/1.3 ui-monospace, Menlo, monospace; background: #0d1526; color: #dfe7f5; border: 1px solid #2a3a5c; border-radius: 8px; }
+.sp-notes { margin-top: 10px; font-size: 13px; color: #c3cde0; }
+.sp-notes summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }

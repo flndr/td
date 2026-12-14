@@ -16,6 +16,8 @@ dist-balancelab/
 # temporary files of a running art bake
 *.tmp.png
 art/rpg/.cache/*.pid
+# the bake's lock, logs, measured times and staging folders (art/rpg/bakelib.ts)
+.bake/
 
 # the balancing framework: generated results and the result cache
 balance/out/
@@ -23,3 +25,4 @@ balance/.cache/
 dist-livescene/
 dist-livefield/
 dist-livecrowd/
+dist-pixispike/

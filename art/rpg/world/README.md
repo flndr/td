@@ -18,18 +18,26 @@ only), encoded by ImageMagick/libwebp from the PNG the page returns. The old gam
 
 ## Commands
 
-Run from `/home/user/td`, every bake behind the shared lock and one part per call (a part is one Chromium with a
-fresh WebGL context, so a lost context cannot spoil the next part):
+Run from the repository's root folder, one part per call (a part is one Chromium with a fresh WebGL context, so a
+lost context cannot spoil the next part). Each bake takes the repository's bake lock itself (`.bake/lock`, see
+`art/rpg/README.md` section 5; one bake or one bake runner at a time, on any system; the old `flock` lock is gone):
 
 ```
-L=/tmp/claude-0/s/158573741181/scratchpad/bake.lock
-flock $L bun art/rpg/world/bake.ts board                 # about 2.5 min
-flock $L bun art/rpg/world/bake.ts unit mite             # mite runner swarmling brute shield splitter healer champion
-flock $L bun art/rpg/world/bake.ts boss
-bun art/rpg/world/bake.ts data                           # rewrite src/rpg/art/world.ts from .cache (each bake does it too)
-bun art/rpg/world/bake.ts review                         # owner pictures (2D canvas only, no lock needed)
-flock $L bun art/rpg/world/bake.ts run /art/rpg/world/bakeunits.js lab '{"kind":"brute","facings":[1,3,6]}'
+bun art/rpg/world/bake.ts board                 # about 2.5 min
+bun art/rpg/world/bake.ts unit mite             # mite runner swarmling brute shield splitter healer champion
+bun art/rpg/world/bake.ts boss
+bun art/rpg/world/bake.ts data                  # rewrite src/rpg/art/world.ts from .cache (each bake does it too)
+bun art/rpg/world/bake.ts review                # owner pictures (2D canvas only, no lock needed)
+bun art/rpg/world/bake.ts run /art/rpg/world/bakeunits.js lab '{"kind":"brute","facings":[1,3,6]}'
 ```
+
+**More facings or walk frames** (options; the game's drawing reads `facings` and `frames` of each entry of
+`src/rpg/art/world.ts`): `bun art/rpg/world/bake.ts unit grunt --facings 16 --frames 8` bakes with more than the
+model's registry says, without changing its file (`art/rpg/world/variant.js` changes the entry in memory for that
+bake). The bosses of `next/bosses.js` keep 8 facings (a constant there); their frames can change. Through the runner:
+`bun run bake:plan --unit-facings x2 --unit-frames 8` prints what it costs (time, MB, the largest atlas; the plan
+always prints the table for "facings x2", "frames 8" and both), `bun run bake --unit-facings x2 --kinds grunt,swarm`
+bakes. Kinds with one frame (hover vehicles) keep one. `--gpu` as for the towers; each record notes its renderer.
 
 Options: `--ppt <n>` (board default 156, units 234), `--ss <n>` for a unit bake. Every bake checks that each
 kind has facings x frames sprites and one shadow per facing, none empty (a lost WebGL context leaves 1 x 1
@@ -192,9 +200,8 @@ draws an id, its size, frames, stride and facings: `army.js` (`ARMY`; models fro
 lists (`UNIT_IDS`, `BOSS_IDS`) in step with `army.js`.
 
 ```
-L=/tmp/claude-0/s/158573741181/scratchpad/bake.lock
-flock $L nice -n 10 bun art/rpg/world/bake.ts unit juggernaut     # any unit id (old kind names still work: mite -> grunt)
-flock $L nice -n 10 bun art/rpg/world/bake.ts boss leviathan      # any boss id (default harvester)
+bun art/rpg/world/bake.ts unit juggernaut     # any unit id (old kind names still work: mite -> grunt)
+bun art/rpg/world/bake.ts boss leviathan      # any boss id (default harvester)
 bun art/rpg/world/bake.ts data                                     # rewrite src/rpg/art/world.ts from .cache
 bun art/rpg/world/bake.ts run /art/rpg/world/review-army.js reviewArmy '{}' --out <dir>   # check pictures, no lock
 ```

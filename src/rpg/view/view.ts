@@ -53,11 +53,13 @@ const SIDE_LOOKS = new Set(['beam.sweepingLaser', 'railgun.side', 'plasma.fanSho
 /** A straight shot or a line less than this far (tiles, across on the screen) off its drawn barrel's line is laid
  *  onto it; the head holds still for a change of aim under STICK radians. */
 const LAY = 0.3;
-const STICK = (0.25 * Math.PI) / 180;
+const STICK = (0.5 * Math.PI) / 180;
+/** Between shots the head follows in steps of at least this (radians): it keeps its picture longer. */
+const EASE_STEP = (1.5 * Math.PI) / 180;
 /** Seconds after a tower's change of target in which its shots are also measured apart. */
 const SWITCHED = 0.3;
-/** The turned shadow's step (radians): a soft shadow a degree off is not seen. */
-const SHADOW_STEP = (1.5 * Math.PI) / 180;
+/** The turned shadow's step (radians): a soft shadow a degree or two off is not seen. */
+const SHADOW_STEP = (3 * Math.PI) / 180;
 /** The height (tiles) a flat shot is drawn at when it reaches its aim point. */
 const SHOT_Z = 0.22;
 /** A shot that flies on a straight line to its aim point (not lobbed, not a missile that steers). */
@@ -549,7 +551,7 @@ export class View implements Cam {
   private aimHead(t: TowerView, v: TV, L: TowerLook, dt: number): void {
     const S = this.S, now = this.now, prev = v.ang, pf = v.f;
     // a change of aim under STICK on the same facing: the head stays (its picture is kept, and the shot is laid onto
-    // its line, at most a hundredth of a tile across)
+    // its line, a few hundredths of a tile across at most)
     const aim = (x: number, y: number, z: number): boolean => {
       if (!aimAt(v, L, S, t.x, t.y, x, y, z)) return false;
       if (v.f === pf && Math.abs(wrapAngle(v.ang - prev)) < STICK) setHead(v, L, S, prev, true, pf);
@@ -600,7 +602,7 @@ export class View implements Cam {
       if (aimAt(v, L, S, t.x, t.y, e.x + (lead ? v.lx : 0), e.y + (lead ? v.ly : 0), v.lz)) goal = v.ang;
     }
     const d = wrapAngle(goal - prev);
-    if (Math.abs(d) < STICK) setHead(v, L, S, prev, true, pf);
+    if (Math.abs(d) < EASE_STEP) setHead(v, L, S, prev, true, pf);
     else setHead(v, L, S, Math.abs(d) < 1e-3 ? goal : prev + d * Math.min(1, dt * 22), true);
   }
 
@@ -670,7 +672,10 @@ export class View implements Cam {
       const ca = Math.cos(v.ang), sa = Math.sin(v.ang);
       const ex = it.x1 - it.x, ey = (it.y1 - it.z1) - (it.y - it.z);
       const off = ex * -sa + ey * ca;
-      if (Math.abs(off) < LAY || (v.withShot === this.frame && look !== 'railgun.side')) { it.x1 += sa * off; it.y1 -= ca * off; if (Math.abs(off) > this.laid) this.laid = Math.abs(off); }
+      // (a line fired with a projectile, the Sniper's crack, goes along that projectile's barrel to its lead point:
+      // not counted in `laid`)
+      const withShot = v.withShot === this.frame && look !== 'railgun.side';
+      if (Math.abs(off) < LAY || withShot) { it.x1 += sa * off; it.y1 -= ca * off; if (!withShot && Math.abs(off) > this.laid) this.laid = Math.abs(off); }
     }
     const S = this.S;
     this.measure(look || t.weapon, near, this.now - v.tgT < SWITCHED, this.barrelAng(v), it.x * S, (it.y - it.z) * S, it.x1 * S, (it.y1 - it.z1) * S);

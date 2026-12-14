@@ -229,17 +229,19 @@ function Top(): JSX.Element {
   );
 }
 
-/** The element effects' quality on the board (remembered with the settings): Full, or Reduced when a phone
- *  struggles in big waves (fewer particles, plain zones, no travelling effects; meters and colours stay). */
+/** How the board draws its effects (remembered with the settings): Richer (the default: glowing tower lights, soft
+ *  shadows, halos, flashes, fading deaths), Standard (as before), or Reduced when a phone struggles in big waves
+ *  (fewer particles, plain zones, no travelling effects; meters and colours stay). */
+const EFFECTS_NAMES: Record<'rich' | 'full' | 'reduced', string> = { rich: 'Richer', full: 'Standard', reduced: 'Reduced' };
 function EffectsSwitch(): JSX.Element {
   const fx = settings.value.effects;
   return (
     <div class="rg-fx">
       <span class="rg-lbl">Effects</span>
       <div class="rg-seg" role="radiogroup" aria-label="Effects">
-        {(['full', 'reduced'] as const).map((q) => (
+        {(['rich', 'full', 'reduced'] as const).map((q) => (
           <button key={q} type="button" role="radio" aria-checked={fx === q} class={fx === q ? 'is-on' : ''}
-            onClick={() => setSettings({ effects: q })}>{q === 'full' ? 'Full' : 'Reduced'}</button>
+            onClick={() => setSettings({ effects: q })}>{EFFECTS_NAMES[q]}</button>
         ))}
       </div>
     </div>

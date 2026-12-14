@@ -68,16 +68,16 @@ function App(): JSX.Element {
             <button type="button" class={`sp-btn sp-wide${st.zoom > 1 ? ' is-on' : ''}`} aria-pressed={st.zoom > 1} disabled={!!busy} onClick={() => set({ zoom: st.zoom > 1 ? 1 : 2 })}>{st.zoom > 1 ? 'Whole board' : 'Zoom in'}</button>
           </div>
           <p class="sp-hint">Pause, then switch between Today and Pixi: towers, enemies and shots stand in the same places.</p>
-          <Seg label="Effects" value={st.richer} options={[[false, 'As today'], [true, 'Richer']]} on={(v) => set({ richer: v, drawing: 'pixi' })} disabled={!!busy} />
+          <Seg label="Effects" value={st.richer} options={[[false, 'As today'], [true, 'Richer']]} on={(v) => set({ richer: v })} disabled={!!busy} />
           <Seg label="Barrels" value={st.turned} options={[[false, '16 pictures'], [true, 'Turned onto the target']]} on={(v) => set({ turned: v, drawing: 'pixi' })} disabled={!!busy} />
-          <p class="sp-hint">Effects and barrels change the Pixi drawing only.</p>
+          <p class="sp-hint">Effects change both drawings: Today then draws the game's own "Richer" setting. Barrels change the Pixi drawing only.</p>
           <Seg label="Enemies" value={st.mult} options={[[1, 'As fought'], [2, 'Twice'], [3, 'Three times']]} on={(v) => set({ mult: v })} disabled={!!busy} />
           <Seg label="Sharpness" value={st.sharp} options={[['auto', 'Auto'], [1, '1x'], [2, '2x'], [3, '3x']] as [Sharp, string][]} on={(v) => set({ sharp: v })} disabled={!!busy} />
           <p class="sp-hint">Sharpness acts on both drawings. Auto is 2 device pixels a screen pixel for the whole board and the phone's own when zoomed in. Today at 3x is how the game draws now.</p>
           <div class="sp-row">
             <button type="button" class="sp-btn sp-wide sp-gold" disabled={!!busy} onClick={() => { void s!.measure(5).then(() => force((n) => n + 1)); force((n) => n + 1); }}>Measure both drawings</button>
           </div>
-          <p class="sp-hint">About a minute: each drawing in turn from the same start of the fight, as fought and with three times the enemies. Keep the page in front.</p>
+          <p class="sp-hint">About a minute and a half: each drawing in turn from the same start of the fight, Today also with the richer effects, as fought and with three times the enemies. Keep the page in front.</p>
           {s!.runs.value.length > 0 && (
             <table class="sp-table">
               <thead><tr><th>Drawing</th><th>Enemies</th><th>Frames a second</th><th>JS drawing ms</th></tr></thead>

@@ -8,7 +8,7 @@
 //   - events: blasts, ruptures, implosions, travelling spreads, jumps, pulls, freezes, zone births, threshold flares;
 //   - a tower's element badge at its lower left and a small accent on its shots.
 // Never colour alone: every element has its own shape (marks, zone motif, explosion), as the screens' marks do.
-// Effects quality ('full' | 'reduced') is the view's own, apart from the simulation, and thins itself when the
+// Effects quality ('rich' and 'full' alike here, or 'reduced') is the view's own, apart from the simulation, and thins itself when the
 // frame's drawing runs over budget. Nothing here allocates per frame: pooled items, typed buffers, baked sprites.
 import { ELEMENT_IDS, type ElementId } from '../contract';
 import { ELEMENTS } from '../data/elements';
@@ -89,10 +89,13 @@ class EFx {
   x = 0; y = 0; z = 0; x1 = 0; y1 = 0; z1 = 0; r = 0; seed = 0;
 }
 
-export type EffectsQuality = 'full' | 'reduced';
+/** The effects setting: 'rich' ("Richer": the elements as 'full', and the view's richer effects, ./rich.ts), 'full'
+ *  ("Standard") or 'reduced' ("Reduced"). */
+export type EffectsQuality = 'rich' | 'full' | 'reduced';
 
 export class ElementLayer {
-  /** 'full' or 'reduced' (fewer particles, simpler zones, no accents on shots); set by the game. */
+  /** 'rich', 'full' or 'reduced' (fewer particles, simpler zones, no accents on shots); set by the game. The element
+   *  effects draw 'rich' as 'full'. */
   quality: EffectsQuality = 'full';
   /** Thin automatically when the frame's drawing runs over budget (dev: off to measure the full cost). */
   autoThin = true;

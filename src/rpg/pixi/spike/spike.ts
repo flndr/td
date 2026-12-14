@@ -30,7 +30,7 @@ export class Spike {
   private last = 0;
   private fixedDt = false;
   private recording: FrameRec[] | null = null;
-  private lastSprites = 0; private lastCalls = 0;
+  private lastSprites = 0; private lastCalls = 0; private lastAdds = 0;
   error = '';
 
   constructor(readonly canvasA: HTMLCanvasElement, readonly canvasB: HTMLCanvasElement) {}
@@ -46,6 +46,7 @@ export class Spike {
     this.pixi = new PixiDrawing(this.canvasB);
     await this.pixi.init();
     this.today = new TodayDrawing(this.canvasA);
+    this.today.effects = this.settings.value.richer ? 'rich' : 'full';
     this.newFight();
     this.apply();
     this.last = performance.now();
@@ -86,6 +87,8 @@ export class Spike {
     this.canvasA.style.visibility = s.drawing === 'today' ? 'visible' : 'hidden';
     this.canvasB.style.visibility = s.drawing === 'pixi' ? 'visible' : 'hidden';
     this.pixi.opts = { richer: s.richer, turned: s.turned };
+    // the Effects switch acts on both drawings: Today draws the game's own "Richer" setting
+    this.today.setEffects(s.richer);
     this.pixi.layout(this.ratioOf(s), s.zoom);
     // a paused frame is drawn again at once so the switch shows the same moment
     this.drawOnce(0);
@@ -94,8 +97,8 @@ export class Spike {
   private drawOnce(dt: number): number {
     const s = this.settings.value;
     const t0 = performance.now();
-    if (s.drawing === 'today') { this.today.draw(dt); this.today.noteBarrels(this.fightView()); this.lastSprites = this.today.pictures; this.lastCalls = this.today.calls; }
-    else { this.pixi.draw(dt); const i = this.pixi.info(); this.lastSprites = i.sprites; this.lastCalls = i.drawCalls; }
+    if (s.drawing === 'today') { this.today.draw(dt); this.today.noteBarrels(this.fightView()); this.lastSprites = this.today.pictures; this.lastCalls = this.today.calls; this.lastAdds = this.today.additive; }
+    else { this.pixi.draw(dt); const i = this.pixi.info(); this.lastSprites = i.sprites; this.lastCalls = i.drawCalls; this.lastAdds = 0; }
     return performance.now() - t0;
   }
 
@@ -112,7 +115,7 @@ export class Spike {
     }
     let drawMs = 0;
     try { drawMs = this.drawOnce(s.paused ? 0 : dt); } catch (e) { this.error = String(e && (e as Error).stack || e); }
-    const rec = { t, gap, fight: fightMs, draw: drawMs, sprites: this.lastSprites, calls: this.lastCalls };
+    const rec = { t, gap, fight: fightMs, draw: drawMs, sprites: this.lastSprites, calls: this.lastCalls, adds: this.lastAdds };
     this.frames.push(rec);
     this.recording?.push(rec);
   }
@@ -135,10 +138,10 @@ export class Spike {
     void sz;
     const ta = this.today.info();
     const lines = [
-      `${name}${s.drawing === 'pixi' ? `, effects ${s.richer ? 'richer' : 'as today'}, barrels ${s.turned ? 'turned' : '16 pictures'}` : ''}${s.paused ? ', paused' : ''}`,
+      `${name}, effects ${s.richer ? 'richer' : 'as today'}${s.drawing === 'pixi' ? `, barrels ${s.turned ? 'turned' : '16 pictures'}` : ''}${s.paused ? ', paused' : ''}`,
       `Frames a second ${f.fps}, slowest frame ${ms(f.slowest)} ms`,
       `JavaScript a frame: fight ${ms(f.fight)} ms, drawing ${ms(f.draw)} ms`,
-      s.drawing === 'today' ? `${Math.round(f.sprites)} pictures, ${Math.round(f.calls)} canvas calls` : `${Math.round(f.sprites)} sprites, ${Math.round(f.calls)} draw calls, ${pi.textures} textures`,
+      s.drawing === 'today' ? `${Math.round(f.sprites)} pictures (${Math.round(f.adds)} added as light), ${Math.round(f.calls)} canvas calls` :  `${Math.round(f.sprites)} sprites, ${Math.round(f.calls)} draw calls, ${pi.textures} textures`,
       `Pixel ratio: Today ${ta ? ta.dpr : '?'}x, Pixi ${this.pixi.ratio}x (device ${dpr()}x)`,
       `Enemies ${this.lf.alive}${s.mult > 1 ? ` (drawn ${drawn})` : ''}, wave ${fight.wave}`,
     ];
@@ -166,10 +169,10 @@ export class Spike {
     const runs = this.runs.value;
     if (runs.length) {
       out.push('', `Measured runs (each from the same start, the same ${Math.round(5 * 60)} frames of fight at 1/60 s a frame; enemies: mean drawn):`);
-      out.push('drawing | ratio | enemies | frames a second | frame p50/p95/slowest ms | JS fight ms | JS drawing ms (p95) | sprites | calls');
+      out.push('drawing | ratio | enemies | frames a second | frame p50/p95/slowest ms | JS fight ms | JS drawing ms (p95) | sprites | calls | pictures added as light (Today)');
       for (const r of runs) {
         const x = r.stats;
-        out.push(`${r.label} | ${r.ratio}x | ${r.enemies} | ${x.fps.toFixed(1)} | ${ms(x.p50)}/${ms(x.p95)}/${ms(x.slowest)} | ${ms(x.fight)} | ${ms(x.draw)} (${ms(x.draw95)}) | ${Math.round(x.sprites)} | ${Math.round(x.calls)}`);
+        out.push(`${r.label} | ${r.ratio}x | ${r.enemies} | ${x.fps.toFixed(1)} | ${ms(x.p50)}/${ms(x.p95)}/${ms(x.slowest)} | ${ms(x.fight)} | ${ms(x.draw)} (${ms(x.draw95)}) | ${Math.round(x.sprites)} | ${Math.round(x.calls)} | ${r.drawing === 'today' ? Math.round(x.adds) : '-'}`);
       }
     }
     return out.join('\n');
@@ -182,8 +185,9 @@ export class Spike {
     const d = dpr();
     const plan: { label: string; s: Partial<Settings> }[] = [];
     for (const mult of which === 'quick' ? [1] as const : [1, 3] as const) {
-      plan.push({ label: `Today at ${d}x (as the game draws now)`, s: { drawing: 'today', sharp: d as Sharp, mult } });
-      if (d > 2) plan.push({ label: 'Today at 2x', s: { drawing: 'today', sharp: 2, mult } });
+      plan.push({ label: `Today at ${d}x (as the game draws now)`, s: { drawing: 'today', sharp: d as Sharp, richer: false, mult } });
+      plan.push({ label: `Today at ${d}x, richer`, s: { drawing: 'today', sharp: d as Sharp, richer: true, mult } });
+      if (d > 2) plan.push({ label: 'Today at 2x', s: { drawing: 'today', sharp: 2, richer: false, mult } });
       plan.push({ label: 'Pixi at 2x, effects as today', s: { drawing: 'pixi', sharp: 2, richer: false, mult } });
       plan.push({ label: 'Pixi at 2x, richer effects', s: { drawing: 'pixi', sharp: 2, richer: true, mult } });
       if (d > 2 && which === 'all') plan.push({ label: `Pixi at ${d}x, effects as today`, s: { drawing: 'pixi', sharp: d as Sharp, richer: false, mult } });
@@ -233,7 +237,7 @@ export class Spike {
     const f = this.frames.now(performance.now());
     return {
       settings: this.settings.value, readout: this.readout.value, frame: f, sizes: this.sizes(),
-      today: { ...this.today.info(), calls: this.today.calls, pictures: this.today.pictures, pending: this.today.pending(), barrels: this.today.barrels() },
+      today: { ...this.today.info(), calls: this.today.calls, pictures: this.today.pictures, additive: this.today.additive, effects: this.today.effects, pending: this.today.pending(), barrels: this.today.barrels() },
       pixi: this.pixi.info(), alive: this.lf.alive, wave: this.lf.fight.wave, problems: this.lf.problems, runs: this.runs.value, error: this.error,
     };
   }

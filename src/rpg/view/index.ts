@@ -38,9 +38,10 @@ export interface BoardView {
   /** Light every free build pad without a ghost (choosing a weapon, moving a tower); a ghost lights them too. */
   buildMarks(on: boolean): void;
   quality(level: 'high' | 'low'): void;
-  /** The element effects' quality, apart from the simulation: 'full' (default) or 'reduced' (fewer particles,
-   *  simpler zones, no accents on shots). Switchable at any time; the view also thins itself under load. */
-  effects(level: 'full' | 'reduced'): void;
+  /** The effects setting, apart from the simulation: 'rich' (the richer effects: glowing tower lights, soft shadows,
+   *  halos, flashes, fading deaths; ./rich.ts), 'full' (default here; "Standard" to the player) or 'reduced' (fewer
+   *  particles, simpler zones, no accents on shots). Switchable at any time; the view also thins itself under load. */
+  effects(level: 'rich' | 'full' | 'reduced'): void;
   /** The enemy the player tapped (its element marks are shown whatever its rank), null for none. */
   tapEnemy(enemyId: number | null): void;
   /** The living enemy under the point (a generous touch area, the nearest wins), or null: for the enemy card. */

@@ -12,8 +12,11 @@ import { attachSound, ui } from './sound';
 
 /* ---------------------------------------------------------------- settings */
 
-/** effects: the element effects' quality on the board ('reduced' is cheaper to draw), apart from the fight. */
-export interface Settings { graphics: 'high' | 'low'; liveScreens: boolean; effects: 'full' | 'reduced' }
+/** effects: how the board draws its effects, apart from the fight: 'rich' ("Richer", the default: glowing tower
+ *  lights, soft shadows, halos, flashes, fading deaths), 'full' ("Standard": as the game drew before) or 'reduced'
+ *  ("Reduced": cheaper element effects). */
+export type EffectsLevel = 'rich' | 'full' | 'reduced';
+export interface Settings { graphics: 'high' | 'low'; liveScreens: boolean; effects: EffectsLevel }
 const SETTINGS_KEY = 'td-rpggame-settings-v1';
 // v2 since the lanes rebuild (concept/docs/TOWER_RPG_LANES.md): a run saved with the old trees is discarded
 // (its key is removed on start, never read)
@@ -25,25 +28,38 @@ try { for (const k of OLD_RUN_KEYS) localStorage.removeItem(k); } catch { /* no 
 // never touched the switch: the stored value counts only once the player chose it (`liveChosen`), because every
 // earlier save of the settings wrote the old default (false) with them.
 const LIVE_CHOSEN = 'liveChosen';
+// "Richer" is the default (the owner, 14 December 2026), also for players who never touched the effects: every
+// earlier save of the settings wrote 'full' (the old default) with them, so a stored 'full' counts only once the
+// player chose it on the three-way switch (`effectsChosen`). A stored 'reduced' was always the player's own choice.
+const EFFECTS_CHOSEN = 'effectsChosen';
+/** The effects level from what storage holds (raw: the stored settings object). */
+export function effectsFrom(raw: Record<string, unknown> | null): EffectsLevel {
+  const e = raw?.effects;
+  if (e === 'rich' || e === 'reduced') return e;
+  if (e === 'full' && raw?.[EFFECTS_CHOSEN] === true) return 'full';
+  return 'rich';
+}
 function loadSettings(): Settings {
-  const d: Settings = { graphics: 'high', liveScreens: true, effects: 'full' };
+  const d: Settings = { graphics: 'high', liveScreens: true, effects: 'rich' };
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (raw) {
       const s = JSON.parse(raw) as Partial<Settings>;
       if (s.graphics === 'low' || s.graphics === 'high') d.graphics = s.graphics;
       if (typeof s.liveScreens === 'boolean' && (s as Record<string, unknown>)[LIVE_CHOSEN] === true) d.liveScreens = s.liveScreens;
-      if (s.effects === 'full' || s.effects === 'reduced') d.effects = s.effects;
+      d.effects = effectsFrom(s as Record<string, unknown>);
     }
   } catch { /* defaults */ }
   return d;
 }
 export const settings = signal<Settings>(loadSettings());
 let liveChosen = (() => { try { return (JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as Record<string, unknown>)[LIVE_CHOSEN] === true; } catch { return false; } })();
+let effectsChosen = (() => { try { return (JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as Record<string, unknown>)[EFFECTS_CHOSEN] === true; } catch { return false; } })();
 export function setSettings(p: Partial<Settings>): void {
   settings.value = { ...settings.value, ...p };
   if (p.liveScreens !== undefined) liveChosen = true;
-  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...settings.value, [LIVE_CHOSEN]: liveChosen })); } catch { /* this visit only */ }
+  if (p.effects !== undefined) effectsChosen = true;
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...settings.value, [LIVE_CHOSEN]: liveChosen, [EFFECTS_CHOSEN]: effectsChosen })); } catch { /* this visit only */ }
 }
 
 /* ---------------------------------------------------------------- screens and selection */

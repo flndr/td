@@ -905,3 +905,27 @@ Two findings worth keeping: with baked pictures a barrel can be turned onto its 
 the 16 pictures by the rest of the angle in the ground plane, which costs no download (32 facings would add 50
 to 65 MB); and part of any speed-up may come simply from drawing at 2 device pixels instead of 3, which today's
 drawing can already do (`maxDpr`), so the two are measured apart.
+
+## 2026-12-14, 21:35 UTC: published; the phone's numbers; "Richer was very cool. I want this"
+
+- **Published on the owner's word ("Yeah publish").** `deploy/LIVE` names `8b55f20` (deploy commit `329e12a`,
+  run 49398093306 green: build and deploy). That commit had been verified from a clean clone (typecheck, 2,588
+  tests, the site assembled, the reference outputs identical, regression 77 of 77, stress 11 of 11, 21 browser
+  checks, the site's pages). After the run the same checks passed on the live host,
+  https://flndr.github.io/td/: `version.txt` names the commit; the game under `rpg/` played by touch at
+  390 x 590, 360 x 520 and 390 x 760 (a weapon dragged onto the board, a tap that places, the tower's card, a
+  wave; no errors, no failed requests, no other host); the landing page on a phone, a small phone and a wide
+  screen; the book, the Balance Lab, its report and the Plasma preview. New on the live site against the last
+  publish (`4779cfa`): Plasma, the seventh gun; the new tower interface; the new landing page; the readable Take
+  button of an element pick.
+- **The owner's phone on the PixiJS test (ten measured runs of 300 frames).** Everything ran at the screen's 60
+  frames a second: today's drawing at 3 device pixels with 179 enemies 59.8, with 536 enemies 60.0 (the view's
+  JavaScript 0.9 to 1.1 ms a frame); PixiJS 59.4 to 60.0 (2.5 to 3.1 ms). So the phone gains no speed from
+  PixiJS and the game's drawing stays the 2D canvas view; `PIXI_PLAN.md` is not started and not recommended.
+  What the numbers did show: the barrel is off its shot by 5 degrees on average and by up to 51 after a change
+  of target (the head's lag), which the turned picture cures.
+- **The owner on the test page's richer effects: "Richer was very cool. I want this".** They are being built
+  into the game's own 2D view behind the Effects setting with three levels ("Richer" as the default, "Standard"
+  and "Reduced", the last two drawing exactly as before), together with tower heads turned exactly onto their
+  target and straight shots from the muzzle. Two agents (AIM2D, RICH); not yet checked, not yet on the playable
+  link. The commits after `8b55f20` hold this work in progress and are not publishable until verified again.

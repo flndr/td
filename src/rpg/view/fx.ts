@@ -3,12 +3,16 @@
 // above the ground in tiles (drawn as screen-up).
 import { put, type Spr, type Sprites } from './sprites';
 import { TINTS, TINT_LIST, type Tint } from './palette';
+import { drawSoftLine } from './richpics';
 
 export interface Cam {
   S: number; ox: number; oy: number; low: boolean;
   /** Brightness budget per area: asks to add `e` (alpha x size in tiles) of additive glow at screen (X, Y);
    *  returns the share granted (0..1), so stacked glows never burn a spot of the fight to white. */
   glowCap(X: number, Y: number, e: number): number;
+  /** The richer effects this frame (the effects setting "Richer", not in low quality): ./rich.ts. Absent or false:
+   *  everything here draws exactly as with "Standard". */
+  rich?: boolean;
 }
 
 /** An additive glow sprite through the area's brightness budget. */
@@ -26,7 +30,9 @@ export const FX_FLASH = 1, FX_RAIL = 2, FX_BOLT = 3, FX_BLAST = 4, FX_RING = 5, 
   FX_PIERCE = 16, FX_STUN = 17, FX_SPIKE = 18,
   /** Plasma's own small looks (over the units), by `n`: PL_PUFF a Storm shot's small blast, PL_SHARDS a shield broken
    *  by a plasma shot (6 shards, 8 for the Lance: `big`), PL_HIT a shot's flash. */
-  FX_PLASMA = 19;
+  FX_PLASMA = 19,
+  /** Richer effects only: light thrown on the ground (by a muzzle flash, a blast), a soft halo of radius r. */
+  FX_GLOW = 20;
 export const PL_PUFF = 0, PL_SHARDS = 1, PL_HIT = 2;
 
 export class FxItem {
@@ -118,7 +124,7 @@ export class Fx {
         if (it.big) { gput(g, c, sp.halo[it.tint.g], X, Y, rr * 1.1); }
         g.strokeStyle = it.tint.main; g.lineWidth = Math.max(1.5, S * (it.big ? 0.14 : 0.05) * (1 - a));
         g.beginPath(); g.ellipse(X, Y, rr, rr, 0, 0, TAU); g.stroke();
-        if (c.low || this.counts[FX_RING] > 8) continue;
+        if (c.low || (this.counts[FX_RING] > 8 && !c.rich)) continue;
         g.globalAlpha = (1 - a) * 0.6; g.strokeStyle = it.tint2.core; g.lineWidth = Math.max(1, S * 0.012);
         g.beginPath(); g.ellipse(X, Y, rr * 0.75, rr * 0.75, 0, 0, TAU); g.stroke();
       } else if (it.type === FX_PLACE || it.type === FX_SELL) {
@@ -136,6 +142,9 @@ export class Fx {
         g.strokeStyle = it.tint.main; g.lineWidth = Math.max(1.5, S * 0.03);
         g.beginPath(); g.ellipse(X, Y, rr, rr, 0, 0, TAU); g.stroke();
         gput(g, c, sp.halo[it.tint.g], X, Y, rr * 1.3);
+      } else if (it.type === FX_GLOW) {
+        g.globalAlpha = (1 - a) * 0.9;
+        gput(g, c, sp.halo[it.tint.g], X, Y, it.r * S);
       } else if (it.type === FX_LEVEL) {
         const big = it.r > 0 ? it.r : 1;
         for (let k = 0; k < 2; k++) {
@@ -161,6 +170,9 @@ export class Fx {
     const dischargeLow = c.low || this.counts[FX_DISCHARGE] > 4;
     // many plasma puffs at once (a row of Storms on a swarm): no halos, they read as one crackle anyway
     const plasmaLow = c.low || this.counts[FX_PLASMA] > 24;
+    // richer: flashes a third larger, soft halos on lines, every blast's first white flash
+    const rich = c.rich === true && !c.low;
+    const base = rich ? g.getTransform() : null;
     g.globalCompositeOperation = 'lighter';
     g.lineCap = 'round'; g.lineJoin = 'round';
     for (const it of this.items) {
@@ -172,12 +184,12 @@ export class Fx {
       const X = c.ox + it.x * S, Y = c.oy + (it.y - it.z) * S;
       switch (it.type) {
         case FX_FLASH: {
-          const f = 1 - a;
+          const f = 1 - a, k = rich ? 1.35 : 1;
           g.globalAlpha = f;
-          gput(g, c, sp.glow[it.tint.g], X, Y, it.r * S * (1 + 0.4 * a));
+          gput(g, c, sp.glow[it.tint.g], X, Y, it.r * S * (1 + 0.4 * a) * k);
           g.globalAlpha = f * f;
           g.save(); g.translate(X, Y); g.rotate(it.seed);
-          put(g, sp.flash6, 0, 0, it.r * S * 0.7 * (0.8 + 0.3 * a));
+          put(g, sp.flash6, 0, 0, it.r * S * 0.7 * (0.8 + 0.3 * a) * k);
           g.restore();
           break;
         }
@@ -185,6 +197,13 @@ export class Fx {
           const X1 = c.ox + it.x1 * S, Y1 = c.oy + (it.y1 - it.z1) * S;
           const w = it.w * S;
           const coreA = Math.max(0, 1 - age / (it.life * (it.n === 2 ? 0.7 : 0.35)));
+          if (base) {
+            // richer: a soft halo of the deep colour, 9 widths across (charged to the budget at its far end)
+            const ha = 0.4 * (1 - a), hw = w * 9 * (1 - 0.4 * a);
+            const m = c.glowCap(X1, Y1, ha * Math.min(2.5, hw / S));
+            g.globalAlpha = ha * Math.max(0.35, m);
+            drawSoftLine(g, base, it.tint, X, Y, X1, Y1, hw);
+          }
           // glow
           if (!c.low) {
             g.globalAlpha = 0.45 * (1 - a);
@@ -263,7 +282,7 @@ export class Fx {
         }
         case FX_BLAST: {
           const R = it.r * S;
-          if (age < 0.09 && !blastLow && it.r >= 0.7) { g.globalAlpha = 1 - age / 0.09; gput(g, c, sp.glow[TINTS.white.g], X, Y - R * 0.15, R * 1.1); }
+          if (age < 0.09 && (!blastLow || rich) && it.r >= (rich ? 0.3 : 0.7)) { g.globalAlpha = 1 - age / 0.09; gput(g, c, sp.glow[TINTS.white.g], X, Y - R * 0.15, R * 1.1); }
           const q = Math.min(1, age / (it.life * 0.85));
           g.globalAlpha = Math.pow(1 - q, 1.4);
           gput(g, c, sp.fire[it.tint.g], X, Y - R * 0.2 * q, R * (0.45 + 0.55 * easeOut(q)) * (c.low ? 0.7 : 1));
@@ -551,6 +570,8 @@ export class Particles {
       if (any) {
         g.stroke();
         if (!c.low) { g.globalAlpha = 0.35; g.strokeStyle = tint.main; g.lineWidth = Math.max(2, S * 0.05); g.stroke(); }
+        // richer: a soft glow round every spark (the same path once more, wide and faint: one call per colour)
+        if (c.rich && !c.low) { g.globalAlpha = 0.12; g.lineWidth = Math.max(4, S * 0.11); g.stroke(); }
       }
       // embers
       for (let i = 0; i < this.n; i++) {

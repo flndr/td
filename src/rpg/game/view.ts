@@ -24,8 +24,9 @@ export interface BoardView {
   buildMarks?(on: boolean): void;
   quality(q: 'high' | 'low'): void;
   destroy(): void;
-  /** Element effects' quality, apart from the simulation (default 'full'); the renderer also thins itself under load. */
-  effects?(level: 'full' | 'reduced'): void;
+  /** The effects setting, apart from the simulation: 'rich' ("Richer"), 'full' ("Standard", the renderer's default)
+   *  or 'reduced'; the renderer also thins itself under load. */
+  effects?(level: 'rich' | 'full' | 'reduced'): void;
   /** The enemy the player tapped: its element marks show whatever its rank (null: none). */
   tapEnemy?(enemyId: number | null): void;
   /** The living enemy under a point (generous touch area), or null: for opening the enemy card. */

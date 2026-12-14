@@ -868,3 +868,40 @@ Lessons for whoever leads next:
   before it ships; iPhones draw into 16-bit float pictures only.
 - Do not publish a game build from the tree as it stands: a stopped agent's half-built setting pulls three.js
   into the main file (see the status document's loose ends).
+
+## 2026-12-14: back to 2D ("a 2D game that runs and looks better"), the tidy-up, the PixiJS phone test, the bake on the owner's machine
+
+The owner asked whether PixiJS is a better engine than the game's own drawing code. It is (batched drawing on the
+graphics chip, real additive light, tints, particles, maintained by a team); the lead said so, and that nobody
+had measured today's drawing on the owner's phone in a late wave. The owner: "I want a 2D game that runs and
+looks better." The 3D rebuild stays stopped (`concept/docs/next/WORLD3D_STATUS.md`).
+
+Done that day:
+
+- **The game's code is the 2D game again.** The experiments' two settings and all that hung on them are gone
+  (the half-built "Towers: Live 3D", the device-picture prototype with `src/rpg/live/render`, `keep`, `page`,
+  its tests, `art/kit/engine-quick.js`). A plain build is byte for byte a build of `0de62db` with the Take
+  button fix and the tower pictures baked since. The 3D pages and building blocks (`src/rpg/live3d`,
+  `src/rpg/fight3d`, `src/rpg/live/scene`, `field`, `crowd`) stay in the repository, unused by the game.
+- **Verified from a clean clone at `8b55f20`:** typecheck clean, 2,588 tests pass and none fail, the site
+  builds, the reference outputs identical, regression 77 of 77, stress 11 of 11, browser checks 21 of 21, the
+  site's other pages clean. Not on the live site: that waits for the owner's word, as always.
+- **A phone test of PixiJS against today's drawing** (`src/rpg/pixi/spike/`, `bun run build:pixispike`,
+  published to the owner as "BFG – today's drawing against PixiJS (phone test)"): the game's own late fight
+  drawn both ways from the same pictures, richer effects, barrels turned onto the target, ten measured runs,
+  "Copy the numbers". In software rendering here the drawing's own JavaScript fell from 22 to 32 ms a frame to
+  3 to 6 ms and 1,200 to 2,000 canvas calls became 9 or 10 draw calls; the graphics chip's share only the phone
+  can show, and the PixiJS drawing leaves out the tower marks, element effects and damage numbers.
+- **The plan for the move:** `concept/docs/next/PIXI_PLAN.md` (brief of the first step: `PIXI_BUILD.md`). It
+  starts only after the phone's numbers or on the owner's word.
+- **The bake runs anywhere.** The owner will bake on their own strong machine ("Once we are ready, you tell me,
+  and then I will fetch the repo in that machine and run the baking commands"): `bun run bake:check`,
+  `bake:plan`, `bake:trial`, `bake:compare`, `bake`; a pool of workers, an optional graphics chip, more facings
+  as options that are off by default; guide `concept/docs/BAKE_ON_YOUR_MACHINE.md`. 41 pieces are missing (the
+  Missile Launcher's and the Railgun's second-weapon sets and their portraits). Do not bake in the cloud
+  container.
+
+Two findings worth keeping: with baked pictures a barrel can be turned onto its target by turning the nearest of
+the 16 pictures by the rest of the angle in the ground plane, which costs no download (32 facings would add 50
+to 65 MB); and part of any speed-up may come simply from drawing at 2 device pixels instead of 3, which today's
+drawing can already do (`maxDpr`), so the two are measured apart.

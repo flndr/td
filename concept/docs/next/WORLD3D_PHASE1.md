@@ -137,7 +137,52 @@ there), `VITE_BOARD_DEFAULT=3d`, and at most 10 new files beside `index.html`.
 
 ## What the others read: INTEGRATOR
 
-(INTEGRATOR writes this first.)
+The interface is `src/rpg/fight3d/types.ts` (types only; read it whole, every field has its comment). In short:
+
+- **A layer is a module** of `src/rpg/fight3d/` that exports `createLayer(ctx: Ctx3): Layer`. The view finds these
+  files by `import.meta.glob`, so a layer lights up the moment its file exports `createLayer`, and the view runs
+  without it until then: `board.ts` (GROUND), `towers.ts` and `shots.ts` (TOWERS; one layer in `towers.ts` that
+  also draws the shots is fine, then `shots.ts` simply has no `createLayer`), `crowd.ts` and `bosses.ts` (FOES),
+  `overlay.ts` (OVERLAY), `fx.ts`, `elements.ts` (phase 2). Nothing else is picked up. Throwing in `createLayer`
+  leaves the layer out (logged, and named in `info3().failed`); throwing in `event` or `frame` too, from then on.
+- **`Layer`**: `name`, `order` (board 0, towers 20, foes 30, bosses 35, shots 40, fx 50, overlay 100), `event(ev)`,
+  `frame(ctx)`, optional `late(ctx)`, `resize(ctx)`, `quality(ctx)`, and `info()` (`{ calls, triangles,
+  shadowCalls?, shadowTriangles?, ms? }`: the draw calls and triangles the layer submitted last frame, counted by
+  itself as `guns.cost()` and `crowd.info()` do in the late-fight page) and `dispose()`. Each frame the view calls:
+  the camera rig's `update(dt)`; `event(ev)` of every layer for every fight event of the frame (in layer order,
+  event by event; the view has its own reader of the fight, so draining is done for you); `frame(ctx)` of every
+  layer in order; `renderer.render`; `late(ctx)` of every layer in order. OVERLAY draws in `late`.
+- **`Ctx3`**: `fight` (read only), `cols`, `rows`, `scene`, `groups` (`ground`, `actors`, `fx`: add your objects to
+  one of these, never to the scene), `renderer`, `camera`, `rig` (the kit's light rig with `shadowHz` 15; call
+  `ctx.rig.moved()` when a shadow caster moved or turned), `overlay` (the 2D canvas over the WebGL one: it is the
+  board canvas the game made, sized by the view to `cssW x cssH` at `overlayRatio`; OVERLAY clears it), `state`
+  (`selected`, `ghost`, `buildMarks`, `tapped`, `marks`, `quality`, `effects`: what the game set through
+  `BoardView`); per frame `dt`, `now`, `events`, `cssW`, `cssH`, `pixelRatio`, `overlayRatio`, `zoom`, `sharp`,
+  `light`, `cameraMoved`; queries `project(x, z, h, out)` (world to the canvas box's CSS px; false behind the
+  camera), `pxPerUnit(x, z)`, `muzzleOf(towerId, out, barrel?)`, `towerTop(towerId)`, `enemyTop(e)`, `enemy(id)`,
+  `shake(px)`.
+- **Who gives what**: a layer may implement `muzzleOf`, `towerTop` (TOWERS) and `enemyTop` (FOES) on its `Layer`
+  object; `Ctx3`'s queries ask the first layer that has them and answer a plain stand-in until one does (muzzle:
+  the tower's ground point lifted 0.5; top 0.9; enemy top from `e.r`). Answer NaN (or false) for an id you do not
+  know.
+- **CAMERA**: `camera.ts` exports `createCameraRig(o: CameraRigOptions): CameraRig` and `pick.ts` exports
+  `createPicker(ctx: Ctx3, rig: CameraRig): Picker` (interfaces in `types.ts`). The view makes the
+  `PerspectiveCamera` (fov 36, near 0.05, far 400) and hands it in; the rig owns its pose. `BoardView`'s `zoom`,
+  `zoomAt`, `zoomBy`, `panBy`, `resetZoom`, `pointAt`, `clientOf`, `tilePx` go straight to the rig; the lift is
+  worked out by the view as the 2D view does (`liftNeed` of `marks.ts`) and handed to `setLift(px)`. Until
+  `camera.ts` exists the view uses a fixed fitted stand-in rig (zoom 1 only).
+- **The pixel ratio, sharpness and the tone curve** are the view's (`pixelRatioFor`, `nextSharp` on the rig's
+  zoom, the kit's `useKitTone` through `addLightRig`); layers read `ctx.sharp` (TOWERS: full detail) and never set
+  the renderer's size.
+- **QA light mode**: `?light3d` in a QA build: pixel ratio 1 and no shadows. Use it for the headless checks.
+- **The game**: `src/rpg/game/view.ts` `createView` gives the 2D view or `View3` by the setting "Board" (`board3d`
+  of `store.ts`: `'3d'` or `'pictures'`); the 3D code is loaded by `loadFight3d()` of `src/rpg/fight3d/index.ts`
+  (no three.js in it) from a file built apart (`fight3d.js` and its chunks beside `index.html`). In the dev server
+  and under `bun test` it is an ordinary import. In the browser: `window.__game.view().raw()` of the 3D view has
+  `selected`, `ghostSpec`, `el.tapped`, `layers` (the live `Layer` objects by name) and `ctx`;
+  `window.__game.view().info3()` gives `View3Info` (draw calls, triangles, the split by layer, failures).
+- **Do not** import `src/rpg/fight3d/view.ts` from tests (it uses `import.meta.glob`); test your own module.
+- A layer must not stand still or throw on an event it does not draw yet: ignore it.
 
 ## What the others read: CAMERA
 
@@ -157,4 +202,27 @@ there), `VITE_BOARD_DEFAULT=3d`, and at most 10 new files beside `index.html`.
 
 ## What the others read: OVERLAY
 
-(OVERLAY writes this.)
+(First draft, written before `types.ts` existed; adjusted to it once it is there.)
+
+`src/rpg/fight3d/overlay.ts`: `class Overlay` (a `Layer`): `new Overlay(ctx, glCanvas)` makes its own 2D canvas,
+absolutely positioned over the WebGL canvas in the same parent (`pointer-events: none`, `aria-hidden`), with the
+device's own pixels (`devicePixelRatio`, at most 3) whatever the WebGL canvas is drawn at. Also
+`new Overlay(ctx, glCanvas, { canvas })` to draw into a canvas the view made. Calls: `event(ev)` for every fight
+event (it uses hit, crit, waveClear, waveStart, bossSpawn, leak), `frame(dt)` once a frame AFTER the camera has
+moved (it clears and draws everything), `resize()` when the board's box changes (it also checks the size itself
+each frame), `marks(src)` (CARD's `towerNeeds`, as `View.marks`), `tapped` (the tapped enemy: its element marks
+show whatever its rank; `raw().el.tapped` can read it here), `info()` (what it drew and its milliseconds),
+`dispose()` (removes its canvas). Options: `maxDist` (tiles from the camera beyond which nothing is drawn but
+the boss; default none, for the seat later), `markAnchor` ('base' as the 2D view, the front corners of the pad;
+or 'top', over the tower's top).
+
+What it needs from `Ctx3` (INTEGRATOR, CAMERA, TOWERS, FOES, GROUND):
+- `fight` (the `FightView`) and `now` (seconds, the view's clock).
+- `project(x, y, h, out)`: fight point (x, y) at height h (tiles) to CSS px relative to the board canvas's top
+  left: `out[0]`, `out[1]`; `out[2]` the depth along the camera's view direction in tiles, NEGATIVE (or 0) when
+  the point is behind the camera. Lift, zoom, pan and shake included (it is what `clientOf` gives without the
+  canvas's page offset).
+- `enemyTop(e)` (FOES): height in tiles of the top of the enemy as drawn. Bars, marks and numbers sit over it.
+- the tower's top: `towerTop(id)` height in tiles of the tower's top as drawn (TOWERS); the tower's growth
+  factor if the art grows with level (`towerGrow(id)`, default 1).
+- the gate's top: `gateTop(out)` (GROUND): out = [x, y, h] in fight tiles.

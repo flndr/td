@@ -1,0 +1,539 @@
+diff --git a/src/rpg/fight3d/foe-art.ts b/src/rpg/fight3d/foe-art.ts
+index b09edca..1c872ad 100644
+--- a/src/rpg/fight3d/foe-art.ts
++++ b/src/rpg/fight3d/foe-art.ts
+@@ -39,13 +39,16 @@ export interface FoeSpec {
+   /** The baked sprite window's half-width in tiles (a rough size). */
+   size: number;
+   boss: boolean;
+-  /** Builds the model at a walk phase in [0, 1): a Group, nose +Z, standing on y = 0, in tiles. */
++  /** Builds the model at a walk phase in [0, 1): a Group, nose +Z, standing on y = 0, in tiles. For a boss with
++   *  phase parts, the body only (art/rpg/world/next/bosses.js NEXT_BOSSES `body`): the parts are `overlays`. */
+   build(phase: number): THREE.Object3D;
++  /** A boss's phase parts (static models in the body's space, drawn by bosses.ts by the rules of each boss). */
++  overlays?: { id: string; build: () => THREE.Object3D }[];
+ }
+ 
+ type Builder = (phase: number) => THREE.Object3D;
+ interface ArmyEntry { name?: string; build?: Builder; mod?: string; fn?: string; args?: unknown[]; reg?: string; key?: string; over?: Record<string, number>; frames?: number; stride?: number; size?: number; boss?: boolean }
+-interface RegEntry { name: string; build: Builder; frames: number; stride: number; size: number }
++interface RegEntry { name: string; build: Builder; body?: Builder; frames: number; stride: number; size: number; overlays?: { id: string; build: () => THREE.Object3D }[] }
+ const ARMY_T = ARMY as Record<string, ArmyEntry>;
+ const ALIAS_T = ALIAS as Record<string, string>;
+ const HE_T = HE as unknown as Record<string, (phase: number, ...a: unknown[]) => THREE.Object3D>;
+@@ -72,7 +75,7 @@ export function foeSpec(id: string): FoeSpec | null {
+     s = { id: key, name: e.name ?? key, frames: e.frames ?? 1, stride: e.stride ?? 1, size: e.size ?? 0.3, boss: isBoss, build: (p) => f(p, ...args) };
+   } else if (BOSS_T[key]) {
+     const r = BOSS_T[key];
+-    s = { id: key, name: r.name, frames: r.frames, stride: r.stride, size: r.size, boss: true, build: r.build };
++    s = { id: key, name: r.name, frames: r.frames, stride: r.stride, size: r.size, boss: true, build: r.overlays?.length && r.body ? r.body : r.build, overlays: r.overlays?.map((o) => ({ id: o.id, build: o.build })) };
+   }
+   specs.set(key, s);
+   return s;
+@@ -183,6 +186,21 @@ export function partsOf(root: THREE.Object3D): Part[] {
+   return out;
+ }
+ 
++/** The named points of a built model (art: Object3D with userData.mark, e.g. a Broodmother's cradles) in the model's
++ *  own space. */
++export function marksOf(root: THREE.Object3D): Map<string, [number, number, number]> {
++  root.updateMatrixWorld(true);
++  _inv.copy(root.matrixWorld).invert();
++  const out = new Map<string, [number, number, number]>();
++  root.traverse((o) => {
++    const n = o.userData && (o.userData as { mark?: string }).mark;
++    if (!n) return;
++    _v.setFromMatrixPosition(o.matrixWorld).applyMatrix4(_inv);
++    out.set(n, [_v.x, _v.y, _v.z]);
++  });
++  return out;
++}
++
+ /** The layout key of a pose: the parts' vertex counts and looks. Two poses with the same key share a layout. */
+ export function layoutKey(parts: Part[]): string {
+   return parts.map((p) => `${p.pos.length / 3}`).join(',');
+@@ -368,25 +386,39 @@ function placeThin(parts: Part[], L: Thin): { pos: Float32Array; nrm: Float32Arr
+ 
+ /** Texels a row of the pose texture. */
+ export const POSE_TEX_W = 1024;
+-
+-/** The pose texture: for pose p and vertex v, texel (p * V + v) * 2 holds the position, the next the normal
+- *  (RGBA 32-bit float, read with texelFetch: no filtering, no drawing into it, so iPhones can use it). */
++/** Pose textures in 16-bit floats (half the memory of 32-bit). Positions are stored as the difference from pose 0
++ *  (the geometry's own 32-bit position), so the half float's error (about 1e-4 tiles for a limb that moves 0.3)
++ *  never shows as flicker on the art's thin inset strips; parts that do not move have exactly 0. */
++export let POSE_HALF = true;
++export function setPoseHalf(on: boolean): void { POSE_HALF = on; }
++
++/** The pose texture: for pose p and vertex v, texel (p * V + v) * 2 holds the position minus pose 0's, the next
++ *  the normal (RGBA 16-bit float, or 32-bit with POSE_HALF off; read with texelFetch: no filtering, no drawing into
++ *  it, so iPhones can use it). */
+ export function poseTexture(poses: { pos: Float32Array; nrm: Float32Array }[]): THREE.DataTexture {
+   const V = poses[0].pos.length / 3, texels = poses.length * V * 2;
+   const h = Math.max(1, Math.ceil(texels / POSE_TEX_W));
+-  const data = new Float32Array(POSE_TEX_W * h * 4);
++  const half = POSE_HALF;
++  const data = half ? new Uint16Array(POSE_TEX_W * h * 4) : new Float32Array(POSE_TEX_W * h * 4);
++  const put = half ? (o: number, x: number) => { data[o] = THREE.DataUtils.toHalfFloat(x); } : (o: number, x: number) => { data[o] = x; };
++  const p0 = poses[0].pos;
+   poses.forEach((p, pi) => {
+     for (let v = 0; v < V; v++) {
+       const o = ((pi * V + v) * 2) * 4;
+-      data[o] = p.pos[v * 3]; data[o + 1] = p.pos[v * 3 + 1]; data[o + 2] = p.pos[v * 3 + 2]; data[o + 3] = 1;
+-      data[o + 4] = p.nrm[v * 3]; data[o + 5] = p.nrm[v * 3 + 1]; data[o + 6] = p.nrm[v * 3 + 2]; data[o + 7] = 0;
++      put(o, p.pos[v * 3] - p0[v * 3]); put(o + 1, p.pos[v * 3 + 1] - p0[v * 3 + 1]); put(o + 2, p.pos[v * 3 + 2] - p0[v * 3 + 2]); put(o + 3, 1);
++      put(o + 4, p.nrm[v * 3]); put(o + 5, p.nrm[v * 3 + 1]); put(o + 6, p.nrm[v * 3 + 2]); put(o + 7, 0);
+     }
+   });
+-  const t = new THREE.DataTexture(data, POSE_TEX_W, h, THREE.RGBAFormat, THREE.FloatType);
++  const t = new THREE.DataTexture(data, POSE_TEX_W, h, THREE.RGBAFormat, half ? THREE.HalfFloatType : THREE.FloatType);
+   t.minFilter = THREE.NearestFilter; t.magFilter = THREE.NearestFilter; t.generateMipmaps = false;
+   t.needsUpdate = true;
+   return t;
+ }
++/** A value of a pose texture as a number (for tests and checks). */
++export function poseTexValue(t: THREE.DataTexture, i: number): number {
++  const d = t.image.data as Uint16Array | Float32Array;
++  return t.type === THREE.HalfFloatType ? THREE.DataUtils.fromHalfFloat(d[i]) : d[i];
++}
+ 
+ /* ------------------------------------------------------------------ a kind ready to draw */
+ 
+@@ -415,6 +447,9 @@ export interface FoeArt {
+   source: { triangles: number; meshes: number; materials: number };
+   /** False when the poses came out with different parts (then only pose 0 is drawn). */
+   posesShared: boolean;
++  /** Named points per pose in the model's space: name -> [x, y, z] of pose 0, then pose 1 ... (a Broodmother's
++   *  cradle0..5, chuteTop, chuteEnd; a Guardian's halo; a Carrier's hold). */
++  marks: Map<string, Float32Array>;
+   /** Milliseconds it took to build (all poses, all levels). */
+   buildMs: number;
+ }
+@@ -432,7 +467,7 @@ export const THIN_MIN_PART = [0.008, 0.016] as const;
+ export const THIN_ERROR = [0.03, 0.08] as const;
+ 
+ /** A kind being built pose by pose. */
+-interface Job { spec: FoeSpec; poses: Part[][]; lods: FoeLod[]; t: number }
++interface Job { spec: FoeSpec; poses: Part[][]; marks: Map<string, [number, number, number]>[]; lods: FoeLod[]; t: number }
+ 
+ /** One slice of a kind's build: the next pose, else the next level of detail, else the kind itself. Returns the
+  *  kind when it is done. Each slice is a builder call or one level (the whole model's, or one simplification). */
+@@ -443,6 +478,7 @@ function advance(job: Job): FoeArt | null {
+   if (poses.length < spec.frames) {
+     const root = spec.build(poses.length / spec.frames);
+     poses.push(partsOf(root));
++    job.marks.push(marksOf(root));
+     disposeTree(root);
+   } else {
+     const key0 = layoutKey(poses[0]);
+@@ -468,8 +504,13 @@ function advance(job: Job): FoeArt | null {
+       done = {
+         id: spec.id, spec, lods, height: box.max.y, radius,
+         source: { triangles: src.reduce((a, p) => a + p.pos.length / 9, 0), meshes: src.length, materials: new Set(src.map((p) => p.look)).size },
+-        posesShared: shared, buildMs: 0,
++        posesShared: shared, buildMs: 0, marks: new Map(),
+       };
++      for (const name of job.marks[0].keys()) {
++        const a = new Float32Array(job.marks.length * 3);
++        job.marks.forEach((m, i) => { const p = m.get(name) ?? job.marks[0].get(name)!; a[i * 3] = p[0]; a[i * 3 + 1] = p[1]; a[i * 3 + 2] = p[2]; });
++        done.marks.set(name, a);
++      }
+     }
+   }
+   job.t += performance.now() - t0;
+@@ -505,7 +546,7 @@ export class FoeLibrary {
+       if (!this.job) {
+         const id = this.queue.shift();
+         if (id === undefined) break;
+-        this.job = { spec: foeSpec(id)!, poses: [], lods: [], t: 0 };
++        this.job = { spec: foeSpec(id)!, poses: [], marks: [], lods: [], t: 0 };
+       }
+       const art = advance(this.job);
+       if (art) { this.arts.set(art.id, art); this.job = null; }
+@@ -523,7 +564,7 @@ export class FoeLibrary {
+     if (have) return have;
+     const qi = this.queue.indexOf(s.id);
+     if (qi >= 0) this.queue.splice(qi, 1);
+-    const job: Job = this.job?.spec.id === s.id ? this.job : { spec: s, poses: [], lods: [], t: 0 };
++    const job: Job = this.job?.spec.id === s.id ? this.job : { spec: s, poses: [], marks: [], lods: [], t: 0 };
+     if (this.job === job) this.job = null;
+     let a: FoeArt | null = null;
+     while (!a) a = advance(job);
+@@ -540,6 +581,19 @@ export class FoeLibrary {
+   }
+ }
+ 
++/** A static model (a boss's phase part, an egg) collapsed for the one material, thinned to about `target`
++ *  triangles when it has more (0: never). */
++export function staticArt(root: THREE.Object3D, target = 0): { geometry: THREE.BufferGeometry; triangles: number; marks: Map<string, [number, number, number]> } {
++  const parts = partsOf(root), marks = marksOf(root);
++  disposeTree(root);
++  const full = parts.reduce((a, p) => a + p.pos.length / 9, 0);
++  const T = target > 0 && full > target ? thin(parts, target, THIN_ERROR[0], THIN_MIN_PART[0]) : null;
++  const L = T ?? fullList(parts);
++  const placed = T ? placeThin(parts, T) : placeList(parts, L);
++  const lk = fillLook(parts, (i) => [placed.pos[i * 3], placed.pos[i * 3 + 1], placed.pos[i * 3 + 2]], L.count, L.partOf, L.vertOf);
++  return { geometry: geometryOf(placed.pos, placed.nrm, lk), triangles: L.count / 3, marks };
++}
++
+ /* ------------------------------------------------------------------ the one material */
+ 
+ /** Per material (one per kind and level, all with ONE shader program): the pose texture and its size. */
+@@ -552,6 +606,7 @@ attribute vec2 aRM;
+ attribute float iPose;
+ attribute vec4 iFx;
+ attribute vec3 iTint;
++attribute vec4 iRim;
+ #endif
+ uniform highp sampler2D uPoseTex;
+ uniform int uVerts;
+@@ -561,6 +616,7 @@ varying vec3 vEmit;
+ varying vec2 vRM;
+ varying vec4 vFx;
+ varying vec3 vTint;
++varying vec4 vRim;
+ vec4 foeTex(int pose, int k) {
+   int i = (pose * uVerts + gl_VertexID) * 2 + k;
+   int w = textureSize(uPoseTex, 0).x;
+@@ -571,9 +627,9 @@ const VERT_NORMAL = /* glsl */`
+ float fPose = 0.0;
+ #ifdef USE_INSTANCING
+ fPose = iPose;
+-vFx = iFx; vTint = iTint;
++vFx = iFx; vTint = iTint; vRim = iRim;
+ #else
+-vFx = vec4(0.0); vTint = vec3(0.0);
++vFx = vec4(0.0); vTint = vec3(0.0); vRim = vec4(0.0);
+ #endif
+ vEmit = aEmit; vRM = aRM;
+ int pA = 0; int pB = 0; float pF = 0.0;
+@@ -588,13 +644,14 @@ vec3 objectTangent = vec3( tangent.xyz );
+ `;
+ const VERT_BEGIN = /* glsl */`
+ vec3 transformed = vec3(position);
+-if (uPoses > 1) transformed = mix(foeTex(pA, 0).xyz, foeTex(pB, 0).xyz, pF);
++if (uPoses > 1) transformed += mix(foeTex(pA, 0).xyz, foeTex(pB, 0).xyz, pF);
+ `;
+ const FRAG_HEAD = /* glsl */`
+ varying vec3 vEmit;
+ varying vec2 vRM;
+ varying vec4 vFx;
+ varying vec3 vTint;
++varying vec4 vRim;
+ float foeBayer(vec2 p) {
+   ivec2 q = ivec2(mod(p, 4.0));
+   int i = q.x + q.y * 4;
+@@ -604,12 +661,12 @@ float foeBayer(vec2 p) {
+ `;
+ 
+ /** Shader program key shared by every enemy material. */
+-export const FOE_PROGRAM = 'foe-crowd-1';
++export const FOE_PROGRAM = 'foe-crowd-2';
+ 
+ /** A material for the collapse's attributes: the one shader every enemy is drawn with. Each kind and level gets its
+  *  own instance (its pose texture is a uniform), all sharing one compiled program. Instance attributes (crowd.ts):
+  *  iPose (pose index, its fraction blended when uSmooth is 1), iFx (flash 0..1, fade 0..1 where 1 is gone, tint
+- *  amount, unused), iTint (rgb). */
++ *  amount, unused), iTint (rgb), iRim (rgb and strength of a light edge: tiers, cloak). */
+ export function foeMaterial(lod?: FoeLod | null): THREE.MeshStandardMaterial & { userData: { foe: FoeUniforms } } {
+   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 });
+   const u: FoeUniforms = { uPoseTex: { value: lod?.poseTex ?? null }, uVerts: { value: lod?.vertices ?? 0 }, uPoses: { value: lod?.poseTex ? lod.poses : 0 }, uSmooth: { value: 0 } };
+@@ -625,8 +682,96 @@ export function foeMaterial(lod?: FoeLod | null): THREE.MeshStandardMaterial & {
+       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = vRM.x;')
+       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  metalnessFactor = vRM.y;')
+       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance = vEmit + vTint * vFx.z * 0.25;')
+-      .replace('#include <opaque_fragment>', '  outgoingLight = mix(outgoingLight, vec3(1.0), vFx.x);\n#include <opaque_fragment>');
++      .replace('#include <opaque_fragment>', '  outgoingLight = mix(outgoingLight, vec3(1.0), vFx.x);\n  if (vRim.w > 0.0) { float fr = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition))); outgoingLight += vRim.rgb * vRim.w * pow(fr, 2.2) * 2.0; }\n#include <opaque_fragment>');
+   };
+   m.customProgramCacheKey = () => FOE_PROGRAM;
+   return m as THREE.MeshStandardMaterial & { userData: { foe: FoeUniforms } };
+ }
++
++/* ------------------------------------------------------------------ an instanced batch of the one material */
++
++/** Look of an instance: flash 0..1 (mixed toward white), fade 0..1 (1 gone, drawn as a dither), tint amount and
++ *  colour, and a light edge (rim) with its colour and strength. */
++export interface FoeLook { flash: number; fade: number; tint: number; r: number; g: number; b: number; rim: number; rr: number; rg: number; rb: number }
++export function newLook(): FoeLook { return { flash: 0, fade: 0, tint: 0, r: 0, g: 0, b: 0, rim: 0, rr: 0, rg: 0, rb: 0 }; }
++export function copyLook(a: FoeLook, out: FoeLook): FoeLook {
++  out.flash = a.flash; out.fade = a.fade; out.tint = a.tint; out.r = a.r; out.g = a.g; out.b = a.b; out.rim = a.rim; out.rr = a.rr; out.rg = a.rg; out.rb = a.rb;
++  return out;
++}
++
++const SHARED_ATTRS = ['position', 'normal', 'color', 'aEmit', 'aRM'] as const;
++
++/** One InstancedMesh of the one enemy material: a geometry of the library (shared, never copied) and the instance
++ *  attributes iPose, iFx, iTint, iRim. Fill with push() each frame after begin(), then commit(). Grows by doubling. */
++export class FoeBatch {
++  mesh: THREE.InstancedMesh;
++  n = 0;
++  cap: number;
++  readonly tris: number;
++  private pose!: THREE.InstancedBufferAttribute;
++  private fx!: THREE.InstancedBufferAttribute;
++  private tint!: THREE.InstancedBufferAttribute;
++  private rim!: THREE.InstancedBufferAttribute;
++  private readonly mat: THREE.MeshStandardMaterial;
++  constructor(private readonly parent: THREE.Object3D, readonly key: string, private readonly geo: THREE.BufferGeometry, art: FoeLod | null,
++    readonly frames: number, readonly stride: number, readonly lod: number, cap = 32, smooth = false) {
++    this.cap = cap;
++    this.tris = geo.getAttribute('position').count / 3;
++    this.mat = foeMaterial(art);
++    (this.mat.userData as { foe: FoeUniforms }).foe.uSmooth.value = smooth ? 1 : 0;
++    this.mesh = this.make(cap);
++  }
++  private make(cap: number): THREE.InstancedMesh {
++    const g = new THREE.BufferGeometry();
++    for (const name of SHARED_ATTRS) g.setAttribute(name, this.geo.getAttribute(name));
++    const dyn = (n: number, k: number) => new THREE.InstancedBufferAttribute(new Float32Array(n * k), k).setUsage(THREE.DynamicDrawUsage);
++    const pose = dyn(cap, 1), fx = dyn(cap, 4), tint = dyn(cap, 3), rim = dyn(cap, 4);
++    if (this.pose) { pose.array.set(this.pose.array); fx.array.set(this.fx.array); tint.array.set(this.tint.array); rim.array.set(this.rim.array); }
++    g.setAttribute('iPose', pose); g.setAttribute('iFx', fx); g.setAttribute('iTint', tint); g.setAttribute('iRim', rim);
++    this.pose = pose; this.fx = fx; this.tint = tint; this.rim = rim;
++    const m = new THREE.InstancedMesh(g, this.mat, cap);
++    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
++    m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true; m.count = 0; m.visible = false;
++    m.name = 'foes-' + this.key;
++    this.parent.add(m);
++    return m;
++  }
++  begin(): void { this.n = 0; }
++  /** One instance: its matrix (16 numbers from `m` at offset `mo`), pose (index, its fraction blended when smooth),
++   *  look. */
++  push(m: ArrayLike<number>, mo: number, pose: number, l: FoeLook): void {
++    if (this.n >= this.cap) {
++      const old = this.mesh, cap = this.cap * 2;
++      const nm = this.make(cap);
++      (nm.instanceMatrix.array as Float32Array).set(old.instanceMatrix.array as Float32Array);
++      this.parent.remove(old);
++      old.dispose(); // the instance buffers only: the geometry's arrays belong to the library
++      this.mesh = nm; this.cap = cap;
++    }
++    const i = this.n++;
++    const im = this.mesh.instanceMatrix.array as Float32Array;
++    for (let k = 0; k < 16; k++) im[i * 16 + k] = m[mo + k];
++    (this.pose.array as Float32Array)[i] = pose;
++    const fx = this.fx.array as Float32Array, ti = this.tint.array as Float32Array, ri = this.rim.array as Float32Array;
++    fx[i * 4] = l.flash; fx[i * 4 + 1] = l.fade; fx[i * 4 + 2] = l.tint; fx[i * 4 + 3] = 0;
++    ti[i * 3] = l.r; ti[i * 3 + 1] = l.g; ti[i * 3 + 2] = l.b;
++    ri[i * 4] = l.rr; ri[i * 4 + 1] = l.rg; ri[i * 4 + 2] = l.rb; ri[i * 4 + 3] = l.rim;
++  }
++  /** Hands the counts to three; returns the triangles drawn (0: no draw call). */
++  commit(): number {
++    const m = this.mesh, n = this.n;
++    m.count = n; m.visible = n > 0;
++    if (!n) return 0;
++    markRange(m.instanceMatrix, n * 16); markRange(this.pose, n); markRange(this.fx, n * 4); markRange(this.tint, n * 3); markRange(this.rim, n * 4);
++    return n * this.tris;
++  }
++  /** Instance attribute values (tests). */
++  read(name: 'iPose' | 'iFx' | 'iTint' | 'iRim'): Float32Array { return this.mesh.geometry.getAttribute(name).array as Float32Array; }
++  dispose(): void { this.parent.remove(this.mesh); this.mesh.dispose(); this.mat.dispose(); }
++}
++
++export function markRange(a: THREE.BufferAttribute, n: number): void {
++  a.clearUpdateRanges();
++  a.addUpdateRange(0, n);
++  a.needsUpdate = true;
++}
+diff --git a/src/rpg/live3d/models.ts b/src/rpg/live3d/models.ts
+index e2399b8..1ed3514 100644
+--- a/src/rpg/live3d/models.ts
++++ b/src/rpg/live3d/models.ts
+@@ -36,6 +36,7 @@ import * as SecPlasma from '../../../art/rpg/secondary/plasma.js';
+ import type { TowerKind } from './index';
+ import { kindKey } from './index';
+ import { rowGlows, rowOf, towerMaterial } from './palette';
++import { lightPart } from './slim';
+ 
+ interface HeadBuild { head: THREE.Group; muzzles: THREE.Object3D[]; hp: unknown }
+ interface WeaponModule { SCALE?: number; HEADS: Record<string, { name: string; build(): HeadBuild }> }
+@@ -56,6 +57,8 @@ export const FAR_SMALL = 0.04;
+ const BOX_OVER = 12;
+ const casterMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
+ 
++/** Parts smaller than this are left out of the light geometry, unless they glow. */
++export const LIGHT_SMALL = 0.04;
+ /** Parts smaller than this are left out at the least detail too, unless they glow. */
+ export const LEAST_SMALL = 0.08;
+ export type TowerDetail = 'full' | 'far' | 'least';
+@@ -84,14 +87,59 @@ export function shadowDetail(): 'full' | 'boxes' { return shadowForm; }
+ 
+ const BOX_TRIS = [0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6, 0, 1, 4, 1, 5, 4, 2, 6, 3, 3, 6, 7, 0, 4, 2, 2, 4, 6, 1, 3, 5, 3, 7, 5];
+ 
++interface Part { geo: THREE.BufferGeometry; mx: THREE.Matrix4; nm: THREE.Matrix3; flip: boolean; count: number; size: number; row: number; cast: boolean; box: THREE.Box3 }
++
++/** Writes parts into one geometry (position, normal, mati), transformed into the group's space. dropDown: leave
++ *  out triangles that face straight down (nobody looks at them from above). */
++function writeDrawn(parts: readonly Part[], dropDown: boolean): THREE.BufferGeometry {
++  let verts = 0;
++  for (const p of parts) verts += p.count;
++  let P = new Float32Array(verts * 3), N = new Float32Array(verts * 3), M = new Float32Array(verts);
++  let w = 0;
++  for (const part of parts) {
++    const pos = part.geo.attributes.position as THREE.BufferAttribute, nor = part.geo.attributes.normal as THREE.BufferAttribute;
++    const idx = part.geo.index ? part.geo.index.array : null;
++    const e = part.mx.elements, n = part.nm.elements;
++    for (let k = 0; k < part.count; k++) {
++      const kk = part.flip ? k - (k % 3) + [0, 2, 1][k % 3] : k;
++      const i = idx ? idx[kk] : kk;
++      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
++      P[w * 3] = e[0] * x + e[4] * y + e[8] * z + e[12];
++      P[w * 3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
++      P[w * 3 + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
++      const a = nor.getX(i), bb = nor.getY(i), c = nor.getZ(i);
++      let nx = n[0] * a + n[3] * bb + n[6] * c, ny = n[1] * a + n[4] * bb + n[7] * c, nz = n[2] * a + n[5] * bb + n[8] * c;
++      const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
++      N[w * 3] = nx; N[w * 3 + 1] = ny; N[w * 3 + 2] = nz;
++      M[w] = part.row;
++      w++;
++      if (dropDown && k % 3 === 2) {
++        // the triangle just written: its face normal from its corners
++        const o = (w - 3) * 3;
++        const ux = P[o + 3] - P[o], uy = P[o + 4] - P[o + 1], uz = P[o + 5] - P[o + 2];
++        const vx = P[o + 6] - P[o], vy = P[o + 7] - P[o + 1], vz = P[o + 8] - P[o + 2];
++        const fx = uy * vz - uz * vy, fy = uz * vx - ux * vz, fz = ux * vy - uy * vx;
++        const fl = Math.hypot(fx, fy, fz);
++        if (fl < 1e-12 || fy / fl < -0.9) w -= 3;
++      }
++    }
++  }
++  if (w < verts) { P = P.slice(0, w * 3); N = N.slice(0, w * 3); M = M.slice(0, w); }
++  const geo = new THREE.BufferGeometry();
++  geo.setAttribute('position', new THREE.BufferAttribute(P, 3));
++  geo.setAttribute('normal', new THREE.BufferAttribute(N, 3));
++  geo.setAttribute('mati', new THREE.BufferAttribute(M, 1));
++  geo.computeBoundingSphere(); geo.computeBoundingBox();
++  return geo;
++}
++
+ /** The parts of a group as one drawn mesh with the towers' one material (palette.ts), each vertex carrying its
+  *  material's row, written straight into one array (no copies of each small geometry). Parts that glow or are
+  *  larger come first, so each lower detail is a shorter draw range. A mirrored part (negative scale)
+  *  has its triangles turned round. Also the shadow's own geometry and the corners of every part's box. */
+-function merged(group: THREE.Object3D): { meshes: THREE.Mesh[]; corners: Float32Array; caster: THREE.Mesh | null } {
++function merged(group: THREE.Object3D, dropDown: boolean): { meshes: THREE.Mesh[]; light: THREE.Mesh; corners: Float32Array; caster: THREE.Mesh | null } {
+   group.updateMatrixWorld(true);
+   const inv = new THREE.Matrix4().copy(group.matrixWorld).invert();
+-  interface Part { geo: THREE.BufferGeometry; mx: THREE.Matrix4; nm: THREE.Matrix3; flip: boolean; count: number; size: number; row: number; cast: boolean; box: THREE.Box3 }
+   const parts: Part[] = [];
+   const corners: number[] = [], corner = new THREE.Vector3(), span = new THREE.Box3(), sz = new THREE.Vector3();
+   group.traverse((o) => {
+@@ -119,32 +167,7 @@ function merged(group: THREE.Object3D): { meshes: THREE.Mesh[]; corners: Float32
+   parts.sort((a, b) => rank(b) - rank(a));
+   let verts = 0, far = 0, least = 0;
+   for (const p of parts) { verts += p.count; if (rank(p) >= FAR_SMALL) far += p.count; if (rank(p) >= LEAST_SMALL) least += p.count; }
+-  const P = new Float32Array(verts * 3), N = new Float32Array(verts * 3), M = new Float32Array(verts);
+-  let w = 0;
+-  for (const part of parts) {
+-    const pos = part.geo.attributes.position as THREE.BufferAttribute, nor = part.geo.attributes.normal as THREE.BufferAttribute;
+-    const idx = part.geo.index ? part.geo.index.array : null;
+-    const e = part.mx.elements, n = part.nm.elements;
+-    for (let k = 0; k < part.count; k++) {
+-      const kk = part.flip ? k - (k % 3) + [0, 2, 1][k % 3] : k;
+-      const i = idx ? idx[kk] : kk;
+-      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+-      P[w * 3] = e[0] * x + e[4] * y + e[8] * z + e[12];
+-      P[w * 3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+-      P[w * 3 + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+-      const a = nor.getX(i), bb = nor.getY(i), c = nor.getZ(i);
+-      let nx = n[0] * a + n[3] * bb + n[6] * c, ny = n[1] * a + n[4] * bb + n[7] * c, nz = n[2] * a + n[5] * bb + n[8] * c;
+-      const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+-      N[w * 3] = nx; N[w * 3 + 1] = ny; N[w * 3 + 2] = nz;
+-      M[w] = part.row;
+-      w++;
+-    }
+-  }
+-  const geo = new THREE.BufferGeometry();
+-  geo.setAttribute('position', new THREE.BufferAttribute(P, 3));
+-  geo.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+-  geo.setAttribute('mati', new THREE.BufferAttribute(M, 1));
+-  geo.computeBoundingSphere(); geo.computeBoundingBox();
++  const geo = writeDrawn(parts, false);
+   const counts: Detail = { full: verts, far, least };
+   geo.userData.detail = counts;
+   geo.setDrawRange(0, counts[detail]);
+@@ -152,6 +175,22 @@ function merged(group: THREE.Object3D): { meshes: THREE.Mesh[]; corners: Float32
+   const mesh = new THREE.Mesh(geo, towerMaterial);
+   mesh.castShadow = false; mesh.receiveShadow = true;
+ 
++  // the light geometry (overview): parts under LIGHT_SMALL that do not glow left out, round parts with fewer
++  // segments and no bevels (slim.ts), faces straight down left out where asked (the base, which never tips)
++  const lparts: Part[] = [];
++  for (const p of parts) {
++    if (rank(p) < LIGHT_SMALL) continue;
++    const lg = lightPart(p.geo);
++    if (!lg) { lparts.push(p); continue; }
++    const c = lg.index ? lg.index.count : lg.attributes.position.count;
++    lparts.push({ ...p, geo: lg, count: c - (c % 3) });
++  }
++  const lgeo = writeDrawn(lparts, dropDown);
++  for (const p of lparts) if (!parts.some((q) => q.geo === p.geo)) p.geo.dispose();
++  lgeo.userData.light = true;
++  const light = new THREE.Mesh(lgeo, towerMaterial);
++  light.castShadow = false; light.receiveShadow = true;
++
+   // the shadow's own geometry (positions only), both forms; parts under MIN_CASTER cast nothing
+   let nf = 0, nb = 0;
+   for (const p of parts) if (p.cast && p.size >= MIN_CASTER) { nf += p.count; nb += p.count / 3 > BOX_OVER ? 36 : p.count; }
+@@ -185,7 +224,7 @@ function merged(group: THREE.Object3D): { meshes: THREE.Mesh[]; corners: Float32
+     caster.castShadow = true; caster.receiveShadow = false;
+     caster.layers.set(SHADOW_LAYER);
+   }
+-  return { meshes: [mesh], corners: new Float32Array(corners), caster };
++  return { meshes: [mesh], light, corners: new Float32Array(corners), caster };
+ }
+ 
+ /** Points that hold the extremes of a set of points (the corners of every part's box) in every direction (the support points along 114 directions):
+@@ -242,15 +281,19 @@ export interface Model {
+   /** Triangles at the far detail, and of the shadow in its 'boxes' (shadowTriangles) and 'full' forms. */
+   farTriangles: number;
+   leastTriangles: number;
++  /** The light geometry (overview): base and turning part, and their triangles together. */
++  baseLight: THREE.Mesh;
++  turnLight: THREE.Mesh;
++  lightTriangles: number;
+   shadowTriangles: number;
+   shadowFull: number;
+ }
+ 
+-let baseShared: { meshes: THREE.Mesh[]; hull: Float32Array } | null = null;
+-function sharedBase(): { meshes: THREE.Mesh[]; hull: Float32Array } {
++let baseShared: { meshes: THREE.Mesh[]; light: THREE.Mesh; hull: Float32Array } | null = null;
++function sharedBase(): { meshes: THREE.Mesh[]; light: THREE.Mesh; hull: Float32Array } {
+   if (!baseShared) {
+-    const m = merged(makeBase() as THREE.Group);
+-    baseShared = { meshes: m.caster ? [...m.meshes, m.caster] : m.meshes, hull: supportPoints(m.corners) };
++    const m = merged(makeBase() as THREE.Group, true);
++    baseShared = { meshes: m.caster ? [...m.meshes, m.caster] : m.meshes, light: m.light, hull: supportPoints(m.corners) };
+   }
+   return baseShared;
+ }
+@@ -283,7 +326,7 @@ export function modelOf(k: TowerKind): Model {
+   const muzzles = new Float32Array(h.muzzles.length * 3);
+   const v = new THREE.Vector3();
+   h.muzzles.forEach((o, i) => { o.getWorldPosition(v); muzzles[i * 3] = v.x; muzzles[i * 3 + 1] = v.y; muzzles[i * 3 + 2] = v.z; });
+-  const mg = merged(g), turn = mg.caster ? [...mg.meshes, mg.caster] : mg.meshes;
++  const mg = merged(g, false), turn = mg.caster ? [...mg.meshes, mg.caster] : mg.meshes;
+   // the art's own geometries are no longer needed (the merged copies hold everything)
+   g.traverse((o) => { const me = o as THREE.Mesh; if (me.isMesh) me.geometry.dispose(); });
+   const b = sharedBase();
+@@ -300,7 +343,8 @@ export function modelOf(k: TowerKind): Model {
+       shadowTriangles += f.boxes.count / 3; shadowFull += f.full.count / 3;
+     } else { const d = me.geometry.userData.detail as Detail; triangles += d.full / 3; farTriangles += d.far / 3; leastTriangles += d.least / 3; }
+   }
+-  m = { key, base: b.meshes, turn, muzzles, baseHull: b.hull, turnHull, radius, ms: now() - t0, triangles, farTriangles, leastTriangles, shadowTriangles, shadowFull };
++  m = { key, base: b.meshes, turn, muzzles, baseHull: b.hull, turnHull, radius, ms: now() - t0, triangles, farTriangles, leastTriangles, shadowTriangles, shadowFull, baseLight: b.light, turnLight: mg.light,
++    lightTriangles: (b.light.geometry.attributes.position.count + mg.light.geometry.attributes.position.count) / 3 };
+   models.set(key, m);
+   return m;
+ }
+@@ -320,6 +364,8 @@ export function allKinds(): TowerKind[] {
+ 
+ /** Frees every model's geometry (the one material stays: palette.ts). */
+ export function disposeModels(): void {
++  for (const m of models.values()) m.turnLight.geometry.dispose();
++  baseShared?.light.geometry.dispose();
+   for (const m of models.values()) for (const me of m.turn) { drawn.delete(me.geometry); casters.delete(me.geometry); me.geometry.dispose(); }
+   models.clear();
+   if (baseShared) { for (const me of baseShared.meshes) { drawn.delete(me.geometry); casters.delete(me.geometry); me.geometry.dispose(); } baseShared = null; }

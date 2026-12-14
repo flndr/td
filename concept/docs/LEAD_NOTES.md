@@ -838,3 +838,33 @@ renderer, the device check and the comparison page only; a deploy needs its exac
 Open with the owner: whether to convert the other six guns (their model code is already in the renderer's
 chunks; the trial's scope is one constant), then the enemies and bosses; and whether the verified build goes to
 the live site. Nothing of this was seen on a real iPhone by the lead.
+
+## 2026-12-13 and 14: from pictures to live 3D, and the stop
+
+After the device-picture prototype worked on the owner's iPhone (15.5 s for one Gunner set) the owner asked why
+it was so slow, then "Why are you talking about images at all?" and "why do we need sprites then?". Answer: we
+do not; every sprite is a picture of a 3D model we own. A plain three.js scene with the real towers ran at 58
+frames a second on the phone ("Super smooth. This is how I want my game to be. Sharpness only needed when zooming
+in"). The owner chose the whole fight as one 3D scene with a camera to move and a first-person seat on a tower,
+and corrected the first-person preview: "the tower should aim directly at enemies. Projectiles should come
+straight out of the gun and not in weird angles", "I want straight bullets from the barrel also in birds eye
+view". A phone page with the game's own late fight (24 towers, 490 enemies drawn) ran at 49 frames a second. The
+rebuild's first step was started with seven agents; minutes later the owner stopped everything: "I'm not sure if
+I'm going to continue making this a 3D game."
+
+Where it stands, what is left, the loose ends and how to pick it up again: `concept/docs/next/WORLD3D_STATUS.md`.
+The plan and briefs: `WORLD3D_PLAN.md`, `WORLD3D_PHASE0.md`, `WORLD3D_PHASE1.md`, `LIVE3D_BUILD.md` beside it.
+
+Lessons for whoever leads next:
+
+- The owner's first brief asked for pictures made on the device; the lead followed it literally through a
+  prototype, a comparison page and a speed-up before the owner's own questions showed that live 3D was the
+  better answer. When the owner asks "could this be done better?", answer the question behind it before
+  building further on the first idea.
+- A preview is shown to the owner only after the lead has looked at it with the owner's eyes: the first
+  first-person preview had level barrels shooting downwards at an angle, which a single look from the seat would
+  have shown. The page now measures its own aiming.
+- A check that says "this device cannot" (the 32-bit float test) must be tried against the owner's device kind
+  before it ships; iPhones draw into 16-bit float pictures only.
+- Do not publish a game build from the tree as it stands: a stopped agent's half-built setting pulls three.js
+  into the main file (see the status document's loose ends).

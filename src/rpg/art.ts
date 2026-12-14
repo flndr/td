@@ -4,7 +4,6 @@
 import { PATHS, type WeaponId } from './contract';
 import { RPG_ART } from './art/manifest';
 import type { RpgBoardBase, RpgBoardHead, RpgBoardHardware } from './art/types';
-import { deviceBoard, devicePortrait } from './live/game';
 
 export type { RpgArt, RpgBoardBase, RpgBoardHead, RpgBoardHardware } from './art/types';
 export { RPG_ART };
@@ -18,9 +17,6 @@ export interface PortraitLayers {
    *  union), shadow excluded, measured from the alpha at bake time. For framing the picture tighter than the
    *  canvas: draw the layers so that this box fills the frame. */
   box?: { x: number; y: number; w: number; h: number };
-  /** Pictures made on the device (the trial of src/rpg/live/): the base ring's box in this canvas, for framing
-   *  (baked portraits take it from RPG_ART.portrait.base.box). Absent for baked portraits. */
-  ring?: { x: number; y: number; w: number; h: number };
 }
 
 /** Head key part for a specialization: null or 'plain' -> 'plain'; a PATHS id or a keystone id -> the PATHS id. */
@@ -36,11 +32,7 @@ export function headSpec(weapon: WeaponId, spec: string | null): string | null {
 export function towerPortrait(weapon: WeaponId, spec: string | null, secondary: WeaponId | null): PortraitLayers | null {
   const P = RPG_ART.portrait;
   const s = headSpec(weapon, spec);
-  if (!s) return null;
-  // the trial of pictures made on the device: its portrait once it is ready (src/rpg/live/game.ts decides)
-  const live = devicePortrait({ weapon, spec: s, secondary });
-  if (live) return live;
-  if (!P.base) return null;
+  if (!P.base || !s) return null;
   const head = P.layers[`${weapon}/${s}`];
   if (!head) return null;
   const layers = [P.base.image, head.image];
@@ -70,30 +62,13 @@ export interface TowerBoardArt {
   images: string[];
   /** Total bytes of those images. */
   bytes: number;
-  /** Pictures made on the device (the trial of src/rpg/live/): the pictures by the names in `images`, already
-   *  drawable; nothing is fetched for them. Absent for baked art. */
-  sources?: Record<string, CanvasImageSource>;
 }
 
 /** Board art of a tower, or null while its head has no art. */
 export function towerBoardArt(weapon: WeaponId, spec: string | null, secondary: WeaponId | null): TowerBoardArt | null {
-  const s = headSpec(weapon, spec);
-  if (!s) return null;
-  // the trial of pictures made on the device: its set once it is ready (src/rpg/live/game.ts decides)
-  const live = deviceBoard({ weapon, spec: s, secondary });
-  if (live) return live;
-  return bakedBoardArt(weapon, s, secondary);
-}
-
-/** The baked board art alone (the trial's fallback), or null while its head has no art. */
-export function towerBoardArtBaked(weapon: WeaponId, spec: string | null, secondary: WeaponId | null): TowerBoardArt | null {
-  const s = headSpec(weapon, spec);
-  return s ? bakedBoardArt(weapon, s, secondary) : null;
-}
-
-function bakedBoardArt(weapon: WeaponId, s: string, secondary: WeaponId | null): TowerBoardArt | null {
   const B = RPG_ART.board;
-  if (!B.base) return null;
+  const s = headSpec(weapon, spec);
+  if (!B.base || !s) return null;
   const head = B.heads[`${weapon}/${s}`];
   if (!head) return null;
   const hardware = (secondary && secondary !== weapon ? B.hardware[`${weapon}/${s}+${secondary}`] : undefined) ?? null;
@@ -122,16 +97,15 @@ function blit(ctx: CanvasRenderingContext2D, img: Img, f: Frame, gx: number, gy:
 export function drawTowerShadow(ctx: CanvasRenderingContext2D, art: TowerBoardArt, images: Record<string, Img>, gx: number, gy: number, tilePx: number, facing: number) {
   const k = tilePx / art.ppt, f = ((facing % 16) + 16) % 16;
   const src = art.hardware ?? art.head;
-  const img = art.sources?.[src.shadowImage] ?? images[src.shadowImage];
+  const img = images[src.shadowImage];
   if (img) blit(ctx, img, src.shadows[f], gx, gy, k * art.shadowScale);
 }
 
 /** Standing pass: base, head and hardware at a facing, anchored at the tile centre (gx, gy) in canvas px. */
 export function drawTower(ctx: CanvasRenderingContext2D, art: TowerBoardArt, images: Record<string, Img>, gx: number, gy: number, tilePx: number, facing: number) {
   const k = tilePx / art.ppt, f = ((facing % 16) + 16) % 16;
-  const im = (u: string) => art.sources?.[u] ?? images[u];
-  const b = im(art.base.image), h = im(art.head.image);
+  const b = images[art.base.image], h = images[art.head.image];
   if (b) blit(ctx, b, art.base.frame, gx, gy, k);
   if (h) blit(ctx, h, art.head.frames[f], gx, gy, k);
-  if (art.hardware) { const w = im(art.hardware.image); if (w) blit(ctx, w, art.hardware.frames[f], gx, gy, k); }
+  if (art.hardware) { const w = images[art.hardware.image]; if (w) blit(ctx, w, art.hardware.frames[f], gx, gy, k); }
 }

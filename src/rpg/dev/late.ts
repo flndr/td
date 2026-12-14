@@ -5,10 +5,14 @@
 import { createTestFight, type FightTest } from '../sim';
 import { PATHS, type WeaponId } from '../contract';
 import { WEAPONS } from '../data';
-import type { Combo, Spec } from '../live/page/combos';
 import { LATE_TOWERS } from './late-towers';
 
 export { LATE_TOWERS };
+
+/** A Gunner head and its second weapon (moved here from the removed src/rpg/live/page/combos.ts). */
+export type Spec = 'plain' | 'rapid' | 'heavy' | 'precision';
+export type Secondary = 'cannon' | 'missile' | 'railgun' | 'arc' | 'beam' | 'plasma';
+export interface Combo { spec: Spec; secondary: Secondary | null }
 
 /** The Gunner combinations on the late board (for "from the kept pictures": the 24 towers' sets, Gunners only are
  *  made on the device; the trial's other 12 towers are the other guns and stay baked). */

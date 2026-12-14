@@ -9,15 +9,11 @@ import type { NodeId, WeaponId } from '../contract';
 import type { TargetMode } from '../sim';
 import { WEAPONS, RULES } from '../data';
 import { attachSound, ui } from './sound';
-import { connectLive } from '../live';
 
 /* ---------------------------------------------------------------- settings */
 
-/** effects: the element effects' quality on the board ('reduced' is cheaper to draw), apart from the fight.
- *  towers: where the tower pictures come from: 'baked' (the default: the pictures made ahead of time) or 'device'
- *  (the trial: the Gunner's pictures made on this device, src/rpg/live/; every other tower stays baked).
- *  The setting "Towers" (Live 3D or Pictures) is kept apart from these: `towers3d` below. */
-export interface Settings { graphics: 'high' | 'low'; liveScreens: boolean; effects: 'full' | 'reduced'; towers: 'baked' | 'device' }
+/** effects: the element effects' quality on the board ('reduced' is cheaper to draw), apart from the fight. */
+export interface Settings { graphics: 'high' | 'low'; liveScreens: boolean; effects: 'full' | 'reduced' }
 const SETTINGS_KEY = 'td-rpggame-settings-v1';
 // v2 since the lanes rebuild (concept/docs/TOWER_RPG_LANES.md): a run saved with the old trees is discarded
 // (its key is removed on start, never read)
@@ -29,27 +25,18 @@ try { for (const k of OLD_RUN_KEYS) localStorage.removeItem(k); } catch { /* no 
 // never touched the switch: the stored value counts only once the player chose it (`liveChosen`), because every
 // earlier save of the settings wrote the old default (false) with them.
 const LIVE_CHOSEN = 'liveChosen';
-/** The settings from their stored text (null: none stored). Anything missing or unknown keeps its default, so
- *  settings stored before a setting existed load with its default ("Baked" for the tower pictures). */
-export function parseSettings(raw: string | null): Settings {
-  // VITE_LIVE_DEFAULT=device (a trial build for the owner to try): towers made on the device unless the player chose
-  // otherwise. Every other build: baked.
-  const d: Settings = { graphics: 'high', liveScreens: true, effects: 'full', towers: import.meta.env.VITE_LIVE_DEFAULT === 'device' ? 'device' : 'baked' };
+function loadSettings(): Settings {
+  const d: Settings = { graphics: 'high', liveScreens: true, effects: 'full' };
   try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
     if (raw) {
       const s = JSON.parse(raw) as Partial<Settings>;
       if (s.graphics === 'low' || s.graphics === 'high') d.graphics = s.graphics;
       if (typeof s.liveScreens === 'boolean' && (s as Record<string, unknown>)[LIVE_CHOSEN] === true) d.liveScreens = s.liveScreens;
       if (s.effects === 'full' || s.effects === 'reduced') d.effects = s.effects;
-      if (s.towers === 'baked' || s.towers === 'device') d.towers = s.towers;
     }
   } catch { /* defaults */ }
   return d;
-}
-function loadSettings(): Settings {
-  let raw: string | null = null;
-  try { raw = localStorage.getItem(SETTINGS_KEY); } catch { /* no storage */ }
-  return parseSettings(raw);
 }
 export const settings = signal<Settings>(loadSettings());
 let liveChosen = (() => { try { return (JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as Record<string, unknown>)[LIVE_CHOSEN] === true; } catch { return false; } })();
@@ -57,25 +44,6 @@ export function setSettings(p: Partial<Settings>): void {
   settings.value = { ...settings.value, ...p };
   if (p.liveScreens !== undefined) liveChosen = true;
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...settings.value, [LIVE_CHOSEN]: liveChosen })); } catch { /* this visit only */ }
-}
-
-/* ---------------------------------------------------------------- the setting "Towers" */
-
-// How the board draws its towers: 'pictures' (the baked pictures, as always) or 'live' (every tower drawn from its
-// 3D model each frame: src/rpg/live3d/, loaded by ./stage3.ts when a run starts). Stored under a key of its own so
-// that the earlier trial "Tower pictures" (Settings.towers) stays as it was beside it. The default is 'pictures';
-// a trial build (VITE_LIVE_DEFAULT=3d) starts on 'live' until the player chooses.
-export type Towers3d = 'live' | 'pictures';
-const TOWERS3D_KEY = 'td-rpggame-towers3d-v1';
-/** The setting from its stored text (null: none stored: the build's default). */
-export function parseTowers3d(raw: string | null): Towers3d {
-  if (raw === 'live' || raw === 'pictures') return raw;
-  return import.meta.env.VITE_LIVE_DEFAULT === '3d' ? 'live' : 'pictures';
-}
-export const towers3d = signal<Towers3d>(parseTowers3d((() => { try { return localStorage.getItem(TOWERS3D_KEY); } catch { return null; } })()));
-export function setTowers3d(v: Towers3d): void {
-  towers3d.value = v;
-  try { localStorage.setItem(TOWERS3D_KEY, v); } catch { /* this visit only */ }
 }
 
 /* ---------------------------------------------------------------- screens and selection */
@@ -437,22 +405,3 @@ export function done(r: Result): boolean {
   if (!r.ok) { ui('deny'); say(r.reason, 'bad'); return false; }
   return true;
 }
-
-/* ---------------------------------------------------------------- the setting "Tower pictures" */
-
-// The trial of tower pictures made on the device (src/rpg/live/): the setting turns it on and off, its one message
-// goes to the message line, and it watches the board's towers for a new form or second weapon. With "Baked"
-// (the default) it does nothing and loads nothing.
-connectLive({
-  setting: settings,
-  // said as a hint (routine news does not push it away), after any hint on the line now, so it is seen
-  say: function sayLive(text: string): void {
-    const now = performance.now();
-    const cur = toasts.value.find((t) => t.until > now);
-    if (cur?.hint) { setTimeout(() => sayLive(text), cur.until - now + 50); return; }
-    say(text, 'bad', undefined, 7, true);
-  },
-  note: (text: string): void => { say(text, 'info', undefined, 3.4); },
-  tick: rev,
-  towers: () => run?.fight.towers ?? [],
-});

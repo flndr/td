@@ -2,11 +2,9 @@
 // own stand-in: a gunmetal turret on an armoured plinth, one silhouette per weapon, varied by specialization
 // (the index of its PATHS entry), with purple-lit hardware once a secondary mastery is fitted.
 import type { JSX } from 'preact';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { RPG_ART, headSpec, towerPortrait, type PortraitLayers } from '../art';
+import { useState } from 'preact/hooks';
+import { RPG_ART, towerPortrait } from '../art';
 import { PATHS, type WeaponId } from '../contract';
-import { askPortrait, liveRev } from '../live';
-import { stillFor, stillRev, stillsOn, type Box as StillBox } from './stills';
 
 interface Props {
   weapon: WeaponId; spec: string | null; secondary: WeaponId | null; class?: string; label?: string;
@@ -42,85 +40,26 @@ function place(w: number, h: number, box: Box, ring: Box | undefined, R: number)
   return { left: 0.5 - cx * s, top: (R / 2 - cy * s) / R, width: w * s, };
 }
 
-/** The baked portraits' canvas size: their boxes are in these pixels. */
-const BAKED_PX = RPG_ART.portrait.size || 1536;
-const scaleBox = (b: StillBox, k: number): StillBox => ({ x: b.x * k, y: b.y * k, w: b.w * k, h: b.h * k });
-
-/** "Towers: Live 3D": the still of this tower made from its 3D model (src/rpg/ui/stills.ts), framed exactly as its
- *  baked portrait is (the same window, so the baked boxes scaled to the still's size), or null while there is none
- *  (the baked picture shows meanwhile). `wide`: the frame's width in device px, 0 before it is measured. */
-export function stillArt(weapon: WeaponId, s: string | null, secondary: WeaponId | null, baked: PortraitLayers | null, wide: number, frame: number): PortraitLayers | null {
-  if (!s || !wide || !stillsOn()) return null;
-  // the canvas is wider than the frame by the framing's own factor (about 1.03 for the base ring at 0.56)
-  const ring0 = RPG_ART.portrait.base?.box;
-  const fit = baked?.box && ring0 ? place(BAKED_PX, BAKED_PX, baked.box, ring0, frame).width : 1.05;
-  const st = stillFor({ weapon, spec: s, secondary: secondary && secondary !== weapon ? secondary : null }, wide * fit);
-  if (!st) return null;
-  const k = st.px / BAKED_PX;
-  // the baked box when the baked picture has every part of this tower (head, and hardware when there is a second
-  // weapon), so that the tower does not move when the setting changes; else the still's own box
-  const whole = !!baked?.box && !baked.ring && baked.layers.length === (secondary && secondary !== weapon ? 3 : 2);
-  const box = whole ? scaleBox(baked!.box!, k) : st.box ?? undefined;
-  const ring = ring0 ? scaleBox(ring0, k) : undefined;
-  return { layers: [st.url], w: st.px, h: st.px, ...(box ? { box } : {}), ...(ring ? { ring } : {}) };
-}
-
-/** The frame's width in device px (at most 3 device px a CSS px), measured before the first paint and again when
- *  it changes. */
-function useWide(): [{ current: HTMLDivElement | null }, number] {
-  const ref = useRef<HTMLDivElement | null>(null);
-  const [wide, setWide] = useState(0);
-  const on = stillsOn();
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el || !on) return;
-    const dpr = Math.min(3, Math.max(1, typeof devicePixelRatio === 'number' ? devicePixelRatio : 1));
-    const read = () => { const w = Math.round(el.getBoundingClientRect().width * dpr); setWide((p) => (p === w ? p : w)); };
-    read();
-    if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(read);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [on]);
-  return [ref, wide];
-}
-
 export function Portrait({ weapon, spec, secondary, class: cls = '', label, frame = 0.78 }: Props): JSX.Element {
   const [broken, setBroken] = useState(false);
-  // the trial of pictures made on the device (src/rpg/live/): read here, so that this portrait is drawn again when
-  // its device-made picture is ready (or the trial ends), whatever its parent does; and asked for when it shows
-  void liveRev.value;
-  // the stills of "Towers: Live 3D": read here for the same reason (a still ready, the setting changed)
-  void stillRev.value;
-  const [ref, wide] = useWide();
-  useEffect(() => {
-    const s = headSpec(weapon, spec);
-    if (s) askPortrait(weapon, s, secondary);
-  }, [weapon, spec, secondary]);
   let art: ReturnType<typeof towerPortrait> = null;
   try { art = towerPortrait(weapon, spec, secondary); } catch { art = null; }
-  const still = stillArt(weapon, headSpec(weapon, spec), secondary, art, wide, frame);
-  if (still) art = still;
-  if (art && art.layers.length && (!broken || still)) {
+  if (art && art.layers.length && !broken) {
     const fake = art.layers.every((l) => FAKE[l]) ? union(art.layers.map((l) => FAKE[l]!)) : undefined;
     const box = art.box ?? fake;
     const baseImg = RPG_ART.portrait.base;
-    const ring = art.ring ?? baseImg?.box ?? (baseImg ? FAKE[baseImg.image] : undefined);
-    // device-made layers (blob: URLs) were decoded before they were offered: drawn in the same frame, no blank one
-    const imgs = art.layers.map((src) => {
-      const dev = src.startsWith('blob:');
-      return <img key={src} src={src} alt="" draggable={false} decoding={dev ? 'sync' : 'async'} onError={dev ? undefined : () => setBroken(true)} />;
-    });
+    const ring = baseImg?.box ?? (baseImg ? FAKE[baseImg.image] : undefined);
+    const imgs = art.layers.map((src) => <img key={src} src={src} alt="" draggable={false} decoding="async" onError={() => setBroken(true)} />);
     if (box) {
       const p = place(art.w, art.h, box, ring, frame);
       return (
-        <div ref={ref} class={`rp-portrait rp-art rp-framed ${cls}`} role="img" aria-label={label ?? weapon} style={{ aspectRatio: `1 / ${frame}` }}>
+        <div class={`rp-portrait rp-art rp-framed ${cls}`} role="img" aria-label={label ?? weapon} style={{ aspectRatio: `1 / ${frame}` }}>
           <div class="rp-canvas" style={{ left: p.left * 100 + '%', top: p.top * 100 + '%', width: p.width * 100 + '%', aspectRatio: `${art.w} / ${art.h}` }}>{imgs}</div>
         </div>
       );
     }
     return (
-      <div ref={ref} class={`rp-portrait rp-art ${cls}`} role="img" aria-label={label ?? weapon} style={{ aspectRatio: `1 / ${frame}` }}>
+      <div class={`rp-portrait rp-art ${cls}`} role="img" aria-label={label ?? weapon} style={{ aspectRatio: `1 / ${frame}` }}>
         {/* no box: the whole canvas, contained in the frame */}
         {imgs}
       </div>
@@ -128,7 +67,7 @@ export function Portrait({ weapon, spec, secondary, class: cls = '', label, fram
   }
   const v = Math.max(0, PATHS[weapon].findIndex((p) => p.id === spec)); // 0 also when not specialized
   return (
-    <div ref={ref} class={`rp-portrait ${cls}`} role="img" aria-label={label ?? weapon} style={{ aspectRatio: `1 / ${frame}` }}>
+    <div class={`rp-portrait ${cls}`} role="img" aria-label={label ?? weapon} style={{ aspectRatio: `1 / ${frame}` }}>
       <svg viewBox="-4 6 214 154" aria-hidden="true">
         <Defs />
         <ellipse cx="100" cy="152" rx="78" ry="6" fill="#000" opacity="0.45" />

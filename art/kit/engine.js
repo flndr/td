@@ -10,14 +10,6 @@
 // seams, and a soft contact line where one part passes in front of another.
 import { THREE, CAM, SUN, SIN_E } from './core.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { renderQuick } from './engine-quick.js';
-
-// ---- QUICK SWITCH. The device renderer's quality "quick" sets setLighting('single') around its renders; while it
-// is in force, renderSprite hands every picture to engine-quick.js (all lights in one pass). Nothing the bake calls
-// sets it, so with the default 'passes' everything below behaves exactly as before.
-let lighting = 'passes';
-/** 'passes' (the bake's way, the default) or 'single' (engine-quick.js). Returns the previous value. */
-export function setLighting(m) { const p = lighting; lighting = m === 'single' ? 'single' : 'passes'; return p; }
 
 let renderer, envTex, groundMesh, quadScene, quadCam, quadMat, floatBlend, floatRT;
 
@@ -213,7 +205,6 @@ const hidden = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: fals
  */
 export function renderSprite(model, win, ppt, opts = {}) {
   init();
-  if (lighting === 'single') return renderQuick({ renderer, envTex, camera: makeCamera(win), dirFromAngles }, model, win, ppt, opts); // QUICK SWITCH
   const ss = opts.ss ?? 3;
   const W = Math.round(win.w * ppt), H = Math.round(win.h * ppt);
   const RW = W * ss, RH = H * ss;

@@ -25,7 +25,6 @@
     "site": "bun scripts/site-assemble.ts --build",
     "dev:balancelab": "vite --config vite.balancelab.config.ts",
     "build:balancelab": "tsc --noEmit && vite build --config vite.balancelab.config.ts",
-    "build:livetowers": "vite build --config vite.livetowers.config.ts",
     "build:livescene": "vite build --config vite.livescene.config.ts",
     "build:livefield": "vite build --config vite.livefield.config.ts",
     "build:livecrowd": "vite build --config vite.livecrowd.config.ts"
@@ -41,6 +40,7 @@
   },
   "dependencies": {
     "@preact/signals": "^2.11.4",
+    "pixi.js": "^8.23.0",
     "preact": "^11.3.0"
   }
 }

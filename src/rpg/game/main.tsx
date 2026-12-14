@@ -6,9 +6,6 @@ import { App } from './app';
 import { boardView } from './board';
 import { run } from './store';
 import { installTapSound } from './sound';
-import { connectFaces } from './faces';
-import { connectStage3, stage3 } from './stage3';
-import { stillCounts } from '../ui/stills';
 
 // Chakra Petch ships with the page (public/fonts/), loaded from the page's own folder.
 const LATIN = 'U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD';
@@ -28,18 +25,10 @@ document.addEventListener('gesturestart', (e) => e.preventDefault());
 if (import.meta.env.VITE_QA || import.meta.env.DEV) {
   (window as unknown as { __game: unknown }).__game = { fight: () => run?.fight ?? null, view: () => boardView,
     // the balancing framework's recorder of this run's commands (concept/docs/balance/SCENARIOS.md): off until called
-    record: async () => (await import('../balance/run/record')).recordFight(run!.fight),
-    // the interface's tower stills of "Towers: Live 3D" (src/rpg/ui/stills.ts): asked, made, failed, ms each
-    stills: () => stillCounts(),
-    // the board's live 3D towers: the stage's state ('off', 'loading', 'ready', 'failed') and why it failed
-    stage3: () => ({ state: stage3.value.state, why: stage3.value.why ?? null }) };
+    record: async () => (await import('../balance/run/record')).recordFight(run!.fight) };
 }
 
 installTapSound();
-// the setting "Towers: Live 3D": the board's 3D stage, loaded when a run is on the board (src/rpg/game/stage3.ts)
-connectStage3();
-// the interface's tower pictures follow the setting "Towers" (src/rpg/game/faces.ts)
-connectFaces();
 
 const el = document.getElementById('app');
 if (el) render(<App />, el);

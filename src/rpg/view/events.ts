@@ -272,6 +272,22 @@ export function route(v: View, ev: FightEvent): void {
   }
 }
 
+/** For the barrels (./aim.ts): a tower's own instant line in a 'fire' event (a rail or any line with its real end,
+ *  an Arc's bolt, the Sniper's crack, a Pulsed Laser's pulse), as fire() below draws it: where it ends (tiles, the
+ *  height included) into out. False for anything else (a projectile, a beam's start, a mechanic's line). */
+export function towerLine(v: View, ev: FightEvent, out: { x: number; y: number; z: number }): boolean {
+  const t = ev.tower >= 0 ? v.fight.tower(ev.tower) : null;
+  if (!t || Math.abs(ev.x - t.x) >= 0.05 || Math.abs(ev.y - t.y) >= 0.05) return false;
+  const st = styleOf(ev.name, t.weapon, ev.source);
+  const spec = st.fam === 'p' ? t.sheet.spec?.id ?? '' : '';
+  out.x = ev.x1; out.y = ev.y1;
+  if (ev.r === 1 && st.w !== 'arc') { out.z = 0.18; return true; }
+  const lined = st.w === 'arc' || t.weapon === 'arc' || (t.weapon === 'gunner' && spec === 'precision') || (t.weapon === 'beam' && spec === 'pulse');
+  if (!lined) return false;
+  out.z = v.hitH(ev.enemy >= 0 ? v.enemyById.get(ev.enemy) : v.enemyById.get(t.target));
+  return true;
+}
+
 function fire(v: View, ev: FightEvent): void {
   const t = ev.tower >= 0 ? v.fight.tower(ev.tower) : null;
   const weapon = t ? t.weapon : ev.weapon;
@@ -294,6 +310,7 @@ function fire(v: View, ev: FightEvent): void {
       tint = TINTS.mass;
       const it = v.fx.add(FX_RAIL, now, 0.6, mz.x, mz.y, mz.z, tint);
       it.x1 = ev.x1; it.y1 = ev.y1; it.z1 = 0.18; it.w = 0.085 * pw; it.n = 1; it.tint2 = TINTS.white;
+      if (fromTower) v.lineShot(t!, it, ev.name);
       flash(v, fromTower, tint, 0.16, 0.6 * pw);
       if (fromTower) { v.smoke(3, mz.x, mz.y, mz.z, 0.5); v.shake(v.S * 0.02 * pw); }
       return;
@@ -302,6 +319,7 @@ function fire(v: View, ev: FightEvent): void {
     if (weapon === 'railgun' && spec === 'velocity' && !side) tint = TINTS.hyper;
     const it = v.fx.add(FX_RAIL, now, weapon === 'railgun' ? (spec === 'velocity' ? 0.6 : 0.42) : 0.32, mz.x, mz.y, mz.z, tint);
     it.x1 = ev.x1; it.y1 = ev.y1; it.z1 = 0.18;
+    if (fromTower) v.lineShot(t!, it, ev.name);
     // Hypervelocity: a needle-thin white line that lingers; Multi-Rail: the side lines are as visible as the main
     it.w = weapon === 'railgun' ? (spec === 'velocity' ? 0.024 : side ? 0.034 : 0.04) * pw : 0.03 * pw;
     if (spec === 'velocity') it.n = 2;
@@ -316,6 +334,7 @@ function fire(v: View, ev: FightEvent): void {
     if (spec === 'voltage') tint = TINTS.volt;
     const it = v.fx.add(FX_BOLT, now, spec === 'chain' ? 0.24 : 0.17, mz.x, mz.y, mz.z, tint);
     it.x1 = ev.x1; it.y1 = ev.y1; it.z1 = v.hitH(e);
+    if (fromTower) v.lineShot(t!, it, ev.name);
     it.w = (fromTower ? (spec === 'voltage' ? 0.07 : spec === 'network' ? 0.022 : 0.032) : 0.026) * pw;
     it.big = fromTower; it.n = spec === 'chain' ? 1 : 0;
     if (st.fam === 'h') it.tint2 = TINTS.purple;
@@ -331,6 +350,7 @@ function fire(v: View, ev: FightEvent): void {
         // Sniper: a crack of light from the barrel straight to the target
         const it = v.fx.add(FX_LINE, now, 0.22, mz.x, mz.y, mz.z, TINTS.gold);
         it.x1 = ev.x1; it.y1 = ev.y1; it.z1 = v.hitH(e); it.w = 0.022 * pw;
+        v.lineShot(t!, it, ev.name);
         flash(v, true, TINTS.gold, 0.12, 0.4 * pw);
         return;
       }
@@ -368,6 +388,7 @@ function fire(v: View, ev: FightEvent): void {
         // Pulsed Laser: no steady beam, one heavy pulse a second: a thick bright bolt of light to the target
         const it = v.fx.add(FX_RAIL, now, 0.32, mz.x, mz.y, mz.z, TINTS.focus);
         it.x1 = ev.x1; it.y1 = ev.y1; it.z1 = v.hitH(e); it.w = 0.09 * pw; it.tint2 = TINTS.beam;
+        v.lineShot(t!, it, ev.name);
         flash(v, true, TINTS.focus, 0.14, 0.45 * pw);
         return;
       }

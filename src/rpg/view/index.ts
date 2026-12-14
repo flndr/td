@@ -4,8 +4,9 @@
 import type { WeaponId } from '../contract';
 import { View, type BoardViewOptions, type Fight, type GhostSpec, type ViewInfo } from './view';
 import type { MarkNeeds, MarksSource } from './marks';
+import type { AimReport } from './aim';
 
-export type { BoardViewOptions, Fight, GhostSpec, MarkNeeds, MarksSource, ViewInfo };
+export type { AimReport, BoardViewOptions, Fight, GhostSpec, MarkNeeds, MarksSource, ViewInfo };
 
 export interface BoardView {
   /** Once per animation frame, AFTER the fight has stepped. Drains the fight's events (exactly once). */
@@ -63,6 +64,14 @@ export interface BoardView {
   raw(): unknown;
   /** Dev: start (true) or stop measuring milliseconds per drawing stage; returns the running sums. */
   profile(on: boolean): Float64Array | null;
+  /** QA: the angle in degrees between each drawn barrel and its shot's line since the last call (every shot at its
+   *  first sight; `held`: the standing lines from towers every frame; `switched`: the shots of the first 0.3 s after
+   *  a tower changed target; apart: `near`, shots at a point under the barrel, and `side`, the side shots of a fan),
+   *  worst and mean, also by look; `laid`: the most a shot's end was moved across onto its barrel's line, tiles. */
+  aim(): AimReport & { laid: number; held: AimReport; switched: AimReport; near: AimReport; side: AimReport; old: boolean };
+  /** QA: draw the barrels as before the fix ('old': lagging, 16 facings, shots bent in; also ?barrels=16 in a QA
+   *  build) or as now ('new'); returns the mode now. */
+  barrels(mode?: 'old' | 'new'): 'old' | 'new';
 }
 
 export function createBoardView(canvas: HTMLCanvasElement, fight: Fight, opts?: BoardViewOptions): BoardView {
@@ -96,6 +105,8 @@ export function createBoardView(canvas: HTMLCanvasElement, fight: Fight, opts?: 
     info: () => v.info(),
     boss: () => v.boss(),
     raw: () => v,
+    aim: () => v.aimReport(),
+    barrels: (mode) => { if (mode) v.oldBarrels = mode === 'old'; return v.oldBarrels ? 'old' : 'new'; },
     profile: (on) => { if (on && !v.prof) v.prof = new Float64Array(24); if (!on) v.prof = null; return v.prof; },
   };
 }

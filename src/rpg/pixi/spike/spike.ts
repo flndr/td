@@ -97,7 +97,7 @@ export class Spike {
   private drawOnce(dt: number): number {
     const s = this.settings.value;
     const t0 = performance.now();
-    if (s.drawing === 'today') { this.today.draw(dt); this.today.noteBarrels(this.fightView()); this.lastSprites = this.today.pictures; this.lastCalls = this.today.calls; this.lastAdds = this.today.additive; }
+    if (s.drawing === 'today') { this.today.draw(dt); this.today.noteBarrels(); this.lastSprites = this.today.pictures; this.lastCalls = this.today.calls; this.lastAdds = this.today.additive; }
     else { this.pixi.draw(dt); const i = this.pixi.info(); this.lastSprites = i.sprites; this.lastCalls = i.drawCalls; this.lastAdds = 0; }
     return performance.now() - t0;
   }

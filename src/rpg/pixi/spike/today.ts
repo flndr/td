@@ -7,7 +7,6 @@ import { createBoardView, type BoardView } from '../../view/index';
 import type { Fight } from '../../view/view';
 
 const COUNTED = ['drawImage', 'fill', 'stroke', 'fillRect', 'strokeRect', 'fillText'] as const;
-const TAU = Math.PI * 2;
 
 export class TodayDrawing {
   view: BoardView | null = null;
@@ -69,20 +68,15 @@ export class TodayDrawing {
     this.calls = this.callsNow; this.pictures = this.picsNow; this.additive = this.addsNow;
   }
 
-  /** After a step: how far each drawn barrel (its facing, after the lag) is off the tower's angle when it fires. */
-  noteBarrels(fight: Fight): void {
-    const v = this.view?.raw() as { tvs?: Map<number, { f: number }> } | undefined;
-    if (!v?.tvs) return;
-    for (const t of fight.towers) {
-      if (t.recoil < 0.93) continue;
-      const tv = v.tvs.get(t.id);
-      if (!tv) continue;
-      const err = Math.abs(((t.angle - (tv.f / 16) * TAU) % TAU + TAU + Math.PI) % TAU - Math.PI);
-      this.errSum += err; this.errN++; if (err > this.errMax) this.errMax = err;
-    }
+  /** After a frame: how far each drawn barrel is off its shot's line, as the view itself measures it (its aim():
+   *  every shot at its first sight, the head as drawn, turned onto the shot), summed since the last reset (degrees). */
+  noteBarrels(): void {
+    const r = this.view?.aim();
+    if (!r || !r.n) return;
+    this.errSum += r.mean * r.n; this.errN += r.n; if (r.worst > this.errMax) this.errMax = r.worst;
   }
   barrels(): { mean: number; max: number; n: number } {
-    return { mean: this.errN ? Math.round(((this.errSum / this.errN) * 180) / Math.PI * 10) / 10 : 0, max: Math.round((this.errMax * 180) / Math.PI * 10) / 10, n: this.errN };
+    return { mean: this.errN ? Math.round((this.errSum / this.errN) * 10) / 10 : 0, max: Math.round(this.errMax * 10) / 10, n: this.errN };
   }
   resetBarrelStats(): void { this.errSum = 0; this.errMax = 0; this.errN = 0; }
 

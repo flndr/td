@@ -22,6 +22,8 @@ import { artOf, overlayArt, WORLD, type ArtRef, type WUnit } from './world';
 import { EnemyLayer, TIER_SCALE, tierOf } from './enemies';
 import { route, towerLine } from './events';
 import { elIndex, ElementLayer, type EffectsQuality } from './elements';
+import { RichLayer } from './rich';
+import { drawTracer } from './richpics';
 import { BOSS_IDS } from '../contract';
 import { ELEMENT_TINT } from './palette';
 import { blinkAlpha, fitTile, laneTilesIn, liftNeed, MarkArt, markPlan, popScale, stackFor, type Cell, type MarkNeeds, type MarksSource, type Rim } from './marks';
@@ -185,7 +187,7 @@ export class View implements Cam {
     const k = cy * this.glowCols + cx;
     if (k >= this.glowGrid.length) return 1;
     const used = this.glowGrid[k];
-    const CAP = 1.4;
+    const CAP = this.rich ? 2 : 1.4;
     // a little over budget: dimmed; far over: not drawn at all (saves the fill as well)
     const m = used >= CAP * 2 ? 0 : used >= CAP ? 0.12 : Math.min(1, Math.max(0.12, (CAP - used) / e));
     this.glowGrid[k] = used + e * m;
@@ -197,6 +199,10 @@ export class View implements Cam {
   readonly el: ElementLayer;
   /** The enemy layer: defences, spawning, tiers and modifiers, boss phases (./enemies.ts). */
   readonly en: EnemyLayer;
+  /** The richer effects (the effects setting 'rich', not in low quality): ./rich.ts. `rich`: on this frame (./fx.ts
+   *  reads it as Cam.rich); off, everything draws as with 'full'. */
+  readonly richer: RichLayer;
+  rich = false;
 
   constructor(readonly canvas: HTMLCanvasElement, readonly fight: Fight, opts: BoardViewOptions = {}) {
     this.g = canvas.getContext('2d', { alpha: false })!;
@@ -209,6 +215,7 @@ export class View implements Cam {
     this.resize();
     this.el = new ElementLayer(this);
     this.en = new EnemyLayer(this);
+    this.richer = new RichLayer(this);
     if (opts.effects) this.el.setQuality(opts.effects);
     if (opts.autoThin === false) this.el.autoThin = false;
   }
@@ -812,7 +819,7 @@ export class View implements Cam {
   /** True while the enemy's own art is missing and a stand-in is drawn (the layer then draws its phase looks). */
   artStand(e: EnemyView): boolean { return this.unitOf(e).art.stand; }
 
-  private unitOf(e: EnemyView): UnitGfx { return this.unitGfx(this.artId(e), this.tierIx(e)); }
+  unitOf(e: EnemyView): UnitGfx { return this.unitGfx(this.artId(e), this.tierIx(e)); }
 
   private unitGfx(id: string, tier: number): UnitGfx {
     let list = this.units.get(id);
@@ -995,9 +1002,10 @@ export class View implements Cam {
     this.glowGrid.fill(0);
     this.el.begin();
     this.en.begin();
+    this.rich = this.richer.begin();
     if (this.frame % 30 === 1) this.bossCheck();
     this.launchShots();
-    for (let i = 0; i < evs.length; i++) route(this, evs[i]);
+    for (let i = 0; i < evs.length; i++) { route(this, evs[i]); if (this.rich) this.richer.event(evs[i]); }
 
     this.fx.sweep(now);
     this.nums.sweep(now);
@@ -1474,7 +1482,9 @@ export class View implements Cam {
     for (const t of this.fight.towers) {
       const v = this.tvs.get(t.id);
       if (!v || !v.look) continue;
-      this.shadowTurned(g, v.look.shadows[v.f], this.ox + t.x * S, this.oy + t.y * S, v);
+      const sh = v.look.shadows[v.f];
+      if (this.rich && sh) this.richer.towerShadow(g, sh, this.ox + t.x * S, this.oy + t.y * S, v);
+      else this.shadowTurned(g, sh, this.ox + t.x * S, this.oy + t.y * S, v);
     }
     if (this.low && this.crowd > 60) return; // low quality in a crowd: towers keep their shadows, enemies go without
     for (const e of this.fight.enemies) {
@@ -1483,7 +1493,7 @@ export class View implements Cam {
       const X = this.ox + e.x * S, Y = this.oy + e.y * S;
       if (!u.sh) { g.globalAlpha = 0.6; put(g, this.sp!.blob, X + S * 0.04, Y + S * 0.03, e.r * S * 1.3); g.globalAlpha = 1; continue; }
       const f = facing(e.hx, e.hy, u.u.facings);
-      blit(g, u.sh.frames[f], X, Y);
+      blit(g, this.rich ? this.richer.enemyShadow(u.sh.frames[f], e, (u.k * u.u.ppt) / S) : u.sh.frames[f], X, Y);
     }
   }
 
@@ -1563,13 +1573,15 @@ export class View implements Cam {
     for (let i = 0; i < F.enemies.length; i++) { const e = F.enemies[i]; if (e.alive) put(e.y, i << 2); }
     for (let i = 0; i < F.towers.length; i++) put(F.towers[i].y + 0.02, (i << 2) | 1);
     if (this.front) for (let i = 0; i < this.front.pf.length; i++) put(this.front.y[i], (i << 2) | 2);
+    if (this.rich) this.richer.sortDying(put);
     for (let b = 0; b < NB; b++) cnt[b + 1] += cnt[b];
     for (let k = 0; k < n; k++) out[cnt[bk[k]]++] = code[k];
     for (let k = 0; k < n; k++) {
       const c = out[k], type = c & 3, i = c >> 2;
       if (type === 0) this.drawEnemy(g, F.enemies[i]);
       else if (type === 1) this.drawTower(g, F.towers[i]);
-      else { const fr = this.front!; blit(g, fr.pf[i], fr.at[i][0], fr.at[i][1]); }
+      else if (type === 2) { const fr = this.front!; blit(g, fr.pf[i], fr.at[i][0], fr.at[i][1]); }
+      else this.richer.drawDying(g, i);
     }
   }
   private readonly bucketN = 32 * 20;
@@ -1592,6 +1604,7 @@ export class View implements Cam {
     const rc = t.recoil * S * 0.045;
     const hx = gx - Math.cos(v.ang) * rc, hy = gy - Math.sin(v.ang) * rc;
     this.headTurned(g, L.heads[v.f], L.hw ? L.hw[v.f] : null, hx, hy, v);
+    if (this.rich) this.richer.towerGlow(g, t, L, v, gx, gy, hx, hy);
     // the level-up moment: the tower lit gold for a beat
     const lt = this.now - v.levelT;
     if (lt < 0.6) {
@@ -1628,9 +1641,9 @@ export class View implements Cam {
     else blit(g, u.spr.frames[idx], X, Y);
     if (al < 1) { g.globalAlpha = 1; this.en.afterBody(g, e, X, Y, u.spr.white ? u.spr.white[idx] : null); }
     if (e.status & ST_FROZEN) this.el.frozen(g, e, X, Y, u.spr.white ? u.spr.white[idx] : null);
-    else if (e.flash > 0.05 && u.spr.white && !this.low && this.crowd < 120) {
+    else if (e.flash > 0.05 && u.spr.white && !this.low && (this.crowd < 120 || this.rich)) {
       // a beam hits every tick: keep big targets readable under a constant flash
-      g.globalAlpha = e.flash * (e.rank === 'boss' || e.rank === 'champion' ? 0.28 : 0.5) * (this.plasmaLit.get(e.id) === this.frame ? 0.45 : 1);
+      g.globalAlpha = e.flash * (e.rank === 'boss' || e.rank === 'champion' ? 0.28 : 0.5) * (this.plasmaLit.get(e.id) === this.frame ? 0.45 : 1) * (this.rich ? 1.4 : 1);
       blit(g, u.spr.white[idx], X, Y);
       g.globalAlpha = 1;
     }
@@ -1728,6 +1741,7 @@ export class View implements Cam {
     }
     g.globalAlpha = 1;
     // pass 2: additive bodies and trails
+    const base = this.rich ? g.getTransform() : null;
     const old = this.oldBarrels;
     g.globalCompositeOperation = 'lighter';
     g.lineCap = 'round';
@@ -1796,9 +1810,12 @@ export class View implements Cam {
           const len = Math.min(travelled + 0.05, (p.kind === 'slug' ? 0.7 : p.kind === 'fragment' ? 0.22 : 0.42) * lk) * S * pz;
           const w = (p.kind === 'slug' ? 0.05 : p.kind === 'fragment' ? 0.018 : 0.028) * S * pz * wk;
           const tx = X - ca * len, ty = Y - sa * len;
-          if (!this.low) { g.globalAlpha = 0.4; g.strokeStyle = tint.deep; g.lineWidth = w * 3.2; g.beginPath(); g.moveTo(X, Y); g.lineTo(tx, ty); g.stroke(); }
-          g.globalAlpha = 0.95; g.strokeStyle = tint.main; g.lineWidth = w * 1.4; g.beginPath(); g.moveTo(X, Y); g.lineTo(X - ca * len * 0.7, Y - sa * len * 0.7); g.stroke();
-          g.globalAlpha = 1; g.strokeStyle = tint.core; g.lineWidth = Math.max(1, w * 0.7); g.beginPath(); g.moveTo(X, Y); g.lineTo(X - ca * len * 0.35, Y - sa * len * 0.35); g.stroke();
+          if (base) { g.globalAlpha = 1; drawTracer(g, base, tint, X, Y, ca, sa, len, w); }
+          else {
+            if (!this.low) { g.globalAlpha = 0.4; g.strokeStyle = tint.deep; g.lineWidth = w * 3.2; g.beginPath(); g.moveTo(X, Y); g.lineTo(tx, ty); g.stroke(); }
+            g.globalAlpha = 0.95; g.strokeStyle = tint.main; g.lineWidth = w * 1.4; g.beginPath(); g.moveTo(X, Y); g.lineTo(X - ca * len * 0.7, Y - sa * len * 0.7); g.stroke();
+            g.globalAlpha = 1; g.strokeStyle = tint.core; g.lineWidth = Math.max(1, w * 0.7); g.beginPath(); g.moveTo(X, Y); g.lineTo(X - ca * len * 0.35, Y - sa * len * 0.35); g.stroke();
+          }
           if (p.kind === 'slug' || st.fam !== 'p' || spec === 'heavy') { g.globalAlpha = 0.8; gput(g, this, sp.glow[tint.g], X, Y, S * (p.kind === 'slug' ? 0.22 : 0.14) * pz * wk); }
           break;
         }

@@ -1,8 +1,8 @@
 // The richer effects (the effects setting "Richer", the default), drawn by the 2D view as close as a 2D canvas allows
 // to the test page's PixiJS "Richer" (src/rpg/pixi/spike/pixi/drawing.ts):
 //   - the towers' light strips glow: taken from the art's own bright coloured pixels, blurred, added, breathing
-//     slowly (one picture per tower: the base's strips and the head's, turned with the head, made again only when
-//     the head's facing, its turn in steps of 5 degrees or the pictures change);
+//     slowly, turned exactly with the head (drawn straight onto the board while the head turns; made into one
+//     picture per tower once it holds still, as the view does for the head itself);
 //   - soft tower shadows (the shadow kept at a fifth of its size and stretched back as it is drawn);
 //   - a soft contact shadow under every enemy (baked into its shadow picture: still one draw);
 //   - muzzle flashes a third larger, with light thrown on the ground (./fx.ts, and a ground light per shot here);
@@ -23,10 +23,6 @@ import type { TowerLook } from './towers';
 import type { WUnit, ArtRef } from './world';
 
 const TAU = Math.PI * 2;
-/** The art's camera: 50 degrees above the ground (./aim.ts SIN_E). */
-const SIN_E = Math.sin((50 * Math.PI) / 180);
-/** The glow's turn is made again in steps of this (radians): a blurred light a few degrees off is not seen. */
-const GLOW_STEP = (5 * Math.PI) / 180;
 /** How long a dying enemy fades (s), and the most fading at once. */
 export const DYING_LIFE = 0.45;
 export const MAX_DYING = 60;
@@ -55,7 +51,9 @@ interface Slot { c: HTMLCanvasElement; x: number; y: number; w: number; h: numbe
 /** A tower's own richer picture: its glow (made from the head's facing, turn and pivot), in a slot of its own. */
 class TowerRich {
   seen = 0;
-  glow: Slot | null = null; glowPf: PF | null = null; head: PF | null = null; base: PF | null = null; q = 0; hp = 0; done = false;
+  glow: Slot | null = null; glowPf: PF | null = null; head: PF | null = null; base: PF | null = null; turn = 0; hp = 0; done = false;
+  /** The head's facing, turn and pivot last frame: while they change the glow is drawn straight onto the board. */
+  lastHead: PF | null = null; lastTurn = 0; lastHp = 0;
 }
 
 interface Dying { pf: PF; white: PF | null; x: number; y: number; t0: number }
@@ -236,44 +234,68 @@ export class RichLayer {
     return l;
   }
 
-  /** A tower's light strips, added over it (after its head): its glow picture at the anchor (gx, gy), breathing,
-   *  a little brighter as it fires. `h`: its head's facing and turn. Charged to the brightness budget. */
-  towerGlow(g: CanvasRenderingContext2D, t: TowerView, L: TowerLook, h: Head, gx: number, gy: number): void {
+  /** A tower's light strips, added over it (after its head): the base's at the anchor (gx, gy), the head's (with its
+   *  hardware) at the head's place (hx, hy) through the head's own turn (./aim.ts Head: the exact matrix about the
+   *  pivot), breathing, a little brighter as it fires. As the view does for the head: while the head turns, the two
+   *  are drawn straight onto the board; once it holds still for a frame they are made into one picture for the
+   *  tower and that picture is blitted (one draw) until the head moves again. Charged to the brightness budget. */
+  towerGlow(g: CanvasRenderingContext2D, t: TowerView, L: TowerLook, h: Head, gx: number, gy: number, hx: number, hy: number): void {
     const head = L.heads[h.f];
     if (!head) return;
     const r = this.tower(t.id);
-    const q = h.turned ? Math.round(h.turn / GLOW_STEP) : 0;
-    if (!r.done || r.head !== head || r.base !== L.base || r.q !== q || (q !== 0 && Math.abs(r.hp - h.hp) > 0.5)) this.makeGlow(r, L, h, head, q);
-    const p = r.glowPf;
-    if (!p) return;
+    const turn = h.turned ? h.turn : 0;
+    const moving = r.lastHead !== head || r.lastTurn !== turn || r.lastHp !== h.hp;
+    r.lastHead = head; r.lastTurn = turn; r.lastHp = h.hp;
+    const hl = this.lightOf(head, L.hw ? L.hw[h.f] ?? null : null);
+    const bl = L.base ? this.lightOf(L.base, null) : null;
+    if (!hl && !bl) return;
     const a = Math.min(1, 0.75 * breath(this.v.now) + 0.25 * t.recoil);
     const X = Math.round(gx), Y = Math.round(gy);
     // charged, not dimmed: a tower's light stays steady whatever burns near it
     this.v.glowCap(X, Y - this.S * 0.3, a * 0.6);
     g.globalCompositeOperation = 'lighter';
-    g.globalAlpha = a;
-    g.drawImage(p.c, p.x, p.y, p.w, p.h, X - p.ax, Y - p.ay, p.w, p.h);
+    const still = !moving && Math.abs(hx - gx) < 0.5 && Math.abs(hy - gy) < 0.5;
+    if (still && (!r.done || r.head !== head || r.base !== L.base || r.turn !== turn || r.hp !== h.hp)) this.makeGlow(r, L, h, head, turn);
+    const p = r.glowPf;
+    if (still && p) {
+      g.globalAlpha = a;
+      g.drawImage(p.c, p.x, p.y, p.w, p.h, X - p.ax, Y - p.ay, p.w, p.h);
+    } else {
+      // turning (or recoiling): the base's strips and the head's, the head's through its exact matrix
+      const K = LIGHT_K;
+      if (bl) { g.globalAlpha = a * (0.55 / 0.75); g.drawImage(bl.c, bl.x, bl.y, bl.w, bl.h, X - bl.ax * K, Y - bl.ay * K, bl.w * K, bl.h * K); }
+      if (hl) {
+        g.globalAlpha = a;
+        const HX = Math.round(hx), HY = Math.round(hy);
+        if (h.turned) {
+          if (this.baseF !== this.frame) { this.base = g.getTransform(); this.baseF = this.frame; }
+          const m0 = h.m0 * K, m1 = h.m1 * K, m2 = h.m2 * K, m3 = h.m3 * K, hp = h.hp;
+          const ex = HX + h.m2 * hp - (m0 * hl.ax + m2 * hl.ay), ey = HY - hp + h.m3 * hp - (m1 * hl.ax + m3 * hl.ay);
+          drawMapped(g, this.base!, hl, m0, m1, m2, m3, ex, ey);
+        } else g.drawImage(hl.c, hl.x, hl.y, hl.w, hl.h, HX - hl.ax * K, HY - hl.ay * K, hl.w * K, hl.h * K);
+      }
+    }
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
   }
 
-  /** The tower's glow picture: the base's strips and the head's (with its hardware), the head turned by q steps
-   *  about its pivot, in the tower's slot (with room for any turn of the facing, so it is seldom taken again). */
-  private makeGlow(r: TowerRich, L: TowerLook, h: Head, head: PF, q: number): void {
-    r.done = true; r.head = head; r.base = L.base; r.q = q; r.hp = h.hp;
+  /** The tower's glow picture: the base's strips and the head's (with its hardware), the head turned by `turn` (its
+   *  exact matrix) about its pivot, in the tower's slot (with a little room, so it is seldom taken again). */
+  private makeGlow(r: TowerRich, L: TowerLook, h: Head, head: PF, turn: number): void {
+    r.done = true; r.head = head; r.base = L.base; r.turn = turn; r.hp = h.hp;
     const hl = this.lightOf(head, L.hw ? L.hw[h.f] ?? null : null);
     const bl = L.base ? this.lightOf(L.base, null) : null;
     if (!hl && !bl) { r.glowPf = null; return; }
-    const d = q * GLOW_STEP, c = Math.cos(d), s = Math.sin(d);
+    const q = turn !== 0;
     // the turn as the view draws it (./aim.ts): x' = m x + (pivot - m pivot), pivot (0, -hp)
-    const m0 = c, m1 = SIN_E * s, m2 = -s / SIN_E, m3 = c, hp = h.hp;
+    const m0 = q ? h.m0 : 1, m1 = q ? h.m1 : 0, m2 = q ? h.m2 : 0, m3 = q ? h.m3 : 1, hp = h.hp;
     const tx = q ? m2 * hp : 0, ty = q ? -hp + m3 * hp : 0;
     const K = LIGHT_K;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     if (bl) { x0 = -bl.ax * K; y0 = -bl.ay * K; x1 = (bl.w - bl.ax) * K; y1 = (bl.h - bl.ay) * K; }
     if (hl) for (let k = 0; k < 4; k++) {
       const px = ((k & 1 ? hl.w : 0) - hl.ax) * K, py = ((k & 2 ? hl.h : 0) - hl.ay) * K;
-      const X = q ? m0 * px + m2 * py + tx : px, Y = q ? m1 * px + m3 * py + ty : py;
+      const X = m0 * px + m2 * py + tx, Y = m1 * px + m3 * py + ty;
       if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y;
     }
     const ax = Math.ceil(-x0) + 1, ay = Math.ceil(-y0) + 1, w = ax + Math.ceil(x1) + 1, hh = ay + Math.ceil(y1) + 1;
@@ -289,8 +311,7 @@ export class RichLayer {
     if (bl) { g.globalAlpha = 0.55 / 0.75; g.drawImage(bl.c, bl.x, bl.y, bl.w, bl.h, sl.x + ax - bl.ax * K, sl.y + ay - bl.ay * K, bl.w * K, bl.h * K); }
     if (hl) {
       g.globalAlpha = 1;
-      if (q) g.setTransform(m0, m1, m2, m3, sl.x + ax + tx, sl.y + ay + ty);
-      else g.setTransform(1, 0, 0, 1, sl.x + ax, sl.y + ay);
+      g.setTransform(m0, m1, m2, m3, sl.x + ax + tx, sl.y + ay + ty);
       g.drawImage(hl.c, hl.x, hl.y, hl.w, hl.h, -hl.ax * K, -hl.ay * K, hl.w * K, hl.h * K);
       g.setTransform(1, 0, 0, 1, 0, 0);
     }

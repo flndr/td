@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { loadStage3, loadTowerKit, type TowerKind } from '../index';
 import { RPG_ART } from '../../art/manifest';
-import { LATE_TOWERS } from '../../live/page/late-towers';
+import { LATE_TOWERS } from '../../dev/late-towers';
 
 const q = new URLSearchParams(location.search);
 const out = document.getElementById('out')!;

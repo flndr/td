@@ -2,7 +2,7 @@
 // page's stutter test sets it up (buildLateBoard of ../page/late.ts: 24 towers of mixed guns, wave 92, speed 2),
 // stepped every animation frame with fight.frame(dt). The page only reads it: the enemies, the towers with their
 // aim and target, the events of each step (fire) and the beams. Nothing here changes the rules.
-import { buildLateBoard, LATE_WAVE } from '../page/late';
+import { buildLateBoard, LATE_WAVE } from '../../dev/late';
 import type { FightEvent, FightTest } from '../../sim/contract';
 
 export interface LateFight {

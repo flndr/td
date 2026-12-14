@@ -2,8 +2,8 @@
 // to the test page's PixiJS "Richer" (src/rpg/pixi/spike/pixi/drawing.ts):
 //   - the towers' light strips glow: taken from the art's own bright coloured pixels, blurred, added, breathing
 //     slowly (one picture per tower: the base's strips and the head's, turned with the head, made again only when
-//     the head's facing, its turn in steps of 1.5 degrees or the pictures change);
-//   - soft tower shadows (the shadow reduced to a fifth and stretched back);
+//     the head's facing, its turn in steps of 5 degrees or the pictures change);
+//   - soft tower shadows (the shadow kept at a fifth of its size and stretched back as it is drawn);
 //   - a soft contact shadow under every enemy (baked into its shadow picture: still one draw);
 //   - muzzle flashes a third larger, with light thrown on the ground (./fx.ts, and a ground light per shot here);
 //   - tracers with a soft halo (one picture per colour: the halo and the bands together, one draw per shot);
@@ -17,14 +17,16 @@ import type { Head } from './aim';
 import type { PF } from './atlas';
 import { Fx, FX_GLOW, FX_IMPACT, FX_RING, Particles, P_EMBER, P_SPARK, type Cam } from './fx';
 import { styleOf, TINTS } from './palette';
-import { contactShadowOf, lightsOf, Pages, softShadowOf } from './richpics';
+import { contactShadowOf, drawMapped, LIGHT_K, lightsOf, Pages, smallShadowOf, SOFT_K } from './richpics';
 import type { Sprites } from './sprites';
 import type { TowerLook } from './towers';
 import type { WUnit, ArtRef } from './world';
 
 const TAU = Math.PI * 2;
-/** The glow's turn is made again in steps of this (radians): a blurred light a degree off is not seen. */
-const GLOW_STEP = (1.5 * Math.PI) / 180;
+/** The art's camera: 50 degrees above the ground (./aim.ts SIN_E). */
+const SIN_E = Math.sin((50 * Math.PI) / 180);
+/** The glow's turn is made again in steps of this (radians): a blurred light a few degrees off is not seen. */
+const GLOW_STEP = (5 * Math.PI) / 180;
 /** How long a dying enemy fades (s), and the most fading at once. */
 export const DYING_LIFE = 0.45;
 export const MAX_DYING = 60;
@@ -47,18 +49,29 @@ export interface RichHost extends Cam {
   unitOf(e: EnemyView): { u: WUnit; art: ArtRef; spr: { frames: PF[]; white: PF[] | null } | null; k: number; h: number; ovs: unknown; egg: unknown };
 }
 
-/** A tower's glow picture: where it lies and what it was made from. */
-class Glow {
-  pf: PF | null = null;
-  /** Its slot (reused while the new picture fits). */
-  sw = 0; sh = 0;
-  head: PF | null = null; base: PF | null = null; q = 0; hp = 0;
+/** A rectangle of a page kept for one tower's picture (given back when the tower goes). */
+interface Slot { c: HTMLCanvasElement; x: number; y: number; w: number; h: number }
+
+/** A tower's own richer picture: its glow (made from the head's facing, turn and pivot), in a slot of its own. */
+class TowerRich {
   seen = 0;
+  glow: Slot | null = null; glowPf: PF | null = null; head: PF | null = null; base: PF | null = null; q = 0; hp = 0; done = false;
 }
 
 interface Dying { pf: PF; white: PF | null; x: number; y: number; t0: number }
 
-/** The breathing of the towers' lights: 0.7 to 1 and back, every 2 seconds (smooth: it never flickers). */
+/** What a kill needs of an enemy as it was last drawn (the fight's list no longer holds it when its kill is read):
+ *  the fields its pictures are chosen by. */
+class Snap {
+  id = 0; seen = 0; x = 0; y = 0; hx = 1; hy = 0; walk = 0;
+  kind: EnemyView['kind'] = 'mite'; arch: EnemyView['arch'] = undefined; tier: EnemyView['tier'] = undefined; rank: EnemyView['rank'] = 'normal';
+  set(e: EnemyView, frame: number): void {
+    this.id = e.id; this.seen = frame; this.x = e.x; this.y = e.y; this.hx = e.hx; this.hy = e.hy; this.walk = e.walk;
+    this.kind = e.kind; this.arch = e.arch; this.tier = e.tier; this.rank = e.rank;
+  }
+}
+
+/** The breathing of the towers' lights (the test page's): 0.4 to 1 and back, every 2 seconds (smooth: it never flickers). */
 export function breath(now: number): number { return 0.7 + 0.3 * Math.sin(now * 3.1); }
 
 /** A dying enemy's look at age q (0..1 of DYING_LIFE): body alpha, white alpha, scale, lift (tiles). */
@@ -80,13 +93,18 @@ export class RichLayer {
   private pages = new Pages(1024);
   private S = 0;
   private lights = new WeakMap<PF, PF | null>();
-  private softs = new WeakMap<PF, PF>();
+  private smalls = new WeakMap<PF, PF>();
   private contacts = new WeakMap<PF, Map<number, PF>>();
-  private glows = new Map<number, Glow>();
+  private towers = new Map<number, TowerRich>();
+  private free: Slot[] = [];
   private dying: Dying[] = [];
+  private snaps = new Map<number, Snap>();
+  private snapPool: Snap[] = [];
   private frame = 0;
-  /** Counters for the read-out: glow pictures made, and this frame's draws by kind. */
+  /** Counters for the read-out: glow pictures made, pixels packed by kind. */
   made = 0;
+  private px: Record<string, number> = {};
+  private note<T>(k: string, f: () => T): T { const p0 = this.pages.pixels; const r = f(); this.px[k] = (this.px[k] ?? 0) + this.pages.pixels - p0; return r; }
 
   constructor(private readonly v: RichHost) {}
 
@@ -100,18 +118,32 @@ export class RichLayer {
     if (v.S !== this.S) {
       this.S = v.S;
       this.pages.clear();
-      this.lights = new WeakMap(); this.softs = new WeakMap(); this.contacts = new WeakMap();
-      this.glows.clear();
+      this.lights = new WeakMap(); this.smalls = new WeakMap(); this.contacts = new WeakMap();
+      this.towers.clear(); this.free.length = 0;
       this.dying.length = 0;
+      this.px = {};
     }
     const now = v.now;
     let j = 0;
     for (let i = 0; i < this.dying.length; i++) if (now - this.dying[i].t0 < DYING_LIFE) this.dying[j++] = this.dying[i];
     this.dying.length = j;
-    if (this.frame % 60 === 0) for (const [id, g] of this.glows) if (this.frame - g.seen > 120) this.glows.delete(id);
+    if (this.frame % 60 === 0) for (const [id, r] of this.towers) if (this.frame - r.seen > 120) { this.give(r.glow); this.towers.delete(id); }
     const on = this.on;
-    if (!on) this.dying.length = 0;
-    return on;
+    if (!on) {
+      this.dying.length = 0;
+      if (this.snaps.size) { for (const sn of this.snaps.values()) this.snapPool.push(sn); this.snaps.clear(); }
+      return false;
+    }
+    // the living enemies as drawn this frame, for the kills of the next tick (theirs are kept a frame longer)
+    const fr = this.frame;
+    for (const e of v.fight.enemies) {
+      if (!e.alive) continue;
+      let sn = this.snaps.get(e.id);
+      if (!sn) { sn = this.snapPool.pop() ?? new Snap(); this.snaps.set(e.id, sn); }
+      sn.set(e, fr);
+    }
+    if (fr % 30 === 0) for (const [id, sn] of this.snaps) if (fr - sn.seen > 2) { this.snaps.delete(id); this.snapPool.push(sn); }
+    return true;
   }
 
   /* ------------------------------------------------------------------ events */
@@ -143,7 +175,8 @@ export class RichLayer {
         return;
       }
       case 'kill': {
-        const e = v.enemyById.get(ev.enemy);
+        // the enemy as drawn last (the fight has already taken it off its list)
+        const e = (v.enemyById.get(ev.enemy) ?? this.snaps.get(ev.enemy)) as EnemyView | undefined;
         if (!e) return;
         const u = v.unitOf(e);
         const big = e.rank === 'boss' || e.rank === 'champion';
@@ -155,8 +188,8 @@ export class RichLayer {
           const pf = u.spr.frames[idx];
           if (pf) this.dying.push({ pf, white: u.spr.white ? u.spr.white[idx] ?? null : null, x: e.x, y: e.y, t0: now });
         }
-        // drifting motes
-        const n = big ? 16 : 6, rnd = (): number => v.rnd();
+        // drifting motes (fewer each when many die at once: they run together into one drift anyway)
+        const n = big ? 16 : this.dying.length > 12 ? 3 : 6, rnd = (): number => v.rnd();
         for (let i = 0; i < n; i++) v.parts.emit(P_EMBER, TINTS.gold.g, e.x + (rnd() - 0.5) * 0.3, e.y + (rnd() - 0.5) * 0.15, u.h * (0.4 + rnd()), (rnd() - 0.5) * 0.3, (rnd() - 0.5) * 0.2, 0.6 + rnd() * 0.6, 0.5 + rnd() * 0.3, 0.7);
         return;
       }
@@ -165,16 +198,41 @@ export class RichLayer {
 
   /* ------------------------------------------------------------------ towers */
 
-  /** The soft copy of a tower's shadow picture. */
-  softShadow(p: PF): PF {
-    let s = this.softs.get(p);
-    if (!s) { s = softShadowOf(this.pages, p); this.softs.set(p, s); }
-    return s;
+  /** A slot of at least w x h: a free one that fits (and is not far too large), else a new one. */
+  private take(w: number, h: number, kind: string): Slot {
+    for (let i = 0; i < this.free.length; i++) {
+      const f = this.free[i];
+      if (f.w >= w && f.h >= h && f.w * f.h <= w * h * 2.5) { this.free.splice(i, 1); return f; }
+    }
+    const o = this.note(kind, () => this.pages.alloc(w, h));
+    return { c: o.c, x: o.x, y: o.y, w, h };
   }
+  private give(s: Slot | null): void { if (s) this.free.push(s); }
+
+  private tower(id: number): TowerRich {
+    let r = this.towers.get(id);
+    if (!r) { r = new TowerRich(); this.towers.set(id, r); }
+    r.seen = this.frame;
+    return r;
+  }
+
+  /** A tower's soft shadow (for its shadow picture `sh` now), at its ground anchor (gx, gy), turned with its head as
+   *  the view turns the shadow: the shadow kept at a fifth of its size and stretched back as it is drawn (one draw,
+   *  as the test page does; no full-size copy is kept). */
+  towerShadow(g: CanvasRenderingContext2D, sh: PF, gx: number, gy: number, h: Head): void {
+    let small = this.smalls.get(sh);
+    if (!small) { const m = this.note('soft shadows', () => smallShadowOf(this.pages, sh)); this.smalls.set(sh, m); small = m; }
+    if (this.baseF !== this.frame) { this.base = g.getTransform(); this.baseF = this.frame; }
+    const K = SOFT_K, X = Math.round(gx), Y = Math.round(gy);
+    const a = h.turned ? h.m0 * K : K, b = h.turned ? h.m1 * K : 0, c = h.turned ? h.m2 * K : 0, d = h.turned ? h.m3 * K : K;
+    drawMapped(g, this.base!, small, a, b, c, d, X - (a * small.ax + c * small.ay), Y - (b * small.ax + d * small.ay));
+  }
+  private base: DOMMatrix | null = null;
+  private baseF = -1;
 
   private lightOf(p: PF, hw: PF | null): PF | null {
     let l = this.lights.get(p);
-    if (l === undefined) { l = lightsOf(this.pages, p, hw, this.S); this.lights.set(p, l); }
+    if (l === undefined) { const m = lightsOf(p, hw, this.S); this.lights.set(p, m); l = m; }
     return l;
   }
 
@@ -183,12 +241,10 @@ export class RichLayer {
   towerGlow(g: CanvasRenderingContext2D, t: TowerView, L: TowerLook, h: Head, gx: number, gy: number): void {
     const head = L.heads[h.f];
     if (!head) return;
-    let gl = this.glows.get(t.id);
-    if (!gl) { gl = new Glow(); this.glows.set(t.id, gl); }
-    gl.seen = this.frame;
+    const r = this.tower(t.id);
     const q = h.turned ? Math.round(h.turn / GLOW_STEP) : 0;
-    if (gl.head !== head || gl.base !== L.base || gl.q !== q || (q !== 0 && gl.hp !== h.hp) || (!gl.pf && gl.head === null)) this.makeGlow(gl, L, h, head, q);
-    const p = gl.pf;
+    if (!r.done || r.head !== head || r.base !== L.base || r.q !== q || (q !== 0 && Math.abs(r.hp - h.hp) > 0.5)) this.makeGlow(r, L, h, head, q);
+    const p = r.glowPf;
     if (!p) return;
     const a = Math.min(1, 0.75 * breath(this.v.now) + 0.25 * t.recoil);
     const X = Math.round(gx), Y = Math.round(gy);
@@ -202,48 +258,44 @@ export class RichLayer {
   }
 
   /** The tower's glow picture: the base's strips and the head's (with its hardware), the head turned by q steps
-   *  about its pivot, in one slot. */
-  private makeGlow(gl: Glow, L: TowerLook, h: Head, head: PF, q: number): void {
-    gl.head = head; gl.base = L.base; gl.q = q; gl.hp = h.hp;
+   *  about its pivot, in the tower's slot (with room for any turn of the facing, so it is seldom taken again). */
+  private makeGlow(r: TowerRich, L: TowerLook, h: Head, head: PF, q: number): void {
+    r.done = true; r.head = head; r.base = L.base; r.q = q; r.hp = h.hp;
     const hl = this.lightOf(head, L.hw ? L.hw[h.f] ?? null : null);
     const bl = L.base ? this.lightOf(L.base, null) : null;
-    if (!hl && !bl) { gl.pf = null; return; }
+    if (!hl && !bl) { r.glowPf = null; return; }
     const d = q * GLOW_STEP, c = Math.cos(d), s = Math.sin(d);
     // the turn as the view draws it (./aim.ts): x' = m x + (pivot - m pivot), pivot (0, -hp)
-    const SIN_E = Math.sin((50 * Math.PI) / 180);
     const m0 = c, m1 = SIN_E * s, m2 = -s / SIN_E, m3 = c, hp = h.hp;
     const tx = q ? m2 * hp : 0, ty = q ? -hp + m3 * hp : 0;
+    const K = LIGHT_K;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    if (bl) { x0 = -bl.ax; y0 = -bl.ay; x1 = bl.w - bl.ax; y1 = bl.h - bl.ay; }
+    if (bl) { x0 = -bl.ax * K; y0 = -bl.ay * K; x1 = (bl.w - bl.ax) * K; y1 = (bl.h - bl.ay) * K; }
     if (hl) for (let k = 0; k < 4; k++) {
-      const px = (k & 1 ? hl.w : 0) - hl.ax, py = (k & 2 ? hl.h : 0) - hl.ay;
+      const px = ((k & 1 ? hl.w : 0) - hl.ax) * K, py = ((k & 2 ? hl.h : 0) - hl.ay) * K;
       const X = q ? m0 * px + m2 * py + tx : px, Y = q ? m1 * px + m3 * py + ty : py;
       if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y;
     }
     const ax = Math.ceil(-x0) + 1, ay = Math.ceil(-y0) + 1, w = ax + Math.ceil(x1) + 1, hh = ay + Math.ceil(y1) + 1;
-    let p = gl.pf;
-    if (!p || w > gl.sw || hh > gl.sh) {
-      // a slot with room to turn (a quarter more each way), kept for the tower
-      const sw = Math.ceil(w * 1.25), sh = Math.ceil(hh * 1.25);
-      const o = this.pages.alloc(sw, sh);
-      p = { c: o.c, x: o.x, y: o.y, w, h: hh, ax, ay };
-      gl.sw = sw; gl.sh = sh;
+    if (!r.glow || w > r.glow.w || hh > r.glow.h) {
+      // a slot with a little room to spare, for the other facings and turns of the head
+      this.give(r.glow);
+      r.glow = this.take(Math.ceil(w * 1.12), Math.ceil(hh * 1.12), 'glow slots');
     }
-    const g = (p.c.getContext('2d'))!;
+    const sl = r.glow, g = sl.c.getContext('2d')!;
     g.setTransform(1, 0, 0, 1, 0, 0);
-    g.clearRect(p.x, p.y, gl.sw, gl.sh);
-    p.w = w; p.h = hh; p.ax = ax; p.ay = ay;
+    g.clearRect(sl.x, sl.y, sl.w, sl.h);
     g.globalCompositeOperation = 'lighter';
-    if (bl) { g.globalAlpha = 0.55 / 0.75; g.drawImage(bl.c, bl.x, bl.y, bl.w, bl.h, p.x + ax - bl.ax, p.y + ay - bl.ay, bl.w, bl.h); }
+    if (bl) { g.globalAlpha = 0.55 / 0.75; g.drawImage(bl.c, bl.x, bl.y, bl.w, bl.h, sl.x + ax - bl.ax * K, sl.y + ay - bl.ay * K, bl.w * K, bl.h * K); }
     if (hl) {
       g.globalAlpha = 1;
-      if (q) g.setTransform(m0, m1, m2, m3, p.x + ax + tx, p.y + ay + ty);
-      else g.setTransform(1, 0, 0, 1, p.x + ax, p.y + ay);
-      g.drawImage(hl.c, hl.x, hl.y, hl.w, hl.h, -hl.ax, -hl.ay, hl.w, hl.h);
+      if (q) g.setTransform(m0, m1, m2, m3, sl.x + ax + tx, sl.y + ay + ty);
+      else g.setTransform(1, 0, 0, 1, sl.x + ax, sl.y + ay);
+      g.drawImage(hl.c, hl.x, hl.y, hl.w, hl.h, -hl.ax * K, -hl.ay * K, hl.w * K, hl.h * K);
       g.setTransform(1, 0, 0, 1, 0, 0);
     }
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
-    gl.pf = p;
+    r.glowPf = { c: sl.c, x: sl.x, y: sl.y, w, h: hh, ax, ay };
     this.made++;
   }
 
@@ -255,7 +307,7 @@ export class RichLayer {
     let m = this.contacts.get(sh);
     if (!m) { m = new Map(); this.contacts.set(sh, m); }
     let p = m.get(R);
-    if (!p) { p = contactShadowOf(this.pages, sh, this.v.sp!.blob, R, S * 0.02, S * 0.02); m.set(R, p); }
+    if (!p) { p = this.note('enemy shadows', () => contactShadowOf(this.pages, sh, this.v.sp!.blob, R, S * 0.02, S * 0.02)); m.set(R, p); }
     return p;
   }
 
@@ -284,7 +336,7 @@ export class RichLayer {
   }
 
   /** Read-out: pictures made, pixels packed, enemies fading now. */
-  info(): { glows: number; made: number; packedPx: number; dying: number } {
-    return { glows: this.glows.size, made: this.made, packedPx: this.pages.pixels, dying: this.dying.length };
+  info(): { glows: number; made: number; packedPx: number; byKind: Record<string, number>; pages: number; dying: number } {
+    return { glows: this.towers.size, made: this.made, packedPx: this.pages.pixels, byKind: { ...this.px }, pages: this.pages.pages.length, dying: this.dying.length };
   }
 }

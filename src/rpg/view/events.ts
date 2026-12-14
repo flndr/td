@@ -1,7 +1,7 @@
 // What each event of a tick looks like. Primary attacks in the weapon's colours, a secondary mastery's
 // effects in purple, hybrid keystones in gold (./palette.ts styleOf). A mechanic's own 'effect' gets the look
 // its name asks for, or a sensible default by its shape (a line, an area, a point) and lending weapon.
-import type { FightEvent } from '../sim';
+import type { FightEvent, TowerView } from '../sim';
 import {
   FX_BLAST, FX_BOLT, FX_BUILD, FX_DISCHARGE, FX_FLASH, FX_IMPACT, FX_LEVEL, FX_LINE, FX_MARK, FX_PLACE, FX_RAIL,
   FX_PLASMA, FX_RING, FX_SCORCH, FX_SELL, FX_SPIKE, FX_STRIKE, FX_STUN, P_COIN, P_DEBRIS, P_DUST, P_EMBER, PL_HIT, PL_PUFF, PL_SHARDS,
@@ -288,6 +288,12 @@ export function towerLine(v: View, ev: FightEvent, out: { x: number; y: number; 
   return true;
 }
 
+/** The view lays a tower's own line along its drawn barrel and measures it (View.lineShot). The Pixi test page routes
+ *  events through a stand-in of the view without it: nothing then. */
+function lineShot(v: View, t: TowerView, it: { x: number; y: number; z: number; x1: number; y1: number; z1: number }, ev: FightEvent): void {
+  if (typeof v.lineShot === 'function') v.lineShot(t, it, ev.name, ev);
+}
+
 function fire(v: View, ev: FightEvent): void {
   const t = ev.tower >= 0 ? v.fight.tower(ev.tower) : null;
   const weapon = t ? t.weapon : ev.weapon;
@@ -310,7 +316,7 @@ function fire(v: View, ev: FightEvent): void {
       tint = TINTS.mass;
       const it = v.fx.add(FX_RAIL, now, 0.6, mz.x, mz.y, mz.z, tint);
       it.x1 = ev.x1; it.y1 = ev.y1; it.z1 = 0.18; it.w = 0.085 * pw; it.n = 1; it.tint2 = TINTS.white;
-      if (fromTower) v.lineShot(t!, it, ev.name);
+      if (fromTower) lineShot(v, t!, it, ev);
       flash(v, fromTower, tint, 0.16, 0.6 * pw);
       if (fromTower) { v.smoke(3, mz.x, mz.y, mz.z, 0.5); v.shake(v.S * 0.02 * pw); }
       return;
@@ -319,7 +325,7 @@ function fire(v: View, ev: FightEvent): void {
     if (weapon === 'railgun' && spec === 'velocity' && !side) tint = TINTS.hyper;
     const it = v.fx.add(FX_RAIL, now, weapon === 'railgun' ? (spec === 'velocity' ? 0.6 : 0.42) : 0.32, mz.x, mz.y, mz.z, tint);
     it.x1 = ev.x1; it.y1 = ev.y1; it.z1 = 0.18;
-    if (fromTower) v.lineShot(t!, it, ev.name);
+    if (fromTower) lineShot(v, t!, it, ev);
     // Hypervelocity: a needle-thin white line that lingers; Multi-Rail: the side lines are as visible as the main
     it.w = weapon === 'railgun' ? (spec === 'velocity' ? 0.024 : side ? 0.034 : 0.04) * pw : 0.03 * pw;
     if (spec === 'velocity') it.n = 2;
@@ -334,7 +340,7 @@ function fire(v: View, ev: FightEvent): void {
     if (spec === 'voltage') tint = TINTS.volt;
     const it = v.fx.add(FX_BOLT, now, spec === 'chain' ? 0.24 : 0.17, mz.x, mz.y, mz.z, tint);
     it.x1 = ev.x1; it.y1 = ev.y1; it.z1 = v.hitH(e);
-    if (fromTower) v.lineShot(t!, it, ev.name);
+    if (fromTower) lineShot(v, t!, it, ev);
     it.w = (fromTower ? (spec === 'voltage' ? 0.07 : spec === 'network' ? 0.022 : 0.032) : 0.026) * pw;
     it.big = fromTower; it.n = spec === 'chain' ? 1 : 0;
     if (st.fam === 'h') it.tint2 = TINTS.purple;
@@ -350,7 +356,7 @@ function fire(v: View, ev: FightEvent): void {
         // Sniper: a crack of light from the barrel straight to the target
         const it = v.fx.add(FX_LINE, now, 0.22, mz.x, mz.y, mz.z, TINTS.gold);
         it.x1 = ev.x1; it.y1 = ev.y1; it.z1 = v.hitH(e); it.w = 0.022 * pw;
-        v.lineShot(t!, it, ev.name);
+        lineShot(v, t!, it, ev);
         flash(v, true, TINTS.gold, 0.12, 0.4 * pw);
         return;
       }
@@ -388,7 +394,7 @@ function fire(v: View, ev: FightEvent): void {
         // Pulsed Laser: no steady beam, one heavy pulse a second: a thick bright bolt of light to the target
         const it = v.fx.add(FX_RAIL, now, 0.32, mz.x, mz.y, mz.z, TINTS.focus);
         it.x1 = ev.x1; it.y1 = ev.y1; it.z1 = v.hitH(e); it.w = 0.09 * pw; it.tint2 = TINTS.beam;
-        v.lineShot(t!, it, ev.name);
+        lineShot(v, t!, it, ev);
         flash(v, true, TINTS.focus, 0.14, 0.45 * pw);
         return;
       }

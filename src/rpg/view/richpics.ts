@@ -84,9 +84,12 @@ export function lightMask(d: Uint8ClampedArray | number[]): void {
   }
 }
 
+/** Light strips are kept at this fraction of their size (1: full size; half size loses the sharp core of the thin strips, which is what makes them read as lit). */
+export const LIGHT_K = 1;
 /** The light strips of a picture (a head with its hardware over it, or a base): its bright coloured pixels with a
- *  soft blur round them, cut to the part that glows, packed. null when it has none. */
-export function lightsOf(pages: Pages, f: PF, hw: PF | null, S: number): PF | null {
+ *  soft blur round them, cut to the part that glows, at 1 / LIGHT_K of their size on a small canvas of their own (a
+ *  source for the tower's glow picture only, never drawn on the board). Anchor in its own pixels. null: none. */
+export function lightsOf(f: PF, hw: PF | null, S: number): PF | null {
   const pad = Math.max(2, Math.round(S * 0.05));
   const w = f.w + pad * 2, h = f.h + pad * 2;
   const a = scratch(w, h);
@@ -105,24 +108,29 @@ export function lightsOf(pages: Pages, f: PF, hw: PF | null, S: number): PF | nu
   let x0 = w, y0 = h, x1 = -1, y1 = -1;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (od[(y * w + x) * 4 + 3] > 3) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
   if (x1 < 0) return null;
-  return pages.add(o.c, x0, y0, x1 - x0 + 1, y1 - y0 + 1, f.ax + pad - x0, f.ay + pad - y0);
+  const K = LIGHT_K, cw = x1 - x0 + 1, ch = y1 - y0 + 1, rw = Math.ceil(cw / K), rh = Math.ceil(ch / K);
+  const r = scratch(rw, rh);
+  r.g.drawImage(o.c, x0, y0, cw, ch, 0, 0, cw / K, ch / K);
+  return { c: r.c, x: 0, y: 0, w: rw, h: rh, ax: (f.ax + pad - x0) / K, ay: (f.ay + pad - y0) / K };
 }
 
 /* ------------------------------------------------------------------ shadows */
 
-/** A soft copy of a shadow: reduced to a fifth and stretched back (as the test page keeps its soft shadows at a
- *  fifth of their size), with room for the blur; drawn 1:1 like the shadow it replaces. */
-export function softShadowOf(pages: Pages, p: PF): PF {
-  const k = 5, pad = 2;
+/** A shadow reduced to a fifth (as the test page keeps its soft shadows), cut to its content with room for the
+ *  blur: drawn SOFT_K times larger, it is the soft shadow. Its anchor is in its own (small) pixels (not whole). */
+export const SOFT_K = 5;
+export function smallShadowOf(pages: Pages, p: PF): PF {
+  const k = SOFT_K, pad = 2;
   const sw = Math.max(1, Math.ceil(p.w / k)) + pad * 2, sh = Math.max(1, Math.ceil(p.h / k)) + pad * 2;
   const s = scratch(sw, sh);
   s.g.drawImage(p.c, p.x, p.y, p.w, p.h, pad, pad, p.w / k, p.h / k);
-  const w = sw * k, h = sh * k;
-  const o = pages.alloc(w, h);
-  o.g.clearRect(o.x, o.y, w, h);
-  o.g.imageSmoothingEnabled = true; o.g.imageSmoothingQuality = 'high';
-  o.g.drawImage(s.c, 0, 0, sw, sh, o.x, o.y, w, h);
-  return { c: o.c, x: o.x, y: o.y, w, h, ax: p.ax + pad * k, ay: p.ay + pad * k };
+  // cut to the shadow itself (a tower's shadow frame is mostly empty), its blur room kept
+  const d = s.g.getImageData(0, 0, sw, sh).data;
+  let x0 = sw, y0 = sh, x1 = -1, y1 = -1;
+  for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) if (d[(y * sw + x) * 4 + 3] > 2) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) { x0 = 0; y0 = 0; x1 = 0; y1 = 0; }
+  x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(sw - 1, x1 + pad); y1 = Math.min(sh - 1, y1 + pad);
+  return pages.add(s.c, x0, y0, x1 - x0 + 1, y1 - y0 + 1, p.ax / k + pad - x0, p.ay / k + pad - y0);
 }
 
 /** An enemy's shadow with a soft contact shadow under its feet baked in (one picture, one draw): the blob of radius

@@ -88,10 +88,11 @@ export class TodayDrawing {
 
   /** Pictures still loading (the view's own loader). */
   pending(): number { return (this.view?.raw() as { images?: { pending?: number } } | undefined)?.images?.pending ?? 0; }
-  info(): { dpr: number; S: number; W: number; H: number; enemies: number; particles: number; fx: number } | null {
+  info(): { dpr: number; S: number; W: number; H: number; enemies: number; particles: number; fx: number; rich: unknown } | null {
     if (!this.view) return null;
     const i = this.view.info();
-    return { dpr: i.dpr, S: i.S, W: this.canvas.width, H: this.canvas.height, enemies: i.enemies, particles: i.particles, fx: i.fx };
+    const r = (this.view.raw() as { richer?: { info(): unknown } }).richer;
+    return { dpr: i.dpr, S: i.S, W: this.canvas.width, H: this.canvas.height, enemies: i.enemies, particles: i.particles, fx: i.fx, rich: r ? r.info() : null };
   }
   destroy(): void { this.view?.destroy(); this.view = null; }
 }

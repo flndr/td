@@ -68,9 +68,13 @@ describe('the barrel turned onto its angle', () => {
     expect((worst * 180) / Math.PI).toBeLessThan(0.01);
   });
 
-  test('a point under the barrel is refused (the head then points along the way the shot flies)', () => {
+  test('a point under or behind the muzzles is refused (the head then points along the ground); one just ahead is not', () => {
     const L = look(), v = head();
-    expect(aimAt(v, L, S, 3, 4, 3.6, 4.1, 0.2)).toBe(false);
+    expect(aimAt(v, L, S, 3, 4, 3.5, 4.1, 0.2)).toBe(false);
+    expect(aimAt(v, L, S, 3, 4, 3.2, 3.9, 0.35)).toBe(false);
+    expect(aimAt(v, L, S, 3, 4, 4.1, 4, 0.35)).toBe(true);
+    const ex = 4.1 - (3 + v.cx), ey = (4 - 0.35) - (4 + v.cy - v.cz);
+    expect(Math.abs(wrapAngle(Math.atan2(ey, ex) - v.ang))).toBeLessThan(1e-4);
   });
 
   test('the measurement: worst and mean since the last call, by look', () => {

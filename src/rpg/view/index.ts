@@ -67,9 +67,10 @@ export interface BoardView {
   profile(on: boolean): Float64Array | null;
   /** QA: the angle in degrees between each drawn barrel and its shot's line since the last call (every shot at its
    *  first sight; `held`: the standing lines from towers every frame; `switched`: the shots of the first 0.3 s after
-   *  a tower changed target; apart: `near`, shots at a point under the barrel, and `side`, the side shots of a fan),
+   *  a tower changed target; apart: `near`, shots at a point under the barrel, `side`, the side shots of a fan, and
+   *  `multi`, an earlier tick's shot in the frame of a newer one at another aim, at a high game speed),
    *  worst and mean, also by look; `laid`: the most a shot's end was moved across onto its barrel's line, tiles. */
-  aim(): AimReport & { laid: number; held: AimReport; switched: AimReport; near: AimReport; side: AimReport; old: boolean };
+  aim(): AimReport & { laid: number; held: AimReport; switched: AimReport; near: AimReport; side: AimReport; multi: AimReport; old: boolean };
   /** QA: draw the barrels as before the fix ('old': lagging, 16 facings, shots bent in; also ?barrels=16 in a QA
    *  build) or as now ('new'); returns the mode now. */
   barrels(mode?: 'old' | 'new'): 'old' | 'new';

@@ -17,7 +17,7 @@ import { Numbers } from './numbers';
 import { styleOf, TINTS, type Tint } from './palette';
 import { put, Sprites } from './sprites';
 import { TowerArt, type TowerLook } from './towers';
-import { aimAt, AimStats, Launch, MAX_BARRELS, NEAR, oldBarrelsAsked, SIN_E, setHead, wrapAngle, type AimReport, type Head } from './aim';
+import { ahead, AHEAD, aimAt, AimStats, Launch, MAX_BARRELS, oldBarrelsAsked, SIN_E, setHead, wrapAngle, type AimReport, type Head } from './aim';
 import { artOf, overlayArt, WORLD, type ArtRef, type WUnit } from './world';
 import { EnemyLayer, TIER_SCALE, tierOf } from './enemies';
 import { route, towerLine } from './events';
@@ -48,11 +48,13 @@ export interface GhostSpec { weapon: WeaponId; c: number; r: number; ok: boolean
 export interface ViewInfo { boss: string | null; bossMB: number; zones: number; elementFx: number; elementThin: number; effects: EffectsQuality; fields: number; links: number; fxByType: number[]; enemies: number; towers: number; projectiles: number; fx: number; particles: number; numbers: number; S: number; dpr: number; world: string }
 
 const TAU = Math.PI * 2;
+/** An aim point (tiles, its height) and the event it came from. */
+interface AimPt { x: number; y: number; z: number; ev: FightEvent | null; link: number }
 /** Shots that leave at an angle to the barrel by design: only one of a fan can run along it. */
 const SIDE_LOOKS = new Set(['beam.sweepingLaser', 'railgun.side', 'plasma.fanShot']);
 /** A straight shot or a line less than this far (tiles, across on the screen) off its drawn barrel's line is laid
  *  onto it; the head holds still for a change of aim under STICK radians. */
-const LAY = 0.3;
+const LAY = 0.12;
 const STICK = (0.5 * Math.PI) / 180;
 /** Between shots the head follows in steps of at least this (radians): it keeps its picture longer. */
 const EASE_STEP = (1.5 * Math.PI) / 180;
@@ -91,6 +93,8 @@ export class TV implements Head {
   shC: HTMLCanvasElement | null = null; shP: PF | null = null; shQ = 0; shAx = 0; shAy = 0; shW = 0; shH = 0;
   /** The turned head and hardware, kept while their turn and pictures stay (headTurned). */
   hdC: HTMLCanvasElement | null = null; hdP: PF | null = null; hdW: PF | null = null; hdT = 0; hdH = 0; hdAx = 0; hdAy = 0; hdWd = 0; hdHt = 0;
+  /** What the head showed last frame (it is kept only once it holds still). */
+  hlP: PF | null = null; hlW: PF | null = null; hlT = 0; hlH = 0;
   mxs = new Float64Array(MAX_BARRELS); mys = new Float64Array(MAX_BARRELS); gys = new Float64Array(MAX_BARRELS);
   cx = 0; cy = 0; cz = 0.3;
   /** Held on its last shot until then (the shot is still leaving); that shot's lead from its target (tiles), the
@@ -100,6 +104,10 @@ export class TV implements Head {
   aimP = -1; aimNear = false;
   /** The frame in which it fired a line together with a projectile (the line then follows the projectile's barrel). */
   withShot = -1;
+  /** The frame in which its aim point lay under or behind its muzzles (its line then is not laid onto the barrel). */
+  under = -1;
+  /** The frame in which the head was aimed through this frame's line or standing line (lineAim, linkAim). */
+  aimedBy = -1;
   /** Its target, and when it last changed (for the measurement of shots right after a change of target). */
   tg = -1; tgT = -9;
   /** Tile size the look was built for (grows with level), and the growth factor. */
@@ -442,7 +450,7 @@ export class View implements Cam {
     let v = this.tvs.get(t.id);
     if (!v) {
       v = this.tvPool.pop() ?? new TV();
-      v.id = t.id; v.ang = t.angle; v.hold = -9; v.ltg = -1; v.tg = t.target; v.tgT = -9; v.aimP = -1; v.withShot = -1; v.lz = 0.22; v.turned = false; v.levelT = -9; v.look = null; v.lift = 0; v.barrel = 0; v.lookS = 0; v.grow = 1; v.ks = null;
+      v.id = t.id; v.ang = t.angle; v.hold = -9; v.ltg = -1; v.tg = t.target; v.tgT = -9; v.aimP = -1; v.withShot = -1; v.under = -1; v.lz = 0.22; v.turned = false; v.levelT = -9; v.look = null; v.lift = 0; v.barrel = 0; v.lookS = 0; v.grow = 1; v.ks = null;
       v.nd = null; v.ndB = null; v.ndS = null; v.ndL = -1; v.ndP = -1; v.ndT = -9;
       v.mLv = -1; v.mLvT = -9; v.mGold = -1; v.mGoldT = -9; v.mEl = -1; v.mElT = -9; v.mGem = -1; v.mGemT = -9;
       this.tvs.set(t.id, v);
@@ -472,16 +480,18 @@ export class View implements Cam {
   /** Angle between each drawn barrel and its shot's line: at a shot's first sight, and links every frame. */
   readonly aimStats = new AimStats();
   readonly heldStats = new AimStats();
-  /** Shots at a point under the barrel (nearer than NEAR to the muzzles): no barrel can point along them. */
+  /** Shots at a point under or behind the muzzles (less than AHEAD ahead of them): no barrel can point along them. */
   readonly nearStats = new AimStats();
   /** Side shots that leave at an angle by design (a Sweeping Laser's fan, Multi-Rail's side rails, a Storm's fan). */
   readonly sideStats = new AimStats();
   /** The main shots fired within SWITCHED seconds of the tower's change of target, apart as well. */
   readonly switchStats = new AimStats();
-  private statsFor(look: string, near: boolean): AimStats { return near ? this.nearStats : SIDE_LOOKS.has(look) ? this.sideStats : this.aimStats; }
+  /** Earlier ticks' shots in the same frame at another aim than the newest one (at a high game speed). */
+  readonly multiStats = new AimStats();
+  private statsFor(look: string, near: boolean, multi = false): AimStats { return near ? this.nearStats : SIDE_LOOKS.has(look) ? this.sideStats : multi ? this.multiStats : this.aimStats; }
   /** One shot's line (screen px) against its drawn barrel; `switched`: fired right after a change of target. */
-  private measure(look: string, near: boolean, switched: boolean, barrel: number, x0: number, y0: number, x1: number, y1: number): void {
-    const st = this.statsFor(look, near);
+  private measure(look: string, near: boolean, switched: boolean, barrel: number, x0: number, y0: number, x1: number, y1: number, multi = false): void {
+    const st = this.statsFor(look, near, multi);
     st.add(barrel, x0, y0, x1, y1, look);
     if (switched && st === this.aimStats) this.switchStats.add(barrel, x0, y0, x1, y1, look);
   }
@@ -490,12 +500,12 @@ export class View implements Cam {
   private launchPool: Launch[] = [];
   /** This frame: the instant line each tower fired (its end), the projectiles seen for the first time by tower, the
    *  standing line from each tower's muzzle (its end). */
-  private lineAim = new Map<number, { x: number; y: number; z: number }>();
-  private lineAimPool: { x: number; y: number; z: number }[] = [];
+  private lineAim = new Map<number, AimPt>();
+  private lineAimPool: AimPt[] = [];
   private fresh = new Map<number, ProjectileView[]>();
   private freshPool: ProjectileView[][] = [];
   private freshLoose: ProjectileView[] = [];
-  private linkAim = new Map<number, { x: number; y: number; z: number }>();
+  private linkAim = new Map<number, AimPt>();
   private linkSeen = new Map<number, number>();
   private qa = { x: 0, y: 0, z: 0 };
 
@@ -518,8 +528,8 @@ export class View implements Cam {
     for (let i = 0; i < evs.length; i++) {
       const ev = evs[i];
       if (ev.type !== 'fire' || ev.name === 'railgun.side' || !towerLine(this, ev, this.qa)) continue;
-      const o = this.lineAimPool.pop() ?? { x: 0, y: 0, z: 0 };
-      o.x = this.qa.x; o.y = this.qa.y; o.z = this.qa.z;
+      const o = this.lineAimPool.pop() ?? { x: 0, y: 0, z: 0, ev: null, link: -1 };
+      o.x = this.qa.x; o.y = this.qa.y; o.z = this.qa.z; o.ev = ev; o.link = -1;
       const prev = this.lineAim.get(ev.tower);
       if (prev) this.lineAimPool.push(prev);
       this.lineAim.set(ev.tower, o);
@@ -540,8 +550,8 @@ export class View implements Cam {
       const prev = this.linkAim.get(t.id);
       if (prev && l.look === 'beam.sweepingLaser') continue; // a Sweeping Laser's side beam: the main one leads
       this.end(l.b, l.x1, l.y1, -1, this.qa);
-      const o = prev ?? this.lineAimPool.pop() ?? { x: 0, y: 0, z: 0 };
-      o.x = this.qa.x; o.y = this.qa.y; o.z = this.qa.z;
+      const o = prev ?? this.lineAimPool.pop() ?? { x: 0, y: 0, z: 0, ev: null, link: -1 };
+      o.x = this.qa.x; o.y = this.qa.y; o.z = this.qa.z; o.ev = null; o.link = l.id;
       this.linkAim.set(t.id, o);
     }
   }
@@ -553,7 +563,7 @@ export class View implements Cam {
     // a change of aim under STICK on the same facing: the head stays (its picture is kept, and the shot is laid onto
     // its line, a few hundredths of a tile across at most)
     const aim = (x: number, y: number, z: number): boolean => {
-      if (!aimAt(v, L, S, t.x, t.y, x, y, z)) return false;
+      if (!aimAt(v, L, S, t.x, t.y, x, y, z)) { v.under = this.frame; return false; }
       if (v.f === pf && Math.abs(wrapAngle(v.ang - prev)) < STICK) setHead(v, L, S, prev, true, pf);
       return true;
     };
@@ -561,10 +571,15 @@ export class View implements Cam {
     const fr = this.fresh.get(t.id);
     let p: ProjectileView | null = null;
     if (fr) {
-      // the middle of what it launched (a fan's middle shot), launched from the tower itself
-      for (let k = 0; k < fr.length; k++) {
+      // what it launched from the tower itself: its newest shot (at a high game speed a frame can hold two ticks'
+      // shots), else the middle of a fan
+      for (let k = fr.length - 1; k >= 0 && !p; k--) {
+        const q = fr[k];
+        if (!SIDE_LOOKS.has(q.look) && Math.abs(q.x0 - t.x) < 0.05 && Math.abs(q.y0 - t.y) < 0.05) p = q;
+      }
+      for (let k = 0; k < fr.length && !p; k++) {
         const q = fr[(k + (fr.length >> 1)) % fr.length];
-        if (Math.abs(q.x0 - t.x) < 0.05 && Math.abs(q.y0 - t.y) < 0.05) { p = q; break; }
+        if (Math.abs(q.x0 - t.x) < 0.05 && Math.abs(q.y0 - t.y) < 0.05) p = q;
       }
     }
     if (p) {
@@ -584,13 +599,13 @@ export class View implements Cam {
     }
     if (la) {
       if (!aim(la.x, la.y, la.z)) setHead(v, L, S, Math.atan2(la.y - t.y, la.x - t.x), true);
-      v.hold = now + 0.25; v.lz = la.z; v.ltg = -1;
+      v.hold = now + 0.25; v.lz = la.z; v.ltg = -1; v.aimedBy = this.frame;
       return;
     }
     const lk = this.linkAim.get(t.id);
     if (lk) {
       if (!aim(lk.x, lk.y, lk.z)) setHead(v, L, S, Math.atan2(lk.y - t.y, lk.x - t.x), true);
-      v.ltg = -1; v.lz = lk.z;
+      v.ltg = -1; v.lz = lk.z; v.aimedBy = this.frame;
       return;
     }
     if (now < v.hold) { setHead(v, L, S, prev, true, pf); return; }
@@ -629,11 +644,12 @@ export class View implements Cam {
       r.cx = v!.cx; r.cy = v!.cy; r.cz = v!.cz;
       r.ang = this.barrelAng(v!);
     } else { r.bx = r.by = r.cx = r.cy = 0; r.bz = r.cz = SHOT_Z; r.ang = p.angle; }
-    r.par = false;
-    if (isStraight(p) && r.tower && (p.id === v!.aimP ? v!.aimNear : Math.hypot(p.tx - (p.x0 + r.cx), p.ty - (p.y0 + r.cy)) < NEAR)) {
+    r.par = false; r.multi = false; r.f0 = Math.hypot(p.x - p.x0, p.y - p.y0);
+    if (isStraight(p) && r.tower && (p.id === v!.aimP ? v!.aimNear : ahead(v!, p.x0, p.y0, p.tx, p.ty, SHOT_Z) < AHEAD)) {
       // its aim point under the barrel: parallel to the fight's path, from the muzzle (the head on that direction)
       r.par = true; r.za = r.bz; r.D = 1;
       const a = heading(p);
+      r.multi = !this.oldBarrels && p.id !== v!.aimP && Math.abs(wrapAngle(a - r.ang)) > STICK;
       r.ux = Math.cos(a); r.uy = Math.sin(a); r.uz = 0; r.sx = r.ux; r.sy = r.uy;
     } else if (isStraight(p)) {
       r.za = SHOT_Z;
@@ -648,6 +664,8 @@ export class View implements Cam {
         const ca = Math.cos(r.ang), sa = Math.sin(r.ang);
         const off = r.ux * -sa + (r.uy - r.uz) * ca;
         if (Math.abs(off) < LAY) { r.ux += sa * off; r.uy -= ca * off; if (Math.abs(off) > this.laid) this.laid = Math.abs(off); }
+        // an earlier tick's shot in this frame at another aim (the head can show only one): measured apart
+        else r.multi = p.id !== v!.aimP;
       }
       const sx = r.ux, sy = r.uy - r.uz, sl = Math.hypot(sx, sy);
       if (sl > 1e-6) { r.sx = sx / sl; r.sy = sy / sl; } else { r.sx = Math.cos(p.angle); r.sy = Math.sin(p.angle); }
@@ -661,10 +679,11 @@ export class View implements Cam {
 
   /** A tower's own instant line (events.ts fire): parallel to the barrel it leaves (its end moved by that barrel's
    *  offset from the muzzles' centre, which the head aimed through the end), and measured. */
-  lineShot(t: TowerView, it: { x: number; y: number; z: number; x1: number; y1: number; z1: number }, look: string): void {
+  lineShot(t: TowerView, it: { x: number; y: number; z: number; x1: number; y1: number; z1: number }, look: string, ev?: FightEvent): void {
     const v = this.tvs.get(t.id);
     if (!v || !v.look) return;
-    const near = Math.hypot(it.x1 - (t.x + v.cx), it.y1 - (t.y + v.cy)) < NEAR;
+    const near = v.under === this.frame || ahead(v, t.x, t.y, it.x1, it.y1, it.z1) < AHEAD;
+    let multi = false;
     if (!this.oldBarrels && !near) {
       // onto the barrel's line from this muzzle: its end's screen point moved across to that line (by the barrel's
       // offset from the muzzles' centre, which the head aimed through the end, or by a projectile's lead when the
@@ -674,19 +693,24 @@ export class View implements Cam {
       const off = ex * -sa + ey * ca;
       // (a line fired with a projectile, the Sniper's crack, goes along that projectile's barrel to its lead point:
       // not counted in `laid`)
+      // the line the head was aimed through (the offset is its barrel's from the muzzles' centre), or one fired with
+      // the projectile the head was aimed along (its lead), always; another only when a little off
+      const aimed = !!ev && v.aimedBy === this.frame && this.lineAim.get(t.id)?.ev === ev && v.under !== this.frame;
       const withShot = v.withShot === this.frame && look !== 'railgun.side';
-      if (Math.abs(off) < LAY || withShot) { it.x1 += sa * off; it.y1 -= ca * off; if (!withShot && Math.abs(off) > this.laid) this.laid = Math.abs(off); }
+      if (Math.abs(off) < LAY || aimed || withShot) { it.x1 += sa * off; it.y1 -= ca * off; if (!withShot && !aimed && Math.abs(off) > this.laid) this.laid = Math.abs(off); }
+      // an earlier tick's line in the frame of a newer one at another aim (the head can show only one)
+      else multi = !!ev;
     }
     const S = this.S;
-    this.measure(look || t.weapon, near, this.now - v.tgT < SWITCHED, this.barrelAng(v), it.x * S, (it.y - it.z) * S, it.x1 * S, (it.y1 - it.z1) * S);
+    this.measure(look || t.weapon, near, this.now - v.tgT < SWITCHED, this.barrelAng(v), it.x * S, (it.y - it.z) * S, it.x1 * S, (it.y1 - it.z1) * S, multi);
   }
 
   /** QA: worst and mean angle (degrees) between a drawn barrel and its shot's line since the last call: every shot at
    *  its first sight (projectiles, instant lines, standing lines), and standing lines every frame apart (held). */
-  aimReport(): AimReport & { laid: number; held: AimReport; switched: AimReport; near: AimReport; side: AimReport; old: boolean } {
+  aimReport(): AimReport & { laid: number; held: AimReport; switched: AimReport; near: AimReport; side: AimReport; multi: AimReport; old: boolean } {
     const laid = Math.round(this.laid * 1000) / 1000;
     this.laid = 0;
-    return { laid, ...this.aimStats.take(), held: this.heldStats.take(), switched: this.switchStats.take(), near: this.nearStats.take(), side: this.sideStats.take(), old: this.oldBarrels };
+    return { laid, ...this.aimStats.take(), held: this.heldStats.take(), switched: this.switchStats.take(), near: this.nearStats.take(), side: this.sideStats.take(), multi: this.multiStats.take(), old: this.oldBarrels };
   }
 
   /** A tower's shadow turned about its ground anchor. A turned picture is a filtered draw (in software rendering
@@ -717,12 +741,25 @@ export class View implements Cam {
     g.drawImage(v.shC, 0, 0, v.shW, v.shH, Math.round(gx) - v.shAx, Math.round(gy) - v.shAy, v.shW, v.shH);
   }
 
-  /** A tower's head and its hardware through its turn about the pivot (hp above the anchor). Turned once into the
-   *  tower's own small canvas and blitted from there while the turn and pictures stay (most frames: a head holds
-   *  still between shots and while waiting), made again when they change. */
+  /** A tower's head and its hardware through its turn about the pivot (hp above the anchor). While it turns, drawn
+   *  turned onto the board; once it holds still for a frame, turned into the tower's own small canvas and blitted
+   *  from there while the turn and pictures stay (most frames: a head holds still between shots and while waiting).
+   *  A turned picture is a filtered draw, in software rendering several times a plain one. */
   private headTurned(g: CanvasRenderingContext2D, p: PF, w: PF | null, gx: number, gy: number, v: TV): void {
     if (!v.turned) { blit(g, p, gx, gy); if (w) blit(g, w, gx, gy); return; }
     if (!v.hdC || v.hdP !== p || v.hdW !== w || v.hdT !== v.turn || v.hdH !== v.hp) {
+      // turning now (not as last frame): drawn turned straight onto the board; kept once it holds still a frame
+      const still = v.hlP === p && v.hlW === w && v.hlT === v.turn && v.hlH === v.hp;
+      v.hlP = p; v.hlW = w; v.hlT = v.turn; v.hlH = v.hp;
+      if (!still) {
+        const X = Math.round(gx), Y = Math.round(gy), cy = Y - v.hp;
+        g.transform(v.m0, v.m1, v.m2, v.m3, X - v.m0 * X - v.m2 * cy, cy - v.m1 * X - v.m3 * cy);
+        g.drawImage(p.c, p.x, p.y, p.w, p.h, X - p.ax, Y - p.ay, p.w, p.h);
+        if (w) g.drawImage(w.c, w.x, w.y, w.w, w.h, X - w.ax, Y - w.ay, w.w, w.h);
+        const z = this.zoom;
+        g.setTransform(z, 0, 0, z, this.camX + this.shx, this.camY + this.shy);
+        return;
+      }
       const m0 = v.m0, m1 = v.m1, m2 = v.m2, m3 = v.m3, hp = v.hp;
       // about the pivot (0, -hp): x' = m x + (c - m c)
       const tx = m2 * hp, ty = -hp + m3 * hp;
@@ -1734,7 +1771,8 @@ export class View implements Cam {
           if (p.tx === r.tx && p.ty === r.ty) { ca = r.sx; sa = r.sy; }
         } else {
           // lobbed and steered shots leave along the barrel, then follow the fight's path
-          const q = lob ? Math.min(1, Math.max(0, (p.t - 0.08) / 0.3)) : Math.min(1, Math.max(0, (flown - 0.45) / 1.1)), w = q * q * (3 - 2 * q);
+          // (straight for 0.4 tile from where it is first seen, then into the fight's own path over the next tile)
+          const q = Math.min(1, Math.max(0, (flown - r.f0 - 0.4) / 1.1)), w = q * q * (3 - 2 * q);
           const lx = p.x0 + r.bx + r.ux * flown, ly = p.y0 + r.by + r.uy * flown;
           x = lx + (x - lx) * w; y = ly + (y - ly) * w; z = r.bz + (z - r.bz) * w;
         }
@@ -1743,7 +1781,7 @@ export class View implements Cam {
       if (r && !r.measured && r.tower) {
         // the first sight of a shot: its line from its barrel's muzzle against the drawn barrel
         const MX = this.ox + (p.x0 + r.bx) * S, MY = this.oy + (p.y0 + r.by - r.bz) * S;
-        if ((X - MX) * (X - MX) + (Y - MY) * (Y - MY) >= 4) { r.measured = true; this.measure(p.look || p.kind, false, r.sw, r.ang, MX, MY, X, Y); }
+        if ((X - MX) * (X - MX) + (Y - MY) * (Y - MY) >= 4) { r.measured = true; this.measure(p.look || p.kind, false, r.sw, r.ang, MX, MY, X, Y, r.multi); }
       }
       // Plasma: its own round shots, the Lance's heavy shot, the lobbed orb, the Storm's small shots (a second
       // weapon's plasma round in purple, its shape kept)
@@ -1934,12 +1972,13 @@ export class View implements Cam {
       const lv = t ? this.tvs.get(t.id) : undefined;
       // from the tower's muzzle: parallel to its barrel (the head aimed the muzzles' centre at the end)
       const fromTower = !!t && !!lv && l.a < 0 && Math.abs(t.x - l.x0) < 0.6 && Math.abs(t.y - l.y0) < 0.6;
-      const near = fromTower && Math.hypot(this.pb.x - (t!.x + lv!.cx), this.pb.y - (t!.y + lv!.cy)) < NEAR;
+      const near = fromTower && (lv!.under === this.frame || ahead(lv!, t!.x, t!.y, this.pb.x, this.pb.y, this.pb.z) < AHEAD);
       if (fromTower && !near && !this.oldBarrels) {
         // onto the barrel's line from the muzzle (as lineShot); a side beam far off it stays where it is
         const ca = Math.cos(lv!.ang), sa = Math.sin(lv!.ang), pa = this.pa, pb = this.pb;
         const off = (pb.x - pa.x) * -sa + ((pb.y - pb.z) - (pa.y - pa.z)) * ca;
-        if (Math.abs(off) < LAY) { pb.x += sa * off; pb.y -= ca * off; if (Math.abs(off) > this.laid) this.laid = Math.abs(off); }
+        const aimed = lv!.aimedBy === this.frame && this.linkAim.get(t!.id)?.link === l.id;
+        if (Math.abs(off) < LAY || aimed) { pb.x += sa * off; pb.y -= ca * off; if (!aimed && Math.abs(off) > this.laid) this.laid = Math.abs(off); }
       }
       const X0 = this.ox + this.pa.x * S, Y0 = this.oy + (this.pa.y - this.pa.z) * S;
       const X1 = this.ox + this.pb.x * S, Y1 = this.oy + (this.pb.y - this.pb.z) * S;

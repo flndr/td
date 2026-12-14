@@ -70,13 +70,20 @@ export function setHead(v: Head, L: TowerLook, S: number, ang: number, turn: boo
   else { v.cx = 0; v.cy = 0; v.cz = 0.3; }
 }
 
-/** Nearer than this (tiles, on the ground) to the muzzles, an aim point lies under the barrel: no line from the
- *  muzzles can run through it along the barrel, so the head points along the fight's direction instead. */
-export const NEAR = 0.6;
+/** An aim point less than this (tiles, on the screen) ahead of the muzzles along the barrel lies under or behind
+ *  them: no line from the muzzles along the barrel runs through it, so the head points along the fight's direction
+ *  instead (an enemy walking right past the gun). */
+export const AHEAD = 0.15;
+
+/** How far (tiles, on the screen) the point (ax, ay) at height az lies ahead of the muzzles' centre of the head of a
+ *  tower at (x, y), along its drawn barrel. */
+export function ahead(v: Head, x: number, y: number, ax: number, ay: number, az: number): number {
+  return (ax - (x + v.cx)) * Math.cos(v.ang) + ((ay - az) - (y + v.cy - v.cz)) * Math.sin(v.ang);
+}
 
 /** Aims the head of a tower at (x, y) so that the line from its muzzles' centre in the barrels' direction runs
  *  through the point (ax, ay) at height az (tiles): the drawn barrel then points exactly along the shot's line.
- *  False (the head along the ground direction) when the point lies under the barrel. */
+ *  False when the point lies under or behind the muzzles (the caller then points the head along the ground). */
 export function aimAt(v: Head, L: TowerLook, S: number, x: number, y: number, ax: number, ay: number, az: number): boolean {
   const a0 = Math.atan2(ay - y, ax - x);
   setHead(v, L, S, a0, true);
@@ -88,7 +95,6 @@ export function aimAt(v: Head, L: TowerLook, S: number, x: number, y: number, ax
     const ex = ax - (x + v.cx), ey = (ay - az) - (y + v.cy - v.cz);
     return wrapAngle(Math.atan2(ey, ex) - a);
   };
-  if (Math.hypot(ax - (x + v.cx), ay - (y + v.cy)) < NEAR) return false;
   let a = a0;
   for (let pass = 0; pass < 2; pass++) {
     let p = a, rp = r(p);
@@ -98,14 +104,15 @@ export function aimAt(v: Head, L: TowerLook, S: number, x: number, y: number, ax
       const n = Math.abs(den) > 1e-12 ? q - (rq * (q - p)) / den : q + rq;
       p = q; rp = rq; q = n; rq = r(q);
     }
-    a = q;
+    a = wrapAngle(q);
+    if (Math.abs(rq) > 1e-4) return false; // no line from the muzzles through it (it is under the barrel)
     // the facing nearest the result: solved again on it when it differs
     const nf = ((Math.round((a / TAU) * 16) % 16) + 16) % 16;
     if (nf === f) break;
     f = nf;
   }
   setHead(v, L, S, a, true, f);
-  return true;
+  return ahead(v, x, y, ax, ay, az) >= AHEAD;
 }
 
 /** Worst and mean angle between a drawn barrel and its shot's line, by look. */
@@ -149,6 +156,10 @@ export class Launch {
   par = false;
   /** Fired right after its tower changed target (measured apart as well). */
   sw = false;
+  /** An earlier tick's shot in the frame of a newer one at another aim (measured apart). */
+  multi = false;
+  /** How far it had flown when first seen (tiles). */
+  f0 = 0;
 }
 
 /** The QA switch: ?barrels=16 draws the barrels as before the fix (QA builds and the dev server only). */

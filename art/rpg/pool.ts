@@ -22,7 +22,7 @@
 // is good, files are renamed into place (records last), and the manifest is rewritten once at the end.
 import { existsSync, readFileSync, writeFileSync, readdirSync, appendFileSync, mkdirSync, statSync } from 'fs';
 import { join, resolve } from 'path';
-import { ROOT, STATE, lockOrExit, rendererChoice, describeChoice, defaultWorkers, machine, hms, mb, recover, rendererClass, ASSUMED_OLD, alive, type RendererInfo } from './bakelib';
+import { ROOT, STATE, REF_BENCH, lockOrExit, rendererChoice, describeChoice, defaultWorkers, machine, hms, mb, recover, rendererClass, ASSUMED_OLD, alive, type RendererInfo } from './bakelib';
 
 const args = process.argv.slice(2);
 const val = (n: string, d: string | null = null) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
@@ -41,10 +41,8 @@ const facingsOf = (weapon: string, spec: string) => FACINGS_FOR[`${weapon}/${spe
 
 /** Reference times (s) of one piece, one at a time, in software (SwiftShader) on the cloud container the art was
  *  baked in so far (4 cores): heads and hardware at 16 facings, portraits per layer. Scaled by facings and by the
- *  machine's speed measure (bake:check --bench, REF_BENCH below). */
+ *  machine's speed measure (bake:check --bench, REF_BENCH in bakelib.ts). */
 const EST = { base: 45, head: 135, hardware: 140, portraitHead: 55, portraitHw: 50 };
-/** Seconds of one board facing of gunner/plain (bake:check --bench) on that container, in software. */
-const REF_BENCH = 7.4;
 /** Speed-up of several workers measured on that container (4 cores, software): see the README, section 5. */
 const REF_PARALLEL: Record<number, number> = { 1: 1, 2: 1.9, 4: 3.0 };
 
@@ -214,13 +212,13 @@ const WORLD_BOSS = ['harvester', 'leviathan', 'aegis', 'hive', 'overlord', 'colo
 /** Bosses baked by next/bosses.js bakeBoss: their facing count is fixed in that file (8); frames can change. */
 const BOSS_FIXED_FACINGS = ['leviathan', 'aegis', 'hive', 'overlord', 'colossus'];
 function worldUnits() {
-  const out: { id: string; boss: boolean; facings: number; frames: number; seconds: number; bytes: number; atlas: number[]; ss: number }[] = [];
+  const out: { id: string; boss: boolean; facings: number; frames: number; seconds: number; bytes: number; atlas: number[]; ss: number; renderer: RendererInfo | null }[] = [];
   if (!existsSync(WORLD_CACHE)) return out;
   for (const f of readdirSync(WORLD_CACHE).sort()) {
     const m = f.match(/^(unit|boss)-(.+)\.json$/); if (!m) continue;
     const d = JSON.parse(readFileSync(join(WORLD_CACHE, f), 'utf8'));
     const size = (img: string | null) => { try { return img ? statSync(join(ROOT, 'public', img)).size : 0; } catch { return 0; } };
-    out.push({ id: m[2], boss: m[1] === 'boss', facings: d.facings, frames: d.frames, seconds: d.seconds ?? 60, bytes: size(d.image) + size(d.shadowImage), atlas: d.atlas ?? [0, 0], ss: d.ss });
+    out.push({ id: m[2], boss: m[1] === 'boss', facings: d.facings, frames: d.frames, seconds: d.seconds ?? 60, bytes: size(d.image) + size(d.shadowImage), atlas: d.atlas ?? [0, 0], ss: d.ss, renderer: d.renderer ?? null });
   }
   return out;
 }
@@ -386,21 +384,26 @@ async function main() {
   const I = info();
   const { jobs: boardJobs, kept } = plan(I, thisClass);
   const jobs: Job[] = [...boardJobs];
-  // enemies, only when an enemy option is given
-  if (val('--unit-facings') || val('--unit-frames')) {
+  // enemies: when an enemy option is given, or with --rebake-all (enemies made with another renderer); only those
+  // named by --kinds if given. Not with --out (an enemy bake publishes into the game at once). The boards are not
+  // included: bake them with art/rpg/world/bake.ts board-dark (and board) if wanted.
+  if ((val('--unit-facings') || val('--unit-frames') || REBAKE_ALL) && OUT === ROOT && !list('--weapons') && !list('--only')) {
     const only = list('--kinds');
     for (const u of worldUnits()) {
       if (only && !only.includes(u.id)) continue;
+      if (u.id === 'brood-egg') continue;
       const w = unitWant(u);
-      if (w.facings !== u.facings || w.frames !== u.frames) jobs.push({ id: `${u.boss ? 'boss' : 'unit'} ${u.id}`, kind: 'unit', unit: u.id, unitFacings: w.facings, unitFrames: w.frames, why: `${u.facings} x ${u.frames} -> ${w.facings} x ${w.frames} (facings x frames)`, est: unitCost(u, w.facings, w.frames).seconds });
+      const other = REBAKE_ALL && rendererClass(u.renderer) !== thisClass;
+      if (w.facings !== u.facings || w.frames !== u.frames || other) jobs.push({ id: `${u.boss ? 'boss' : 'unit'} ${u.id}`, kind: 'unit', unit: u.id, unitFacings: w.facings, unitFrames: w.frames, why: w.facings !== u.facings || w.frames !== u.frames ? `${u.facings} x ${u.frames} -> ${w.facings} x ${w.frames} (facings x frames)` : `renderer ${rendererClass(u.renderer)} -> ${thisClass}`, est: unitCost(u, w.facings, w.frames).seconds });
+      else kept.push({ key: 'enemy ' + u.id, renderer: rendererClass(u.renderer) });
     }
   }
   const M = measures();
   const sf = speedFactor();
   const est = jobs.reduce((s, j) => s + j.est, 0) * sf.f;
-  const par = parallel(WORKERS);
+  const par = parallel(Math.max(1, Math.min(WORKERS, jobs.length)));
   if (!args.includes('--options')) {
-    console.log(`\n${jobs.length} pieces to bake${jobs.length ? `, about ${hms(est / par)} with ${WORKERS} worker${WORKERS > 1 ? 's' : ''} (${hms(est)} one at a time)` : ': everything is up to date'}:`);
+    console.log(`\n${jobs.length} pieces to bake${jobs.length ? `, about ${hms(est / par)} with ${WORKERS} worker${WORKERS > 1 ? 's' : ''} (${hms(est)} one at a time):` : ': everything is up to date.'}`);
     const byKind = (k: Kind) => jobs.filter((j) => j.kind === k);
     for (const j of [...byKind('base'), ...byKind('head'), ...byKind('hardware'), ...byKind('portrait'), ...byKind('unit')]) {
       const label = j.kind === 'portrait' ? `portrait ${j.weapon}/${j.spec} (${[j.portraitHead ? 'head' : '', ...(j.portraitSecs ?? []).map((s) => '+' + s)].filter(Boolean).join(' ')})` : j.id + (j.facings && j.facings !== 16 ? ` at ${j.facings} facings` : '');

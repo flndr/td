@@ -90,12 +90,12 @@ Seven weapons (Gunner, Cannon, Missile Launcher, Railgun, Arc, Beam, Plasma), ea
 specialization heads (28 heads); each head can carry the hardware of any of the six other weapons as its secondary
 mastery (28 x 6 = 168 hardware sets).
 
-**Baked today** (`bun art/rpg/bake.ts manifest` prints it): 28 heads, 78 hardware sets, 85 portrait layers, 50.7 MB.
+**Baked today** (`bun art/rpg/bake.ts manifest` prints it; 14 December 2026): 28 heads, 136 hardware sets, 158 portrait layers, 83.4 MB.
 Plasma is complete: its 4 heads, the six other secondaries on each (24 sets), its hardware on the 24 other heads (24
 sets) and all their portrait layers (4 + 48), 25.8 MB, baked on 13 December 2026 in about 3.1 h (48 hardware sets at
-143 s on average). The six older weapons still lack 90 of their 120 hardware sets among themselves and most of those
-portrait layers: `bun art/rpg/queue.ts --dry-run` lists them (117 jobs, about 5.3 h); a missing set draws the tower
-without its hardware.
+143 s on average). The six older weapons still lacked many hardware sets among themselves; on 14 December 2026 `bun run bake:plan`
+listed 41 pieces (the Missile Launcher's and the Railgun's hardware and their portraits: about 1.8 h one at a
+time in the cloud, 37 min with its 4 workers); a missing set draws the tower without its hardware.
 
 Measured on the Gunner pilot (WebP as in section 1; colour and shadow atlases separate, shadows with lossy
 alpha 60 because they have no edges). Hardware numbers are the Arc's; other secondaries will be similar.
@@ -152,8 +152,10 @@ How the runner works (`art/rpg/pool.ts`, shared parts in `art/rpg/bakelib.ts`):
   with the owner's process id; `flock` and the old lock in a cloud scratch folder are gone). The runner holds it for
   its whole run, and the bakes it starts share it. A lock whose process is dead is taken over.
 - **Workers**: each piece is one `bake.ts` process with its own Chromium; by default one worker per two cores, at most
-  one per 2.5 GB of memory. Longest pieces first. Measured on the cloud container (4 cores, software): see the table
-  below this list.
+  one per 2 GB of memory (at most 8 with `--gpu`). Longest pieces first. Measured on the cloud container (4 cores,
+  software), the same five portrait pieces: 1 worker 253 s (about 54 s a piece), 2 workers 153 s (57 s a piece, so
+  1.9 times the pieces per hour), 4 workers 108 s (72 s a piece, 3.0 times). Five pieces leave the last worker alone
+  at the end; on a long run the throughput is what counts.
 - **Resumable**: a piece is written only when every frame is good, into a staging folder, then renamed into place,
   images first and its record (`.cache`) last; Ctrl-C and the runner's stop never cut a rename in half, and a journal
   makes the next run bake again a piece whose rename was cut by a crash. The plan reads the records, so a finished
@@ -169,6 +171,11 @@ How the runner works (`art/rpg/pool.ts`, shared parts in `art/rpg/bakelib.ts`):
   byte board.js's, proved on gunner/plain and gunner/plain+arc). No atlas may pass 4096 px a side: the plan shows the
   largest per option, the bake refuses a larger one.
 - **Logs**: `.bake/bake.log` (the runs), `.bake/logs/<run>/<piece>.log` (each bake's own output), `.bake/times.json`.
+- **Speed measure**: `bun run bake:check --bench [--gpu]` times four board facings of gunner/plain (6.6 s a facing on
+  the cloud container, `REF_BENCH`); the plan scales its reference times by it (`.bake/bench.json`).
+- **Enemies** (`art/rpg/world`): `--unit-facings x2|N`, `--unit-frames N`, `--kinds a,b`; see that folder's README.
+  More frames can show poses the model's render window was not sized for: the bake then stops with `touches the
+  window edge` (tried: splitling at 4 frames instead of 2) and the model's `size` must grow first.
 
 The single steps underneath (each takes the lock itself; while a runner or another bake runs, a step does not wait: it
 says so and stops):

@@ -8,7 +8,7 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync, statfsSync } from 'fs';
 import { join } from 'path';
 import { platform } from 'os';
-import { ROOT, STATE, machine, magickVersion, defaultWorkers, lockHolder, alive, rendererChoice, describeChoice, defaultAngle, rendererClass } from './bakelib';
+import { ROOT, STATE, REF_BENCH, machine, magickVersion, defaultWorkers, lockHolder, alive, rendererChoice, describeChoice, defaultAngle, rendererClass } from './bakelib';
 
 const args = process.argv.slice(2);
 const os = platform();
@@ -105,8 +105,8 @@ async function main() {
       const d = existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {};
       d[kind] = { secondsPerFacing: per, at: new Date().toISOString(), renderer: rl?.split('renderer ')[1] ?? '' };
       writeFileSync(f, JSON.stringify(d, null, 1));
-      console.log(`  ${per.toFixed(2)} s a facing in ${kind} (the cloud container where the art was baked so far: 7.4 s in software).`);
-      console.log(`  So one piece here takes about ${(per / 7.4).toFixed(2)} times as long as there. The plan uses this from now on.`);
+      console.log(`  ${per.toFixed(2)} s a facing in ${kind} (the cloud container where the art was baked so far: ${REF_BENCH} s in software).`);
+      console.log(`  So one piece here takes about ${(per / REF_BENCH).toFixed(2)} times as long as there. The plan uses this from now on.`);
     } else console.log('  The measure failed:\n' + out.split('\n').filter(Boolean).slice(-5).join('\n'));
   }
 

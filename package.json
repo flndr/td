@@ -31,7 +31,7 @@
     "build:pixispike": "vite build --config vite.pixispike.config.ts",
     "bake:check": "bun art/rpg/check.ts",
     "bake:plan": "bun art/rpg/pool.ts --plan",
-    "bake:trial": "bun art/rpg/pool.ts --out .bake/trial --weapons gunner --specs plain --secondaries none",
+    "bake:trial": "bun art/rpg/pool.ts --out .bake/trial --weapons gunner --specs plain --secondaries none --rebake-all",
     "bake:compare": "bun art/rpg/compare.ts",
     "bake": "bun art/rpg/pool.ts"
   },

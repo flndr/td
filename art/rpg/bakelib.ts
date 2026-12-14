@@ -122,7 +122,7 @@ export function magickVersion(): { im: string; webp: string | null } | null {
   const m = magick(); if (!m) return null;
   const v = Bun.spawnSync([...m, '-version']).stdout.toString().split('\n')[0].replace(/^Version:\s*/, '');
   const f = Bun.spawnSync([...m, '-list', 'format']).stdout.toString().split('\n').find((l) => /^\s*WEBP/.test(l));
-  return { im: v, webp: f ? (f.match(/libwebp[^)\]]*/)?.[0] ?? 'yes') : null };
+  return { im: v, webp: f ? (f.match(/libwebp[^)]*/)?.[0] ?? 'yes') : null };
 }
 /** WebP settings of every shipped image: colour quality 95, lossless alpha (shadows: alpha quality 60). */
 export const WEBP = { quality: 95, alphaQuality: 100, method: 6 };
@@ -196,13 +196,17 @@ export function machine() {
   const c = cpus();
   return { os: `${platform()} ${process.arch}`, cores: c.length, cpu: c[0]?.model?.trim() ?? '?', memGB: totalmem() / 2 ** 30, freeGB: freemem() / 2 ** 30 };
 }
-/** Workers for this machine: one per two cores (software rendering itself uses several threads; a graphics chip
- *  is shared by all), at most one per 2.5 GB of memory, at least 1. */
+/** Workers for this machine: one per core (a software bake keeps about one core busy: on 4 cores, 2 workers gave
+ *  1.9 and 4 workers 3.0 times the pieces of one), at most one per 2 GB of memory (a worker's Chromium peaks near
+ *  1.5 GB), at most 8 with the graphics chip (shared by all; the rest of each step is JavaScript on a core), at least 1. */
 export function defaultWorkers(gpu: boolean) {
   const m = machine();
-  const byCpu = Math.max(1, Math.floor(m.cores / 2));
-  const byMem = Math.max(1, Math.floor(m.memGB / 2.5));
-  return Math.max(1, Math.min(byCpu, byMem, gpu ? 6 : 32));
+  const byMem = Math.max(1, Math.floor(m.memGB / 2));
+  return Math.max(1, Math.min(m.cores, byMem, gpu ? 8 : 64));
 }
 export const hms = (s: number) => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return h ? `${h} h ${String(m).padStart(2, '0')} min` : m ? `${m} min ${String(x).padStart(2, '0')} s` : `${x} s`; };
 export const mb = (b: number) => (b / 1048576).toFixed(1) + ' MB';
+/** Seconds of one board facing of gunner/plain (bake:check --bench) on the cloud container where the art was baked
+ *  so far (4 cores, software, measured idle on 14 December 2026). The plan scales its reference times by a machine's
+ *  own measure against this. */
+export const REF_BENCH = 6.6;

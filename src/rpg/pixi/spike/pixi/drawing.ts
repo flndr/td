@@ -112,7 +112,7 @@ export class PixiDrawing {
 
   async init(): Promise<void> {
     const r = new WebGLRenderer();
-    await r.init({ canvas: this.canvas, width: 4, height: 4, resolution: 1, antialias: false, background: '#060B16', autoDensity: false, preference: 'webgl', powerPreference: 'high-performance', preserveDrawingBuffer: true } as never);
+    await r.init({ canvas: this.canvas, width: 4, height: 4, resolution: 1, antialias: false, background: '#060B16', autoDensity: false, preference: 'webgl', powerPreference: 'high-performance' } as never);
     this.renderer = r;
     const gl = r.gl as WebGL2RenderingContext;
     // count draw calls

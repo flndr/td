@@ -165,7 +165,7 @@ export class Spike {
     ];
     const runs = this.runs.value;
     if (runs.length) {
-      out.push('', 'Measured runs (each from the same start, 1/60 s of fight a frame):');
+      out.push('', `Measured runs (each from the same start, the same ${Math.round(5 * 60)} frames of fight at 1/60 s a frame; enemies: mean drawn):`);
       out.push('drawing | ratio | enemies | frames a second | frame p50/p95/slowest ms | JS fight ms | JS drawing ms (p95) | sprites | calls');
       for (const r of runs) {
         const x = r.stats;
@@ -189,6 +189,7 @@ export class Spike {
       if (d > 2 && which === 'all') plan.push({ label: `Pixi at ${d}x, effects as today`, s: { drawing: 'pixi', sharp: d as Sharp, richer: false, mult } });
     }
     const rows: RunRow[] = [];
+    let aliveMean = 0;
     this.runs.value = [];
     try {
       for (let i = 0; i < plan.length; i++) {
@@ -207,13 +208,16 @@ export class Spike {
         this.fixedDt = true;
         this.recording = [];
         this.set({ paused: false });
-        const until = performance.now() + secs * 1000;
-        while (performance.now() < until) await frame();
+        // the same number of frames for every drawing: each draws exactly the same states of the fight
+        const n = Math.round(secs * 60), cap = performance.now() + 90000;
+        let alive = 0;
+        for (let k = 0; k < n && performance.now() < cap; k++) { await frame(); alive += this.fightView().enemies.reduce((m, e) => m + (e.alive ? 1 : 0), 0); }
+        aliveMean = alive / n;
         const recs = this.recording;
         this.recording = null;
         this.fixedDt = false;
         this.set({ paused: true });
-        rows.push({ label: p.label, drawing: p.s.drawing!, richer: !!p.s.richer, ratio: this.ratioOf(this.settings.value), mult: p.s.mult ?? 1, enemies: this.fightView().enemies.reduce((n, e) => n + (e.alive ? 1 : 0), 0), stats: summarise(recs.slice(1)) });
+        rows.push({ label: p.label, drawing: p.s.drawing!, richer: !!p.s.richer, ratio: this.ratioOf(this.settings.value), mult: p.s.mult ?? 1, enemies: Math.round(aliveMean), stats: summarise(recs.slice(1)) });
         this.runs.value = rows.slice();
       }
     } finally {

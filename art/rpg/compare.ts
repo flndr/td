@@ -80,19 +80,23 @@ function main() {
     const rf = join(ROOT, 'art/rpg/.cache', f);
     if (!existsSync(rf)) { console.log(`${f}: not in the repository, nothing to compare`); continue; }
     const r = JSON.parse(readFileSync(rf, 'utf8'));
-    const ren = (Array.isArray(t) ? t[0]?.renderer : (t.entry ?? t).renderer);
-    if (Array.isArray(t)) {
-      // portrait layers: one fixed canvas each, compared pixel for pixel
-      for (const e of t) {
-        const re = r.find((x: any) => x.key === e.key); if (!re) continue;
+    const ren = Array.isArray(t) ? t.find((e: any) => e.renderer)?.renderer : (t.entry ?? t).renderer;
+    if (Array.isArray(t) || f === 'portrait-base.json') {
+      // portraits: one fixed canvas each, compared pixel for pixel
+      for (const e of Array.isArray(t) ? t : [t]) {
+        const re = Array.isArray(r) ? r.find((x: any) => x.key === e.key) : r; if (!re) continue;
         const a = join(ROOT, 'public', re.image), b = join(TRIAL, 'public', e.image);
+        if (!existsSync(a) || !existsSync(b)) continue;
         compared++;
         if (readFileSync(a).equals(readFileSync(b))) { console.log(`portrait ${e.key}: IDENTICAL (byte for byte)`); continue; }
         const A = decode(a), B = decode(b), s = newStat();
+        if (A.w !== B.w || A.h !== B.h) { console.log(`portrait ${e.key}: sizes differ (${A.w} x ${A.h} against ${B.w} x ${B.h})`); continue; }
         for (let i = 0; i < A.w * A.h * 4; i += 4) add(s, A.px, i, B.px, i);
         note(s);
-        console.log(`portrait ${e.key}: ${s.max === 0 && s.amax === 0 ? 'IDENTICAL pixels (the files differ only in encoding)' : `${verdict(s)}: ${fmt(s)}`}\n  picture: ${sideBySide('portrait-' + e.key, A, B)}`);
+        const same = s.max === 0 && s.amax === 0;
+        console.log(`portrait ${e.key}: ${same ? 'IDENTICAL pixels (the files differ only in encoding)' : `${verdict(s)}: ${fmt(s)}\n  picture: ${sideBySide('portrait-' + e.key, A, B)}`}`);
       }
+      if (ren) console.log(`  (the trial was rendered with: ${ren.kind}: ${ren.gl})`);
       continue;
     }
     const te = t.entry ?? t, re = r.entry ?? r;

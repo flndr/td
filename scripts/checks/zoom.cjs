@@ -30,7 +30,17 @@ L.run(C, async () => {
     for (let i = 1; i <= steps; i++) { await T('touchMove', pts(d0 + (d1 - d0) * i / steps)); await P.wait(20); }
     await T('touchEnd', []); await P.wait(150);
   }
-  const tapQuick = async (x, y) => { await T('touchStart', [{ x, y, id: 1 }]); await P.wait(15); await T('touchEnd', []); await P.wait(25); };
+  // A double tap by a real finger: the four touches carry their own times (down, up after 30 ms, down again 70 ms
+  // later, up after 30 ms). The game judges a double tap by the touches' time stamps (board.tsx, `tap`), so the
+  // check must not let the stamps wait on its own slow frames: without given times the browser stamps a touch when
+  // it gets round to it, and in software drawing at 1.6x two quick taps drift to 260-310 ms apart (the limit is
+  // 350 ms), which made this step fail by chance.
+  const doubleTap = async (x, y) => {
+    const t0 = Date.now() / 1000, at = (type, pts, dt) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts, timestamp: t0 + dt });
+    await at('touchStart', [{ x, y, id: 1 }], 0); await at('touchEnd', [], 0.03);
+    await at('touchStart', [{ x, y, id: 1 }], 0.1); await at('touchEnd', [], 0.13);
+    await P.wait(25);
+  };
   const cardName = () => F(() => document.querySelector('.rg-tc')?.getAttribute('aria-label') || '');
 
   await L.start(P);
@@ -135,14 +145,14 @@ L.run(C, async () => {
   await P.wait(100);
   const g = await F(() => { const f = window.__game.fight(); for (let r = 3; r < f.rows - 2; r++) for (let c = 1; c < f.cols - 1; c++) if (f.buildable(c, r) && !f.towers.some((t) => Math.abs(t.c - c) <= 2 && Math.abs(t.r - r) <= 2)) return [c, r]; return [5, 6]; });
   const gp = await proj(g[0] + 0.5, g[1] + 0.5);
-  await tapQuick(gp.x, gp.y); await tapQuick(gp.x, gp.y);
+  await doubleTap(gp.x, gp.y);
   await P.wait(400);
   z = await zoom();
   C.expect(Math.abs(z - 1.6) < 0.05, `a double tap on empty ground zooms in: ${z.toFixed(2)}`);
   const gp2 = await proj(g[0] + 0.5, g[1] + 0.5);
   C.expect(Math.hypot(gp2.x - gp.x, gp2.y - gp.y) < 40, `the tapped spot stays under the finger (moved ${Math.round(Math.hypot(gp2.x - gp.x, gp2.y - gp.y))} px)`);
   await P.shot('1.6x');
-  await tapQuick(gp2.x, gp2.y); await tapQuick(gp2.x, gp2.y);
+  await doubleTap(gp2.x, gp2.y);
   await P.wait(400);
   z = await zoom();
   C.expect(z < 1.01, `a double tap again zooms out: ${z.toFixed(2)}`);

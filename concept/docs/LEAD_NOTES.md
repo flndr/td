@@ -989,3 +989,14 @@ richer layer makes its light strips and soft shadows the first time each of a to
 (`lightsOf`, `smallShadowOf` in `src/rpg/view/richpics.ts`), with pixel read-backs and new canvases each time, and
 that goes on all through a fight (3 to 40 read-backs a second for at least 45 seconds). A tune-up is in work
 (pictures made once per art from one processor-side copy, a bound per frame, the count shown on the test page).
+
+## 2026-12-15, 22:05 UTC: the richer build published
+
+On the owner's word ("you could publish now and then again when your fix is ready") `deploy/LIVE` names `03f5822`
+(deploy commit `900f3b7`, run 49658635452 green: build and deploy), the commit verified from the clean clone
+`snapR1`. On the live host afterwards: `version.txt` names the commit; the game under `rpg/` played by touch at
+390 x 590, 360 x 520 and 390 x 760 without errors; the landing page at three widths, the book, the Balance Lab
+with its report and the Plasma preview all clean. New on the live site against `8b55f20`: the richer effects
+behind the Effects setting (Richer, Standard, Reduced) and tower heads turned exactly onto their shot. The
+owner's word also covers one more publish: the picture-making fix (agent WARM), once it is integrated and
+verified from a clean clone.

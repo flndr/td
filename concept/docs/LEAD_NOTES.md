@@ -929,3 +929,50 @@ drawing can already do (`maxDpr`), so the two are measured apart.
   and "Reduced", the last two drawing exactly as before), together with tower heads turned exactly onto their
   target and straight shots from the muzzle. Two agents (AIM2D, RICH); not yet checked, not yet on the playable
   link. The commits after `8b55f20` hold this work in progress and are not publishable until verified again.
+
+## 2026-12-15: richer effects and aimed barrels in the game's 2D drawing
+
+The owner's word after the phone test: "Richer was very cool. I want this". Built by two agents in `src/rpg/view/`
+(the game's own 2D canvas view, not PixiJS), integrated and checked by the lead.
+
+- **Barrels onto the shot** (`src/rpg/view/aim.ts`, `view.ts`, `events.ts`): the head is drawn as the nearest of
+  its 16 pictures turned by the rest of the angle in the ground plane (the matrix P R(d) P^-1 about the head's
+  pivot, P being the art's 50 degree foreshortening); the muzzles go through the same matrix; a shot fired this
+  frame snaps the head onto it; straight shots fly on the line from their own muzzle (the old blend over the first
+  1.1 tiles is gone); rails, bolts and beams are laid onto the barrel's line. The test handle measures it:
+  `window.__game.view().aim()` (worst and mean angle between the drawn barrel and its shot, with buckets for fan
+  side shots, enemies under the muzzle, and two shots in one frame at speed 3), and `.barrels('old'|'new')` or
+  `?qa&barrels=16` shows the old drawing. The lead's own run in the real game with the richer effects on: worst
+  0, mean 0 over 658 shots and 401 beam frames. Cost: none that can be measured. What cannot follow a barrel: the
+  side shots of a fan (by design), a beam at an enemy standing under the muzzle, and at speed 3 about 1.5% of
+  shots that leave in the same frame as a newer shot at another target.
+- **Richer effects** (`src/rpg/view/rich.ts`, `richpics.ts`, parts of `fx.ts`, hooks in `view.ts`): a breathing glow
+  on the towers' light strips taken from the art's own bright pixels, soft tower shadows, a contact shadow under
+  enemies, light on the ground under muzzles and blasts, tracers with a halo (one picture per shot), blasts with a
+  white flash, a shock ring and more sparks, hit flashes also in a crowd, dying enemies that fade through white
+  and leave motes. Setting: `Settings.effects` has three levels, stored as `rich`, `full`, `reduced`, shown as
+  "Richer" (the default, also for players who never touched the old switch), "Standard" and "Reduced" on the pause
+  card; "Standard" and "Reduced" draw as before (one paused frame compared pixel for pixel).
+- **Cost, honestly.** In this machine's software drawing the richer level costs 15% more canvas calls and about
+  145 more pictures drawn as light a frame in the late fight; frame time rises by about 45% on a mixed board and
+  doubles on a board full of firing towers (20 towers at level 40: 21 ms to 40 ms at 1x, 39 to 79 at 1.6x). A
+  phone's graphics chip pays far less for this kind of work, but only the phone can say: the phone test page now
+  opens on today's drawing with the richer effects and measures "Today at 3x, standard effects" against "Today at
+  3x, richer (the game's new default)", as fought and with three times the enemies. No hitch when zooming in the
+  game (the long frame on the test page comes from its switch of sharpness, which the game does not do).
+- **A check made honest.** `scripts/checks/zoom.cjs` failed its second double tap by chance: the game judges a
+  double tap by the touches' time stamps, and the harness stamped a touch only when the busy page got round to
+  it (260 ms apart on the published build already, over the 350 ms limit with slower frames). The check's double
+  tap now carries its own times, as a finger's touches do.
+- **A trap for the playable link, and a fault found there.** That artifact holds at most 512 files, so its build
+  uses the picture list of `0de62db`. One picture (`missile/plain+arc`, with its shadow) was baked again after
+  that commit with other frames. The playable link had been serving the newer two files with the older list
+  since the trial files were taken away (a Missile Launcher with an Arc second weapon in its plain form was cut
+  wrongly there); the older two files (kept in the staged build `p4`) are published again with this build.
+  Before a publish to that artifact, compare every file's content with `list_files`, not only the build folders.
+- **Verified and published (00:33 UTC).** Clean clone `snapR1` at `03f5822`: typecheck, 2,604 tests, the site
+  assembled, the reference outputs identical, regression 77 of 77 (3,141 checks), stress 11 of 11, 21 browser
+  checks at three sizes, the site's pages: all green. The playable link is version `1797294782-e17e` (the exact
+  build smoke-tested first); the phone test page is version `1797293825-65c4` (commit `30f21db`, which changes
+  only that page's labels and its opening state). The live site still serves `8b55f20` and does not have this:
+  a deploy needs the owner's word.

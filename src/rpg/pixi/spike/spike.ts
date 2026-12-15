@@ -12,7 +12,7 @@ export type Sharp = 'auto' | 1 | 2 | 3;
 
 export interface Settings { drawing: DrawingId; richer: boolean; turned: boolean; mult: 1 | 2 | 3; sharp: Sharp; zoom: 1 | 2; paused: boolean }
 
-export interface RunRow { label: string; drawing: DrawingId; richer: boolean; ratio: number; mult: number; enemies: number; stats: RunStats }
+export interface RunRow { label: string; drawing: DrawingId; richer: boolean; ratio: number; mult: number; enemies: number; stats: RunStats; pics?: string | null }
 
 const dpr = (): number => Math.max(1, Math.min(3, typeof devicePixelRatio === 'number' ? devicePixelRatio : 1));
 
@@ -145,8 +145,17 @@ export class Spike {
       `Pixel ratio: Today ${ta ? ta.dpr : '?'}x, Pixi ${this.pixi.ratio}x (device ${dpr()}x)`,
       `Enemies ${this.lf.alive}${s.mult > 1 ? ` (drawn ${drawn})` : ''}, wave ${fight.wave}`,
     ];
+    const rp = this.richPics();
+    if (rp) lines.push(rp);
     if (this.error) lines.push(`Error: ${this.error.split('\n')[0]}`);
     this.readout.value = lines;
+  }
+
+  /** Today's richer pictures since its view began: made, pixel reads, art pages copied from the graphics chip. */
+  richPics(): string | null {
+    const r = this.today.info()?.rich as { pictures?: number; reads?: number; copies?: number; glows?: number; made?: number; enemyShadows?: number; late?: number; makeMs?: number; worstFrameMs?: number; remade?: number } | null | undefined;
+    if (!r || r.pictures === undefined) return null;
+    return `Richer pictures made ${r.pictures + (r.made ?? 0) + (r.enemyShadows ?? 0)} (lights and soft shadows ${r.pictures}, tower glows ${r.made ?? 0}, enemy shadows ${r.enemyShadows ?? 0}), pixel reads ${r.reads}, art copied from the graphics chip ${r.copies} times, put off a frame ${r.late ?? 0}, making took ${r.makeMs ?? 0} ms in all and at most ${r.worstFrameMs ?? 0} ms in one frame, pages emptied ${r.remade ?? 0} times`;
   }
 
   /** The numbers to copy: the read-out, the device, the measured runs. */
@@ -174,6 +183,7 @@ export class Spike {
         const x = r.stats;
         out.push(`${r.label} | ${r.ratio}x | ${r.enemies} | ${x.fps.toFixed(1)} | ${ms(x.p50)}/${ms(x.p95)}/${ms(x.slowest)} | ${ms(x.fight)} | ${ms(x.draw)} (${ms(x.draw95)}) | ${Math.round(x.sprites)} | ${Math.round(x.calls)} | ${r.drawing === 'today' ? Math.round(x.adds) : '-'}`);
       }
+      for (const r of runs) if (r.pics) out.push(`${r.label}, at the end of its run: ${r.pics}`);
     }
     return out.join('\n');
   }
@@ -221,7 +231,7 @@ export class Spike {
         this.recording = null;
         this.fixedDt = false;
         this.set({ paused: true });
-        rows.push({ label: p.label, drawing: p.s.drawing!, richer: !!p.s.richer, ratio: this.ratioOf(this.settings.value), mult: p.s.mult ?? 1, enemies: Math.round(aliveMean), stats: summarise(recs.slice(1)) });
+        rows.push({ label: p.label, drawing: p.s.drawing!, richer: !!p.s.richer, ratio: this.ratioOf(this.settings.value), mult: p.s.mult ?? 1, enemies: Math.round(aliveMean), stats: summarise(recs.slice(1)), pics: p.s.drawing === 'today' && p.s.richer ? this.richPics() : null });
         this.runs.value = rows.slice();
       }
     } finally {

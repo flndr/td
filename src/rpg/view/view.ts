@@ -995,7 +995,14 @@ export class View implements Cam {
       const sel = this.selected === t.id ? 1 : 0;
       v.lift += (sel - v.lift) * Math.min(1, dt * 14);
     }
-    for (const [id, v] of this.tvs) if (v.seen !== this.frame) { this.tvs.delete(id); this.tvPool.push(v); this.towerLog.delete(id); }
+    for (const [id, v] of this.tvs) if (v.seen !== this.frame) { this.tvs.delete(id); v.look = null; this.tvPool.push(v); this.towerLog.delete(id); }
+    // the looks no tower draws any more go, with their sheets (kept per size: a growing tower leaves one behind at
+    // each size it outgrows)
+    if (this.frame % 120 === 60) {
+      const used = new Set<TowerLook>();
+      for (const v of this.tvs.values()) if (v.look) used.add(v.look);
+      this.towerArt.prune(used);
+    }
 
     // events
     this.impacts = 0;
@@ -1073,6 +1080,8 @@ export class View implements Cam {
     g.setTransform(1, 0, 0, 1, 0, 0);
     this.drawWarn(g); this.pMark(19);
     this.el.end(performance.now() - tStart);
+    // the richer pictures not needed yet, made ahead under a small time budget (after the frame's own drawing)
+    if (this.rich) this.richer.end();
   }
 
   private pT = 0;
@@ -1483,8 +1492,8 @@ export class View implements Cam {
       const v = this.tvs.get(t.id);
       if (!v || !v.look) continue;
       const sh = v.look.shadows[v.f];
-      if (this.rich && sh) this.richer.towerShadow(g, sh, this.ox + t.x * S, this.oy + t.y * S, v);
-      else this.shadowTurned(g, sh, this.ox + t.x * S, this.oy + t.y * S, v);
+      // (the soft shadow not made yet, its first frame or two: the plain one)
+      if (!(this.rich && sh && this.richer.towerShadow(g, sh, this.ox + t.x * S, this.oy + t.y * S, v))) this.shadowTurned(g, sh, this.ox + t.x * S, this.oy + t.y * S, v);
     }
     if (this.low && this.crowd > 60) return; // low quality in a crowd: towers keep their shadows, enemies go without
     for (const e of this.fight.enemies) {

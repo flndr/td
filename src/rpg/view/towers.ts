@@ -25,26 +25,45 @@ export interface TowerLook {
 /** Resolves art for (weapon, spec, secondary) with the fallbacks: the head without hardware, the plain head,
  *  then the stand-in. Builds reduced sheets when the images are in. */
 export class TowerArt {
-  private looks = new Map<string, { look: TowerLook | null; art: TowerBoardArt | null; S: number }>();
+  private looks = new Map<string, { look: TowerLook | null; art: TowerBoardArt | null; S: number; asked: boolean }>();
   private stand = new Map<string, TowerLook>();
+  /** The base, the same art under every tower: one reduced picture per size, shared by all their looks. */
+  private bases = new Map<string, PF>();
   constructor(private images: Images) {}
 
-  reset(): void { this.looks.clear(); this.stand.clear(); }
+  reset(): void { this.looks.clear(); this.stand.clear(); this.bases.clear(); }
 
   get(weapon: WeaponId, spec: string | null, secondary: WeaponId | null, S: number): TowerLook {
-    const key = weapon + '/' + (spec ?? 'plain') + '+' + (secondary ?? '');
+    // per size as well: towers of one build at different levels (drawn at different sizes) keep their own pictures,
+    // instead of one making its sheets again each time the other's size is asked for
+    const key = weapon + '/' + (spec ?? 'plain') + '+' + (secondary ?? '') + '@' + S;
     let e = this.looks.get(key);
     if (!e || e.S !== S) {
       let art: TowerBoardArt | null = null;
       try {
         art = towerBoardArt(weapon, spec, secondary) ?? towerBoardArt(weapon, 'plain', secondary) ?? null;
       } catch { art = null; }
-      e = { look: null, art, S };
+      e = { look: null, art, S, asked: true };
       this.looks.set(key, e);
     }
+    e.asked = true;
     if (!e.look && e.art) e.look = this.build(e.art, S);
     return e.look ?? this.standIn(weapon, secondary, S);
   }
+
+  /** Forgets the looks that no tower draws (`used`) and that nothing asked for since the last call. The looks are
+   *  kept per size, and a tower leaves one behind at each size it outgrows (seven sizes from level 1 to 30) and at
+   *  each change of its build: their sheets (a head's, its hardware's and its shadows', each in 16 facings) would
+   *  pile up over a long game. A look asked for every frame without a tower (the placing ghost) stays. */
+  prune(used: ReadonlySet<TowerLook>): void {
+    for (const [k, e] of this.looks) {
+      if (e.look && !e.asked && !used.has(e.look)) this.looks.delete(k);
+      e.asked = false;
+    }
+  }
+
+  /** Looks kept now (the read-out). */
+  get kept(): number { return this.looks.size; }
 
   private build(art: TowerBoardArt, S: number): TowerLook | null {
     const imgs = art.images.map((u) => this.images.get(u));
@@ -54,7 +73,9 @@ export class TowerArt {
     }
     const k = S / art.ppt;
     const get = (u: string) => this.images.get(u)!;
-    const base = new Sheet(get(art.base.image), [art.base.frame], k).frames[0];
+    const bk = art.base.image + '|' + art.base.frame.join(',') + '|' + k;
+    let base = this.bases.get(bk);
+    if (!base) { base = new Sheet(get(art.base.image), [art.base.frame], k).frames[0]; this.bases.set(bk, base); }
     const heads = new Sheet(get(art.head.image), art.head.frames, k).frames;
     const hw = art.hardware ? new Sheet(get(art.hardware.image), art.hardware.frames, k).frames : null;
     const shSrc = art.hardware ?? art.head;

@@ -17,7 +17,7 @@ import type { Head } from './aim';
 import type { PF } from './atlas';
 import { Fx, FX_GLOW, FX_IMPACT, FX_RING, Particles, P_EMBER, P_SPARK, type Cam } from './fx';
 import { styleOf, TINTS } from './palette';
-import { contactShadowOf, drawMapped, LIGHT_K, lightsOf, Pages, smallShadowOf, SOFT_K } from './richpics';
+import { contactShadowOf, drawMapped, LIGHT_K, Maker, Pages, SOFT_K } from './richpics';
 import type { Sprites } from './sprites';
 import type { TowerLook } from './towers';
 import type { WUnit, ArtRef } from './world';
@@ -90,21 +90,38 @@ function facing(dx: number, dy: number, n: number): number {
 export class RichLayer {
   private pages = new Pages(1024);
   private S = 0;
-  private lights = new WeakMap<PF, PF | null>();
-  private smalls = new WeakMap<PF, PF>();
+  /** The towers' light strips and small shadows, made art by art (./richpics.ts Maker). */
+  private mk: Maker;
   private contacts = new WeakMap<PF, Map<number, PF>>();
   private towers = new Map<number, TowerRich>();
+  private lastLook = new WeakMap<object, TowerLook>();
+  /** The looks whose arts were made known, while they are drawn. */
+  private looks = new Set<TowerLook>();
+  /** Looks that went since the pages were last emptied (their pictures are dead room in the pages), and how often
+   *  the pages were emptied for it. */
+  private gone = 0;
+  remade = 0;
+  /** The pages are emptied only from this many pages on, and only for at least this many looks gone. */
+  static REMAKE_PAGES = 6;
+  static GONE_MIN = 4;
   private free: Slot[] = [];
   private dying: Dying[] = [];
   private snaps = new Map<number, Snap>();
   private snapPool: Snap[] = [];
   private frame = 0;
-  /** Counters for the read-out: glow pictures made, pixels packed by kind. */
+  /** Counters for the read-out: glow pictures made, enemy shadows made, pixels packed by kind. */
   made = 0;
+  contactsMade = 0;
   private px: Record<string, number> = {};
   private note<T>(k: string, f: () => T): T { const p0 = this.pages.pixels; const r = f(); this.px[k] = (this.px[k] ?? 0) + this.pages.pixels - p0; return r; }
 
-  constructor(private readonly v: RichHost) {}
+  /** The light strips and small shadows live on pages of their own: the glow pictures are drawn from them into
+   *  `pages`, never from a page into itself (which makes the browser copy the whole page first). */
+  private mkPages = new Pages(1024);
+
+  constructor(private readonly v: RichHost) {
+    this.mk = new Maker(this.mkPages, 0, (k, n) => { this.px[k] = (this.px[k] ?? 0) + n; });
+  }
 
   /** Richer this frame: the setting asks for it and the graphics are not low. */
   get on(): boolean { return this.v.el.quality === 'rich' && !this.v.low; }
@@ -113,10 +130,12 @@ export class RichLayer {
   begin(): boolean {
     const v = this.v;
     this.frame++;
+    // the pictures are kept for the tile size: only a new tile size (the view's own pictures are all made anew
+    // then) drops them; zooming, pausing, a tower's card, a new wave or the setting switched off and on keep them
     if (v.S !== this.S) {
       this.S = v.S;
-      this.pages.clear();
-      this.lights = new WeakMap(); this.smalls = new WeakMap(); this.contacts = new WeakMap();
+      this.pages.clear(); this.mkPages.clear();
+      this.mk.clear(v.S); this.contacts = new WeakMap(); this.looks.clear(); this.lastLook = new WeakMap(); this.gone = 0;
       this.towers.clear(); this.free.length = 0;
       this.dying.length = 0;
       this.px = {};
@@ -132,6 +151,27 @@ export class RichLayer {
       if (this.snaps.size) { for (const sn of this.snaps.values()) this.snapPool.push(sn); this.snaps.clear(); }
       return false;
     }
+    // the looks no longer drawn (their tower grew, changed or went): not made ahead any more. Their pictures stay in
+    // the pages, which give no room back: once they are as many as the living looks' and fill several pages, the
+    // pages are emptied and the living looks' pictures made anew (a few a frame, as at the start of a fight; until
+    // then a tower keeps its glow picture while it stands still, and its shadow is the plain one)
+    if (this.frame % 60 === 30 && this.looks.size) {
+      const used = new Set<TowerLook>();
+      for (const tv of v.tvs.values()) if (tv.look) used.add(tv.look);
+      for (const L of this.looks) if (!used.has(L)) { this.mk.drop(L.heads, L.shadows); this.looks.delete(L); this.gone++; }
+      if (this.gone >= Math.max(RichLayer.GONE_MIN, this.looks.size) && this.mkPages.pages.length >= RichLayer.REMAKE_PAGES) {
+        this.mkPages.clear(); this.mk.clear(this.S);
+        this.looks.clear(); this.lastLook = new WeakMap(); this.gone = 0;
+        this.remade++;
+      }
+    }
+    // the towers' arts: every tower look seen starts the making of its pictures (a few a frame, ahead of need; not
+    // the stand-ins drawn while the art loads: theirs are made only once asked for)
+    for (const tv of v.tvs.values()) {
+      const L = tv.look;
+      if (L && L !== this.lastLook.get(tv)) { this.lastLook.set(tv, L); this.mk.look(L.heads, L.hw, L.base, L.shadows, !L.art); this.looks.add(L); }
+    }
+    this.mk.frameStart(this.frame);
     // the living enemies as drawn this frame, for the kills of the next tick (theirs are kept a frame longer)
     const fr = this.frame;
     for (const e of v.fight.enemies) {
@@ -143,6 +183,9 @@ export class RichLayer {
     if (fr % 30 === 0) for (const [id, sn] of this.snaps) if (fr - sn.seen > 2) { this.snaps.delete(id); this.snapPool.push(sn); }
     return true;
   }
+
+  /** Once a frame, after the drawing: pictures made ahead of need, under a small time budget. */
+  end(): void { this.mk.step(); }
 
   /* ------------------------------------------------------------------ events */
 
@@ -217,22 +260,19 @@ export class RichLayer {
   /** A tower's soft shadow (for its shadow picture `sh` now), at its ground anchor (gx, gy), turned with its head as
    *  the view turns the shadow: the shadow kept at a fifth of its size and stretched back as it is drawn (one draw,
    *  as the test page does; no full-size copy is kept). */
-  towerShadow(g: CanvasRenderingContext2D, sh: PF, gx: number, gy: number, h: Head): void {
-    let small = this.smalls.get(sh);
-    if (!small) { const m = this.note('soft shadows', () => smallShadowOf(this.pages, sh)); this.smalls.set(sh, m); small = m; }
+  towerShadow(g: CanvasRenderingContext2D, sh: PF, gx: number, gy: number, h: Head): boolean {
+    const small = this.mk.shadowOf(sh);
+    // not made yet (its first frame or two): false, the view draws its plain shadow this frame
+    if (!small) return false;
     if (this.baseF !== this.frame) { this.base = g.getTransform(); this.baseF = this.frame; }
     const K = SOFT_K, X = Math.round(gx), Y = Math.round(gy);
     const a = h.turned ? h.m0 * K : K, b = h.turned ? h.m1 * K : 0, c = h.turned ? h.m2 * K : 0, d = h.turned ? h.m3 * K : K;
     drawMapped(g, this.base!, small, a, b, c, d, X - (a * small.ax + c * small.ay), Y - (b * small.ax + d * small.ay));
+    return true;
   }
   private base: DOMMatrix | null = null;
   private baseF = -1;
 
-  private lightOf(p: PF, hw: PF | null): PF | null {
-    let l = this.lights.get(p);
-    if (l === undefined) { const m = lightsOf(p, hw, this.S); this.lights.set(p, m); l = m; }
-    return l;
-  }
 
   /** A tower's light strips, added over it (after its head): the base's at the anchor (gx, gy), the head's (with its
    *  hardware) at the head's place (hx, hy) through the head's own turn (./aim.ts Head: the exact matrix about the
@@ -246,16 +286,21 @@ export class RichLayer {
     const turn = h.turned ? h.turn : 0;
     const moving = r.lastHead !== head || r.lastTurn !== turn || r.lastHp !== h.hp;
     r.lastHead = head; r.lastTurn = turn; r.lastHp = h.hp;
-    const hl = this.lightOf(head, L.hw ? L.hw[h.f] ?? null : null);
-    const bl = L.base ? this.lightOf(L.base, null) : null;
-    if (!hl && !bl) return;
+    const hl = this.mk.lightOf(head, L.hw ? L.hw[h.f] ?? null : null);
+    const bl = L.base ? this.mk.lightOf(L.base, null) : null;
+    const still = !moving && Math.abs(hx - gx) < 0.5 && Math.abs(hy - gy) < 0.5;
+    const fits = r.done && r.head === head && r.base === L.base && r.turn === turn && r.hp === h.hp;
+    if (hl === undefined || bl === undefined) {
+      // a light not made yet (its first frame or two, or the pages being made anew): the tower's own glow picture
+      // if it stands as that was made, else no glow this frame
+      if (!(still && fits && r.glowPf)) return;
+    } else if (!hl && !bl) return;
     const a = Math.min(1, 0.75 * breath(this.v.now) + 0.25 * t.recoil);
     const X = Math.round(gx), Y = Math.round(gy);
     // charged, not dimmed: a tower's light stays steady whatever burns near it
     this.v.glowCap(X, Y - this.S * 0.3, a * 0.6);
     g.globalCompositeOperation = 'lighter';
-    const still = !moving && Math.abs(hx - gx) < 0.5 && Math.abs(hy - gy) < 0.5;
-    if (still && (!r.done || r.head !== head || r.base !== L.base || r.turn !== turn || r.hp !== h.hp)) this.makeGlow(r, L, h, head, turn);
+    if (still && !fits) this.makeGlow(r, L, h, head, turn);
     const p = r.glowPf;
     if (still && p) {
       g.globalAlpha = a;
@@ -283,8 +328,9 @@ export class RichLayer {
    *  exact matrix) about its pivot, in the tower's slot (with a little room, so it is seldom taken again). */
   private makeGlow(r: TowerRich, L: TowerLook, h: Head, head: PF, turn: number): void {
     r.done = true; r.head = head; r.base = L.base; r.turn = turn; r.hp = h.hp;
-    const hl = this.lightOf(head, L.hw ? L.hw[h.f] ?? null : null);
-    const bl = L.base ? this.lightOf(L.base, null) : null;
+    // (both made: towerGlow asked for them first)
+    const hl = this.mk.lightOf(head, L.hw ? L.hw[h.f] ?? null : null) ?? null;
+    const bl = L.base ? this.mk.lightOf(L.base, null) ?? null : null;
     if (!hl && !bl) { r.glowPf = null; return; }
     const q = turn !== 0;
     // the turn as the view draws it (./aim.ts): x' = m x + (pivot - m pivot), pivot (0, -hp)
@@ -328,7 +374,7 @@ export class RichLayer {
     let m = this.contacts.get(sh);
     if (!m) { m = new Map(); this.contacts.set(sh, m); }
     let p = m.get(R);
-    if (!p) { p = this.note('enemy shadows', () => contactShadowOf(this.pages, sh, this.v.sp!.blob, R, S * 0.02, S * 0.02)); m.set(R, p); }
+    if (!p) { p = this.note('enemy shadows', () => contactShadowOf(this.pages, sh, this.v.sp!.blob, R, S * 0.02, S * 0.02)); m.set(R, p); this.contactsMade++; }
     return p;
   }
 
@@ -356,8 +402,17 @@ export class RichLayer {
     g.globalAlpha = 1;
   }
 
-  /** Read-out: pictures made, pixels packed, enemies fading now. */
-  info(): { glows: number; made: number; packedPx: number; byKind: Record<string, number>; pages: number; dying: number } {
-    return { glows: this.towers.size, made: this.made, packedPx: this.pages.pixels, byKind: { ...this.px }, pages: this.pages.pages.length, dying: this.dying.length };
+  /** Read-out: pictures made, pixels packed, enemies fading now; and since the layer began, the pictures made from
+   *  the art (light strips, small shadows), the pixel reads, the art pages copied from the graphics chip, the
+   *  scratch canvases made, the pictures made at once, ahead and left for a later frame, the arts still waiting. */
+  info(): { glows: number; made: number; packedPx: number; byKind: Record<string, number>; pages: number; dying: number; pictures: number; reads: number; copies: number; scratch: number; enemyShadows: number; atOnce: number; ahead: number; late: number; waiting: number; makeMs: number; msBy: string; started: { arts: number; px: number }; worstFrameMs: number; busyFrames: number; doneAtFrame: number; frame: number; looks: number; gone: number; remade: number } {
+    const n = this.mk.n;
+    return {
+      glows: this.towers.size, made: this.made, packedPx: this.pages.pixels + this.mkPages.pixels, byKind: { ...this.px }, pages: this.pages.pages.length + this.mkPages.pages.length, dying: this.dying.length,
+      pictures: n.made, reads: n.reads, copies: n.copies, scratch: n.canvases, enemyShadows: this.contactsMade, atOnce: n.now, ahead: n.ahead, late: n.late, waiting: this.mk.waiting,
+      makeMs: Math.round(n.msReady + n.msMake + n.msCut), msBy: `${Math.round(n.msReady)}/${Math.round(n.msMake)}/${Math.round(n.msCut)}`, started: this.mk.started,
+      worstFrameMs: Math.round(n.worstMs * 10) / 10, busyFrames: n.busyFrames, doneAtFrame: n.doneAt, frame: this.frame,
+      looks: this.looks.size, gone: this.gone, remade: this.remade,
+    };
   }
 }

@@ -976,3 +976,16 @@ The owner's word after the phone test: "Richer was very cool. I want this". Buil
   build smoke-tested first); the phone test page is version `1797293825-65c4` (commit `30f21db`, which changes
   only that page's labels and its opening state). The live site still serves `8b55f20` and does not have this:
   a deploy needs the owner's word.
+
+## 2026-12-15, 00:50 UTC: the owner's phone with the richer effects
+
+The owner's measured runs (iPhone, iOS 18.7, 375 x 812 at 3, 300 frames each): today's drawing at 3 device pixels
+with **standard** effects 60.0 frames a second (frame p50/p95/slowest 17/17/23 ms; the view's JavaScript 1.0 ms,
+95th percentile 2.0) and 60.0 with three times the enemies (17/17/21; 1.2 ms); with the **richer** effects 60.0
+(17/17/30; 2.1 ms, 95th percentile 11) and 60.0 with three times the enemies (17/17/31; 2.5 ms, 95th percentile
+12). Barrel off its shot: mean 0, most 0 over 13,318 shots. So the richer level holds the screen's rate on that
+phone. The one mark against it: about one frame in twenty is heavy. Cause found by counting on the test page: the
+richer layer makes its light strips and soft shadows the first time each of a tower's 16 facings is seen
+(`lightsOf`, `smallShadowOf` in `src/rpg/view/richpics.ts`), with pixel read-backs and new canvases each time, and
+that goes on all through a fight (3 to 40 read-backs a second for at least 45 seconds). A tune-up is in work
+(pictures made once per art from one processor-side copy, a bound per frame, the count shown on the test page).

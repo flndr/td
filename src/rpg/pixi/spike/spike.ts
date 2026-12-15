@@ -17,7 +17,7 @@ export interface RunRow { label: string; drawing: DrawingId; richer: boolean; ra
 const dpr = (): number => Math.max(1, Math.min(3, typeof devicePixelRatio === 'number' ? devicePixelRatio : 1));
 
 export class Spike {
-  readonly settings = signal<Settings>({ drawing: 'pixi', richer: false, turned: false, mult: 1, sharp: 'auto', zoom: 1, paused: false });
+  readonly settings = signal<Settings>({ drawing: 'today', richer: true, turned: false, mult: 1, sharp: 'auto', zoom: 1, paused: false });
   readonly readout = signal<string[]>(['Setting up the fight…']);
   readonly status = signal<string>('');
   readonly runs = signal<RunRow[]>([]);
@@ -185,8 +185,8 @@ export class Spike {
     const d = dpr();
     const plan: { label: string; s: Partial<Settings> }[] = [];
     for (const mult of which === 'quick' ? [1] as const : [1, 3] as const) {
-      plan.push({ label: `Today at ${d}x (as the game draws now)`, s: { drawing: 'today', sharp: d as Sharp, richer: false, mult } });
-      plan.push({ label: `Today at ${d}x, richer`, s: { drawing: 'today', sharp: d as Sharp, richer: true, mult } });
+      plan.push({ label: `Today at ${d}x, standard effects`, s: { drawing: 'today', sharp: d as Sharp, richer: false, mult } });
+      plan.push({ label: `Today at ${d}x, richer (the game's new default)`, s: { drawing: 'today', sharp: d as Sharp, richer: true, mult } });
       if (d > 2) plan.push({ label: 'Today at 2x', s: { drawing: 'today', sharp: 2, richer: false, mult } });
       plan.push({ label: 'Pixi at 2x, effects as today', s: { drawing: 'pixi', sharp: 2, richer: false, mult } });
       plan.push({ label: 'Pixi at 2x, richer effects', s: { drawing: 'pixi', sharp: 2, richer: true, mult } });

@@ -73,7 +73,7 @@ function App(): JSX.Element {
           <p class="sp-hint">Effects change both drawings: Today then draws the game's own "Richer" setting. Barrels change the Pixi drawing only.</p>
           <Seg label="Enemies" value={st.mult} options={[[1, 'As fought'], [2, 'Twice'], [3, 'Three times']]} on={(v) => set({ mult: v })} disabled={!!busy} />
           <Seg label="Sharpness" value={st.sharp} options={[['auto', 'Auto'], [1, '1x'], [2, '2x'], [3, '3x']] as [Sharp, string][]} on={(v) => set({ sharp: v })} disabled={!!busy} />
-          <p class="sp-hint">Sharpness acts on both drawings. Auto is 2 device pixels a screen pixel for the whole board and the phone's own when zoomed in. Today at 3x is how the game draws now.</p>
+          <p class="sp-hint">Sharpness acts on both drawings. Auto is 2 device pixels a screen pixel for the whole board and the phone's own when zoomed in. Today at 3x with richer effects is how the game draws from now on.</p>
           <div class="sp-row">
             <button type="button" class="sp-btn sp-wide sp-gold" disabled={!!busy} onClick={() => { void s!.measure(5).then(() => force((n) => n + 1)); force((n) => n + 1); }}>Measure both drawings</button>
           </div>

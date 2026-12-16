@@ -1133,3 +1133,58 @@ again. A reload of the page on a phone is the phone closing it, as good as alway
   ("the view marks the tapped enemy", elements at 390 x 590): the enemy the check tapped stood in a clump and the
   game opened the card of its neighbour, which is right. `scripts/checks/elements.cjs` now taps an enemy with no
   other within 0.7 tile. The verification's own three runs of that check passed.
+
+## 2026-12-16, 14:20 UTC: the owner's phone on the memory fix; the making reworked again
+
+**The owner's numbers** (iPhone, iOS 18.7, Brave, 375 x 812 at 3; the test page of 13:01, four runs of 300
+frames; no reload this time):
+
+| run | enemies | frames a second | frame p50/p95/slowest ms | JS drawing ms (p95) | pictures held |
+|---|---|---|---|---|---|
+| Today at 3x, standard | 179 | 60.0 | 17/17/22 | 1.1 (2.0) | 262 MB |
+| Today at 3x, richer | 179 | 55.5 | 17/26/70 | 5.5 (22) | 297 MB |
+| Today at 3x, standard | 536 | 60.0 | 17/17/20 | 1.2 (2.0) | 280 MB |
+| Today at 3x, richer | 536 | 55.9 | 17/25/69 | 5.4 (24) | 298 MB |
+
+The richer runs' making: 1,063 pictures, 123 pixel reads, 82 art pages copied from the graphics chip, 1,265 to
+1,365 ms in all, 62 to 65 ms at most in one frame. Minutes into a fight (the page's "Now" block, at 2x): 60 frames
+a second, slowest frame 22 ms, JS drawing 0.8 ms; 170 MB held; the making there 450 ms in all, 62 ms at most.
+
+- **Reading.** The memory fix holds (no reload; 170 MB at 2x, under 300 MB at 3x). Standard is at the screen's
+  rate. Richer in the long run is better than before the picture-making fix (0.8 ms a frame against 2.1). But
+  the first five seconds of a fight with 24 towers, which is what a measured run is, fell from 60.0 to 55.5
+  frames a second: the picture-making fix gathered the making there, and on the phone each copy of an art page
+  from the graphics chip is a stall (the worst frame is 62 ms at 2x and at 3x alike: a cost of the crossing, not
+  of the pixels). Software drawing here could not show it. In the game the same stall would come when a tower is
+  placed, changes its form or grows a size.
+- **The rework** (commit `1dac440`, `src/rpg/view/richpics.ts` `Maker`):
+  - nothing is copied or read from a sheet page: a light art's facings are drawn from the loaded images onto a
+    processor side canvas, each image reduced once first by halving as `Sheet` does (`atlas`: a browser may
+    decode a large image again for every part drawn from it, so the facings are drawn from that copy);
+  - a shadow's small picture is made on the graphics chip from first to last (`shade`: the frame onto a canvas of
+    its own, then a fifth of it into the page): no read, so it is not cut to its content;
+  - all making happens in `Maker.step`, called from `RichLayer.begin`, before the board's drawing is sent, in
+    small pieces under `STEP_MS` 3; `lightOf` and `shadowOf` make nothing: what they did not find is made first
+    from the next frame's start (`advance`: the asked facing drawn, masked, cut; then the rest of that art's
+    facings drawn so its reduced images can go);
+  - each light picture is put together with its repeated edge on the processor side and uploaded in one draw;
+  - a stand-in (no images) gets no richer pictures.
+- **Here** (software Chrome, the test page at 3x, 45 s): 0 copies from the graphics chip, 188 reads (all
+  processor side), 769 pictures ready by frame 193 (frame 321 with the first fix); the making 1.2 s in all, of it
+  0.66 s for reducing and drawing the art (Chrome decodes the images at that point, a cost Safari is expected
+  not to have), worst frame 68 ms (such a decode). These times say little about the phone, as before.
+- **The pictures.** Standard: 0 of 1,583,190 pixels differ from the published frame (old packing). Richer:
+  81,205 differ, 753 by more than 3 levels of 255, 26 by more than 8, 14 at most: the lights come from the
+  images reduced on the processor side, the shadows are no longer cut. Enlarged three times at the worst spot: no
+  difference to the eye.
+- **Checks.** Typecheck; 2,612 tests (the maker's rewritten: no crossing from the graphics chip, nothing made in
+  the middle of a frame, the asked facing first, one piece a frame at least and the budget kept, canvases
+  reused, a stand-in without pictures, a look given up and made again); barrel off its shot 0 over 722 shots;
+  three runs in a row in the game (130 MB fighting, 9 MB on the title, no errors); the test page without errors.
+- **Published to the phone test page only** (version `1797430569-cd53`). The playable link and the live site keep
+  the first fix until the owner's phone says which is better: asked for one more "Measure the game's drawing".
+  The read-out now splits the making's time (the art drawn and read / the facings / cutting and packing) and
+  names the frames it took and the frame by which all was made.
+- **If the phone says no better:** the next step is to take the making off the main thread (a worker with its own
+  canvas), or to have the bake write the light pictures (the owner's machine): both remove the work from the
+  frame altogether.

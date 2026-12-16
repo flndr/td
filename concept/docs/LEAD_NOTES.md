@@ -1069,3 +1069,56 @@ owner's word.
   bar's names read. `deploy/LIVE` names `b986f78` (deploy commit `06af041`, run 49788380804 green). On the live
   host: `version.txt` names the commit, the seven names have one colour and no dot, the game played by touch at
   390 x 590 without errors. A further deploy needs a new word.
+
+## 2026-12-16, 13:05 UTC: the phone closed the test page; picture memory cut
+
+The owner: during "Measure both drawings" the whole browser sometimes reloads and the measuring must be started
+again. A reload of the page on a phone is the phone closing it, as good as always for memory.
+
+- **Measured** (`rich-lead/canvmem.cjs`: every canvas remembered weakly, summed before and after a forced
+  collection, 375 x 812 at 3): the published test page held about 300 MB of canvases on opening and peaked at 700
+  MB (collected) to 830 MB (not yet collected) during the twelve runs; the page before the picture-making fix did
+  the same. So it was at the edge all along, and "sometimes" is what that looks like.
+- **Why.** (1) Every measured run made a new view with a full set of pictures and left the old set to the
+  browser's collector, which Safari on a phone runs late. (2) Both drawings held their pictures at once. (3) One
+  view of that late fight (24 different towers at level 40, wave 92) held 580 MB at 3 device pixels
+  (`rich-lead/breakdown.cjs`): towers 358 MB, enemies 115, richer pages 47, effect sprites 29, the towers' own
+  small pictures 18. Of the towers' 358 MB about 130 were stand-in pictures (drawn for the frames a look's art
+  takes to load, then kept for good), and the sheets of reduced frames were about a third empty (rows as wide as
+  a page: 16 equal frames 11 to a row leave a short second row). (4) Each new view loaded the art again and drew
+  stand-ins for every tower meanwhile.
+- **The fix** (commit `bdeab04`), in the game's own drawing:
+  - a view remembers the canvases made while it is made, sized or drawn (`src/rpg/view/atlas.ts`: `Owned`,
+    weak references, `canvasOwner`; set by `createBoardView`'s `draw` and `resize` and the view's constructor) and
+    empties them in `destroy()`; caches shared between views make theirs outside (`Pages(size, shared)`: the tint
+    pictures);
+  - `Sheet` packs its cells in the rows that waste the least canvas (`bestLayout`) and empties its temporary
+    canvases at once (`freeCanvas`: the halving steps, the outline's silhouette, the sheet an outline replaces);
+  - `TowerArt.prune` drops the stand-ins too (every 20 frames while there are any) and empties what it drops;
+  - `Images.shared(base)`: one loader for the views that follow each other (listeners in place of the single
+    `onReady`; failed images asked again by the next view).
+  On the test page: only the drawing on the screen holds pictures (`PixiDrawing.dropArt`, the Today view
+  destroyed while Pixi shows), the read-out shows "Pictures held by this drawing: N MB", the gold button is
+  "Measure the game's drawing" (four runs: standard and richer, as fought and three times the enemies), and the
+  twelve runs with Pixi are a second button.
+- **After.** The same view of the late fight: about 330 MB (towers 158, enemies 64). The test page's four runs
+  peak at 309 MB. In the game (`rich-lead/rerun.cjs`: 14 towers at level 40, three runs in a row through the
+  title): 243 MB while fighting and still 243 MB on the title until collected on the live build; about 132 MB
+  while fighting and 9 MB on the title at once with the fix.
+- **The pictures.** With the old packing (`?pack=wide` on the test page, `packing.wide`) a paused Standard frame
+  is the published one exactly (0 of 1,583,190 pixels); Richer 78 pixels by one level (the noise of two runs).
+  The tight packing changes 1,965 pixels of the Standard frame (three of them by more than 3 levels of 255) and
+  83,704 of the Richer frame (1,458 by more than 3, 56 by more than 8, 15 at most): a scaled or turned picture
+  picks up a trace of its neighbours in the sheet, as it did before from other neighbours. Enlarged three times
+  at the worst spot, old beside new: no difference to the eye.
+- **Checks.** Typecheck; 2,610 tests; the test page opened and switched Today, Pixi, Today without errors; the
+  playable build smoke-tested; the 18 browser checks of the game (see the next entry for their result).
+- **Still large, left for the owner.** Tower shadows are the biggest single block (131 MB of sheets before
+  packing, each facing about 300 x 200 px at 3 device pixels): they could be kept at half size, but they have
+  drawn edges and Standard would soften a little. The whole board could be drawn at 2 device pixels and at the
+  phone's own only when zoomed in ("sharpness only needed when zooming in"): 44 per cent of the memory, and
+  softer at zoom 1 on a 3x phone. Effect sprites are 110 canvases of at least 256 x 256 (29 MB) for Chrome's
+  sake. None of these is done.
+- Published: the phone test page, version `1797426141-726f`; the playable link, version `1797426269-41a9`. The
+  live site still serves `b986f78`, with the old memory use: a deploy needs the owner's word and a verification
+  of its size.

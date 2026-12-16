@@ -161,9 +161,9 @@ export class Spike {
 
   /** Today's richer pictures since its view began: made, pixel reads, art pages copied from the graphics chip. */
   richPics(): string | null {
-    const r = this.today.info()?.rich as { pictures?: number; reads?: number; copies?: number; glows?: number; made?: number; enemyShadows?: number; late?: number; makeMs?: number; worstFrameMs?: number; remade?: number } | null | undefined;
+    const r = this.today.info()?.rich as { pictures?: number; reads?: number; copies?: number; glows?: number; made?: number; enemyShadows?: number; late?: number; makeMs?: number; msBy?: string; worstFrameMs?: number; busyFrames?: number; doneAtFrame?: number; remade?: number } | null | undefined;
     if (!r || r.pictures === undefined) return null;
-    return `Richer pictures made ${r.pictures + (r.made ?? 0) + (r.enemyShadows ?? 0)} (lights and soft shadows ${r.pictures}, tower glows ${r.made ?? 0}, enemy shadows ${r.enemyShadows ?? 0}), pixel reads ${r.reads}, art copied from the graphics chip ${r.copies} times, put off a frame ${r.late ?? 0}, making took ${r.makeMs ?? 0} ms in all and at most ${r.worstFrameMs ?? 0} ms in one frame, pages emptied ${r.remade ?? 0} times`;
+    return `Richer pictures made ${r.pictures + (r.made ?? 0) + (r.enemyShadows ?? 0)} (lights and soft shadows ${r.pictures}, tower glows ${r.made ?? 0}, enemy shadows ${r.enemyShadows ?? 0}), pixel reads ${r.reads}, read back from the graphics chip ${r.copies} times, asked for before it was ready ${r.late ?? 0} times, making took ${r.makeMs ?? 0} ms in all (${r.msBy ?? '?'} ms: drawing the art and reading it / the facings / cutting and packing) over ${r.busyFrames ?? 0} frames, at most ${r.worstFrameMs ?? 0} ms in one frame, all made by frame ${r.doneAtFrame ?? 0}, pages emptied ${r.remade ?? 0} times`;
   }
 
   /** The numbers to copy: the read-out, the device, the measured runs. */

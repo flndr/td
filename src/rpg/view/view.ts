@@ -1101,8 +1101,6 @@ export class View implements Cam {
     g.setTransform(1, 0, 0, 1, 0, 0);
     this.drawWarn(g); this.pMark(19);
     this.el.end(performance.now() - tStart);
-    // the richer pictures not needed yet, made ahead under a small time budget (after the frame's own drawing)
-    if (this.rich) this.richer.end();
   }
 
   private pT = 0;

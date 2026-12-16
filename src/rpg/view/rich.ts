@@ -169,9 +169,10 @@ export class RichLayer {
     // the stand-ins drawn while the art loads: theirs are made only once asked for)
     for (const tv of v.tvs.values()) {
       const L = tv.look;
-      if (L && L !== this.lastLook.get(tv)) { this.lastLook.set(tv, L); this.mk.look(L.heads, L.hw, L.base, L.shadows, !L.art); this.looks.add(L); }
+      if (L && L !== this.lastLook.get(tv)) { this.lastLook.set(tv, L); this.mk.look(L); this.looks.add(L); }
     }
-    this.mk.frameStart(this.frame);
+    // the making, all of it here: before the board's drawing is sent (never in the middle of a frame)
+    this.mk.step(this.frame);
     // the living enemies as drawn this frame, for the kills of the next tick (theirs are kept a frame longer)
     const fr = this.frame;
     for (const e of v.fight.enemies) {
@@ -183,9 +184,6 @@ export class RichLayer {
     if (fr % 30 === 0) for (const [id, sn] of this.snaps) if (fr - sn.seen > 2) { this.snaps.delete(id); this.snapPool.push(sn); }
     return true;
   }
-
-  /** Once a frame, after the drawing: pictures made ahead of need, under a small time budget. */
-  end(): void { this.mk.step(); }
 
   /* ------------------------------------------------------------------ events */
 
@@ -286,8 +284,8 @@ export class RichLayer {
     const turn = h.turned ? h.turn : 0;
     const moving = r.lastHead !== head || r.lastTurn !== turn || r.lastHp !== h.hp;
     r.lastHead = head; r.lastTurn = turn; r.lastHp = h.hp;
-    const hl = this.mk.lightOf(head, L.hw ? L.hw[h.f] ?? null : null);
-    const bl = L.base ? this.mk.lightOf(L.base, null) : null;
+    const hl = this.mk.lightOf(head);
+    const bl = L.base ? this.mk.lightOf(L.base) : null;
     const still = !moving && Math.abs(hx - gx) < 0.5 && Math.abs(hy - gy) < 0.5;
     const fits = r.done && r.head === head && r.base === L.base && r.turn === turn && r.hp === h.hp;
     if (hl === undefined || bl === undefined) {
@@ -329,8 +327,8 @@ export class RichLayer {
   private makeGlow(r: TowerRich, L: TowerLook, h: Head, head: PF, turn: number): void {
     r.done = true; r.head = head; r.base = L.base; r.turn = turn; r.hp = h.hp;
     // (both made: towerGlow asked for them first)
-    const hl = this.mk.lightOf(head, L.hw ? L.hw[h.f] ?? null : null) ?? null;
-    const bl = L.base ? this.mk.lightOf(L.base, null) ?? null : null;
+    const hl = this.mk.lightOf(head) ?? null;
+    const bl = L.base ? this.mk.lightOf(L.base) ?? null : null;
     if (!hl && !bl) { r.glowPf = null; return; }
     const q = turn !== 0;
     // the turn as the view draws it (./aim.ts): x' = m x + (pivot - m pivot), pivot (0, -hp)

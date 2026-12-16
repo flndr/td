@@ -3,7 +3,9 @@
 // the weapon's silhouette turning in 16 facings, orange and cyan lights, purple for a secondary).
 import { towerBoardArt, type TowerBoardArt } from '../art';
 import type { WeaponId } from '../contract';
+import type { Frame } from '../../art/manifest';
 import { freeCanvas, makeCanvas, Sheet, type Images, type PF } from './atlas';
+import type { FrameSrc, LookSrc } from './richpics';
 
 const TAU = Math.PI * 2;
 
@@ -20,6 +22,9 @@ export interface TowerLook {
   grounds: (readonly [number, number])[][];
   /** Height of the top above the anchor, device px, per facing. */
   tops: number[];
+  /** The images its sheets were reduced from, frame by frame (the richer pictures are made from them: ./richpics.ts
+   *  Maker). None for a stand-in. */
+  src?: LookSrc | null;
 }
 
 /** Resolves art for (weapon, spec, secondary) with the fallbacks: the head without hardware, the plain head,
@@ -104,8 +109,13 @@ export class TowerArt {
     const shSrc = art.hardware ?? art.head;
     const shadows = new Sheet(get(shSrc.shadowImage), shSrc.shadows, k * art.shadowScale).frames;
     const sc = (o: readonly (readonly [number, number])[]) => o.map(([x, y]) => [x * k, y * k] as const);
+    const from = (u: string, frames: readonly Frame[], kk: number): FrameSrc[] => frames.map((fr) => ({ img: get(u), fr, k: kk }));
+    const src: LookSrc = {
+      head: from(art.head.image, art.head.frames, k), hw: art.hardware ? from(art.hardware.image, art.hardware.frames, k) : null,
+      base: { img: get(art.base.image), fr: art.base.frame, k }, shadow: from(shSrc.shadowImage, shSrc.shadows, k * art.shadowScale),
+    };
     return {
-      art: true, base, heads, hw, shadows,
+      art: true, base, heads, hw, shadows, src,
       muzzles: art.head.muzzles.map(sc), grounds: art.head.grounds.map(sc),
       tops: art.head.tops.map((t) => t * k),
     };

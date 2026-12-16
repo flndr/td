@@ -5,6 +5,7 @@
 // instant lines). Everything is packed into a few large canvases (Chrome uploads a small canvas again on every draw).
 // The tint pictures do not depend on the tile size (they are stretched); the others are made per tile size and
 // dropped with it (Pages.clear).
+import type { Frame } from '../../art/manifest';
 import { makeCanvas, type PF } from './atlas';
 import { TINT_LIST, type Tint } from './palette';
 import type { Spr } from './sprites';
@@ -105,13 +106,19 @@ function packEdged(g: CanvasRenderingContext2D, src: HTMLCanvasElement, sx: numb
 
 /* ------------------------------------------------------------------ making the towers' pictures, art by art
  * The light strips of a head (with its hardware over it) or of a base, and the small soft shadows, are made from
- * the art's own pixels. The art lives on the graphics chip (a Sheet page); reading it back is slow on a phone.
- * So the pictures are made art by art, never facing by facing: an art (all 16 facings of a head with its
- * hardware, a base, all the facings of a shadow) is copied to the processor once, every facing is made from that
- * copy on a few reused scratch canvases, the results are read back from one canvas of the whole art at once and
- * packed into Pages, and the copies go. The facing the board needs now is made at once (a few such a frame at
- * most); the rest a few a frame under a small time budget, so later turns of the head find their picture ready.
- * The steps and their sizes are those of one facing made on its own, so the pictures are the same. */
+ * the art's own pixels, which needs them on the processor. A phone that is asked to read a picture back from its
+ * graphics chip stalls for tens of milliseconds (it finishes everything it was sent first), whatever the size of
+ * what is read; and a read in the middle of a frame, with the frame's drawing half sent, waits the longest.
+ * So nothing is read back from the graphics chip. A light art's facings (all 16 of a head with its hardware, or a
+ * base) are drawn from the loaded images themselves onto a processor side canvas, at the scale and place its sheet
+ * draws them (each image reduced once first, as a sheet reduces it). From there everything is processor side: the
+ * art is read once, every facing is masked and blurred on reused scratch canvases, the results are read from one
+ * canvas, and each picture goes to the graphics chip as one small upload into Pages. A shadow's small picture
+ * needs no pixels at all: its sheet's frame is reduced to a fifth on the graphics chip itself.
+ * And nothing is made in the middle of a frame. All making happens at the start of a frame, before the board's
+ * drawing is sent, in small pieces (one facing drawn, one masked, one cut) under a small time budget. A picture
+ * the board asks for and does not find goes first: a new tower has its glow and its soft shadow a few frames
+ * late. */
 
 /** What the making has cost since the layer began (the read-out). */
 export interface MakeCounts {
@@ -119,23 +126,32 @@ export interface MakeCounts {
   made: number;
   /** Pixel reads (getImageData), all on processor side canvases. */
   reads: number;
-  /** Art pages copied from the graphics chip to the processor (the slow crossing on a phone). */
+  /** Pictures copied from the graphics chip to the processor (the slow crossing on a phone): none. */
   copies: number;
   /** Scratch canvases created (reused after). */
   canvases: number;
-  /** Made at once for the board / made ahead under the budget; asked for but left for a later frame. */
+  /** Made because the board asked (the frame after) / made ahead; asked for and not there yet (once a frame each). */
   now: number; ahead: number; late: number;
-  /** Milliseconds spent: on arts' copies, on facings, on cutting and packing. */
+  /** Milliseconds spent: on drawing arts from their images and reading them, on facings, on cutting and packing. */
   msReady: number; msMake: number; msCut: number;
   /** The most milliseconds of making in one frame, the frames with any, and the frame the last waiting art was done. */
   worstMs: number; busyFrames: number; doneAt: number;
 }
 
+/** Where a facing's pixels come from: the loaded image, its frame there (x, y, w, h, anchor x, anchor y) and the
+ *  scale its sheet draws it at (device px per source px). */
+export interface FrameSrc { img: CanvasImageSource; fr: Frame; k: number }
+/** The images a tower look's sheets were reduced from. */
+export interface LookSrc { head: FrameSrc[]; hw: FrameSrc[] | null; base: FrameSrc | null; shadow: FrameSrc[] }
+/** A tower look as the maker needs it. `src` none: a stand-in drawn with vectors, which gets no richer pictures. */
+export interface LookArt { heads: readonly PF[]; hw: readonly PF[] | null; base: PF | null; shadows: readonly PF[]; src?: LookSrc | null }
+
 /** A processor side scratch canvas, reused (resized as needed: a resize clears it as a new canvas would be). */
 interface Scr { c: HTMLCanvasElement; g: CanvasRenderingContext2D }
 
-/** One facing of an art: its pictures (f, with hw over it for a head), its place in the art's canvases. */
-interface Cell { f: PF; hw: PF | null; x: number; y: number; w: number; h: number; pad: number; made: boolean; out: PF | null | undefined }
+/** One facing of an art: its reduced picture f (the size and anchor of what is made), the images drawn into it
+ *  (a head, then its hardware over it), its place in the art's canvases. */
+interface Cell { f: PF; srcs: FrameSrc[]; x: number; y: number; w: number; h: number; pad: number; drawn: boolean; made: boolean; asked: boolean; out: PF | null | undefined }
 
 const LIGHT = 0, SHADOW = 1;
 /** An art's making. */
@@ -143,17 +159,16 @@ interface Job {
   kind: typeof LIGHT | typeof SHADOW;
   cells: Cell[];
   W: number; H: number;
-  /** Its pages copied to the processor (shadows: kept until every facing is made). */
-  copies: Map<HTMLCanvasElement, Scr> | null;
-  /** Lights: every facing with its hardware over it, as pixels, masked facing by facing. */
+  /** Its facings drawn from their images, one by one (lights: with the hardware over the head; shadows: at a fifth,
+   *  which is the shadow's small picture already). */
+  comp: Scr | null;
+  /** Lights: every facing as pixels (the one read of the art), masked facing by facing. */
   px: ImageData | null;
-  /** Every facing's result before it is cut, for the one read. */
+  /** Every facing's result before it is cut, for the one read (a shadow art: `comp` itself). */
   out: Scr | null;
-  ready: boolean; left: number; next: number; queued: boolean;
-  /** Asked for by the board before it could be started: made ahead before the arts not asked for. */
-  asked: boolean;
-  /** Pixels its canvases hold while it is being made. */
-  cost: number;
+  /** While its facings are drawn: each of its images reduced once onto a processor side canvas (by `f`). */
+  atl: Map<CanvasImageSource, { s: Scr; f: number }> | null;
+  drawnN: number; queued: boolean; hot: boolean;
 }
 
 const PACK = 2048;
@@ -163,158 +178,116 @@ export class Maker {
   private light = new WeakMap<PF, { j: Job; i: number }>();
   private shadow = new WeakMap<PF, { j: Job; i: number }>();
   private queue: Job[] = [];
+  /** Arts with a facing the board asked for and did not find: made first. */
+  private hot: Job[] = [];
   private pool: Scr[] = [];
-  private sa: Scr | null = null; private sq: Scr | null = null; private so: Scr | null = null;
-  private frame = -1; private nowN = 0; private nowMs = 0;
-  /** On demand in one frame: at most this many ms (at least one picture a frame is always made). */
-  static NOW_MS = 3;
-  /** Made ahead each frame: at most this many ms. */
-  static AHEAD_MS = 2;
-  /** The arts being made at once hold at most this many pixels in their canvases (one art always may). */
-  static HELD_PX = 4e6;
+  private sa: Scr | null = null; private sq: Scr | null = null; private so: Scr | null = null; private sp: Scr | null = null;
+  private frame = -1;
+  /** Making in one frame: at most this many ms (at least one piece of work a frame is always done). */
+  static STEP_MS = 3;
 
   constructor(private pages: Pages, private S: number, private note: (kind: string, px: number) => void = () => {}) {}
 
-  /** Makes known a tower look's arts (its head with hardware, its base, its shadows), once: they are made ahead,
-   *  or (`lazy`: a stand-in drawn while the art loads) only once the board asks for one of their pictures. */
-  look(heads: readonly PF[], hw: readonly PF[] | null, base: PF | null, shadows: readonly PF[], lazy = false): void {
-    if (heads.length && !this.light.has(heads[0])) this.add(LIGHT, heads.map((f, i) => [f, hw ? hw[i] ?? null : null] as [PF, PF | null]), lazy);
-    if (base && !this.light.has(base)) this.add(LIGHT, [[base, null]], lazy);
-    if (shadows.length && !this.shadow.has(shadows[0])) this.add(SHADOW, shadows.map((f) => [f, null] as [PF, PF | null]), lazy);
+  /** Makes known a tower look's arts (its head with hardware, its base, its shadows), once: they are made into
+   *  pictures over the next frames. A stand-in (no images) gets none. */
+  look(L: LookArt): void {
+    const s = L.src;
+    if (!s) return;
+    if (L.heads.length && !this.light.has(L.heads[0])) this.add(LIGHT, L.heads.map((f, i) => ({ f, srcs: s.hw && s.hw[i] ? [s.head[i], s.hw[i]] : [s.head[i]] })));
+    if (L.base && s.base && !this.light.has(L.base)) this.add(LIGHT, [{ f: L.base, srcs: [s.base] }]);
+    if (L.shadows.length && !this.shadow.has(L.shadows[0])) this.add(SHADOW, L.shadows.map((f, i) => ({ f, srcs: [s.shadow[i]] })));
   }
 
-  /** A look no longer drawn (its tower grew, changed or went): its head's and shadows' arts not started yet are not
-   *  made ahead any more (only if asked for again). */
+  /** A look no longer drawn (its tower grew, changed or went): its head's and shadows' arts not finished are given
+   *  up (made again if the look is made known again). */
   drop(heads: readonly PF[], shadows: readonly PF[]): void {
-    for (const e of [heads.length ? this.light.get(heads[0]) : undefined, shadows.length ? this.shadow.get(shadows[0]) : undefined]) {
-      const j = e?.j;
-      if (!j || j.ready || !j.queued) continue;
-      const k = this.queue.indexOf(j);
-      if (k >= 0) this.queue.splice(k, 1);
-      j.queued = false; j.asked = false;
+    for (const [m, list] of [[this.light, heads], [this.shadow, shadows]] as const) {
+      const j = list.length ? m.get(list[0])?.j : undefined;
+      if (!j || !j.queued) continue;
+      for (const c of j.cells) m.delete(c.f);
+      this.free(j);
     }
   }
 
-  /** The light strips of a head (hw over it) or a base: null none, undefined not made yet (left for a later frame). */
-  lightOf(f: PF, hw: PF | null): PF | null | undefined {
-    let e = this.light.get(f);
-    if (!e) { this.add(LIGHT, [[f, hw]]); e = this.light.get(f)!; }
-    return this.want(e.j, e.i);
+  /** The light strips of a head (with its hardware) or a base: null none (or a picture the maker does not know: a
+   *  stand-in's), undefined not made yet. */
+  lightOf(f: PF): PF | null | undefined {
+    const e = this.light.get(f);
+    return e ? this.want(e.j, e.i) : null;
   }
-  /** A shadow's small picture: undefined while not made yet. */
+  /** A shadow's small picture: undefined while not made (or not known: the board draws the plain shadow). */
   shadowOf(p: PF): PF | null | undefined {
-    let e = this.shadow.get(p);
-    if (!e) { this.add(SHADOW, [[p, null]]); e = this.shadow.get(p)!; }
-    return this.want(e.j, e.i);
+    const e = this.shadow.get(p);
+    return e ? this.want(e.j, e.i) : undefined;
   }
 
-  /** At the start of a frame: the bound on what is made on demand starts again. */
-  frameStart(frame: number): void { this.frame = frame; }
-
-  /** Once a frame, after its drawing: the arts waiting are made a few facings at a time, under AHEAD_MS less what
-   *  was made on demand this frame (nothing when that was already as much). */
-  step(): void {
-    const spent = this.nowF === this.frame ? this.nowMs : 0;
-    const t0 = performance.now();
-    this.stepIn(spent);
-    const ms = spent + (performance.now() - t0);
-    if (ms > 0.05) { this.n.busyFrames++; if (ms > this.n.worstMs) this.n.worstMs = ms; }
-  }
-  private stepIn(spent: number): void {
+  /** At the start of a frame, before the board's drawing: the facings the board asked for, then the arts waiting,
+   *  piece by piece under STEP_MS. */
+  step(frame: number): void {
+    this.frame = frame;
     if (!this.queue.length) return;
-    const budget = Maker.AHEAD_MS - spent;
-    if (budget <= 0) return;
     const t0 = performance.now();
-    let did = false;
-    while (this.queue.length && performance.now() - t0 < budget) {
-      const j = this.queue[0];
-      // an art's copy (the longest step) only as the frame's first piece of making
-      if (!j.ready) { if (did || spent > 0) break; this.ready(j); did = true; continue; }
-      did = true;
-      if (j.left > 0) {
-        while (j.next < j.cells.length && j.cells[j.next].made) j.next++;
-        if (j.next < j.cells.length) { this.make(j, j.next); this.n.ahead++; } else j.left = 0;
-      } else { this.finish(j); if (!this.queue.length) this.n.doneAt = this.frame; } // (finish takes it off the queue)
+    let did = 0;
+    const more = (): boolean => did === 0 || performance.now() - t0 < Maker.STEP_MS;
+    while (this.hot.length && more()) {
+      const j = this.hot[0];
+      if (!j.queued || !this.advance(j, true)) { j.hot = false; this.hot.shift(); continue; }
+      did++;
     }
+    while (this.queue.length && more()) { this.advance(this.queue[0], false); did++; }
+    if (!this.queue.length) this.n.doneAt = this.frame;
+    const ms = performance.now() - t0;
+    if (did) { this.n.busyFrames++; if (ms > this.n.worstMs) this.n.worstMs = ms; }
   }
 
   /** Arts still to make. */
   get waiting(): number { return this.queue.length; }
-  /** Arts started and not finished, and the pixels their canvases hold now. */
+  /** The arts in the making and the pixels their processor side canvases hold now. */
   get started(): { arts: number; px: number } {
     let arts = 0, px = 0;
-    for (const j of this.queue) if (j.ready) { arts++; px += j.W * j.H * (j.px ? 2 : 1); if (j.copies) for (const s of j.copies.values()) px += s.c.width * s.c.height; }
+    for (const j of this.queue) {
+      const n = (j.comp ? 1 : 0) + (j.px ? 1 : 0) + (j.out && j.out !== j.comp ? 1 : 0);
+      if (n || j.atl) arts++;
+      px += j.W * j.H * n;
+      if (j.atl) for (const a of j.atl.values()) px += a.s.c.width * a.s.c.height;
+    }
     return { arts, px };
   }
 
   /** Drops everything (a new tile size). */
   clear(S: number): void {
     this.S = S;
-    for (const j of this.queue.splice(0)) { j.queued = false; this.free(j); }
+    for (const j of this.queue.slice()) this.free(j);
+    this.queue = []; this.hot = [];
     this.light = new WeakMap(); this.shadow = new WeakMap();
   }
 
-  private add(kind: Job['kind'], list: [PF, PF | null][], lazy = false): void {
+  private add(kind: Job['kind'], list: { f: PF; srcs: FrameSrc[] }[]): void {
     const S = this.S;
     const cells: Cell[] = [];
     let x = 0, y = 0, row = 0, W = 1, H = 1;
-    for (const [f, hw] of list) {
+    for (const { f, srcs } of list) {
       let w: number, h: number, pad: number;
       if (kind === LIGHT) { pad = Math.max(2, Math.round(S * 0.05)); w = f.w + pad * 2; h = f.h + pad * 2; }
       else { pad = 2; w = Math.max(1, Math.ceil(f.w / SOFT_K)) + pad * 2; h = Math.max(1, Math.ceil(f.h / SOFT_K)) + pad * 2; }
       if (x > 0 && x + w > PACK) { x = 0; y += row; row = 0; }
-      cells.push({ f, hw, x, y, w, h, pad, made: false, out: undefined });
+      cells.push({ f, srcs, x, y, w, h, pad, drawn: false, made: false, asked: false, out: undefined });
       x += w; row = Math.max(row, h); W = Math.max(W, x); H = Math.max(H, y + row);
     }
-    let cost = W * H * (kind === LIGHT ? 2 : 1);
-    if (kind === SHADOW) for (const c of new Set(cells.map((q) => q.f.c))) cost += c.width * c.height;
-    const j: Job = { kind, cells, W, H, copies: null, px: null, out: null, ready: false, left: cells.length, next: 0, queued: !lazy, asked: false, cost };
+    const j: Job = { kind, cells, W, H, comp: null, px: null, out: null, atl: null, drawnN: 0, queued: true, hot: false };
     const m = kind === LIGHT ? this.light : this.shadow;
     cells.forEach((c, i) => { if (!m.has(c.f)) m.set(c.f, { j, i }); });
-    if (!lazy) this.queue.push(j);
+    this.queue.push(j);
   }
 
+  /** Asked for by the board: there, or noted to be made first from the next frame's start. */
   private want(j: Job, i: number): PF | null | undefined {
     const c = j.cells[i];
     if (c.out !== undefined) return c.out;
-    // asked for: an art known but not to be made ahead goes on the queue now
-    if (!j.queued) { j.queued = true; this.queue.push(j); }
-    // a bound a frame on what is made on demand: the rest is drawn a frame or two later
-    if (this.frame !== this.nowF) { this.nowF = this.frame; this.nowN = 0; this.nowMs = 0; }
-    if (this.nowN > 0 && this.nowMs >= Maker.NOW_MS) { this.n.late++; return undefined; }
-    if (!j.ready) {
-      // a bound on the memory of the arts being made: while it is held, an art waits its turn (asked: its turn
-      // comes before the arts not asked for)
-      let held = 0, n = 0;
-      for (const q of this.queue) if (q.ready) { held += q.cost; n++; }
-      if (n > 0 && held + j.cost > Maker.HELD_PX) { if (!j.asked) { j.asked = true; this.promote(j); } this.n.late++; return undefined; }
-    }
-    const t0 = performance.now();
-    if (!j.ready) {
-      this.ready(j);
-      // started: finished before the arts not yet started, so its canvases go soon
-      this.promote(j);
-    }
-    if (!c.made) this.make(j, i);
-    const o = j.out!;
-    const d = o.g.getImageData(c.x, c.y, c.w, c.h).data;
-    this.n.reads++;
-    this.cut(j, c, d, c.w, c.x, c.y);
-    this.n.now++;
-    this.nowN++; this.nowMs += performance.now() - t0;
-    if (j.left === 0 && j.cells.every((q) => q.out !== undefined)) { this.finish(j); if (!this.queue.length) this.n.doneAt = this.frame; }
-    return c.out;
-  }
-  private nowF = -1;
-
-  /** Moves an art up the queue: after the arts started (and, not started, after those asked for before it). */
-  private promote(j: Job): void {
-    const q = this.queue, k = q.indexOf(j);
-    if (k < 0) return;
-    q.splice(k, 1);
-    let at = 0;
-    while (at < q.length && (q[at].ready || (!j.ready && q[at].asked))) at++;
-    q.splice(at, 0, j);
+    c.asked = true;
+    if (!j.hot && j.queued) { j.hot = true; this.hot.push(j); }
+    this.n.late++;
+    return undefined;
   }
 
   private scr(): Scr {
@@ -343,80 +316,166 @@ export class Maker {
     if (this.pool.length < 8) this.pool.push(s);
   }
 
-  /** The art's pages copied to the processor, once; lights: every facing with its hardware drawn over it, read once. */
-  private ready(j: Job): void {
-    const t0 = performance.now();
-    this.readyIn(j);
-    this.n.msReady += performance.now() - t0;
-  }
-  private readyIn(j: Job): void {
-    j.ready = true;
-    const copies = new Map<HTMLCanvasElement, Scr>();
-    const copy = (c: HTMLCanvasElement): HTMLCanvasElement => {
-      let s = copies.get(c);
-      if (!s) { s = this.scr(); this.fit(s, c.width, c.height).drawImage(c, 0, 0); copies.set(c, s); this.n.copies++; }
-      return s.c;
-    };
-    j.out = this.scr();
-    this.fit(j.out, j.W, j.H);
-    if (j.kind === LIGHT) {
-      const a = this.scr(), g = this.fit(a, j.W, j.H);
-      for (const c of j.cells) {
-        // each facing in its own rectangle, cut to it as its own canvas cut it
-        g.save(); g.beginPath(); g.rect(c.x, c.y, c.w, c.h); g.clip();
-        const f = c.f, hw = c.hw, p = c.pad;
-        g.drawImage(copy(f.c), f.x, f.y, f.w, f.h, c.x + p, c.y + p, f.w, f.h);
-        if (hw) g.drawImage(copy(hw.c), hw.x, hw.y, hw.w, hw.h, c.x + p + f.ax - hw.ax, c.y + p + f.ay - hw.ay, hw.w, hw.h);
-        g.restore();
-      }
-      j.px = g.getImageData(0, 0, j.W, j.H);
-      this.n.reads++;
-      this.give(a);
-      for (const s of copies.values()) this.give(s);
-    } else {
-      for (const c of j.cells) copy(c.f.c);
-      j.copies = copies;
+  /** One piece of an art's making; false when there is none (`asked`: only what the board asked for, which means
+   *  the asked facings made and cut and all its facings drawn; the rest waits its turn in the queue). */
+  private advance(j: Job, asked: boolean): boolean {
+    if (j.kind === SHADOW) {
+      // a shadow's small picture needs no pixels read: a piece each, the asked ones first
+      const c = j.cells.find((q) => q.asked && q.out === undefined) ?? (asked ? undefined : j.cells.find((q) => q.out === undefined));
+      if (!c) { if (asked) return false; this.free(j); return true; }
+      this.shade(j, c);
+      if (c.asked) this.n.now++; else this.n.ahead++;
+      if (j.cells.every((q) => q.out !== undefined)) this.free(j);
+      return true;
     }
+    // what the board asked for: drawn, made and cut, first
+    const a = j.cells.find((q) => q.asked && q.out === undefined);
+    if (a) {
+      if (!a.drawn) this.drawNext(j, a);
+      else if (!a.made) this.make(j, a);
+      else { this.cutOne(j, a); this.n.now++; if (j.cells.every((q) => q.out !== undefined)) this.free(j); }
+      return true;
+    }
+    // then the rest of its facings drawn from its images (whose reduced copies can go after)
+    if (j.drawnN < j.cells.length) { this.drawNext(j, j.cells.find((q) => !q.drawn)!); return true; }
+    if (asked) return false;
+    // the rest: the art read once, then facing by facing, then all cut at once
+    const c = j.cells.find((q) => !q.made);
+    if (!c) this.finish(j);
+    else if (!j.px) this.read(j);
+    else { this.make(j, c); this.n.ahead++; }
+    return true;
+  }
+  /** One piece towards a facing drawn: an image of the art reduced, or the facing itself. */
+  private drawNext(j: Job, c: Cell): void {
+    const miss = c.srcs.find((s) => !j.atl?.has(s.img));
+    if (miss) { this.atlas(j, miss); return; }
+    this.draw(j, c);
+    if (++j.drawnN === j.cells.length) this.dropAtlases(j);
   }
 
-  /** One facing made into the art's result canvas (not yet cut). */
-  private make(j: Job, i: number): void {
+  /** An image of the art reduced once onto a processor side canvas, as a sheet reduces it: halved while the
+   *  remaining scale is below a half (at least copied: every facing is then drawn from a canvas, not from a part of
+   *  the image, which some browsers decode again for every part). */
+  private atlas(j: Job, src: FrameSrc): void {
     const t0 = performance.now();
-    this.makeIn(j, i);
+    const img = src.img as { width: number; height: number } & CanvasImageSource;
+    const k = src.k;
+    let cur: CanvasImageSource = img, w = img.width, h = img.height, f = 1, held: Scr | null = null;
+    do {
+      const down = k / f < 0.5 && w > 64 && h > 64;
+      const nw = down ? Math.ceil(w / 2) : w, nh = down ? Math.ceil(h / 2) : h;
+      const s = this.scr(), g = this.fit(s, nw, nh);
+      g.imageSmoothingQuality = 'low';
+      if (down) g.drawImage(cur, 0, 0, w, h, 0, 0, w / 2, h / 2); else g.drawImage(cur, 0, 0);
+      this.give(held);
+      held = s; cur = s.c; w = nw; h = nh;
+      if (down) f *= 0.5;
+    } while (k / f < 0.5 && w > 64 && h > 64);
+    (j.atl ??= new Map()).set(src.img, { s: held, f });
+    this.n.msReady += performance.now() - t0;
+  }
+  private dropAtlases(j: Job): void {
+    if (j.atl) for (const a of j.atl.values()) this.give(a.s);
+    j.atl = null;
+  }
+
+  /** One facing drawn from its images' reduced copies onto the art's processor side canvas, at the sheet's own scale
+   *  and place (the head, its hardware over it, each anchor on the cell's). */
+  private draw(j: Job, c: Cell): void {
+    const t0 = performance.now();
+    if (!j.comp) { j.comp = this.scr(); this.fit(j.comp, j.W, j.H); }
+    const g = j.comp.g;
+    // in its own rectangle, cut to it as a canvas of its own would cut it
+    g.save(); g.beginPath(); g.rect(c.x, c.y, c.w, c.h); g.clip();
+    const f = c.f, p = c.pad;
+    for (const s of c.srcs) {
+      const fr = s.fr, a = j.atl!.get(s.img)!;
+      if (fr[2] <= 1 && fr[3] <= 1) continue;
+      g.drawImage(a.s.c, fr[0] * a.f, fr[1] * a.f, fr[2] * a.f, fr[3] * a.f, c.x + p + f.ax - fr[4] * s.k, c.y + p + f.ay - fr[5] * s.k, fr[2] * s.k, fr[3] * s.k);
+    }
+    g.restore();
+    c.drawn = true;
+    this.n.msReady += performance.now() - t0;
+  }
+
+  /** A shadow's small picture: its sheet's frame at a fifth, on the graphics chip from first to last (no pixel is
+   *  read, so it is not cut to its content: the frame is nearly that already). The frame goes onto a canvas of its
+   *  own first: reduced straight from the sheet it would take in its neighbours there. */
+  private shade(j: Job, c: Cell): void {
+    const t0 = performance.now();
+    const p = c.f, k = SOFT_K, pad = c.pad;
+    let one = this.one;
+    if (!one || one.width < p.w || one.height < p.h) {
+      if (one) { one.width = 1; one.height = 1; }
+      one = this.one = makeCanvas(Math.max(p.w, one ? one.width : 0), Math.max(p.h, one ? one.height : 0), true);
+      this.n.canvases++;
+    }
+    const og = one.getContext('2d')!;
+    og.clearRect(0, 0, one.width, one.height);
+    og.drawImage(p.c, p.x, p.y, p.w, p.h, 0, 0, p.w, p.h);
+    const s = this.pages.alloc(c.w, c.h);
+    s.g.drawImage(one, 0, 0, p.w, p.h, s.x + pad, s.y + pad, p.w / k, p.h / k);
+    c.out = { c: s.c, x: s.x, y: s.y, w: c.w, h: c.h, ax: p.ax / k + pad, ay: p.ay / k + pad };
+    c.drawn = c.made = true;
+    this.note('soft shadows', c.w * c.h);
+    this.n.made++;
+    this.n.msCut += performance.now() - t0;
+  }
+  /** A canvas on the graphics chip for one shadow frame at a time. */
+  private one: HTMLCanvasElement | null = null;
+
+  /** The art read, once (every facing drawn): its pixels, to mask facing by facing. */
+  private read(j: Job): void {
+    const t0 = performance.now();
+    j.px = j.comp!.g.getImageData(0, 0, j.W, j.H);
+    this.n.reads++;
+    this.give(j.comp); j.comp = null;
+    this.n.msReady += performance.now() - t0;
+  }
+
+  /** One facing's light strips made into the art's result canvas (not yet cut): from the art's pixels, or, asked
+   *  for before the art was read, from a read of its own rectangle. */
+  private make(j: Job, c: Cell): void {
+    const t0 = performance.now();
+    const w = c.w, h = c.h;
+    if (!j.out) { j.out = this.scr(); this.fit(j.out, j.W, j.H); }
+    const O = j.out.g;
+    const sa = (this.sa ??= this.scr());
+    const a = this.fit(sa, w, h);
+    // the bright coloured pixels (masked in this facing's rectangle only)
+    if (j.px) {
+      const px = j.px, d = px.data, W = j.W;
+      for (let y = 0; y < h; y++) { const r = ((c.y + y) * W + c.x) * 4; lightMask(d.subarray(r, r + w * 4)); }
+      a.putImageData(px, -c.x, -c.y, c.x, c.y, w, h);
+    } else {
+      const id = j.comp!.g.getImageData(c.x, c.y, w, h);
+      this.n.reads++;
+      lightMask(id.data);
+      a.putImageData(id, 0, 0);
+    }
+    // the blur: the mask shrunk to a quarter and stretched back (twice) under the sharp mask
+    const sq = (this.sq ??= this.scr()), so = (this.so ??= this.scr());
+    const qw = Math.max(1, Math.round(w / 4)), qh = Math.max(1, Math.round(h / 4));
+    this.fit(sq, qw, qh).drawImage(sa.c, 0, 0, qw, qh);
+    const o = this.fit(so, w, h);
+    o.drawImage(sq.c, 0, 0, w, h); o.drawImage(sq.c, 0, 0, w, h);
+    o.globalAlpha = 0.9; o.drawImage(sa.c, 0, 0);
+    O.drawImage(so.c, 0, 0, w, h, c.x, c.y, w, h);
+    c.made = true;
     this.n.msMake += performance.now() - t0;
   }
-  private makeIn(j: Job, i: number): void {
-    const c = j.cells[i], w = c.w, h = c.h, O = j.out!.g;
-    const sa = (this.sa ??= this.scr());
-    if (j.kind === LIGHT) {
-      // the bright coloured pixels (masked here, in this facing's rectangle only)
-      const px = j.px!, d = px.data, W = j.W;
-      for (let y = 0; y < h; y++) { const r = ((c.y + y) * W + c.x) * 4; lightMask(d.subarray(r, r + w * 4)); }
-      const a = this.fit(sa, w, h);
-      a.putImageData(px, -c.x, -c.y, c.x, c.y, w, h);
-      // the blur: the mask shrunk to a quarter and stretched back (twice) under the sharp mask
-      const sq = (this.sq ??= this.scr()), so = (this.so ??= this.scr());
-      const qw = Math.max(1, Math.round(w / 4)), qh = Math.max(1, Math.round(h / 4));
-      this.fit(sq, qw, qh).drawImage(sa.c, 0, 0, qw, qh);
-      const o = this.fit(so, w, h);
-      o.drawImage(sq.c, 0, 0, w, h); o.drawImage(sq.c, 0, 0, w, h);
-      o.globalAlpha = 0.9; o.drawImage(sa.c, 0, 0);
-      O.drawImage(so.c, 0, 0, w, h, c.x, c.y, w, h);
-    } else {
-      const p = c.f, k = SOFT_K, pad = c.pad;
-      this.fit(sa, w, h).drawImage(j.copies!.get(p.c)!.c, p.x, p.y, p.w, p.h, pad, pad, p.w / k, p.h / k);
-      O.drawImage(sa.c, 0, 0, w, h, c.x, c.y, w, h);
-    }
-    c.made = true; j.left--;
+
+  /** One made facing read, cut and packed now (the board asked for it). */
+  private cutOne(j: Job, c: Cell): void {
+    const d = j.out!.g.getImageData(c.x, c.y, c.w, c.h).data;
+    this.n.reads++;
+    this.cut(j, c, d, c.w, c.x, c.y);
   }
 
   /** A made facing cut to its content and packed into the pages (d: pixels of a dw wide area at ox, oy of the art). */
   private cut(j: Job, c: Cell, d: Uint8ClampedArray, dw: number, ox: number, oy: number): void {
     const t0 = performance.now();
-    this.cutIn(j, c, d, dw, ox, oy);
-    this.n.msCut += performance.now() - t0;
-  }
-  private cutIn(j: Job, c: Cell, d: Uint8ClampedArray, dw: number, ox: number, oy: number): void {
     const w = c.w, h = c.h, src = j.out!.c;
     const lim = j.kind === LIGHT ? 3 : 2;
     let x0 = w, y0 = h, x1 = -1, y1 = -1;
@@ -431,8 +490,12 @@ export class Maker {
       else {
         const K = LIGHT_K, cw = x1 - x0 + 1, ch = y1 - y0 + 1, rw = Math.ceil(cw / K), rh = Math.ceil(ch / K);
         const s = this.pages.alloc(rw, rh);
-        if (K === 1) packEdged(s.g, src, c.x + x0, c.y + y0, cw, ch, s.x, s.y);
-        else s.g.drawImage(src, c.x + x0, c.y + y0, cw, ch, s.x, s.y, cw / K, ch / K);
+        if (K === 1) {
+          // with its edge pixels repeated round it, put together on the processor side: one small upload
+          const sp = (this.sp ??= this.scr());
+          packEdged(this.fit(sp, cw + 2, ch + 2), src, c.x + x0, c.y + y0, cw, ch, 1, 1);
+          s.g.drawImage(sp.c, 0, 0, cw + 2, ch + 2, s.x - 1, s.y - 1, cw + 2, ch + 2);
+        } else s.g.drawImage(src, c.x + x0, c.y + y0, cw, ch, s.x, s.y, cw / K, ch / K);
         out = { c: s.c, x: s.x, y: s.y, w: rw, h: rh, ax: (f.ax + pad - x0) / K, ay: (f.ay + pad - y0) / K };
         this.note('lights', rw * rh);
       }
@@ -445,6 +508,7 @@ export class Maker {
     }
     c.out = out;
     this.n.made++;
+    this.n.msCut += performance.now() - t0;
   }
 
   /** Every facing made: the ones not yet cut are read in one go and cut; the art's canvases go. */
@@ -461,8 +525,9 @@ export class Maker {
   }
 
   private free(j: Job): void {
-    this.give(j.out); j.out = null; j.px = null;
-    if (j.copies) { for (const s of j.copies.values()) this.give(s); j.copies = null; }
+    this.dropAtlases(j);
+    if (j.out && j.out !== j.comp) this.give(j.out);
+    this.give(j.comp); j.comp = null; j.out = null; j.px = null;
     if (j.queued) { const k = this.queue.indexOf(j); if (k >= 0) this.queue.splice(k, 1); j.queued = false; }
   }
 }

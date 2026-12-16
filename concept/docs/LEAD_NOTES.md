@@ -1122,3 +1122,14 @@ again. A reload of the page on a phone is the phone closing it, as good as alway
 - Published: the phone test page, version `1797426141-726f`; the playable link, version `1797426269-41a9`. The
   live site still serves `b986f78`, with the old memory use: a deploy needs the owner's word and a verification
   of its size.
+- **Verified and published to the live site (2026-12-16, 14:10 UTC)** on the owner's word ("Yes, publish it to the
+  live site"). Clean clone `snapM1` at `f9d6ef8`: typecheck, 2,610 tests, the site assembled, the reference
+  outputs identical, regression 77 of 77 (3,141 checks), stress 11 of 11, 21 browser checks at three sizes, the
+  site's pages: all green. `deploy/LIVE` names `f9d6ef8` (deploy commit `bc3fae9`, run 49809402128 green: build
+  and deploy). On the live host: `version.txt` names the commit; the game played by touch at 390 x 590, 360 x
+  520 and 390 x 760 without errors; the landing page, the book, the Balance Lab with its report and the Plasma
+  preview clean. A further deploy needs a new word.
+- **A check made fair.** The lead's own run of the browser checks before the verification failed one step once
+  ("the view marks the tapped enemy", elements at 390 x 590): the enemy the check tapped stood in a clump and the
+  game opened the card of its neighbour, which is right. `scripts/checks/elements.cjs` now taps an enemy with no
+  other within 0.7 tile. The verification's own three runs of that check passed.

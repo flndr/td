@@ -143,7 +143,8 @@ L.run(C, async () => {
   await F(() => window.__game.fight().setPaused(true));
   let target = null;
   for (let k = 0; k < 150 && !target; k++) {
-    target = await F(() => { const f = window.__game.fight(); const e = f.enemies.find((x) => x.alive && (((x.elements ?? 0) & 4) || (x.elementFill && x.elementFill[2] > 0)) && x.y > 0.6); return e ? { id: e.id, x: e.x, y: e.y } : null; });
+    // (one that stands apart: in a clump the tap would rightly open the card of whichever enemy is nearest to it)
+    target = await F(() => { const f = window.__game.fight(); const e = f.enemies.find((x) => x.alive && (((x.elements ?? 0) & 4) || (x.elementFill && x.elementFill[2] > 0)) && x.y > 0.6 && !f.enemies.some((o) => o !== x && o.alive && Math.hypot(o.x - x.x, o.y - x.y) < 0.7)); return e ? { id: e.id, x: e.x, y: e.y } : null; });
     if (!target) { await F(() => window.__game.fight().setPaused(false)); await P.wait(100); await F(() => window.__game.fight().setPaused(true)); }
   }
   C.expect(!!target, 'an enemy with Toxicity on the lane');

@@ -94,7 +94,6 @@ export function Tray(): JSX.Element {
               if (f.over) return;
               chooseWeapon(w);
             }}>
-            {w === 'plasma' && <i class="rg-wpn-new" aria-hidden="true" />}
             <Portrait weapon={w} spec={null} secondary={null} class="rg-wpn-pic" label={wname(w)} />
             <span class="rg-wpn-n">{wshort(w)}</span>
             <span class="rg-wpn-c rg-num">{f.over ? '' : q.ok ? gold(q.cost) : 'Full'}</span>

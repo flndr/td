@@ -161,8 +161,8 @@ switch "Also set my other N <weapon>s". A new tower starts on the mode the playe
 this run (else the weapon's default). The current mode is in the panel's head or on the button at all times.
 
 2.6 Placing, moving, selling
-Tray: seven buttons in one row (grid of 7, 50 x 53 at 390 px): picture, short name, price. Plasma's name and a
-small dot in its rose-pink (#ff3a8c).
+Tray: seven buttons in one row (grid of 7, 50 x 53 at 390 px): picture, short name, price. All seven look alike
+(Plasma's rose-pink name and dot, a "new weapon" marker, were taken out on the owner's word, 16 December 2026).
 DRAG (as today, plus): free pads lit; the tower stands 52 px above the finger and snaps to the nearest free pad
 within 1.3 tiles; at the pad: the tower, its range ring (green, dashed), THE LANE INSIDE THE RING LIT IN GOLD,
 and a label above the tower "<Weapon> · <price> gold · reaches N lane tiles" (N = lane length inside the ring,

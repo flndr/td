@@ -7,9 +7,6 @@
 .rg-wpn-pic { width: 34px; }
 .rg-wpn-n { font-size: 11px; line-height: 1.1; }
 .rg-wpn-c { line-height: 1.1; }
-/* Plasma, the new weapon: its name and a small dot in its rose-pink */
-.rg-wpn[data-w='plasma'] .rg-wpn-n { color: #ff3a8c; }
-.rg-wpn-new { position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: #ff3a8c; box-shadow: 0 0 6px #ff3a8c; pointer-events: none; }
 
 /* while a weapon is dragged, the tray is one zone that takes it back (dashed red; brighter while the finger is over it) */
 .rg-back {

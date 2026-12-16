@@ -1051,3 +1051,15 @@ The fix for the heavy frames on the owner's phone (agent WARM, then the lead), c
   `index.html` differed, compared by content first; the build smoke-tested); the phone test page is version
   `1797379472-3a0f`. That was the second of the two publishes the owner's word covered: a further deploy needs a
   new word.
+
+## 2026-12-16, 09:50 UTC: Plasma's "new weapon" marker taken out
+
+The owner asked why Plasma's button in the weapon bar had another colour (a pink name and a pink dot): it was a
+fixed "new weapon" marker from the tower interface build, shown for good. The owner: "I don't want a new weapon
+marker. I want it to look like the other towers." Taken out of `src/rpg/game/tray.css` and `tray.tsx` (commit
+`b986f78`); `next/TOWER_UI.md` 2.6 says so. The owner also said that this change does not need the whole test
+suite, "because this takes forever": checked with the typecheck and one look at the built weapon bar (all seven
+names the same colour, no dot, no errors). The lead's reading, not the owner's words: small changes to the look
+get a check of their own size; the full clean-clone verification stays for publishes of larger work. The playable
+link is version `1797414369-ea89`. The live site still serves `0cd9dcc` with the marker: a deploy needs the
+owner's word.

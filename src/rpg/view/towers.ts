@@ -3,7 +3,7 @@
 // the weapon's silhouette turning in 16 facings, orange and cyan lights, purple for a secondary).
 import { towerBoardArt, type TowerBoardArt } from '../art';
 import type { WeaponId } from '../contract';
-import { makeCanvas, Sheet, type Images, type PF } from './atlas';
+import { freeCanvas, makeCanvas, Sheet, type Images, type PF } from './atlas';
 
 const TAU = Math.PI * 2;
 
@@ -31,7 +31,7 @@ export class TowerArt {
   private bases = new Map<string, PF>();
   constructor(private images: Images) {}
 
-  reset(): void { this.looks.clear(); this.stand.clear(); this.bases.clear(); }
+  reset(): void { this.looks.clear(); this.stand.clear(); this.bases.clear(); this.standAsked.clear(); }
 
   get(weapon: WeaponId, spec: string | null, secondary: WeaponId | null, S: number): TowerLook {
     // per size as well: towers of one build at different levels (drawn at different sizes) keep their own pictures,
@@ -55,15 +55,38 @@ export class TowerArt {
    *  kept per size, and a tower leaves one behind at each size it outgrows (seven sizes from level 1 to 30) and at
    *  each change of its build: their sheets (a head's, its hardware's and its shadows', each in 16 facings) would
    *  pile up over a long game. A look asked for every frame without a tower (the placing ghost) stays. */
-  prune(used: ReadonlySet<TowerLook>): void {
-    for (const [k, e] of this.looks) {
-      if (e.look && !e.asked && !used.has(e.look)) this.looks.delete(k);
+  prune(used: ReadonlySet<TowerLook>, standInsOnly = false): void {
+    const gone: TowerLook[] = [];
+    if (!standInsOnly) for (const [k, e] of this.looks) {
+      if (e.look && !e.asked && !used.has(e.look)) { gone.push(e.look); this.looks.delete(k); }
       e.asked = false;
     }
+    // the stand-ins too (drawn while a look's art loads, a picture set each): once the art is in, nothing draws them
+    for (const [k, l] of this.stand) {
+      if (!this.standAsked.has(k) && !used.has(l)) { gone.push(l); this.stand.delete(k); }
+    }
+    this.standAsked.clear();
+    if (!gone.length) return;
+    // their pictures' memory goes now, not when the browser collects them (not a canvas a kept look shares: the base)
+    const kept = new Set<HTMLCanvasElement>();
+    for (const b of this.bases.values()) kept.add(b.c);
+    const note = (l: TowerLook, into: Set<HTMLCanvasElement>): void => {
+      if (l.base) into.add(l.base.c);
+      for (const f of l.heads) into.add(f.c);
+      if (l.hw) for (const f of l.hw) into.add(f.c);
+      for (const f of l.shadows) into.add(f.c);
+    };
+    for (const e of this.looks.values()) if (e.look) note(e.look, kept);
+    for (const l of this.stand.values()) note(l, kept);
+    const dead = new Set<HTMLCanvasElement>();
+    for (const l of gone) note(l, dead);
+    for (const c of dead) if (!kept.has(c)) freeCanvas(c);
   }
+  private standAsked = new Set<string>();
 
-  /** Looks kept now (the read-out). */
+  /** Looks kept now, and stand-ins (the read-out). */
   get kept(): number { return this.looks.size; }
+  get standIns(): number { return this.stand.size; }
 
   private build(art: TowerBoardArt, S: number): TowerLook | null {
     const imgs = art.images.map((u) => this.images.get(u));
@@ -92,6 +115,7 @@ export class TowerArt {
     const key = weapon + '+' + (secondary ?? '') + '@' + S;
     let l = this.stand.get(key);
     if (!l) { l = bakeStandIn(weapon, secondary, S); this.stand.set(key, l); }
+    this.standAsked.add(key);
     return l;
   }
 }

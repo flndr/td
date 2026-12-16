@@ -29,6 +29,8 @@ export class Spike {
   private frames = new Frames();
   private last = 0;
   private fixedDt = false;
+  /** While a measured run is set up: set() makes no view (newFight makes the one the run needs, once). */
+  private holdViews = false;
   private recording: FrameRec[] | null = null;
   private lastSprites = 0; private lastCalls = 0; private lastAdds = 0;
   error = '';
@@ -63,9 +65,11 @@ export class Spike {
     this.crowd.extra = s.mult - 1;
     this.crowd.refresh();
     const view = this.fightView();
-    this.today.make(view, this.ratioOf(s), s.zoom);
+    // only the drawing on the screen holds its pictures (each is a few hundred megabytes at 3 device pixels: both
+    // at once, and a new set for every measured run, is more than a phone gives a page)
+    if (s.drawing === 'today') this.today.make(view, this.ratioOf(s), s.zoom); else this.today.destroy();
     this.pixi.setFight(view);
-    this.pixi.layout(this.ratioOf(s), s.zoom);
+    if (s.drawing === 'pixi') this.pixi.layout(this.ratioOf(s), s.zoom); else this.pixi.dropArt();
   }
 
   private fightView(): Fight { return (this.settings.value.mult > 1 ? this.crowd.view : this.lf.fight) as unknown as Fight; }
@@ -75,9 +79,12 @@ export class Spike {
     const s = { ...old, ...p };
     this.settings.value = s;
     if (s.mult !== old.mult) { this.crowd.extra = s.mult - 1; this.crowd.refresh(); const v = this.fightView(); this.today.setView(v); this.pixi.setView(v); }
-    if (this.ratioOf(s) !== this.ratioOf(old)) this.today.make(this.fightView(), this.ratioOf(s), s.zoom);
-    else if (s.zoom !== old.zoom) this.today.setZoom(s.zoom);
-    if (s.drawing !== old.drawing) { if (s.drawing === 'today') this.today.skipEvents(); else this.pixi.skipEvents(); this.frames.clear(); }
+    if (s.drawing !== 'today') this.today.destroy();
+    else if (!this.holdViews) {
+      if (!this.today.made || this.ratioOf(s) !== this.ratioOf(old)) this.today.make(this.fightView(), this.ratioOf(s), s.zoom);
+      else if (s.zoom !== old.zoom) this.today.setZoom(s.zoom);
+    }
+    if (s.drawing !== old.drawing) { if (s.drawing === 'today') { this.today.skipEvents(); this.pixi.dropArt(); } else this.pixi.skipEvents(); this.frames.clear(); }
     if (s.turned !== old.turned || s.richer !== old.richer) this.pixi.resetBarrelStats();
     this.apply();
   }
@@ -89,7 +96,7 @@ export class Spike {
     this.pixi.opts = { richer: s.richer, turned: s.turned };
     // the Effects switch acts on both drawings: Today draws the game's own "Richer" setting
     this.today.setEffects(s.richer);
-    this.pixi.layout(this.ratioOf(s), s.zoom);
+    if (s.drawing === 'pixi') this.pixi.layout(this.ratioOf(s), s.zoom);
     // a paused frame is drawn again at once so the switch shows the same moment
     this.drawOnce(0);
   }
@@ -142,9 +149,10 @@ export class Spike {
       `Frames a second ${f.fps}, slowest frame ${ms(f.slowest)} ms`,
       `JavaScript a frame: fight ${ms(f.fight)} ms, drawing ${ms(f.draw)} ms`,
       s.drawing === 'today' ? `${Math.round(f.sprites)} pictures (${Math.round(f.adds)} added as light), ${Math.round(f.calls)} canvas calls` :  `${Math.round(f.sprites)} sprites, ${Math.round(f.calls)} draw calls, ${pi.textures} textures`,
-      `Pixel ratio: Today ${ta ? ta.dpr : '?'}x, Pixi ${this.pixi.ratio}x (device ${dpr()}x)`,
+      `Pixel ratio: ${s.drawing === 'today' ? `Today ${ta ? ta.dpr : '?'}x` : `Pixi ${this.pixi.ratio}x`} (device ${dpr()}x)`,
       `Enemies ${this.lf.alive}${s.mult > 1 ? ` (drawn ${drawn})` : ''}, wave ${fight.wave}`,
     ];
+    if (ta && s.drawing === 'today') lines.push(`Pictures held by this drawing: ${ta.heldMB} MB`);
     const rp = this.richPics();
     if (rp) lines.push(rp);
     if (this.error) lines.push(`Error: ${this.error.split('\n')[0]}`);
@@ -189,7 +197,10 @@ export class Spike {
   }
 
   /** The measured runs: each from the same start of the fight, warmed up, then `secs` of frames recorded. */
-  async measure(secs = 5, which: 'all' | 'quick' = 'all'): Promise<void> {
+  /** Measured runs, one after the other from the same start of the fight. 'game' (the button): the game's drawing
+   *  with standard and with richer effects, as fought and with three times the enemies (four runs). 'all': those
+   *  and Today at 2x and the three Pixi rows (twelve runs). 'quick': 'all' as fought only. */
+  async measure(secs = 5, which: 'game' | 'all' | 'quick' = 'game'): Promise<void> {
     if (this.busy.value) return;
     const keep = this.settings.value;
     const d = dpr();
@@ -197,6 +208,7 @@ export class Spike {
     for (const mult of which === 'quick' ? [1] as const : [1, 3] as const) {
       plan.push({ label: `Today at ${d}x, standard effects`, s: { drawing: 'today', sharp: d as Sharp, richer: false, mult } });
       plan.push({ label: `Today at ${d}x, richer (the game's new default)`, s: { drawing: 'today', sharp: d as Sharp, richer: true, mult } });
+      if (which === 'game') continue;
       if (d > 2) plan.push({ label: 'Today at 2x', s: { drawing: 'today', sharp: 2, richer: false, mult } });
       plan.push({ label: 'Pixi at 2x, effects as today', s: { drawing: 'pixi', sharp: 2, richer: false, mult } });
       plan.push({ label: 'Pixi at 2x, richer effects', s: { drawing: 'pixi', sharp: 2, richer: true, mult } });
@@ -209,7 +221,8 @@ export class Spike {
       for (let i = 0; i < plan.length; i++) {
         const p = plan[i];
         this.busy.value = `Run ${i + 1} of ${plan.length}: ${p.label}${p.s.mult === 3 ? ', three times the enemies' : ''}`;
-        this.set({ ...p.s, zoom: 1, paused: true, turned: false });
+        this.holdViews = true;
+        try { this.set({ ...p.s, zoom: 1, paused: true, turned: false }); } finally { this.holdViews = false; }
         this.newFight();
         this.apply();
         // warm up: every picture in, the drawing settled (the fight held still)
@@ -231,14 +244,16 @@ export class Spike {
         this.recording = null;
         this.fixedDt = false;
         this.set({ paused: true });
-        rows.push({ label: p.label, drawing: p.s.drawing!, richer: !!p.s.richer, ratio: this.ratioOf(this.settings.value), mult: p.s.mult ?? 1, enemies: Math.round(aliveMean), stats: summarise(recs.slice(1)), pics: p.s.drawing === 'today' && p.s.richer ? this.richPics() : null });
+        rows.push({ label: p.label, drawing: p.s.drawing!, richer: !!p.s.richer, ratio: this.ratioOf(this.settings.value), mult: p.s.mult ?? 1, enemies: Math.round(aliveMean), stats: summarise(recs.slice(1)), pics: p.s.drawing === 'today' ? [`pictures held ${this.today.info()?.heldMB ?? 0} MB`, p.s.richer ? this.richPics() : null].filter(Boolean).join('; ') : null });
         this.runs.value = rows.slice();
       }
     } finally {
       this.fixedDt = false; this.recording = null;
       this.busy.value = '';
+      this.holdViews = true;
+      try { this.set({ ...keep, paused: false }); } finally { this.holdViews = false; }
       this.newFight();
-      this.set({ ...keep, paused: false });
+      this.apply();
     }
   }
 

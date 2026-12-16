@@ -21,7 +21,8 @@ export class Pages {
   pages: Page[] = [];
   /** Pixels handed out (for the read-out). */
   pixels = 0;
-  constructor(readonly size = 1024) {}
+  /** `shared`: pages of a cache that outlives a view (no view empties them when it goes). */
+  constructor(readonly size = 1024, private readonly shared = false) {}
 
   /** A free rectangle of w x h (whole px): its page and top left corner. */
   alloc(w: number, h: number): { c: HTMLCanvasElement; g: CanvasRenderingContext2D; x: number; y: number } {
@@ -29,7 +30,7 @@ export class Pages {
     const W = w + 4, H = h + 4, P = this.size;
     if (W > P || H > P) {
       // larger than a page: a canvas of its own
-      const c = makeCanvas(W, H, true), g = c.getContext('2d')!;
+      const c = makeCanvas(W, H, true, this.shared), g = c.getContext('2d')!;
       this.pixels += w * h;
       return { c, g, x: 2, y: 2 };
     }
@@ -45,7 +46,7 @@ export class Pages {
         return { c: p.c, g: p.g, x: 2, y: y + 2 };
       }
     }
-    const c = makeCanvas(P, P, true), g = c.getContext('2d')!;
+    const c = makeCanvas(P, P, true, this.shared), g = c.getContext('2d')!;
     g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
     this.pages.push({ c, g, shelves: [{ y: 0, h: H, x: W }], bottom: H });
     this.pixels += w * h;
@@ -508,7 +509,8 @@ export function softAcross(d: number): number { return Math.exp(-d * d * 4.5); }
 
 /** Made once per colour, packed in one page (pictures that do not depend on the tile size). */
 class TintPics {
-  private pages = new Pages(1024);
+  // (shared by every view: see tintPics)
+  private pages = new Pages(1024, true);
   private tracers: (PF | null)[] = TINT_LIST.map(() => null);
   private softs: (PF | null)[] = TINT_LIST.map(() => null);
 

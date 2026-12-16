@@ -5,6 +5,7 @@ import type { WeaponId } from '../contract';
 import { View, type BoardViewOptions, type Fight, type GhostSpec, type ViewInfo } from './view';
 import type { MarkNeeds, MarksSource } from './marks';
 import type { AimReport } from './aim';
+import { canvasOwner } from './atlas';
 
 export type { AimReport, BoardViewOptions, Fight, GhostSpec, MarkNeeds, MarksSource, ViewInfo };
 
@@ -78,10 +79,12 @@ export interface BoardView {
 
 export function createBoardView(canvas: HTMLCanvasElement, fight: Fight, opts?: BoardViewOptions): BoardView {
   const v = new View(canvas, fight, opts);
-  if (opts?.quality) v.quality(opts.quality);
+  // the canvases made while the view is made, sized or drawn are its own: it empties them when it goes (./atlas.ts)
+  const own = <T>(f: () => T): T => { const was = canvasOwner(v.owned); try { return f(); } finally { canvasOwner(was); } };
+  if (opts?.quality) own(() => v.quality(opts.quality!));
   return {
-    draw: (s) => v.draw(s),
-    resize: () => v.resize(),
+    draw: (s) => own(() => v.draw(s)),
+    resize: () => own(() => v.resize()),
     tileAt: (x, y) => v.tileAt(x, y),
     pointAt: (x, y) => v.pointAt(x, y),
     towerAt: (x, y) => v.towerAt(x, y),

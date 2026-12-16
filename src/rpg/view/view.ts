@@ -11,7 +11,7 @@ import {
   ST_BURNING, ST_CHARGED, ST_EXPOSED, ST_FROZEN, ST_LOCKED, ST_MARKED, ST_PULLED, ST_RESISTING, ST_SHIELDED, ST_SHREDDED, ST_SLOWED, ST_STAGGERED, ST_STUNNED,
   KIND_TO_ENEMY, type EnemyKind, type EnemyView, type EventReader, type FieldView, type FightEvent, type FightView, type LinkView, type ProjectileView, type TowerView,
 } from '../sim';
-import { blit, Images, makeCanvas, Sheet, type PF } from './atlas';
+import { blit, canvasOwner, Images, makeCanvas, newOwned, ownedPixels, releaseOwned, Sheet, type Owned, type PF } from './atlas';
 import { Fx, FX_LEVEL, gput, Particles, P_EMBER, P_SMOKE, P_SMOKE_DARK, P_SPARK, type Cam } from './fx';
 import { Numbers } from './numbers';
 import { styleOf, TINTS, type Tint } from './palette';
@@ -206,16 +206,21 @@ export class View implements Cam {
 
   constructor(readonly canvas: HTMLCanvasElement, readonly fight: Fight, opts: BoardViewOptions = {}) {
     this.g = canvas.getContext('2d', { alpha: false })!;
-    this.images = new Images(opts.base ?? '');
-    this.images.onReady = () => { this.boardDirty = true; };
+    this.images = Images.shared(opts.base ?? '');
+    this.images.retryFailed();
+    this.unlisten = this.images.listen(() => { this.boardDirty = true; });
     this.towerArt = new TowerArt(this.images);
     this.reader = typeof fight.subscribe === 'function' ? fight.subscribe() : null;
     this.low = opts.quality === 'low';
     this.maxDpr = opts.maxDpr ?? 3;
-    this.resize();
-    this.el = new ElementLayer(this);
-    this.en = new EnemyLayer(this);
-    this.richer = new RichLayer(this);
+    // (the canvases made here are this view's own: ./atlas.ts)
+    const was = canvasOwner(this.owned);
+    try {
+      this.resize();
+      this.el = new ElementLayer(this);
+      this.en = new EnemyLayer(this);
+      this.richer = new RichLayer(this);
+    } finally { canvasOwner(was); }
     if (opts.effects) this.el.setQuality(opts.effects);
     if (opts.autoThin === false) this.el.autoThin = false;
   }
@@ -433,12 +438,26 @@ export class View implements Cam {
   /** Light every free build pad without a ghost (choosing a weapon, moving a tower). */
   buildMarks(on: boolean): void { this.marksOn = on; }
 
+  /** The canvases made while this view worked (./atlas.ts): emptied when it goes. */
+  readonly owned: Owned = newOwned();
+  /** Megabytes of pictures given back when the view went (the read-out). */
+  freedMB = 0;
+  /** Megabytes of pictures this view holds now (its canvases still alive, 4 bytes a pixel; the read-out). */
+  heldMB(): number { return Math.round(ownedPixels(this.owned) * 4 / 1e6); }
+
   destroy(): void {
+    if (this.destroyed) return;
     this.destroyed = true;
     this.reader?.close(); this.reader = null;
     this.tvs.clear(); this.trails.clear(); this.hpLag.clear(); this.units.clear();
     this.boardLayer = null;
+    this.towerArt.reset();
+    // its pictures' memory goes now, not when the browser gets round to collecting them (the loaded art stays: the
+    // next view draws from it at once)
+    this.freedMB = Math.round(releaseOwned(this.owned) * 4 / 1e6);
+    this.unlisten();
   }
+  private unlisten: () => void = () => {};
 
   info(): ViewInfo {
     return {
@@ -998,10 +1017,12 @@ export class View implements Cam {
     for (const [id, v] of this.tvs) if (v.seen !== this.frame) { this.tvs.delete(id); v.look = null; this.tvPool.push(v); this.towerLog.delete(id); }
     // the looks no tower draws any more go, with their sheets (kept per size: a growing tower leaves one behind at
     // each size it outgrows)
-    if (this.frame % 120 === 60) {
+    // (the stand-ins sooner: a whole picture set each, drawn only for the frames a look's art takes to load)
+    const all = this.frame % 120 === 60;
+    if (all || (this.towerArt.standIns > 0 && this.frame % 20 === 10)) {
       const used = new Set<TowerLook>();
       for (const v of this.tvs.values()) if (v.look) used.add(v.look);
-      this.towerArt.prune(used);
+      this.towerArt.prune(used, !all);
     }
 
     // events

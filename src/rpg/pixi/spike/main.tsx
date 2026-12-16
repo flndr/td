@@ -4,6 +4,10 @@ import { render, type JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Spike, type Settings, type Sharp } from './spike';
 import { ms } from './measure';
+import { packing } from '../../view/atlas';
+
+// For checks: ?pack=wide packs the picture sheets as before, to compare both packings on the same page.
+if (typeof location !== 'undefined' && /[?&]pack=wide\b/.test(location.search)) packing.wide = true;
 import './page.css';
 
 declare const __SPIKE_BUILT__: string;
@@ -33,8 +37,9 @@ function App(): JSX.Element {
     const s = new Spike(a.current!, b.current!);
     spike = s;
     (window as unknown as { __spike: unknown }).__spike = {
-      info: () => s.info(), set: (p: Partial<Settings>) => s.set(p), measure: (secs?: number, which?: 'all' | 'quick') => s.measure(secs, which), text: () => s.text(),
+      info: () => s.info(), set: (p: Partial<Settings>) => s.set(p), measure: (secs?: number, which?: 'game' | 'all' | 'quick') => s.measure(secs, which), text: () => s.text(),
       restart: () => s.newFight(),
+      view: () => s.today.raw(),
       aim: (id: number, deg: number | null) => { if (deg === null) s.pixi.aim.delete(id); else s.pixi.aim.set(id, (deg * Math.PI) / 180); },
       towers: () => s.lf.fight.towers.map((t) => ({ id: t.id, weapon: t.weapon, spec: t.sheet.spec?.id ?? null, secondary: t.build.secondary, x: t.x, y: t.y, ...s.pixi.clientOf(t.x, t.y) })),
     };
@@ -75,9 +80,13 @@ function App(): JSX.Element {
           <Seg label="Sharpness" value={st.sharp} options={[['auto', 'Auto'], [1, '1x'], [2, '2x'], [3, '3x']] as [Sharp, string][]} on={(v) => set({ sharp: v })} disabled={!!busy} />
           <p class="sp-hint">Sharpness acts on both drawings. Auto is 2 device pixels a screen pixel for the whole board and the phone's own when zoomed in. Today at 3x with richer effects is how the game draws from now on.</p>
           <div class="sp-row">
-            <button type="button" class="sp-btn sp-wide sp-gold" disabled={!!busy} onClick={() => { void s!.measure(5).then(() => force((n) => n + 1)); force((n) => n + 1); }}>Measure both drawings</button>
+            <button type="button" class="sp-btn sp-wide sp-gold" disabled={!!busy} onClick={() => { void s!.measure(5, 'game').then(() => force((n) => n + 1)); force((n) => n + 1); }}>Measure the game's drawing</button>
           </div>
-          <p class="sp-hint">About a minute and a half: each drawing in turn from the same start of the fight, Today also with the richer effects, as fought and with three times the enemies. Keep the page in front.</p>
+          <p class="sp-hint">About half a minute, four runs from the same start of the fight: the game's drawing with standard and with richer effects, as fought and with three times the enemies. Keep the page in front.</p>
+          <div class="sp-row">
+            <button type="button" class="sp-btn sp-wide" disabled={!!busy} onClick={() => { void s!.measure(5, 'all').then(() => force((n) => n + 1)); force((n) => n + 1); }}>Measure Pixi as well (twelve runs)</button>
+          </div>
+          <p class="sp-hint">The long measurement, about a minute and a half. Not needed any more: the game stays on today's drawing.</p>
           {s!.runs.value.length > 0 && (
             <table class="sp-table">
               <thead><tr><th>Drawing</th><th>Enemies</th><th>Frames a second</th><th>JS drawing ms</th></tr></thead>

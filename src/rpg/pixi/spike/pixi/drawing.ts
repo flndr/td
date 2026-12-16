@@ -137,6 +137,12 @@ export class PixiDrawing {
   /** Drops events queued while this drawing was hidden. */
   skipEvents(): void { this.reader?.drain(); }
 
+  /** Gives its picture sets back while the other drawing is shown (layout makes them again). */
+  dropArt(): void {
+    this.art?.destroy(); if (this.artBase && this.artBase !== this.art) this.artBase.destroy();
+    this.art = null; this.artBase = null; this.tvs.clear();
+  }
+
   /** Size in device pixels from the canvas's CSS box and the pixel ratio; zoom 1 or 2 about the middle. */
   layout(ratio: number, zoom: number): void {
     const F = this.fight;

@@ -82,11 +82,16 @@ export class TodayDrawing {
 
   /** Pictures still loading (the view's own loader). */
   pending(): number { return (this.view?.raw() as { images?: { pending?: number } } | undefined)?.images?.pending ?? 0; }
-  info(): { dpr: number; S: number; W: number; H: number; enemies: number; particles: number; fx: number; rich: unknown } | null {
+  info(): { dpr: number; S: number; W: number; H: number; enemies: number; particles: number; fx: number; rich: unknown; heldMB: number } | null {
     if (!this.view) return null;
     const i = this.view.info();
     const r = (this.view.raw() as { richer?: { info(): unknown } }).richer;
-    return { dpr: i.dpr, S: i.S, W: this.canvas.width, H: this.canvas.height, enemies: i.enemies, particles: i.particles, fx: i.fx, rich: r ? r.info() : null };
+    const held = (this.view.raw() as { heldMB?: () => number }).heldMB?.() ?? 0;
+    return { dpr: i.dpr, S: i.S, W: this.canvas.width, H: this.canvas.height, enemies: i.enemies, particles: i.particles, fx: i.fx, rich: r ? r.info() : null, heldMB: held };
   }
+  /** A view is made now. */
+  get made(): boolean { return !!this.view; }
+  /** For checks: the view itself. */
+  raw(): unknown { return this.view?.raw() ?? null; }
   destroy(): void { this.view?.destroy(); this.view = null; }
 }

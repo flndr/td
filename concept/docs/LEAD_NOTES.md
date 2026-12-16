@@ -1063,3 +1063,9 @@ names the same colour, no dot, no errors). The lead's reading, not the owner's w
 get a check of their own size; the full clean-clone verification stays for publishes of larger work. The playable
 link is version `1797414369-ea89`. The live site still serves `0cd9dcc` with the marker: a deploy needs the
 owner's word.
+- **Published (2026-12-16, 10:25 UTC)** on the owner's word ("Yes, I want you to publish this"), with the light
+  check the owner agreed to instead of the full verification: clean clone `snapP1` at `b986f78`, install from the
+  lockfile, typecheck, the site assembled, the assembled site's game played by touch at 390 x 590, the weapon
+  bar's names read. `deploy/LIVE` names `b986f78` (deploy commit `06af041`, run 49788380804 green). On the live
+  host: `version.txt` names the commit, the seven names have one colour and no dot, the game played by touch at
+  390 x 590 without errors. A further deploy needs a new word.

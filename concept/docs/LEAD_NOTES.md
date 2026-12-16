@@ -1000,3 +1000,54 @@ with its report and the Plasma preview all clean. New on the live site against `
 behind the Effects setting (Richer, Standard, Reduced) and tower heads turned exactly onto their shot. The
 owner's word also covers one more publish: the picture-making fix (agent WARM), once it is integrated and
 verified from a clean clone.
+
+## 2026-12-15, 23:55 UTC: the richer pictures made art by art; picture memory kept level
+
+The fix for the heavy frames on the owner's phone (agent WARM, then the lead), commit `0cd9dcc`.
+
+- **What was wrong.** The richer effects made a tower's light strips and soft shadows the first time each of its
+  16 facings was seen (three pixel read-backs and about five new canvases a time), so the making went on all
+  through a fight: on the test page 751 read-backs and 2,219 new canvases in 45 seconds, still 3 to 40 read-backs
+  a second at the end.
+- **What it does now** (`src/rpg/view/richpics.ts`, class `Maker`). An art (a head with its hardware in 16
+  facings, a base, a shadow in 16 facings) is copied from the graphics chip to the processor once; every facing
+  is made from that copy on three reused scratch canvases; the facing the board needs is made at once (at most
+  3 ms of such making a frame, `NOW_MS`), the others after the frame's drawing (2 ms a frame, `AHEAD_MS`,
+  `RichLayer.end()`); arts in the making hold at most 4 million pixels (`HELD_PX`). Until a picture is ready a
+  tower has no glow and the plain shadow. The lead's count on the same page: 181 read-backs in all, none after
+  frame 321 (about five seconds at the screen's rate), 10 scratch canvases.
+- **Tower looks per size** (`src/rpg/view/towers.ts`). A level-up makes a tower ask for its look again, and the
+  cache held one size per build: two towers of one build at different levels made each other's sheets again at
+  every level-up. Looks are now kept per size (seven sizes from level 1 to 30) and the base is one picture per
+  size.
+- **The fault the lead found in review, and its fix.** Kept per size and never forgotten, the looks piled up:
+  seven guns grown from level 1 to 40 held 338 MB of sheets and 14 pages of richer pictures, against 64 MB in
+  the published build (`rich-lead/mem.cjs`); a phone would close the page over that in a long game. Now
+  `TowerArt.prune` (called by the view every 120 frames) forgets the looks no tower draws and nothing asked for
+  since the last call (the placing ghost asks every frame and stays), and the richer layer empties its pages and
+  makes the living looks' pictures anew once as many looks went as live and six pages are in use
+  (`RichLayer.REMAKE_PAGES`, `GONE_MIN`); a tower standing still keeps its glow picture meanwhile. The same run
+  after the fix: 62 MB of sheets, 3 to 5 pages, emptied twice, no long frame at either.
+- **The drawing is the same.** A paused frame of the test page under a fixed clock, published code against the
+  fix: Standard 0 of 1,583,190 pixels differ; Richer 82 pixels, by one level at most (two runs of the old code
+  differ in 55). Barrel off its shot: worst 0, mean 0 over 620 shots.
+- **Checks by the lead.** Typecheck clean; 2,610 tests pass (6 new in `tests/rpg_view_richmaker.test.ts`: the
+  maker's bounds, the looks per size and their forgetting); the 18 browser checks at three sizes pass; the game
+  looked at after its towers grew through five sizes (`rich-lead/look2.png`).
+- **What only the phone can say.** Software drawing pays nothing for crossing the graphics chip, so frame times
+  here do not separate old and new. The test page's read-out and "Copy the numbers" now carry the counts: the
+  pictures made, the pixel reads, the art copies, the pictures put off a frame, the time the making took in all
+  and at most in one frame, and how often the pages were emptied.
+- **Left as it is** (found by WARM, not part of this fix): the turned heads' and shadows' small pictures are kept
+  off the graphics chip in Chrome; a tower's glow picture is made again each time its head settles (graphics
+  chip only, no read-back); enemy contact shadows are made on demand without a bound (113 in 45 seconds).
+- **Verified and published (2026-12-16, 00:20 UTC).** Clean clone `snapW1` at `0cd9dcc`: typecheck, 2,610 tests,
+  the site assembled, the reference outputs identical, regression 77 of 77 (3,141 checks), stress 11 of 11, 21
+  browser checks at three sizes, the site's pages: all green. On the owner's word ("you could publish now and
+  then again when your fix is ready") `deploy/LIVE` names `0cd9dcc` (deploy commit `88c4de4`, run 49679876385
+  green: build and deploy). On the live host afterwards: `version.txt` names the commit; the game under `rpg/`
+  played by touch at 390 x 590, 360 x 520 and 390 x 760 without errors; the landing page, the book, the Balance
+  Lab with its report and the Plasma preview clean. The playable link is version `1797379474-5cc0` (only its
+  `index.html` differed, compared by content first; the build smoke-tested); the phone test page is version
+  `1797379472-3a0f`. That was the second of the two publishes the owner's word covered: a further deploy needs a
+  new word.

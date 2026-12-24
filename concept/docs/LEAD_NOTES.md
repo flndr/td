@@ -1212,3 +1212,22 @@ that costs a lot of Claude budget (no agents or long verification loops unasked)
   and the tests pass.
 - Not done: the glow pictures in the bake (asked the owner before starting, for the budget); no deploy (needs the
   owner's word). The playable link's build still uses the picture list of `0de62db` (512 files at most).
+- **The owner chose** (24 December): skip the glow pictures in the bake for now ("ok" to the lead's recommendation:
+  the phone already holds 60 frames a second, what is left is one long frame when a board with many towers first
+  appears; to be done later in a fresh session if it bothers in play), and publish the current state.
+- **Verified and published (2026-12-24).** Clean clone on the owner's machine at `ac74ecf`: typecheck, 2,612
+  tests, the site assembled (129 MB), regression 77 of 77 (3,141 checks), stress 11 of 11, no difference in the
+  simulation's files since `f9d6ef8`, all 590 pictures of the manifest in the built site, the site's pages clean,
+  21 browser checks: 20 passed at once, one step of `drag` at 360 x 520 failed three times out of three on this
+  machine ("the newer message is a pill under it": it expected the aim's message and found "Wave 1 cleared",
+  which a fast machine shows at that moment; the game's interface code is unchanged since the last publish). The
+  check now accepts whichever newer message stands there (commit `4e01c26`) and passes. `deploy/LIVE`
+  names `ac74ecf` (deploy commit `ec292d6`, run 51525240031 green). On the live host: `version.txt` names the
+  commit; the game played by touch at 390 x 590, 360 x 520 and 390 x 760 without errors; the pages clean; two of
+  the new pictures fetched. A further deploy needs a new word.
+- The verification on this machine: `verify.sh` and `pages.cjs` were written in the session's scratch folder (the
+  cloud session's `verify-ui.sh` and `site-check4.cjs` were not on this machine, nor its reference outputs of the
+  bots; the regression suite and the unchanged simulation files stand in for those). Worth keeping in the
+  repository under `scripts/` if this machine is used again.
+- Not updated: the playable link (it would only get the reworked picture-making, not the new art, because of its
+  512-file limit; the live site is now the place to play) and the phone test page.

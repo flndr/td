@@ -196,13 +196,14 @@ export function machine() {
   const c = cpus();
   return { os: `${platform()} ${process.arch}`, cores: c.length, cpu: c[0]?.model?.trim() ?? '?', memGB: totalmem() / 2 ** 30, freeGB: freemem() / 2 ** 30 };
 }
-/** Workers for this machine: one per core (a software bake keeps about one core busy: on 4 cores, 2 workers gave
- *  1.9 and 4 workers 3.0 times the pieces of one), at most one per 2 GB of memory (a worker's Chromium peaks near
- *  1.5 GB), at most 8 with the graphics chip (shared by all; the rest of each step is JavaScript on a core), at least 1. */
+/** Workers for this machine. In software at most 4: the software renderer spreads one piece over every core, so
+ *  more pieces at once only get in each other's way (measured on 24 cores, 24 December 2026: 24 workers finished
+ *  nothing in ten minutes at a load of 300; 4 workers baked 41 pieces in 25 minutes). At most 8 with the graphics
+ *  chip (shared by all), at most one per 2 GB of memory (a worker's Chromium peaks near 1.5 GB), at least 1. */
 export function defaultWorkers(gpu: boolean) {
   const m = machine();
   const byMem = Math.max(1, Math.floor(m.memGB / 2));
-  return Math.max(1, Math.min(m.cores, byMem, gpu ? 8 : 64));
+  return Math.max(1, Math.min(m.cores, byMem, gpu ? 8 : 4));
 }
 export const hms = (s: number) => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return h ? `${h} h ${String(m).padStart(2, '0')} min` : m ? `${m} min ${String(x).padStart(2, '0')} s` : `${x} s`; };
 export const mb = (b: number) => (b / 1048576).toFixed(1) + ' MB';

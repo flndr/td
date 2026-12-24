@@ -1188,3 +1188,27 @@ a second, slowest frame 22 ms, JS drawing 0.8 ms; 170 MB held; the making there 
 - **If the phone says no better:** the next step is to take the making off the main thread (a worker with its own
   canvas), or to have the bake write the light pictures (the owner's machine): both remove the work from the
   frame altogether.
+
+## 2026-12-24: the bake on the owner's machine; the 41 missing pieces
+
+The owner's machine (Linux, i9-12900K with 24 threads, 62 GB, RTX 4070; ImageMagick 7 with libwebp 1.6.0). The
+owner: "go" for set-up, the 41 missing pieces and the glow pictures in the bake; and: tell them before any task
+that costs a lot of Claude budget (no agents or long verification loops unasked).
+
+- **Speed:** 2.22 s a facing in software (the cloud: 6.6), 0.48 s on the graphics chip.
+- **The trial is not byte-identical, and looks the same.** Board pictures differ from the repository's by a mean
+  of 3.0 to 3.5 of 255 with 15 to 18 per cent of pixels over 8 (shadows: 0.15); the same on a piece baked on 13
+  December, so it is this machine against the cloud, not older code. Cause as far as tested: the newer WebP
+  encoder keeps more detail at the same setting (the repository's base encoded again here: 23 KB against 18 KB;
+  the trial: 31 KB); the difference to the repository's picture is as large as between quality 95 and 75 of one
+  render. Enlarged four times side by side: no difference to the eye. New pieces are about half again as large on
+  disk as the cloud's would have been (30.3 MB for the 41 pieces; the plan said 18.3).
+- **24 workers choke the software bake:** the software renderer spreads one piece over every core; 24 at once
+  finished nothing in ten minutes at a load of 300. Stopped cleanly; 4 workers baked the 41 pieces in 25 min 18 s,
+  0 failed. `defaultWorkers` now gives at most 4 in software; the plan's time for many workers was a guess and was
+  wrong.
+- **Baked:** 33 hardware sets (Missile Launcher and Railgun second weapons) and 8 portraits; the manifest names 28
+  heads, 168 hardware sets, 196 portrait layers; `public/art/rpg` is 119 MB. Nothing is left to bake. Typecheck
+  and the tests pass.
+- Not done: the glow pictures in the bake (asked the owner before starting, for the budget); no deploy (needs the
+  owner's word). The playable link's build still uses the picture list of `0de62db` (512 files at most).

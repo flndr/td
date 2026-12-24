@@ -136,8 +136,8 @@ is left; nothing is baked twice. Closing the terminal or a crash is just as safe
 Keep the machine awake while it bakes: on macOS start it as `caffeinate -i bun run bake`; on Windows set the power
 plan to never sleep while plugged in; on Linux `systemd-inhibit bun run bake`.
 
-Other options: `--workers 12` (pieces at once; the plan shows the default from your cores and memory; fewer if the
-machine gets too hot or slow), `--weapons railgun,missile`, `--only hardware`, `--max 5` (stop after 5 pieces).
+Other options: `--workers 2` (pieces at once; in software the default is at most 4, because the software renderer
+already spreads one piece over every core and more only choke the machine), `--weapons railgun,missile`, `--only hardware`, `--max 5` (stop after 5 pieces).
 
 ## 7. Decide: software or graphics chip
 
